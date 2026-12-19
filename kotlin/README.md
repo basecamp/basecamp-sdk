@@ -798,7 +798,7 @@ account's URLs but its reads miss. See SPEC.md §25.
 The SDK automatically retries requests on transient failures:
 
 - **Retryable errors**: 429 (rate limit) and 503 (service unavailable)
-- **Network errors**: transport-level failures (connection refused/reset, DNS, connect/socket timeouts) retry for retry-eligible operations — GET/PUT/DELETE/HEAD, plus POSTs marked idempotent; non-idempotent POSTs are attempted exactly once. The request timeout is not retried: an attempt that consumed its whole time budget is slowness a retry tends to repeat, and each retry would burn another full budget.
+- **Network errors**: transport-level failures (connection refused/reset, DNS, connect/socket timeouts) retry for retry-eligible operations — GET/PUT/DELETE/HEAD, plus POSTs marked idempotent; non-idempotent POSTs are attempted exactly once, unless the server has said it honours idempotency keys (see below). The request timeout is not retried: an attempt that consumed its whole time budget is slowness a retry tends to repeat, and each retry would burn another full budget.
 - **Backoff**: Exponential with jitter
 - **Rate limits**: Respects `Retry-After` header
 - **Max retries**: 3 attempts by default
@@ -814,9 +814,10 @@ val client = BasecampClient {
 
 ## Read-your-writes and idempotency keys
 
-Against today's Basecamp servers the only change on the wire is one header the server ignores: an
-`Idempotency-Key` on each non-idempotent POST. Everything else here waits for a server that sends the
-headers it reads.
+Against today's Basecamp servers two things change on the wire: an `Idempotency-Key` header, which the
+server ignores, on each non-idempotent POST; and one `GetMyProfile` after a create's lost response
+on a client that has had no 2xx yet. Everything else here waits for a server that sends the headers it
+reads.
 
 ### Read-your-writes tokens
 
@@ -845,14 +846,44 @@ outside `[A-Za-z0-9._-]{1,512}` fails with `BasecampException.Usage`), and `clea
 
 ### Idempotency keys
 
-Each call of a non-idempotent POST (a create, say) sends `Idempotency-Key` with a fresh quoted UUID,
-the same on every attempt of that call. A server that honours keys runs a repeated key once and
-answers with the original result. The SDK still sends a non-idempotent POST once, until the server
-confirms it honours keys for that operation (by echoing the key, or by
-`Idempotency-Key-Honored: ?1`). From then on the client, and every account client of it, retries that
-operation's 429 and 503 under its retry rules, a network error, and a `409` that echoes the key (a
-request still in flight). Under your own executor, such a request comes with `idempotent` true and the
-operation's `retryPolicy`.
+Each call of a non-idempotent POST (a create, say) sends `Idempotency-Key`: a fresh lowercase version 7
+UUID between double quotes, minted at the call's first send and the same on every attempt of that
+call. A UUIDv7 starts with the time it was minted, which is how a server that honours keys refuses one
+older than its window instead of running it again. A server that honours keys runs a repeated key once
+and answers with the original result.
+
+Whether it does is a fact about the API origin, which the client (and every account client of it)
+learns from responses: `Idempotency-Key-Honored: ?1` on any response from the API origin, whatever the
+status, means it does; a 2xx without that header means it doesn't. Until a response has said, and
+whenever the answer is no, a create is sent once. While the origin honours keys, a create retries like
+any retry-eligible request: its operation's 429 and 503, and network errors, plus a `409` whose error
+`code` is `idempotency_in_progress` (the first attempt still running, its `Retry-After` honoured),
+always under the same key. Any other `409` is final. Under your own executor, a request built while the
+origin honours keys comes with `idempotent` true and the operation's `retryPolicy`.
+
+When a create's response is lost (a network error after the request may have gone out) before the
+client knows, it sends one `GetMyProfile` on the same account, without `Fresh-After` and without the
+create's options, and reads only whether it carries `Idempotency-Key-Honored`. If it does, the create is
+sent again under its key; if not, the create's own error surfaces. A status is an answer, never a lost
+response: a 500, 502 or 504 sends no probe, and a create on an honoured origin retries only its
+operation's retry statuses. No probe is sent once support is known, under your own executor, or when
+the create would not be sent again anyway: retries are off (`enableRetry = false`), the request ran out
+of the client's `timeout` (which this client never resends), the call was cancelled or its whole-call
+`withTimeout` ran out, or no connection was made.
+
+A server that honours keys can refuse one without running the request:
+
+- `409` `idempotency_outcome_unknown` or `idempotency_unreplayable`, or `410` `idempotency_key_expired`:
+  the call fails with `OutcomeUnknownException` (`code` `outcome_unknown`, `exitCode` 7, never
+  retryable), which carries the `idempotencyKey` the request sent and the `httpStatus`. The create may
+  or may not have happened: check, or send it again under that key. It sits outside the sealed
+  `BasecampException`, so an exhaustive `when` over that still compiles.
+- `400` `idempotency_unsupported`: the operation takes no key. A key the SDK minted is dropped and the
+  request is sent once more without it, never retried itself; your own key fails as any 400.
+
+Every other error a create fails with keeps its type and code and carries the key it sent as
+`BasecampException.idempotencyKey` (null on every other request). A create's network error is not
+`retryable`: resent blind, it can create twice, so resend it only under that key.
 
 To keep one key across processes, for a create you may send again after a crash, pass it yourself.
 The SDK sends it exactly as given, neither quoting nor unquoting it, and the server compares it as

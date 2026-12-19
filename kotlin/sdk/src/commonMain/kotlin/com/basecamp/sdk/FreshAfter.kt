@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.http.currentTimeMillis
 import io.ktor.http.Headers
 import io.ktor.util.AttributeKey
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -194,9 +195,52 @@ class FreshAfterJar internal constructor() {
     }
 }
 
+
+/**
+ * A keyed create the server refused without running it, because it cannot
+ * tell whether an earlier attempt under the same key happened (SPEC.md §13
+ * "Idempotency Keys", "The outcome-unknown error"): a 409
+ * `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410
+ * `idempotency_key_expired`. The create may or may not have happened.
+ *
+ * Never retryable, and not one of SPEC §6's status-mapped errors: a separate
+ * type, so an exhaustive `when` over the sealed [BasecampException] still
+ * compiles. Check whether the create happened, or send it again under
+ * [idempotencyKey] (as the caller's `Idempotency-Key` header) while the
+ * server still remembers the key.
+ */
+class OutcomeUnknownException(
+    /** The `Idempotency-Key` the refused request sent, as it went on the wire. */
+    val idempotencyKey: String,
+    /** The refusal's status: 409 or 410. */
+    val httpStatus: Int,
+    message: String = DEFAULT_MESSAGE,
+    /** Request ID from the server for debugging. */
+    val requestId: String? = null,
+) : Exception(message) {
+    /** The error code other SDKs report for this failure. */
+    val code: String get() = CODE
+
+    /** Always false: a blind resend is what the refusal warns against. */
+    val retryable: Boolean get() = false
+
+    /** Exit code for CLI applications: 7, as every SDK's outcome-unknown error. */
+    val exitCode: Int get() = EXIT_CODE
+
+    /** What to do about it. */
+    val hint: String get() = HINT
+
+    companion object {
+        const val CODE = "outcome_unknown"
+        const val EXIT_CODE = 7
+        internal const val DEFAULT_MESSAGE = "The create may or may not have happened"
+        internal const val HINT = "Check whether it happened, or resend it under the same Idempotency-Key"
+    }
+}
+
 /**
  * The `Idempotency-Key` side of SPEC.md §13 "Idempotency Keys": the field's
- * form, the minted key, and whether a response confirms the key a request sent.
+ * form, the minted key, the support header and the refusal codes.
  */
 internal object IdempotencyKeys {
     const val HEADER = "Idempotency-Key"
@@ -205,6 +249,13 @@ internal object IdempotencyKeys {
     /** The longest caller's key the SDK sends: a 255-character string, quoted. */
     const val MAX_KEY_LENGTH = 257
 
+    /** Refusal codes (SPEC §13 "Refusals"), read from an error body's top-level `code`. */
+    const val IN_PROGRESS = "idempotency_in_progress"
+    const val OUTCOME_UNKNOWN = "idempotency_outcome_unknown"
+    const val UNREPLAYABLE = "idempotency_unreplayable"
+    const val KEY_EXPIRED = "idempotency_key_expired"
+    const val UNSUPPORTED = "idempotency_unsupported"
+
     /**
      * Whether a caller's key can be sent as given: 1 to [MAX_KEY_LENGTH]
      * characters, each 0x20–0x7E. The SDK neither quotes nor unquotes it.
@@ -212,18 +263,106 @@ internal object IdempotencyKeys {
     fun isSendable(value: String): Boolean =
         value.length in 1..MAX_KEY_LENGTH && value.all { it.code in 0x20..0x7e }
 
-    /** A lowercase random (version 4) UUID as a structured-field string. */
-    fun mint(): String = "\"${randomUuidV4().lowercase()}\""
+    /**
+     * A lowercase version 7 UUID (RFC 9562) as a structured-field string:
+     * the first 48 bits are [nowMillis], Unix milliseconds, then the
+     * version, 12 random bits, the variant and 62 more random bits, all from
+     * [random] (10 bytes).
+     */
+    fun mint(nowMillis: Long = currentTimeMillis(), random: ByteArray = secureRandomBytes(10)): String {
+        require(random.size == 10) { "a UUIDv7 takes 10 random bytes" }
+        val b = ByteArray(16)
+        var ms = nowMillis
+        for (i in 5 downTo 0) {
+            b[i] = (ms and 0xff).toByte()
+            ms = ms ushr 8
+        }
+        random.copyInto(b, 6)
+        b[6] = ((b[6].toInt() and 0x0f) or 0x70).toByte()
+        b[8] = ((b[8].toInt() and 0x3f) or 0x80).toByte()
+        val hex = b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        return "\"${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-" +
+            "${hex.substring(16, 20)}-${hex.substring(20, 32)}\""
+    }
+
+    /** Whether [headers] carry `Idempotency-Key-Honored: ?1`, the structured-field true, exactly once. */
+    fun advertises(headers: Headers): Boolean = headers.getAll(HONORED)?.singleOrNull()?.trim() == "?1"
+
+    /** The caller's `Idempotency-Key` in [headers], matched case-insensitively, or null. */
+    fun callerKey(headers: Map<String, String>): String? =
+        headers.entries.firstOrNull { it.key.equals(HEADER, ignoreCase = true) }?.value
+
+    /** An error body's top-level `code` string (SPEC §6), or null when there is none. */
+    fun errorCode(bodyText: String?): String? = bodyText?.let {
+        runCatching {
+            (kotlinx.serialization.json.Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject)
+                ?.get("code")
+                ?.let { code -> (code as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        }.getOrNull()
+    }
+
+    /** Whether a keyed POST's [status] and body [code] are a refusal whose outcome is unknown. */
+    fun isOutcomeUnknown(status: Int, code: String?): Boolean =
+        (status == 409 && (code == OUTCOME_UNKNOWN || code == UNREPLAYABLE)) || (status == 410 && code == KEY_EXPIRED)
+}
+
+/**
+ * What a client knows about its API origin's handling of `Idempotency-Key`
+ * (SPEC §13 "Support, per origin"): unknown until a response says, then
+ * honoured or not honoured, for the client's lifetime, shared by its account
+ * clients, never persisted.
+ */
+internal class IdempotencySupport {
+    enum class State { Unknown, Honoured, NotHonoured }
+
+    private val state = MutableStateFlow(State.Unknown)
+
+    val current: State get() = state.value
+    val honoured: Boolean get() = state.value == State.Honoured
+    val unknown: Boolean get() = state.value == State.Unknown
 
     /**
-     * Whether [response] confirms the key [sent] carried, whatever the status:
-     * an exact echo of it, or `Idempotency-Key-Honored: ?1`.
+     * Reads one API-origin response: `Idempotency-Key-Honored: ?1`, at any
+     * status, makes the origin honoured; a 2xx without it makes it not
+     * honoured. Nothing else changes it. A [revalidated] 2xx is a 304 a
+     * store answered with its old response's headers, and withdraws nothing.
      */
-    fun confirms(sent: Headers, response: Headers): Boolean {
-        val key = sent.getAll(HEADER)?.singleOrNull() ?: return false
-        return response.getAll(HEADER)?.singleOrNull() == key || response.getAll(HONORED)?.singleOrNull() == "?1"
+    fun observe(status: Int, headers: Headers, revalidated: Boolean) {
+        when {
+            IdempotencyKeys.advertises(headers) -> state.value = State.Honoured
+            status in 200..299 && !revalidated -> state.value = State.NotHonoured
+        }
     }
 }
 
-/** A random (version 4) UUID, in its canonical form. */
-internal expect fun randomUuidV4(): String
+/**
+ * One call of a POST operation that is not idempotent (SPEC §13): the key it
+ * sends, whether the SDK minted it, and what the call has done that it may do
+ * only once. One per call, outside the retry loop, so every attempt carries
+ * the same key.
+ */
+internal class KeyedCall(
+    /** The key the SDK minted and sets, or null when the caller passed their own. */
+    val mintedKey: String?,
+    /** The caller's own key, sent through their request options, or null. */
+    val callerKey: String?,
+) {
+    /** Whether the call has sent its probe (at most one per call). */
+    var probed: Boolean = false
+
+    /** Whether the call has sent its one request without the key, after a 400 `idempotency_unsupported`: never retried. */
+    var resent: Boolean = false
+
+    /** The key the call's requests carry, until a resend drops it. */
+    val sentKey: String? get() = if (resent) null else mintedKey ?: callerKey
+}
+
+/** Cryptographically strong random bytes. */
+internal expect fun secureRandomBytes(size: Int): ByteArray
+
+/**
+ * Whether [error], a transport failure, happened before the request could be
+ * sent: no connection was made (a lookup that failed, a connection refused
+ * or not made in time). Anything else may have reached the server.
+ */
+internal expect fun isConnectFailure(error: Throwable): Boolean

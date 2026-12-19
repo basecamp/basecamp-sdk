@@ -1053,7 +1053,11 @@ abstract class BaseService(
             retryAfter = parseRetryAfter(response.headers["Retry-After"]),
             json = json,
             onlyIfCached = carriesOnlyIfCached(response.request.headers),
-        )
+        ).also {
+            // A keyed create's error names the key it sent (SPEC §13 "The key
+            // on an ambiguous failure"); the attribute is on no other request.
+            it.idempotencyKey = response.request.attributes.getOrNull(BasecampHttpClient.SENT_IDEMPOTENCY_KEY)
+        }
     }
 
     companion object {

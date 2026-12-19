@@ -701,8 +701,10 @@ class RetryTest {
     @Test
     fun nonIdempotentPostNetworkErrorIsSingleAttempt() = runTest {
         var requestCount = 0
-        val engine = MockEngine { _ ->
-            requestCount++
+        val methods = mutableListOf<HttpMethod>()
+        val engine = MockEngine { request ->
+            methods += request.method
+            if (request.method == HttpMethod.Post) requestCount++
             throw java.io.IOException("Connection refused")
         }
 
@@ -715,7 +717,9 @@ class RetryTest {
         val account = client.forAccount("12345")
         val url = "${client.config.baseUrl}/12345/projects.json"
         // CreateProject is a non-idempotent POST: a network blip must surface
-        // immediately with no re-send, exactly one attempt.
+        // with no re-send, exactly one attempt. Its origin's key support is
+        // unknown, so one GetMyProfile probe follows (SPEC §13), which fails
+        // here too and leaves the create's own error.
         try {
             account.httpClient.requestWithRetry(
                 HttpMethod.Post, url, """{"name":"test"}""",
@@ -724,8 +728,11 @@ class RetryTest {
             assertTrue(false, "Should have thrown")
         } catch (e: BasecampException.Network) {
             assertTrue(e.message!!.contains("Network error"))
+            assertTrue(e.idempotencyKey != null, "a create's lost answer names its key")
+            assertEquals(false, e.retryable)
         }
         assertEquals(1, requestCount)
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Get), methods)
         client.close()
     }
 

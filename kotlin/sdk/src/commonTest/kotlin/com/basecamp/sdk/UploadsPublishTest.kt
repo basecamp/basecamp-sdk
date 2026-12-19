@@ -62,6 +62,7 @@ class UploadsPublishTest {
                 client(engine).forAccount("12345").uploads.create(vaultId = 2, body = body)
             }
             assertEquals(status, error.httpStatus)
+            // A status is an answer: no resend and no probe (SPEC §13).
             assertEquals(1, engine.requestHistory.size, "$status must not be resent")
             return error
         }
@@ -76,16 +77,21 @@ class UploadsPublishTest {
 
     @Test
     fun aLostAnswerIsANetworkErrorAfterOneAttempt() = runTest {
-        var attempts = 0
-        val engine = MockEngine {
-            attempts++
+        // MockEngine's requestHistory leaves out requests whose handler threw.
+        val sent = mutableListOf<io.ktor.client.request.HttpRequestData>()
+        val engine = MockEngine { request ->
+            sent += request
             throw java.io.IOException("Connection reset by peer")
         }
 
-        assertFailsWith<BasecampException.Network> {
+        val error = assertFailsWith<BasecampException.Network> {
             client(engine).forAccount("12345").uploads.create(vaultId = 2, body = body)
         }
-        assertEquals(1, attempts)
+        // One attempt, then one GetMyProfile probe, which fails too and changes nothing (SPEC §13).
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Get), sent.map { it.method })
+        assertEquals("/12345/my/profile.json", sent[1].url.encodedPath)
+        assertEquals(sent[0].headers["Idempotency-Key"], error.idempotencyKey)
+        assertEquals(false, error.retryable)
     }
 
     private companion object {
