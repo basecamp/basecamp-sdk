@@ -81,10 +81,12 @@ type ExecutorRequest struct {
 	Body *RequestBody
 	// Idempotent reports whether resending the request after a lost answer is
 	// safe: GET, HEAD, PUT and DELETE, an operation the spec marks
-	// idempotent, or a create whose operation the server confirmed honours
-	// Idempotency-Key when the call started (SPEC §7 Gate 2, §13
-	// "Idempotency Keys"). A resend of such a create must carry the same
-	// Idempotency-Key, as Header already does.
+	// idempotent, or a create carrying an Idempotency-Key built while the
+	// client's API origin honours keys (SPEC §7 Gate 2, §13 "Idempotency
+	// Keys"), whose RetryPolicy is then its declared retry block. A resend
+	// of such a create must carry the same Idempotency-Key, as Header
+	// already does, and may also resend a 409 whose error body's code is
+	// idempotency_in_progress, as the default executor does.
 	Idempotent bool
 	// RetryPolicy is the operation's own SPEC §7 retry policy (§14's
 	// download set on download hop 1) under the calling client's retry
@@ -248,7 +250,7 @@ func (req *ExecutorRequest) isDownloadHop() bool {
 // GetBody that reopens it, for an executor that sends through net/http. A
 // request that is not Idempotent but carries an Idempotency-Key gets no
 // GetBody: net/http would otherwise resend it on its own after a reused
-// connection fails, and no server has confirmed that key's operation.
+// connection fails, to an origin not known to honour the key.
 func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, error) {
 	if req.URL == nil {
 		return nil, errors.New("basecamp: ExecutorRequest has no URL")
@@ -479,11 +481,15 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 			_ = resp.Body.Close()
 		}
 		mapped := c.executorError(ctx, err, download)
+		if errors.Is(err, ErrExecutorTimeout) && !download {
+			// The SDK's own network error: a keyed POST's carries its key.
+			mapped = withIdempotencyKey(mapped, sentIdempotencyKey(req))
+		}
 		result.Error = mapped
 		return nil, mapped
 	}
 	if resp == nil {
-		mapped := ErrNetwork(errors.New("executor returned no response and no error"))
+		mapped := withIdempotencyKey(ErrNetwork(errors.New("executor returned no response and no error")), sentIdempotencyKey(req))
 		result.Error = mapped
 		return nil, mapped
 	}
@@ -679,7 +685,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		switch {
 		case err != nil:
 			if ctx.Err() != nil || !req.Idempotent {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, keyedTransportError(hr, err))
 			}
 			lastErr = err
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
@@ -700,10 +706,11 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			drainAndClose(resp)
 			return nil, ErrCacheMiss
 		case generated.IsCacheMissResponse(hr, resp) || !req.Idempotent ||
-			!containsStatus(retryOn, resp.StatusCode) && !retriesConfirmingConflict(hr, resp):
-			// A confirmed create also retries a 409 that confirms its key:
-			// the first attempt is still running (SPEC §13 "Idempotency
-			// Keys"). Its Retry-After is honoured below.
+			!containsStatus(retryOn, resp.StatusCode) && !retriesInProgress(hr, resp):
+			// A keyed create also retries a 409 whose error body's code is
+			// idempotency_in_progress: its first attempt is still running
+			// (SPEC §13 "Idempotency Keys"). Its Retry-After is honoured
+			// below.
 			return resp, nil
 		default:
 			lastErr = ErrAPI(resp.StatusCode, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode))
@@ -711,7 +718,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 
 		if attempt >= maxAttempts {
 			if err != nil {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, keyedTransportError(hr, err))
 			}
 			return resp, nil
 		}

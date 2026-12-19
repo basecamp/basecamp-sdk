@@ -64,9 +64,9 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 		if freshnessOf(resp.Header) == "stale" {
 			// Answered from the entry it validated, nothing stored back
 			// (SPEC §17 step 2): the copy confirmed is not fresh.
-			return notModifiedAsCached(resp, revalidatedHeaders(entry, resp.Header), entry.body), nil
+			return markRevalidated(notModifiedAsCached(resp, revalidatedHeaders(entry, resp.Header), entry.body)), nil
 		}
-		return notModifiedAsCached(resp, d.client.cache.revalidatedAt(key, entry, resp.Header, responseRequestURL(resp)), entry.body), nil
+		return markRevalidated(notModifiedAsCached(resp, d.client.cache.revalidatedAt(key, entry, resp.Header, responseRequestURL(resp)), entry.body)), nil
 
 	case resp.StatusCode == http.StatusOK && freshnessOf(resp.Header) == "stale":
 		// A stale answer is returned, never stored, and the entry held stays

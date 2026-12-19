@@ -102,10 +102,10 @@ type Client struct {
 	campfireIdx  *campfireIndex
 
 	// jar holds the read-your-writes tokens this client's writes earned, and
-	// confirmed the operations a server confirmed honour Idempotency-Key
-	// (SPEC §13). Every AccountClient shares both.
-	jar       *FreshAfterJar
-	confirmed *confirmedOperations
+	// idempotency what the client knows of its API origin's support for
+	// Idempotency-Key (SPEC §13). Every AccountClient shares both.
+	jar         *FreshAfterJar
+	idempotency idempotencySupport
 }
 
 // campfires returns the Client's Campfire index, creating it on first use.
@@ -447,7 +447,6 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 
 	c.credentials = &credentialNames{}
 	c.jar = newFreshAfterJar()
-	c.confirmed = &confirmedOperations{}
 
 	// Default to BearerAuth if no custom auth strategy was provided
 	if c.authStrategy == nil {
@@ -777,8 +776,8 @@ func (c *Client) initGeneratedClient() {
 		gen, err := generated.NewClientWithResponses(serverURL,
 			generated.WithHTTPClient(doer),
 			generated.WithRetryConfig(retryCfg),
-			// SPEC §7 Gate 2: a create the server confirmed honours
-			// Idempotency-Key retries; every such call carries a key.
+			// SPEC §7 Gate 2: every create carries an Idempotency-Key, and
+			// retries while its origin honours keys.
 			generated.WithRetryGate(idempotencyGate{c: c}),
 			// The path probe runs first, so a probed request stops before
 			// authentication can fetch or refresh a token for it.

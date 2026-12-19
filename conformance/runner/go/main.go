@@ -67,7 +67,7 @@ type TestCase struct {
 	Link string `json:"link"`
 	// PriorCalls are made first, in order, on the same client (SPEC §19):
 	// what one call leaves on the client for the next (the read-your-writes
-	// jar, the operations confirmed to honour Idempotency-Key).
+	// jar, whether the API origin honours Idempotency-Key).
 	PriorCalls []PriorCall `json:"priorCalls"`
 }
 
@@ -3355,6 +3355,8 @@ func checkAssertion(
 				actual = sdkError.RequestID
 			case "retryAfter":
 				actual = sdkError.RetryAfter
+			case "idempotencyKey":
+				actual = sdkError.IdempotencyKey
 			default:
 				return fail(tc, fmt.Sprintf("Unknown error field: %s", fieldPath))
 			}

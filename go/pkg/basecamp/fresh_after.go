@@ -311,7 +311,8 @@ func (c *Client) attachFreshAfter(req *http.Request) {
 // observeResponse reads what a response tells the client before anything
 // decodes or maps it, whatever its method and status (SPEC §13): a
 // Fresh-After token, a Freshness: invalid that drops the tokens the request
-// carried, and an Idempotency-Key confirmation. n is the jar's count when the
+// carried, and whether the origin honours Idempotency-Key. The idempotency
+// probe's answer tells it support alone. n is the jar's count when the
 // request was sent. A cache-only read observes nothing: its answer came from
 // a store. Nor does an answer from off the API origin.
 func (c *Client) observeResponse(req *http.Request, resp *http.Response, n uint64) {
@@ -332,8 +333,8 @@ func (c *Client) observeResponse(req *http.Request, resp *http.Response, n uint6
 		resp.Request = answeredBy.WithContext(context.WithValue(answeredBy.Context(), offOriginAnswerKey{}, true))
 		return
 	}
-	c.recordConfirmation(req, resp)
-	if c.jar == nil {
+	c.idempotency.observe(resp)
+	if c.jar == nil || isProbe(req.Context()) {
 		return
 	}
 	if freshnessOf(resp.Header) == "invalid" {
@@ -406,10 +407,11 @@ func (d freshDoer) Do(req *http.Request) (*http.Response, error) {
 	guardTransportReplay(req)
 	n := d.client.jar.count()
 	resp, err := d.next.Do(req)
-	if err == nil {
-		d.client.observeResponse(req, resp, n)
+	if err != nil {
+		return resp, keyedTransportError(req, err)
 	}
-	return resp, err
+	d.client.observeResponse(req, resp, n)
+	return resp, nil
 }
 
 // answeringRequest is the request resp answers (the last hop, marked when it

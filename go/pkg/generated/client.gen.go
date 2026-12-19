@@ -9298,7 +9298,7 @@ type Client struct {
 	// RetryConfig for idempotent operations
 	RetryConfig RetryConfig
 
-	// RetryGate, when set, decides at run time whether a call of a POST
+	// RetryGate, when set, decides at run time whether an attempt of a POST
 	// operation that is not idempotent is retry-eligible (SPEC §7 Gate 2).
 	RetryGate RetryGate
 
@@ -9306,23 +9306,30 @@ type Client struct {
 	Logger *slog.Logger
 }
 
-// RetryGate widens SPEC §7 Gate 2 at run time: a POST whose operation is not
-// idempotent becomes retry-eligible for one call when the server has
-// confirmed it honours Idempotency-Key for that operation (SPEC §13
+// RetryGate widens SPEC §7 Gate 2 at run time for a POST whose operation is
+// not idempotent: such a call carries an Idempotency-Key, and is
+// retry-eligible while the client's API origin honours keys (SPEC §13
 // "Idempotency Keys"). The generated client knows neither the key nor the
-// confirmations; the client that owns it does.
+// origin's support; the client that owns it does.
 type RetryGate interface {
-	// BeginCall runs once per call of a POST operation that is not
-	// idempotent, before its first attempt and outside every retry. It
-	// returns the context every attempt of the call is built under, and
-	// whether the call is retry-eligible. An eligible call runs the
-	// idempotent retry loop under the operation's declared retry policy; any
-	// other is sent once.
-	BeginCall(ctx context.Context, operationId string) (context.Context, bool)
-	// RetryResponse reports whether resp, answering an attempt of a call
-	// BeginCall made eligible, is retried though its status is outside the
-	// operation's declared retry set.
+	// BeginCall runs once per call, immediately before its first attempt and
+	// outside every retry. It returns the context every attempt of the call
+	// is built under.
+	BeginCall(ctx context.Context, operationId string) context.Context
+	// Eligible reports whether the call is retry-eligible now. It is read as
+	// each attempt is built and at each retry decision, never once per call.
+	Eligible(ctx context.Context) bool
+	// RetryResponse reports whether resp, answering an eligible attempt, is
+	// retried though its status is outside the operation's declared retry set.
 	RetryResponse(req *http.Request, resp *http.Response) bool
+	// Probe is told an attempt the call was not eligible to retry failed:
+	// with err, or with resp. It may learn the origin's support on the
+	// side; the loop reads Eligible again afterwards.
+	Probe(ctx context.Context, req *http.Request, resp *http.Response, err error)
+	// Resend reports whether resp refuses the call's key in a way that
+	// sends the request once more without it, and the context that one
+	// request is built under. That request is never retried.
+	Resend(ctx context.Context, req *http.Request, resp *http.Response) (context.Context, bool)
 }
 
 // ClientOption allows setting custom parameters during construction
@@ -9567,7 +9574,11 @@ func sameReader(a, b io.ReadCloser) (same bool) {
 // wrong body. (An editor that mutates the body IN PLACE without updating GetBody
 // is undetectable and, like a net/http redirect, would replay GetBody's
 // snapshot; editors should replace the body, or keep req.GetBody in sync.)
-func captureReplayBody(req *http.Request, builderBody io.ReadCloser, retryEligible bool) (replay func() (io.ReadCloser, error), contentLength int64, retriable bool, err error) {
+//
+// verify opens GetBody once up front to prove it works. A call that may only
+// later become eligible (a keyed create on an origin not yet known to honour
+// keys) skips that open: a stream upload sent once is opened once.
+func captureReplayBody(req *http.Request, builderBody io.ReadCloser, retryEligible, verify bool) (replay func() (io.ReadCloser, error), contentLength int64, retriable bool, err error) {
 	// A nil body (GET/HEAD): a retry reproduces the nil body faithfully.
 	if req.Body == nil {
 		return nil, req.ContentLength, true, nil
@@ -9585,6 +9596,9 @@ func captureReplayBody(req *http.Request, builderBody io.ReadCloser, retryEligib
 	// carries a usable GetBody. Probe GetBody (without disturbing the finalized
 	// req.Body sent on attempt 1); on failure or an editor replacement, send once.
 	if req.GetBody != nil && sameReader(req.Body, builderBody) {
+		if !verify {
+			return req.GetBody, req.ContentLength, true, nil
+		}
 		rc, gErr := req.GetBody()
 		if gErr != nil {
 			return nil, req.ContentLength, false, nil
@@ -9621,18 +9635,13 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 }
 
 // doGatedPost sends a call of a POST operation that is not idempotent (SPEC
-// §7 Gate 2). The client's RetryGate, when set, decides once, before the
-// first attempt, whether this call is retry-eligible: an eligible call runs
-// the idempotent retry loop, keyed by its operation as any idempotent one is
-// (so a request executor sees it idempotent, with the operation's retry
-// policy), and any other is sent exactly once, as before.
+// §7 Gate 2). Without a RetryGate it is sent exactly once. With one, the call
+// runs the retry loop, eligible to retry only while the gate says so at each
+// decision, and so sent once while it does not.
 func (c *Client) doGatedPost(ctx context.Context, buildRequest func() (*http.Request, error), operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	eligible := false
 	if c.RetryGate != nil {
-		ctx, eligible = c.RetryGate.BeginCall(ctx, operationId)
-	}
-	if eligible {
-		return c.doWithRetryGated(ctx, buildRequest, true, true, operationId, reqEditors...)
+		ctx = c.RetryGate.BeginCall(ctx, operationId)
+		return c.doWithRetryGated(ctx, buildRequest, false, true, operationId, reqEditors...)
 	}
 	req, err := buildRequest()
 	if err != nil {
@@ -9646,8 +9655,9 @@ func (c *Client) doGatedPost(ctx context.Context, buildRequest func() (*http.Req
 	return c.Client.Do(req)
 }
 
-// doWithRetryGated is doWithRetry; gated marks a call doGatedPost made
-// eligible, whose RetryGate may retry a response outside the declared set.
+// doWithRetryGated is doWithRetry; gated marks a call doGatedPost sent
+// through the client's RetryGate, which decides its eligibility attempt by
+// attempt.
 func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent, gated bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	// The operation rides the context to the HttpRequestDoer, which has only the
 	// *http.Request: OperationFromContext.
@@ -9659,7 +9669,7 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 	if err != nil {
 		return nil, err
 	}
-	if !isIdempotent {
+	if single, _ := ctx.Value(singleAttemptKey{}).(bool); single || !isIdempotent && !gated {
 		maxAttempts = 1
 	}
 	// Apply the per-operation retry ceiling from x-basecamp-retry as an upper
@@ -9680,7 +9690,14 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 	// otherwise ship an empty (or mid-stream) body on retries.
 	var bodyReplay func() (io.ReadCloser, error)
 	var replayContentLength int64
-	retryEligible := isIdempotent && maxAttempts > 1
+	retryEligible := isIdempotent && maxAttempts > 1 || gated
+	// resent marks the one request a gated call sends without its key after
+	// the server refused it (RetryGate.Resend): it is never retried.
+	resent := false
+	replayable := false
+	eligible := func() bool {
+		return isIdempotent || gated && !resent && c.RetryGate.Eligible(ctx)
+	}
 
 	// installReplay closes the current req.Body and swaps in a fresh replay of the
 	// captured first-attempt body (or nil when there is no body), restoring
@@ -9725,7 +9742,14 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 		if err != nil {
 			return nil, err
 		}
-		req = req.WithContext(ctx)
+		// A gated attempt is idempotent to whatever reads the context (a
+		// request executor, the transport's replay guard) exactly when it is
+		// retry-eligible as it is built.
+		attemptCtx := ctx
+		if gated {
+			attemptCtx = withOperation(ctx, operationId, eligible())
+		}
+		req = req.WithContext(attemptCtx)
 
 		// Capture the builder's body BEFORE the editors run so captureReplayBody
 		// can tell (on attempt 1) whether an editor replaced it — a replaced body
@@ -9748,7 +9772,7 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 			}
 		}
 
-		editErr := c.applyEditors(ctx, req, reqEditors)
+		editErr := c.applyEditors(attemptCtx, req, reqEditors)
 		if preEditorBody != nil {
 			_ = preEditorBody.Close()
 		}
@@ -9764,12 +9788,13 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 		if attempt == 1 {
 			// Snapshot the finalized first request's body exactly once; every
 			// later attempt replays THIS body.
-			replay, cl, retriable, capErr := captureReplayBody(req, builderBody, retryEligible)
+			replay, cl, retriable, capErr := captureReplayBody(req, builderBody, retryEligible, isIdempotent || eligible())
 			if capErr != nil {
 				return nil, capErr
 			}
 			bodyReplay = replay
 			replayContentLength = cl
+			replayable = retriable
 			if !retriable {
 				// The body is not safely replayable (an unrewindable stream with
 				// no GetBody): send it once and do not retry.
@@ -9793,8 +9818,13 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 					"error", err,
 				)
 			}
-			// Network errors are retryable for idempotent operations
-			if isIdempotent && attempt < maxAttempts {
+			// Network errors are retryable for idempotent operations, and
+			// for a gated call while it is eligible, which a probe may make
+			// it.
+			if gated && !resent && !eligible() {
+				c.RetryGate.Probe(ctx, req, nil, err)
+			}
+			if eligible() && attempt < maxAttempts {
 				select {
 				case <-ctx.Done():
 					return nil, ctx.Err()
@@ -9814,8 +9844,23 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 		// §5.2.1.7; SPEC §6 step 10): the request asked not to reach the
 		// origin, so a resend cannot change the answer, whatever the
 		// operation's declared retry set says.
+		if gated && !resent {
+			if resendCtx, ok := c.RetryGate.Resend(ctx, req, resp); ok && replayable {
+				// One more request, without the key, outside the attempt
+				// budget and never retried itself.
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+				_ = resp.Body.Close()
+				ctx = resendCtx
+				resent = true
+				maxAttempts = attempt + 1
+				continue
+			}
+			if !eligible() {
+				c.RetryGate.Probe(ctx, req, resp, nil)
+			}
+		}
 		retryStatus := isRetryableStatus(resp.StatusCode, operationId) ||
-			gated && c.RetryGate != nil && c.RetryGate.RetryResponse(req, resp)
+			gated && !resent && eligible() && c.RetryGate.RetryResponse(req, resp)
 		if !retryStatus || IsCacheMissResponse(req, resp) {
 			return resp, nil
 		}
@@ -9829,8 +9874,8 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 			)
 		}
 
-		// Don't retry if not idempotent or last attempt
-		if !isIdempotent || attempt >= maxAttempts {
+		// Don't retry if not eligible or last attempt
+		if !eligible() || attempt >= maxAttempts {
 			return resp, nil
 		}
 
@@ -34203,6 +34248,15 @@ type operationContextKey struct{}
 type operationContext struct {
 	id         string
 	idempotent bool
+}
+
+type singleAttemptKey struct{}
+
+// WithSingleAttempt returns a copy of ctx under which a generated call is
+// sent once, whatever its operation's retry policy: the one request the
+// caller asked for, not a retry loop.
+func WithSingleAttempt(ctx context.Context) context.Context {
+	return context.WithValue(ctx, singleAttemptKey{}, true)
 }
 
 func withOperation(ctx context.Context, operationId string, idempotent bool) context.Context {

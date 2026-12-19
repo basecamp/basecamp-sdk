@@ -1415,7 +1415,7 @@ The directive is the SDK's, set before the caller's headers, so it does not turn
 
 ## Read-Your-Writes and Idempotency Keys
 
-Against today's servers the only change on the wire is one `Idempotency-Key` header on each non-idempotent POST, which those servers ignore. The rest of this section describes what the SDK does once a server takes part. See SPEC.md §13 "Read-Your-Writes Tokens" and "Idempotency Keys".
+Against today's servers two things change on the wire: one `Idempotency-Key` header on each non-idempotent POST, which those servers ignore, and one `GetMyProfile` after a create fails ambiguously on a client that has had no 2xx yet. No create is ever resent, and every error maps as it did (a create's network failure now arrives as a `*basecamp.Error`, below). The rest of this section describes what the SDK does once a server takes part. See SPEC.md §13 "Read-Your-Writes Tokens" and "Idempotency Keys".
 
 **Read-your-writes.** A server that can serve a read from a replica behind your last write answers that write with a `Fresh-After` token. The client keeps each such token for 15 seconds (at most 4, shared by every `AccountClient` it hands out) and sends the live ones on its GETs to the API as `Fresh-After`, with `Cache-Control: no-cache` unless the call sets its own `Cache-Control`. Writes, cache-only reads and requests off the API origin carry none. A read the server answers `Freshness: stale` is returned to you but never stored in the ETag cache.
 
@@ -1438,7 +1438,9 @@ if errors.As(err, &nc) {
 
 `client.FreshAfter()` (and `AccountClient.FreshAfter()`, the same jar) is the handle: `Tokens()` returns the live tokens oldest first, `Absorb(token)` adds one received elsewhere (another process, a push), and `Clear()` drops them all. `Absorb` refuses a value outside the token grammar with a `usage` error.
 
-**Idempotency keys.** Every call of a non-idempotent POST operation carries an `Idempotency-Key`: a quoted lowercase random UUID, minted once per call, so a retry or the replay after a token refresh sends the same key. To resend a create after a restart, persist the key with the pending record and pass it back as a caller header; it is sent exactly as given, bare or quoted, and the SDK neither adds nor strips quotes:
+**Idempotency keys.** Every call of a non-idempotent POST operation carries an `Idempotency-Key`. Unless you pass one, the SDK mints it immediately before the call's first send: a quoted lowercase UUIDv7, whose first 48 bits are the time it was minted, once per call, so a retry or the replay after a token refresh sends the same key. A server refuses a key older than its window without running it, so a key it has forgotten never creates again; the window is the server's, and the SDK holds no number for it.
+
+To resend a create after a restart (an outbox), mint your own UUIDv7 at the write's first send, persist it with the pending record, and pass it as a caller header on every send. It is sent exactly as given, bare or quoted, and the SDK neither adds nor strips quotes:
 
 ```go
 ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{
@@ -1448,7 +1450,19 @@ ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{
 
 Only a key no header can carry fails the call with a `usage` error before anything is sent: an empty one, one over 257 characters, or one with a character outside printable ASCII (0x20 to 0x7E).
 
-The SDK still never retries a create on a key alone. Only once a server has confirmed it honours the key for that operation, by echoing the key exactly or by sending `Idempotency-Key-Honored: ?1`, do later calls of that operation on this client retry: on the operation's declared retry statuses, on network errors, and on a 409 that confirms the key (the first attempt is still running), honouring `Retry-After`. Under an executor such a call arrives with `ExecutorRequest.Idempotent` set and its `RetryPolicy` filled in.
+**When a create is resent.** A client (and every `AccountClient` it hands out) knows one of three things about its API origin: unknown, where it starts; honoured, once any response from the API origin carries `Idempotency-Key-Honored: ?1`, whatever its status; not honoured, once a 2xx from it lacks that header. Nothing else changes it, and nothing persists it. While the origin is honoured, read at each retry decision, a create retries under its operation's declared retry policy: its retry statuses, network errors, and a 409 whose error body's `code` is `idempotency_in_progress` (the first attempt is still running), honouring `Retry-After`. Any other 409 is final. Under an executor a create built while the origin is honoured arrives with `ExecutorRequest.Idempotent` set and its `RetryPolicy` filled in; resend it with the same key. Only then does net/http's own resend of a keyed request after a reused connection fails stay on: on any other origin the SDK takes the request's `GetBody` away, so a create is sent once.
+
+A create that fails ambiguously (its response lost once the request may have been sent, or a 500, 502 or 504) while the origin is unknown sends one `GetMyProfile` on the same account, carrying no `Fresh-After` and none of the call's headers, once per call; only its headers count. If it shows the origin honours keys, the create retries under the same key, the failed attempt counted; otherwise the create's own error comes back unchanged. There is no probe under an app executor, whose retries are its own, nor for a 429, a 503 or any other status the server answered on purpose.
+
+**Refusals and the key on errors.** The SDK reads the error body's `code`:
+
+| Status, `code` | Result |
+|----------------|--------|
+| 409 `idempotency_in_progress` | retried, as above |
+| 409 `idempotency_outcome_unknown`, 409 `idempotency_unreplayable`, 410 `idempotency_key_expired` | `*basecamp.Error` with `Code` `basecamp.CodeOutcomeUnknown` (`outcome_unknown`), its `HTTPStatus`, never retryable, exit code 7: the create may or may not have happened |
+| 400 `idempotency_unsupported` | for a key the SDK minted, the request is sent once more without it (never retried itself, and handed to an executor too); a key you passed fails as any 400 |
+
+Every error a keyed create fails with that the SDK maps (an outcome-unknown refusal, a status, a network error, retries exhausted) carries the key it sent in `Error.IdempotencyKey`, empty on every other request's error. Check whether the create happened, or resend it under that key within the server's window. A create's network failure is therefore a `*basecamp.Error` with `Code` `network`, the transport's error its `Cause` (`errors.As` still finds a `*url.Error`). An error your executor returns passes through as itself, without the key.
 
 ## Bring your own executor
 
