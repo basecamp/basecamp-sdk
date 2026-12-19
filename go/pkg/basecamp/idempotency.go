@@ -381,30 +381,48 @@ func (g idempotencyGate) Resend(ctx context.Context, req *http.Request, resp *ht
 	return withoutKeyedCall(ctx), true
 }
 
-// guardTransportReplay keeps net/http from resending req on its own. net/http
-// treats a request carrying Idempotency-Key as replayable and resends it after
-// a reused connection fails, which for a create on an origin not known to
-// honour keys is the duplicate the key exists to prevent (SPEC §13). A keyed
-// attempt built while its origin honours keys is idempotent by its context
-// (RetryGate.Eligible), and keeps its GetBody. Without GetBody a request with
-// a body is not replayable. The SDK never follows a write's redirect, the
+// guardTransportReplay returns the request to hand net/http, kept from
+// resending it on its own. net/http treats a request carrying Idempotency-Key
+// as replayable and resends it after a reused connection fails, which for a
+// create on an origin not known to honour keys is the duplicate the key exists
+// to prevent (SPEC §13). A keyed attempt built while its origin honours keys
+// is idempotent by its context (RetryGate.Eligible), and goes as it is.
+//
+// With a body, dropping GetBody is enough: a request with a body and no
+// GetBody is not replayable. The SDK never follows a write's redirect, the
 // other reader of GetBody, and its own retry loops rebuild each attempt.
 //
-// A keyed POST with no body stays replayable to net/http whatever GetBody is
-// (a nil body is), and neither req.Close nor an empty body helps: Close does
-// not keep the request off an idle reused connection, and an empty non-NoBody
-// body on a POST is sent chunked. Three generated creates are bodiless
-// (JoinProject, PinMessage, EnableTool); a resend of each after a keep-alive
-// race repeats an act that lands the same state, so the residual is accepted.
-func guardTransportReplay(req *http.Request) {
+// Without one (JoinProject, PinMessage, EnableTool), net/http counts a nil
+// body as replayable whatever GetBody is, and only the key header makes a POST
+// replayable at all. So the request handed on is a clone carrying the key
+// under the non-canonical name "idempotency-key": net/http's replay check
+// looks the header up by its exact canonical name and misses it, while the
+// same bytes go on the wire (header names are case-insensitive, and HTTP/2
+// lowercases them anyway). The caller keeps the original, whose canonical
+// header the SDK reads afterwards. Neither req.Close nor an empty body
+// helps: Close does not keep the request off an idle reused connection, and an
+// empty non-NoBody body on a POST is sent chunked.
+func guardTransportReplay(req *http.Request) *http.Request {
 	if req.Header.Get("Idempotency-Key") == "" && req.Header.Get("X-Idempotency-Key") == "" {
-		return
+		return req
 	}
 	idempotent := naturallyIdempotent(req.Method)
 	if _, opIdempotent, ok := generated.OperationFromContext(req.Context()); ok {
 		idempotent = opIdempotent
 	}
-	if !idempotent {
-		req.GetBody = nil
+	if idempotent {
+		return req
 	}
+	req.GetBody = nil
+	if req.Body != nil && req.Body != http.NoBody {
+		return req
+	}
+	hidden := req.Clone(req.Context())
+	for _, name := range []string{"Idempotency-Key", "X-Idempotency-Key"} {
+		if values, ok := hidden.Header[name]; ok {
+			delete(hidden.Header, name)
+			hidden.Header[strings.ToLower(name)] = values
+		}
+	}
+	return hidden
 }

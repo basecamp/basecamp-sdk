@@ -1215,9 +1215,8 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		c.logger.Debug("http request", "method", method, "url", logURL(url), "attempt", attempt)
 
 		// Execute request (hooks are called in transport layer)
-		guardTransportReplay(req)
 		sentAt := c.jar.count()
-		resp, err = c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+		resp, err = c.httpClient.Do(guardTransportReplay(req)) // #nosec G704 -- SDK HTTP client: URL is caller-configured
 		if err != nil {
 			return nil, ErrNetwork(err)
 		}

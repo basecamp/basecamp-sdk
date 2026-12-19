@@ -404,9 +404,8 @@ type freshDoer struct {
 }
 
 func (d freshDoer) Do(req *http.Request) (*http.Response, error) {
-	guardTransportReplay(req)
 	n := d.client.jar.count()
-	resp, err := d.next.Do(req)
+	resp, err := d.next.Do(guardTransportReplay(req))
 	if err != nil {
 		return resp, keyedTransportError(req, err)
 	}
