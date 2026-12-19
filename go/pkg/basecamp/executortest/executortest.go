@@ -1531,6 +1531,13 @@ func (s *suite) late304() {
 		settle(a)
 		return
 	}
+	select {
+	case <-a:
+		// A already ended (its own timeout, say, while B waited behind it):
+		// no 304 can come back late to a read that is over.
+		return
+	default:
+	}
 
 	release()
 	select {

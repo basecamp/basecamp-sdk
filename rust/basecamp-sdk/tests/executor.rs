@@ -2554,6 +2554,51 @@ mod conformance {
         assert_eq!(executor.revalidations(LATE_PATH), (1, 1), "{report}");
     }
 
+    /// Sends one late-304 read at a time, each under a short timeout of its own, over a
+    /// storing executor: a client with one connection and a short read timeout. Held, read
+    /// A times out while B waits behind it; B then stores version 2 before the release.
+    struct OneLateReadAtATime {
+        inner: Arc<StoringExecutor>,
+        connection: tokio::sync::Mutex<()>,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for OneLateReadAtATime {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            if !request.url.path().starts_with("/late-304/") {
+                return self.inner.execute(request).await;
+            }
+            let _connection = self.connection.lock().await;
+            tokio::time::timeout(Duration::from_secs(1), self.inner.execute(request))
+                .await
+                .unwrap_or(Err(ExecutorError::Timeout))
+        }
+    }
+
+    #[tokio::test]
+    async fn an_executor_whose_held_read_times_out_before_the_release_passes_late_304() {
+        let inner =
+            StoringExecutor::validating(Keeps::WhatTheOriginSent, Validates::Late304Unconditional);
+        let executor = OneLateReadAtATime {
+            inner: inner.clone(),
+            connection: tokio::sync::Mutex::new(()),
+        };
+        let report = executor_conformance::run(executor).await;
+        assert!(report.case("late-304").unwrap().passed(), "{report}");
+        // A gave up before the release: no 304 ever reached it, so even the store that
+        // writes a late 304's refresh back unconditionally had none to write.
+        assert_eq!(inner.revalidations(LATE_PATH), (0, 0), "{report}");
+        // B ran once A had given up, and stored version 2: the case got past B.
+        assert_eq!(
+            inner.store_answers(LATE_PATH),
+            2,
+            "the cache-only reads after the first read and after B: {report}"
+        );
+    }
+
     #[tokio::test]
     async fn a_store_that_sends_no_validators_passes_late_304() {
         let executor = StoringExecutor::new(Keeps::WhatTheOriginSent);

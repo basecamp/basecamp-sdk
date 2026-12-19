@@ -1324,11 +1324,11 @@ class ExecutorTest < Minitest::Test
   # late_304_unconditional (wrong) writes it back regardless, over any newer
   # entry stored since the request went out.
   class StoringExecutor
-    def initialize(mode, validates: false, late_304_unconditional: false)
+    def initialize(mode, validates: false, late_304_unconditional: false, wire: NetHttpExecutor.new)
       @mode = mode
       @validates = validates
       @late_304_unconditional = late_304_unconditional
-      @wire = NetHttpExecutor.new
+      @wire = wire
       @store = {}
       @answered = []
       @revalidated = 0
@@ -2092,7 +2092,9 @@ class ExecutorTest < Minitest::Test
   # +extra_user_agent+ makes it the broken one: it appends a second
   # User-Agent where it should set the request's.
   class NetHttpExecutor
-    def initialize(extra_user_agent: false, app_user_agent: nil, reports_progress: true, declares_progress: false)
+    def initialize(extra_user_agent: false, app_user_agent: nil, reports_progress: true, declares_progress: false,
+      read_timeout: nil)
+      @read_timeout = read_timeout
       @extra_user_agent = extra_user_agent
       @app_user_agent = app_user_agent
       @reports_progress = reports_progress
@@ -2111,7 +2113,9 @@ class ExecutorTest < Minitest::Test
       wire.add_field("User-Agent", "app-stack/1.0") if @extra_user_agent
       wire["User-Agent"] = "#{@app_user_agent} #{request.header("User-Agent")}" if @app_user_agent
       stream = attach_body(wire, request.body)
-      response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(wire) }
+      # Net::HTTP resends an idempotent request once after a read timeout.
+      options = @read_timeout ? { read_timeout: @read_timeout, max_retries: 0 } : {}
+      response = Net::HTTP.start(uri.host, uri.port, **options) { |http| http.request(wire) }
       Basecamp::ExecutorResponse.new(status: response.code.to_i, headers: response.to_hash.transform_values(&:first),
         body: response.body.to_s, url: request.url)
     ensure
@@ -2440,6 +2444,20 @@ class ExecutorTest < Minitest::Test
     assert_equal [ "late-304" ], report.failures.map(&:name)
     assert_equal LATE_304_FAILURE, report["late-304"].message
     assert_equal 1, executor.revalidated
+  end
+
+  # A gives up (a 1 s read timeout) while B waits behind it on the one
+  # connection; B then stores version 2 before the release, but no 304 ever
+  # reaches A. Even the knob that writes a late 304 back passes.
+  def test_an_executor_whose_held_read_times_out_before_the_release_passes_late_304
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent, validates: true, late_304_unconditional: true,
+      wire: NetHttpExecutor.new(read_timeout: 1))
+    connection = Mutex.new
+    one_at_a_time = ->(request) { connection.synchronize { executor.call(request) } }
+    report = with_loopback { Basecamp::ExecutorConformance.run(one_at_a_time, cases: %w[late-304]) }
+
+    assert report.passed?, report.to_s
+    assert_equal 0, executor.revalidated
   end
 
   def test_a_store_that_sends_no_validators_passes_late_304

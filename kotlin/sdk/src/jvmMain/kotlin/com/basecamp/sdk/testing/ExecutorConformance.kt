@@ -1317,6 +1317,11 @@ object ExecutorConformance {
                 a.await()
                 return@coroutineScope "read B's version 2 was not stored; not checked"
             }
+            if (a.isCompleted) {
+                // A ended before its reply (its own timeout, say): no 304 comes back late to it.
+                server.releaseLate()
+                return@coroutineScope "read A ended before its held reply was released; not checked"
+            }
 
             server.releaseLate()
             val answered = a.await()

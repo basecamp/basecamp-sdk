@@ -354,6 +354,40 @@ func (x *notModifiedCounter) count() int {
 	return x.n
 }
 
+// oneAtATime sends one request at a time, each networkOnly read with a
+// short timeout of its own: a held read gives up while the next waits behind
+// it, as an app's single connection with a read timeout would.
+type oneAtATime struct {
+	inner   basecamp.Executor
+	timeout time.Duration
+	mu      sync.Mutex
+}
+
+func (x *oneAtATime) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	if req.RequestOptions.CachePolicy == basecamp.CachePolicyCacheOnly {
+		return x.inner.Execute(ctx, req)
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if req.RequestOptions.CachePolicy == basecamp.CachePolicyNetworkOnly {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, x.timeout)
+		defer cancel()
+	}
+	resp, err := x.inner.Execute(ctx, req)
+	if err != nil || resp.Body == nil {
+		return resp, err
+	}
+	// Read whole while the timeout still holds, so the body outlives it.
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	return resp, nil
+}
+
 func TestExecutorConformance_Late304(t *testing.T) {
 	t.Run("a store that refreshes only the entry its 304 validated passes, having reached the late 304", func(t *testing.T) {
 		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true}
@@ -378,6 +412,27 @@ func TestExecutorConformance_Late304(t *testing.T) {
 		}
 		if n := store.revalidated[late304Path]; n != 1 {
 			t.Fatalf("the store resolved %d 304s for %s, want 1", n, late304Path)
+		}
+	})
+
+	t.Run("a store whose held read times out before the release passes: no 304 reaches it", func(t *testing.T) {
+		// A gives up while B waits behind it; B then stores version 2 before
+		// the release. The knob is on: had a 304 reached A, it would fail.
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true, late304Unconditional: true}
+		c, report := late304Case(t, &oneAtATime{inner: store, timeout: 500 * time.Millisecond})
+		if !c.Passed {
+			t.Fatalf("late-304 failed:\n%s", report.String())
+		}
+		if n := store.revalidated[late304Path]; n != 0 {
+			t.Fatalf("the store resolved %d 304s for %s, want 0: A ended before the release", n, late304Path)
+		}
+		// B stored version 2 while A was out: the case went past B, to A.
+		var newer bool
+		for key, entry := range store.stored {
+			newer = newer || (strings.HasSuffix(key, late304Path) && string(entry.body) == `{"fetched":2}`)
+		}
+		if !newer {
+			t.Fatalf("B never stored version 2, so the case never reached the release")
 		}
 	})
 

@@ -563,9 +563,12 @@ module Basecamp
         # can land first. Or B's 200 was not stored: nothing newer for A's
         # 304 to overwrite. Either way it passes.
         newer = b.join(ARRIVAL_LIMIT) ? late_read : nil
+        # A that already ended (its own timeout, say, while B waited behind
+        # it) gets no reply at all, so nothing can come back late: it passes.
+        pending = a.alive?
         @server.release_late
         answered = a.join(ARRIVAL_LIMIT) ? a.value : :still_running
-        if newer == [ :hit, 2 ]
+        if pending && newer == [ :hit, 2 ]
           status = answered.is_a?(Exception) || answered == :still_running ? nil : status_of(answered)
           unless status.is_a?(Integer) && status.between?(200, 299)
             failures << "#{label}: read A, answered 304 after a newer 200 was stored, came back " \

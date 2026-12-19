@@ -1112,7 +1112,7 @@ class _InThread:
     def _run(self, call: Callable[[], object]) -> None:
         try:
             self.answer = call()
-        except BaseException as e:  # noqa: BLE001 - the case judges whatever came back
+        except Exception as e:  # noqa: BLE001 - the case judges whatever came back
             self.error = e
         finally:
             self.done.set()

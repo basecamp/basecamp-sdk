@@ -29,6 +29,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
@@ -1118,6 +1119,28 @@ class ExecutorConformanceTest {
         val unheld = "read A came back without the server holding it (no validator for version 1 sent)"
         assertEquals("outside a walk, $unheld; a begun walk's page, $unheld", detail(report, "late-304"))
         assertEquals(0, store!!.revalidated.count { "/late-304/" in it })
+    }
+
+    @Test
+    fun anExecutorWhoseHeldReadTimesOutBeforeTheReleasePasses() {
+        // One request at a time, each bounded at 1 s: A gives up while B waits
+        // behind it; B then stores version 2 within the case's bound. A ended
+        // before any 304 could reach it, so the case does not judge it.
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            val connection = kotlinx.coroutines.sync.Mutex()
+            com.basecamp.sdk.TaggingStore(send = { request ->
+                connection.withLock {
+                    withTimeoutOrNull(1.seconds) { inner.execute(request) }
+                        ?: throw java.io.IOException("read timed out")
+                }
+            })
+        }
+        assertTrue(passed(report, "late-304"), report.toString())
+        assertEquals(
+            "outside a walk, read A ended before its held reply was released; not checked; does not stage (not PageWalkStaging)",
+            detail(report, "late-304"),
+        )
     }
 
     @Test

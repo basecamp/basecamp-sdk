@@ -1018,6 +1018,12 @@ private struct Suite {
             return (true, [])
         }
 
+        if aDone.isSet {
+            // A already ended (its own timeout, an error): nothing can come
+            // back late to a read that is over.
+            server.release(path: path)
+            return (true, [])
+        }
         state.recordLate304Reached(path)
         server.release(path: path)
         var failures: [String] = []

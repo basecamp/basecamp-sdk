@@ -400,6 +400,26 @@ describe("runExecutorConformance", () => {
       expect(model.revalidated.count).toBe(0);
     });
 
+    it("a store that sends one request at a time passes when read A times out before its reply is released", async () => {
+      // One connection: each send waits for the last, and gives up after 1 s.
+      // A times out while held, B then stores version 2, and A never sees the 304.
+      const model = store();
+      let last: Promise<unknown> = Promise.resolve();
+      const serial: RequestExecutor = (r) => {
+        const run = last.then(() => {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 1000);
+          return model.executor({ ...r, signal: controller.signal, requestOptions: { ...r.requestOptions, signal: controller.signal } })
+            .finally(() => clearTimeout(timer));
+        });
+        last = run.catch(() => undefined);
+        return run;
+      };
+      const report = await runExecutorConformance(Object.assign(serial, { beginWalk: () => {}, finishWalk: () => {} }), { only: ["late-304"] });
+      expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+      expect(model.revalidated.count).toBe(0);
+    }, 30_000);
+
     it("the default executor passes: it stores nothing", async () => {
       expect((await runExecutorConformance(base, { only: ["late-304"] })).failed).toEqual([]);
     });

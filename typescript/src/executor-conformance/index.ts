@@ -1187,6 +1187,8 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
           async (response) => ({ status: response.status, body: await response.text() }),
           (error: unknown) => ({ status: 0, body: describe(error) }),
         );
+        let aEnded = false;
+        void a.then(() => { aEnded = true; });
         const outcome = await within(Promise.race([arrival, a.then(() => "done" as const)]), LATE_WAIT_MS);
         holdNext = false;
         if (outcome === undefined) throw new Failure(`${label}: read A neither reached the server nor came back within ${LATE_WAIT_MS}ms`);
@@ -1210,6 +1212,11 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
           return true;
         }
 
+        if (aEnded) {
+          // A ended before its reply was released (its own timeout, say): nothing can reach it late.
+          release();
+          return true;
+        }
         release();
         const answered = await a;
         if (answered.status < 200 || answered.status > 299) {

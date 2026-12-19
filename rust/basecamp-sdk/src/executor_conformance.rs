@@ -1336,7 +1336,8 @@ impl Drop for LateCleanup<'_> {
 /// holds it; meanwhile read B, network-only too, stores version 2 under another `ETag`;
 /// then A is answered with a bare 304. A cache-only read must still answer version 2. This
 /// SDK has no page walks, so only the half outside a walk runs. An executor that stores
-/// nothing, sends no validator, or never lets B past the held A passes.
+/// nothing, sends no validator, never lets B past the held A, or ends A itself before the
+/// release passes.
 async fn late_304(server: &Server, executor: &Arc<dyn RequestExecutor>) -> CaseReport {
     report(
         "late-304",
@@ -1423,6 +1424,12 @@ async fn late_304_outside_a_walk(
         // B's 200 was not stored: nothing newer for A's 304 to overwrite.
         cleanup.holding.release();
         let _ = a.await;
+        return failures;
+    }
+    if a.is_finished() {
+        // A already ended (its own timeout, or an error) while B ran: no 304 can come back
+        // late to a read that is over.
+        cleanup.holding.release();
         return failures;
     }
 

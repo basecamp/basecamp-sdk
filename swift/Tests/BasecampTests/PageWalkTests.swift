@@ -652,13 +652,16 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
     private var held: [String: (stamp: Int, entries: [URL: Stored])] = [:]
     private var stamps = 0
     private var revalidations: [String] = []
-    private let session: URLSession = {
+    private let session: URLSession
+
+    /// - Parameter timeout: the session's request timeout, when not its default.
+    init(_ mode: Mode, timeout: TimeInterval? = nil) {
+        self.mode = mode
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
-        return URLSession(configuration: configuration)
-    }()
-
-    init(_ mode: Mode) { self.mode = mode }
+        if let timeout { configuration.timeoutIntervalForRequest = timeout }
+        session = URLSession(configuration: configuration)
+    }
 
     /// How many 304s for a path under `prefix` it answered from the entry
     /// its request validated.
@@ -863,6 +866,19 @@ final class Late304ConformanceTests: XCTestCase {
         XCTAssertEqual(report["late-304"]?.failures, [Self.bothFailures[0]], report.description)
     }
 
+    func testAnExecutorWhoseHeldReadTimesOutBeforeTheReleasePasses() async {
+        // A gives up (1 s timeout) while B waits behind it; B then stores
+        // version 2 before the release, but no 304 ever reaches A. The store
+        // would fail the case had it come back.
+        let store = WalkStore(.storesLate304s, timeout: 1)
+        let state = ServerState()
+        let report = await ExecutorConformance.run(OneAtATime(store), state: state)
+        XCTAssertEqual(report["late-304"]?.passed, true, report.description)
+        XCTAssertEqual(state.late304Held, [Self.plain], "the server held A")
+        XCTAssertEqual(state.late304Reached, [], "A had ended before the release")
+        XCTAssertEqual(store.revalidated(under: "/late-304/"), 0)
+    }
+
     func testAStoreThatSendsNoValidatorsPassesNoLate304ComesBack() async {
         let store = WalkStore(.sendsNoValidators)
         let (report, reached) = await run(store)
@@ -889,6 +905,41 @@ final class Late304ConformanceTests: XCTestCase {
         // Only A is answered 304 on these paths: the store answered each from
         // the entry it validated, and said so.
         XCTAssertEqual(executor.notModified(pathPrefix: "/late-304/"), 2)
+    }
+}
+
+/// Sends through `inner` one request at a time, as an executor with one
+/// connection does. Stages nothing.
+private struct OneAtATime: RequestExecutor {
+    let inner: any RequestExecutor
+    private let turnstile = Turnstile()
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        await turnstile.enter()
+        do {
+            let response = try await inner.execute(request)
+            await turnstile.leave()
+            return response
+        } catch {
+            await turnstile.leave()
+            throw error
+        }
+    }
+}
+
+/// Lets one caller through at a time, the rest in arrival order.
+private actor Turnstile {
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func enter() async {
+        guard busy else { busy = true; return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func leave() {
+        if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() }
     }
 }
 
