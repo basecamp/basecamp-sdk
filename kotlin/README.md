@@ -812,6 +812,58 @@ val client = BasecampClient {
 }
 ```
 
+## Read-your-writes and idempotency keys
+
+Against today's Basecamp servers the only change on the wire is one header the server ignores: an
+`Idempotency-Key` on each non-idempotent POST. Everything else here waits for a server that sends the
+headers it reads.
+
+### Read-your-writes tokens
+
+A server that answers a write with `Fresh-After: <token>` is saying "a read that carries this token
+sees the write". The client keeps those tokens in one jar, shared by all its account clients, for
+15 seconds each (at most four), and sends the live ones on its next GETs and HEADs as `Fresh-After`,
+oldest first, with `Cache-Control: no-cache`. Writes, cache-only reads and requests to another origin
+never carry them. You don't have to do anything: a read right after a write sees it, even when a
+replica behind the API has not caught up.
+
+To insist on it, read with `FreshnessMode.Require`. The read then fails with
+`NotConfirmedException` (`code` `not_confirmed`, its `freshness` `stale`, `invalid` or `unknown`,
+and the `httpStatus`) unless the server answered `Freshness: fresh`. It is never resent, and on a walk
+every page must be fresh. A server that sends no tokens fails every such read, so use it only where a
+write must be confirmed, and keep the write's pending state when it fails. `FreshnessMode.Omit` sends
+no tokens, for a background poller that must not bypass caches.
+
+```kotlin
+val project = account.projects.get(projectId,
+    requestOptions = RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require))
+```
+
+`client.freshAfter` is the jar, for traffic the SDK doesn't send (your own networking, a WebView, a
+token carried across processes): `tokens()` gives the live ones, `absorb(token)` adds one (a token
+outside `[A-Za-z0-9._-]{1,512}` fails with `BasecampException.Usage`), and `clear()` empties it.
+
+### Idempotency keys
+
+Each call of a non-idempotent POST (a create, say) sends `Idempotency-Key` with a fresh quoted UUID,
+the same on every attempt of that call. A server that honours keys runs a repeated key once and
+answers with the original result. The SDK still sends a non-idempotent POST once, until the server
+confirms it honours keys for that operation (by echoing the key, or by
+`Idempotency-Key-Honored: ?1`). From then on the client, and every account client of it, retries that
+operation's 429 and 503 under its retry rules, a network error, and a `409` that echoes the key (a
+request still in flight). Under your own executor, such a request comes with `idempotent` true and the
+operation's `retryPolicy`.
+
+To keep one key across processes, for a create you may send again after a crash, pass it yourself.
+The SDK sends it exactly as given, neither quoting nor unquoting it, and the server compares it as
+sent; a key that is empty, longer than 257 characters, or has a character outside printable ASCII
+fails with `BasecampException.Usage` before anything is sent:
+
+```kotlin
+account.todos.create(todolistId, body,
+    requestOptions = RequestOptions.Default.withHeader("Idempotency-Key", savedKey))
+```
+
 ## Caching
 
 The Kotlin SDK has no ETag store yet. `enableCache` is deprecated and has no effect until the SDK store
@@ -1174,7 +1226,8 @@ body, byte for byte, and one that missed must miss), a download's hop 1 answered
 or the file on every read (never the 302's empty body stored as a 200), a streamed body, cancellation,
 page walks (a `walkTag` returned is the last storing request's; a `PageWalkStaging` executor holds,
 drops and commits walks by begin order, and keeps a 404's removal; one that does neither passes),
-and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's
+read-your-writes (an update's `Fresh-After` must come back to the SDK and its token reach the next
+read's request once, and a read answered `Freshness: stale` must not be stored), and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's
 own, surfaces that same instance: this checks the SDK you link, not your executor).
 
 ```kotlin

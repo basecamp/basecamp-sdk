@@ -196,6 +196,15 @@ class RequestOptions private constructor(
                     "Request option header $name has a value containing a control character (CR, LF, NUL or another)"
                 )
             }
+            // SPEC §13 "Idempotency Keys": a caller's key is sent exactly as
+            // given, quoted or bare. Refused, on any request before anything is
+            // sent, only when no header can carry it whole.
+            if (name.equals(IdempotencyKeys.HEADER, ignoreCase = true) && !IdempotencyKeys.isSendable(value)) {
+                throw BasecampException.Usage(
+                    "Request option header $name must be 1 to ${IdempotencyKeys.MAX_KEY_LENGTH} printable ASCII " +
+                        "characters (0x20-0x7E)"
+                )
+            }
         }
         // Names are tokens by now, so lowercase() folds ASCII case only.
         headers.keys.groupBy { it.lowercase() }.values.firstOrNull { it.size > 1 }?.let { names ->

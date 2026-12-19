@@ -91,7 +91,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
             "name" to name,
         )
         return request(info, requestOptions, {
-            httpPostBinary("/attachments.json" + qs, data, contentType)
+            httpPostBinary("/attachments.json" + qs, data, contentType, operationName = info.operation)
         }) { body ->
             json.decodeFromString<CreateAttachmentResponseContent>(body)
         }
