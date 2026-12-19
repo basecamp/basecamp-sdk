@@ -35,10 +35,15 @@ final class LoopbackServer: @unchecked Sendable {
 
     enum Reply: Sendable {
         case respond(status: Int, headers: [(String, String)], body: Data)
-        /// Hold the response back for up to this many seconds, then answer 200.
+        /// Hold the response back for up to this many seconds, then answer
+        /// with `status`, `headers` and `body` (by default a 200 of `[]`).
         /// The hold ends early on `stop()`, on `release(path:)`, or when the
         /// client closes the connection, which `closedEarly(path:)` then counts.
-        case hold(seconds: Double)
+        /// Every connection has a thread of its own, so the server answers
+        /// other requests, for any path, while it holds one.
+        case hold(
+            seconds: Double, status: Int = 200, headers: [(String, String)] = [("Content-Type", "application/json")],
+            body: Data = Data("[]".utf8))
     }
 
     let port: UInt16
@@ -144,7 +149,7 @@ final class LoopbackServer: @unchecked Sendable {
         switch handler(request) {
         case .respond(let status, let headers, let body):
             write(connection, status: status, headers: headers, body: body)
-        case .hold(let seconds):
+        case .hold(let seconds, let status, let headers, let body):
             let path = request.path
             let deadline = Date().addingTimeInterval(seconds)
             while Date() < deadline, !isStopped, !lock.withLock({ releasedPaths.contains(path) }) {
@@ -154,7 +159,7 @@ final class LoopbackServer: @unchecked Sendable {
                     return
                 }
             }
-            write(connection, status: 200, headers: [("Content-Type", "application/json")], body: Data("[]".utf8))
+            write(connection, status: status, headers: headers, body: body)
         }
     }
 

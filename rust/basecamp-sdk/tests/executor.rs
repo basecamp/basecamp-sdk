@@ -2103,6 +2103,7 @@ mod conformance {
                 "redirected-read-whole",
                 "streaming-body",
                 "cancellation",
+                "late-304",
                 "errors-pass-through",
             ]
         );
@@ -2273,27 +2274,63 @@ mod conformance {
         Reencodes,
     }
 
+    /// Whether, and how, a [`StoringExecutor`] revalidates what it stored.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Validates {
+        /// It answers from its store and sends no validator.
+        Never,
+        /// A GET that isn't cache-only, network-only included, for an entry stored with an
+        /// `ETag` carries `If-None-Match` for it, and a
+        /// bare 304 refreshes that entry only while it is still the one stored (SPEC §17
+        /// step 2): otherwise it answers from the entry it validated and stores nothing.
+        OnlyWhatItValidated,
+        /// Wrong: a 304 stores the entry its request validated even when a newer one was
+        /// stored since the request went out.
+        Late304Unconditional,
+    }
+
     /// An app executor with a store of its own, keyed by URL, over the default executor,
     /// which follows no redirect. This SDK has no cache-policy value, so the policy is the
     /// request's `Cache-Control`: a GET carrying `only-if-cached` (cacheOnly) is answered
     /// from the store or misses; one carrying `no-cache` (networkOnly) goes to the origin;
-    /// any other is answered from the store when it holds the URL. What it stores is its
-    /// mode's.
+    /// any other is answered from the store when it holds the URL. When it validates, a GET
+    /// that isn't cache-only for an entry with an `ETag`, network-only included, is
+    /// revalidated at the origin instead. What it stores is its mode's.
     struct StoringExecutor {
         inner: basecamp_sdk::DefaultExecutor,
         keeps: Keeps,
+        validates: Validates,
         store: Mutex<std::collections::HashMap<String, ExecutorResponse>>,
         answered: Mutex<Vec<String>>,
+        /// The path of each 304 it answered from its store, and whether that 304 came
+        /// back after a newer entry was stored.
+        revalidated: Mutex<Vec<(String, bool)>>,
     }
 
     impl StoringExecutor {
         fn new(keeps: Keeps) -> Arc<StoringExecutor> {
+            StoringExecutor::validating(keeps, Validates::Never)
+        }
+
+        fn validating(keeps: Keeps, validates: Validates) -> Arc<StoringExecutor> {
             Arc::new(StoringExecutor {
                 inner: default_executor(),
                 keeps,
+                validates,
                 store: Mutex::default(),
                 answered: Mutex::default(),
+                revalidated: Mutex::default(),
             })
+        }
+
+        /// The 304s for `path` it answered: all of them, and those that arrived late.
+        fn revalidations(&self, path: &str) -> (usize, usize) {
+            let revalidated = self.revalidated.lock().unwrap();
+            let of_path = revalidated.iter().filter(|(seen, _)| seen == path);
+            (
+                of_path.clone().count(),
+                of_path.filter(|(_, late)| *late).count(),
+            )
         }
 
         /// How many of the requests for `path` the store answered.
@@ -2317,30 +2354,66 @@ mod conformance {
             .any(|candidate| candidate.trim().eq_ignore_ascii_case(directive))
     }
 
+    fn etag_of(response: &ExecutorResponse) -> Option<String> {
+        response
+            .headers
+            .get("etag")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string)
+    }
+
     #[async_trait]
     impl RequestExecutor for StoringExecutor {
         async fn execute(
             &self,
-            request: ExecutorRequest,
+            mut request: ExecutorRequest,
         ) -> Result<ExecutorResponse, ExecutorError> {
             let get = request.method == basecamp_sdk::http::Method::GET;
             let cache_only = carries(&request, "only-if-cached");
             let network_only = carries(&request, "no-cache");
             let key = request.url.to_string();
-            if get && !network_only {
-                let hit = self.store.lock().unwrap().get(&key).cloned();
-                if let Some(hit) = hit {
-                    self.answered
-                        .lock()
-                        .unwrap()
-                        .push(request.url.path().to_string());
+            let path = request.url.path().to_string();
+            let mut prior = None;
+            let hit = if get {
+                self.store.lock().unwrap().get(&key).cloned()
+            } else {
+                None
+            };
+            match hit {
+                // A validating store revalidates an entry with an ETag, a network-only read
+                // included: it still sends its validator.
+                Some(hit)
+                    if !cache_only
+                        && self.validates != Validates::Never
+                        && etag_of(&hit).is_some() =>
+                {
+                    prior = Some(hit);
+                }
+                Some(hit) if !network_only => {
+                    self.answered.lock().unwrap().push(path);
                     return Ok(hit);
                 }
-                if cache_only {
-                    return Err(ExecutorError::CacheMiss);
-                }
+                None if get && cache_only => return Err(ExecutorError::CacheMiss),
+                _ => {}
+            }
+            let sent = prior.as_ref().and_then(etag_of);
+            if let Some(etag) = &sent {
+                request
+                    .headers
+                    .insert("if-none-match", HeaderValue::from_str(etag).unwrap());
             }
             let answer = self.inner.execute(request).await?;
+            if let (Some(prior), Some(sent)) = (prior, sent)
+                && answer.status == StatusCode::NOT_MODIFIED
+            {
+                let mut store = self.store.lock().unwrap();
+                let current = store.get(&key).and_then(etag_of) == Some(sent);
+                self.revalidated.lock().unwrap().push((path, !current));
+                if current || self.validates == Validates::Late304Unconditional {
+                    store.insert(key, prior.clone());
+                }
+                return Ok(prior);
+            }
             if get {
                 let status = answer.status;
                 let kept = status.is_success() || status.is_redirection();
@@ -2444,6 +2517,98 @@ mod conformance {
             ],
             "{report}"
         );
+    }
+
+    const LATE_PATH: &str = "/late-304/plain.json";
+
+    #[tokio::test]
+    async fn a_store_that_refreshes_only_the_entry_its_304_validated_passes_late_304() {
+        let executor =
+            StoringExecutor::validating(Keeps::WhatTheOriginSent, Validates::OnlyWhatItValidated);
+        let report = executor_conformance::run(executor.clone()).await;
+        assert!(report.passed(), "{report}");
+        // It reached the late 304: read A's, the one 304 for the path, arrived after B
+        // stored version 2.
+        assert_eq!(executor.revalidations(LATE_PATH), (1, 1), "{report}");
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_store_that_writes_a_late_304s_refresh_over_the_newer_entry() {
+        let executor =
+            StoringExecutor::validating(Keeps::WhatTheOriginSent, Validates::Late304Unconditional);
+        let report = executor_conformance::run(executor.clone()).await;
+        let failing: Vec<&str> = report
+            .cases
+            .iter()
+            .filter(|case| !case.passed())
+            .map(|case| case.name)
+            .collect();
+        assert_eq!(failing, ["late-304"], "{report}");
+        assert_eq!(
+            report.case("late-304").unwrap().failures,
+            [
+                "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2"
+            ],
+            "{report}"
+        );
+        assert_eq!(executor.revalidations(LATE_PATH), (1, 1), "{report}");
+    }
+
+    /// Sends one late-304 read at a time, each under a short timeout of its own, over a
+    /// storing executor: a client with one connection and a short read timeout. Held, read
+    /// A times out while B waits behind it; B then stores version 2 before the release.
+    struct OneLateReadAtATime {
+        inner: Arc<StoringExecutor>,
+        connection: tokio::sync::Mutex<()>,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for OneLateReadAtATime {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            if !request.url.path().starts_with("/late-304/") {
+                return self.inner.execute(request).await;
+            }
+            let _connection = self.connection.lock().await;
+            tokio::time::timeout(Duration::from_secs(1), self.inner.execute(request))
+                .await
+                .unwrap_or(Err(ExecutorError::Timeout))
+        }
+    }
+
+    #[tokio::test]
+    async fn an_executor_whose_held_read_times_out_before_the_release_passes_late_304() {
+        let inner =
+            StoringExecutor::validating(Keeps::WhatTheOriginSent, Validates::Late304Unconditional);
+        let executor = OneLateReadAtATime {
+            inner: inner.clone(),
+            connection: tokio::sync::Mutex::new(()),
+        };
+        let report = executor_conformance::run(executor).await;
+        assert!(report.case("late-304").unwrap().passed(), "{report}");
+        // A gave up before the release: no 304 ever reached it, so even the store that
+        // writes a late 304's refresh back unconditionally had none to write.
+        assert_eq!(inner.revalidations(LATE_PATH), (0, 0), "{report}");
+        // B ran once A had given up, and stored version 2: the case got past B.
+        assert_eq!(
+            inner.store_answers(LATE_PATH),
+            2,
+            "the cache-only reads after the first read and after B: {report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_store_that_sends_no_validators_passes_late_304() {
+        let executor = StoringExecutor::new(Keeps::WhatTheOriginSent);
+        let report = executor_conformance::run(executor.clone()).await;
+        assert!(report.case("late-304").unwrap().passed(), "{report}");
+        // Network-only, read A went to the origin with no validator and came back with
+        // version 1: no 304 came back, late or otherwise. Only the cache-only read after the
+        // first read came from the store.
+        assert_eq!(executor.store_answers(LATE_PATH), 1, "{report}");
+        assert_eq!(executor.revalidations(LATE_PATH), (0, 0), "{report}");
     }
 
     /// The waits between a slow-retrying executor's attempts: a read-retry policy like Ktor's

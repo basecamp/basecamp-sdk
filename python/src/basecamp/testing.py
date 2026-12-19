@@ -16,6 +16,11 @@ cases), and returns an :class:`ExecutorConformanceReport`.
 Sync Python has no per-call cancellation, so the sync suite reports the
 ``cancellation`` case as not applicable; the async suite runs it.
 
+``late-304`` holds one read's 304 while a second read of the same URL runs, so
+each suite sends them concurrently: the sync suite from two threads, the async
+suite as two tasks. An executor that stores nothing, sends no validator, or
+doesn't let the second read past the held one passes it.
+
 ``errors-pass-through`` checks the SDK side of the seam: it builds a client on
 the suite's own executor, which raises an error of a type private to the suite,
 and passes only when the call surfaces that same instance, unwrapped. The
@@ -26,7 +31,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import hashlib
+import json
 import selectors
 import socket
 import threading
@@ -68,6 +75,7 @@ CASES = (
     "redirected-read-whole",
     "streaming-body",
     "cancellation",
+    "late-304",
     "errors-pass-through",
 )
 
@@ -138,6 +146,12 @@ _ETAGGED = {
 _STREAM_LENGTH = 1 << 20
 _STREAM_CHUNK = 16 * 1024
 _ECHO_BODY = b"conformance-response-\x00\xff"
+#: The URL late-304 reads (Python has no page walks, so only the half outside one).
+_LATE_PATH = "/late-304/plain.json"
+#: How long late-304 waits for a read to reach the server or come back before it stops waiting.
+_LATE_WAIT_S = 5.0
+#: How long the server holds late-304's reply at most, released or not.
+_LATE_HOLD_S = 30.0
 
 
 @dataclass(frozen=True)
@@ -207,6 +221,28 @@ class _State:
     #: The status every read of error-keeps-stored's resource is answered
     #: with, or None while it answers 200.
     failing_status: int | None = None
+    #: late-304: the version the server answers with, whether the next read
+    #: carrying version 1's ETag is held, and its own hold: cancellation
+    #: leaves ``release`` set.
+    late_version: int = 1
+    late_hold_next: bool = False
+    late_held: threading.Event = field(default_factory=threading.Event)
+    late_release: threading.Event = field(default_factory=threading.Event)
+
+    def late_reset(self) -> None:
+        with self.lock:
+            self.late_version = 1
+            self.late_hold_next = False
+        self.late_held.clear()
+        self.late_release.clear()
+
+    def late_arm(self, armed: bool) -> None:
+        with self.lock:
+            self.late_hold_next = armed
+
+    def late_answer(self, version: int) -> None:
+        with self.lock:
+            self.late_version = version
 
     def hit(self, path: str, if_none_match: str | None = None, *, only_if_cached: bool = False) -> None:
         with self.lock:
@@ -335,6 +371,9 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                     {"Content-Type": "application/json"},
                 )
                 return
+            if path == _LATE_PATH:
+                self._late_reply()
+                return
             if path.startswith("/once/"):
                 self._reply(503, b'{"error": "unavailable"}', {"Content-Type": "application/json"})
                 return
@@ -366,6 +405,29 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 self._status_reply(code)
                 return
             self._reply(404, b'{"error": "no such conformance route"}', {"Content-Type": "application/json"})
+
+        def _late_reply(self) -> None:
+            """late-304: the read carrying version 1's ETag while armed is held
+            until released, then answered with a bare 304 for version 1; any
+            other is answered 304 to the current version's ETag, else 200."""
+            validator = (self.headers.get("If-None-Match") or "").strip()
+            with state.lock:
+                hold = state.late_hold_next and validator == _late_etag(1)
+                if hold:
+                    state.late_hold_next = False
+                version = state.late_version
+            if hold:
+                state.late_held.set()
+                state.late_release.wait(_LATE_HOLD_S)
+                # The client may have gone (an abandoned read): nothing to answer.
+                with contextlib.suppress(OSError):
+                    self._reply(304, b"", {"ETag": _late_etag(1)})
+                return
+            if validator == _late_etag(version):
+                self._reply(304, b"", {"ETag": _late_etag(version)})
+                return
+            body = f'{{"fetched": {version}}}'.encode()
+            self._reply(200, body, {"Content-Type": "application/json", "ETag": _late_etag(version)})
 
         def _status_reply(self, code: int) -> None:
             headers = {"Content-Type": "application/json"}
@@ -406,6 +468,10 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
+def _late_etag(version: int) -> str:
+    return f'"late-304-{version}"'
+
+
 def _status_for(path: str) -> int | None:
     for prefix in ("/status/", f"/{_ACCOUNT}/projects/"):
         if path.startswith(prefix):
@@ -432,6 +498,7 @@ class _Server:
 
     def __exit__(self, *exc: Any) -> None:
         self.state.release.set()
+        self.state.late_release.set()
         self._httpd.shutdown()
         self._httpd.server_close()
 
@@ -950,6 +1017,113 @@ def _download_read_failures(request_url: str, read: int, answer: object, error: 
     return [f"{label}: returned {status}, not the redirect or the file"]
 
 
+# late-304: a 304 that arrives after a newer response was stored refreshes
+# only the entry its own request validated (SPEC section 13, "Page walks";
+# section 17 step 2), never writing the older entry back over the newer one.
+# A plain GET stores version 1; read A, a network-only GET (so a store with a
+# fresh entry still puts it on the wire), goes out carrying If-None-Match for
+# it, and the server holds its reply; meanwhile read B, a network-only GET
+# too, is answered 200 with version 2 under another ETag; then A is answered
+# with a bare 304. A must come back 2xx, and a cache-only read
+# must answer version 2. Python has no page walks, so only the half outside
+# one runs.
+
+_LATE_LABEL = "outside a walk"
+
+#: What a cache-only read of late-304's URL came back with: ("hit", version),
+#: ("miss", "") or ("other", what happened).
+_LateRead = tuple[str, str]
+
+
+def _late_get(base: str, cache_control: str | None = None) -> ExecutorRequest:
+    """A GET of late-304's URL: plain, or with a cache policy as a client call carries one."""
+    if cache_control is None:
+        return _get(base, _LATE_PATH)
+    options = RequestOptions(headers={"Cache-Control": cache_control})
+    return dataclasses.replace(_get(base, _LATE_PATH, {"Cache-Control": cache_control}), request_options=options)
+
+
+def _late_read(answer: object, error: BaseException | None) -> _LateRead:
+    if isinstance(error, ExecutorCacheMiss):
+        return ("miss", "")
+    if error is not None:
+        return ("other", f"raised {error!r}")
+    if not isinstance(answer, ExecutorResponse):
+        return ("other", f"returned {type(answer).__name__}")
+    if answer.status == 504:
+        return ("miss", "")
+    if not 200 <= answer.status <= 299:
+        return ("other", f"came back {answer.status}")
+    try:
+        fetched = json.loads(bytes(answer.body or b"")).get("fetched")
+    except (ValueError, TypeError, AttributeError):
+        fetched = None
+    return ("hit", "unknown" if fetched is None else str(fetched))
+
+
+def _late_stores(read: _LateRead) -> bool:
+    """Whether the cache-only read after the first read hit: a miss means it stores nothing."""
+    kind, what = read
+    if kind == "other":
+        raise _Failed(f"{_LATE_LABEL}: the cache-only read after the first read {what}")
+    return kind == "hit"
+
+
+def _late_answer_failures(answer: object, error: BaseException | None) -> list[str]:
+    """Read A, answered 304 once a newer 200 was stored, must come back 2xx."""
+    prefix = f"{_LATE_LABEL}: read A, answered 304 after a newer 200 was stored, came back"
+    if error is not None:
+        return [f"{prefix} as {error!r}"]
+    if not isinstance(answer, ExecutorResponse):
+        return [f"{prefix} as {type(answer).__name__}"]
+    if not 200 <= answer.status <= 299:
+        return [f"{prefix} with {answer.status}"]
+    return []
+
+
+def _late_after_failures(read: _LateRead) -> list[str]:
+    if read == ("hit", "2"):
+        return []
+    kind, what = read
+    described = "missed" if kind == "miss" else what if kind == "other" else f"answered version {what}"
+    return [f"{_LATE_LABEL}: after a 304 for version 1 arrived late, the cache-only read {described}, not version 2"]
+
+
+def _late_neither() -> str:
+    return f"{_LATE_LABEL}: read A neither reached the server nor came back within {int(_LATE_WAIT_S * 1000)}ms"
+
+
+def _late_unanswered() -> str:
+    return (
+        f"{_LATE_LABEL}: read A, answered 304 after a newer 200 was stored, "
+        f"did not come back within {int(_LATE_WAIT_S * 1000)}ms"
+    )
+
+
+class _InThread:
+    """A sync executor call on a daemon thread of its own, its outcome kept."""
+
+    def __init__(self, call: Callable[[], object]) -> None:
+        self.answer: object = None
+        self.error: BaseException | None = None
+        self.done = threading.Event()
+        threading.Thread(target=self._run, args=(call,), daemon=True).start()
+
+    def _run(self, call: Callable[[], object]) -> None:
+        try:
+            self.answer = call()
+        except Exception as e:  # noqa: BLE001 - the case judges whatever came back
+            self.error = e
+        finally:
+            self.done.set()
+
+
+def _retrieved(task: asyncio.Future[Any]) -> None:
+    """Retrieve a finished task's outcome, so asyncio never reports it unretrieved."""
+    if not task.cancelled():
+        task.exception()
+
+
 def _run(name: str, fn: Callable[[], None]) -> CaseResult:
     try:
         fn()
@@ -1170,6 +1344,56 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 surfaced = e
             _check_passed_through(thrown, surfaced)
 
+        def late_304() -> None:
+            state.late_reset()
+
+            def cached() -> _LateRead:
+                try:
+                    return _late_read(executor.execute(_late_get(base, "only-if-cached")), None)
+                except Exception as e:  # noqa: BLE001
+                    return _late_read(None, e)
+
+            # Version 1, stored by a plain read.
+            executor.execute(_late_get(base))
+            if not _late_stores(cached()):
+                return  # it stores nothing: no store to overwrite
+            a: _InThread | None = None
+            try:
+                # A: the read whose 304 arrives late, sent from a thread of its own.
+                state.late_arm(True)
+                a = _InThread(lambda: executor.execute(_late_get(base, "no-cache")))
+                deadline = time.monotonic() + _LATE_WAIT_S
+                while not (state.late_held.is_set() or a.done.is_set()) and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                state.late_arm(False)
+                if not state.late_held.is_set():
+                    _check(a.done.is_set(), _late_neither())
+                    return  # it sent no If-None-Match for version 1: nothing comes back late
+
+                # B: version 2, under another ETag, stored while A's 304 is held.
+                state.late_answer(2)
+                b = _InThread(lambda: executor.execute(_late_get(base, "no-cache")))
+                if not b.done.wait(_LATE_WAIT_S):
+                    # B waits on A (one connection, or coalesced reads): no newer entry can land first.
+                    state.late_release.set()
+                    b.done.wait(_LATE_WAIT_S)
+                    return
+                if cached() != ("hit", "2"):
+                    return  # B's 200 was not stored: nothing newer for A's 304 to overwrite
+                if a.done.is_set():
+                    return  # A ended before its reply (its own timeout): no 304 comes back late
+
+                state.late_release.set()
+                _check(a.done.wait(_LATE_WAIT_S), _late_unanswered())
+                failures = _late_answer_failures(a.answer, a.error)
+                failures += _late_after_failures(cached())
+                _check_none(failures)
+            finally:
+                state.late_arm(False)
+                state.late_release.set()
+                if a is not None:
+                    a.done.wait(_LATE_WAIT_S)
+
         results.append(
             CaseResult(
                 "cancellation",
@@ -1177,6 +1401,7 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 "sync Python has no per-call cancellation; run_executor_conformance_async runs this case",
             )
         )
+        results.append(_run("late-304", late_304))
         results.append(_run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))
 
@@ -1439,7 +1664,69 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 surfaced = e
             _check_passed_through(thrown, surfaced)
 
+        async def late_304() -> None:
+            state.late_reset()
+
+            async def cached() -> _LateRead:
+                try:
+                    return _late_read(await executor.execute(_late_get(base, "only-if-cached")), None)
+                except Exception as e:  # noqa: BLE001
+                    return _late_read(None, e)
+
+            # Version 1, stored by a plain read.
+            await executor.execute(_late_get(base))
+            if not _late_stores(await cached()):
+                return  # it stores nothing: no store to overwrite
+            a: asyncio.Future[Any] | None = None
+            b: asyncio.Future[Any] | None = None
+            try:
+                # A: the read whose 304 arrives late, a task of its own.
+                state.late_arm(True)
+                a = asyncio.ensure_future(executor.execute(_late_get(base, "no-cache")))
+                a.add_done_callback(_retrieved)
+                deadline = time.monotonic() + _LATE_WAIT_S
+                while not (state.late_held.is_set() or a.done()) and time.monotonic() < deadline:
+                    await asyncio.sleep(0.01)
+                state.late_arm(False)
+                if not state.late_held.is_set():
+                    _check(a.done(), _late_neither())
+                    return  # it sent no If-None-Match for version 1: nothing comes back late
+
+                # B: version 2, under another ETag, stored while A's 304 is held.
+                state.late_answer(2)
+                b = asyncio.ensure_future(executor.execute(_late_get(base, "no-cache")))
+                b.add_done_callback(_retrieved)
+                done, _ = await asyncio.wait({b}, timeout=_LATE_WAIT_S)
+                if not done:
+                    # B waits on A (one connection, or coalesced reads): no newer entry can land first.
+                    state.late_release.set()
+                    await asyncio.wait({a, b}, timeout=_LATE_WAIT_S)
+                    return
+                if await cached() != ("hit", "2"):
+                    return  # B's 200 was not stored: nothing newer for A's 304 to overwrite
+                if a.done():
+                    return  # A ended before its reply (its own timeout): no 304 comes back late
+
+                state.late_release.set()
+                done, _ = await asyncio.wait({a}, timeout=_LATE_WAIT_S)
+                _check(bool(done), _late_unanswered())
+                if a.cancelled():
+                    failures = _late_answer_failures(None, asyncio.CancelledError())
+                else:
+                    failures = _late_answer_failures(a.result() if a.exception() is None else None, a.exception())
+                failures += _late_after_failures(await cached())
+                _check_none(failures)
+            finally:
+                state.late_arm(False)
+                state.late_release.set()
+                left = {t for t in (a, b) if t is not None and not t.done()}
+                if left:
+                    await asyncio.wait(left, timeout=_LATE_WAIT_S)
+                for task in left:
+                    task.cancel()  # no call outlives the case
+
         results.append(await run("cancellation", cancellation))
+        results.append(await run("late-304", late_304))
         results.append(await run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))
 

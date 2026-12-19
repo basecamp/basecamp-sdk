@@ -40,6 +40,7 @@ func TestExecutorConformance_DefaultExecutor(t *testing.T) {
 		executortest.CaseRedirectedReadWhole,
 		executortest.CaseStreamingBody,
 		executortest.CaseCancellation,
+		executortest.CaseLate304,
 		executortest.CaseErrorsPassThrough,
 	}
 	names := make([]string, 0, len(report.Cases))
@@ -194,12 +195,22 @@ func (boastingExecutor) SupportsUploadProgress() bool { return true }
 
 // etagCachingExecutor keeps each GET's 200 and revalidates it with
 // If-None-Match; resolve says whether it turns a 304 into the stored 200.
+// A resolved 304 refreshes the entry it validated, and only while that entry
+// is still the one stored (SPEC §17 step 2).
 type etagCachingExecutor struct {
 	inner   basecamp.Executor
 	resolve bool
-	mu      sync.Mutex
-	stored  map[string]stored200
-	sentINM int
+	// answersCacheOnly answers a cacheOnly GET from the store, or misses,
+	// without sending it.
+	answersCacheOnly bool
+	// late304Unconditional (wrong) stores a resolved 304's refresh even when
+	// a newer entry was stored since its request went out.
+	late304Unconditional bool
+	mu                   sync.Mutex
+	stored               map[string]stored200
+	sentINM              int
+	// revalidated counts the 304s resolved to a stored 200, by path.
+	revalidated map[string]int
 }
 
 type stored200 struct {
@@ -215,6 +226,12 @@ func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.Executo
 	x.mu.Lock()
 	entry, ok := x.stored[key]
 	x.mu.Unlock()
+	if x.answersCacheOnly && req.RequestOptions.CachePolicy == basecamp.CachePolicyCacheOnly {
+		if !ok {
+			return nil, basecamp.ErrCacheMiss
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: entry.header.Clone(), Body: io.NopCloser(bytes.NewReader(entry.body))}, nil
+	}
 	clone := *req
 	clone.Header = req.Header.Clone()
 	if ok {
@@ -230,6 +247,17 @@ func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.Executo
 	switch {
 	case resp.StatusCode == http.StatusNotModified && ok && x.resolve:
 		_ = resp.Body.Close()
+		x.mu.Lock()
+		if x.revalidated == nil {
+			x.revalidated = map[string]int{}
+		}
+		x.revalidated[req.URL.Path]++
+		// The refresh goes over the entry this 304 validated, never over
+		// one stored since its request went out.
+		if live, still := x.stored[key]; x.late304Unconditional || (still && live.header.Get("ETag") == entry.header.Get("ETag")) {
+			x.stored[key] = entry
+		}
+		x.mu.Unlock()
 		return &http.Response{StatusCode: http.StatusOK, Header: entry.header.Clone(), Body: io.NopCloser(bytes.NewReader(entry.body))}, nil
 	case resp.StatusCode == http.StatusOK && resp.Header.Get("ETag") != "":
 		body, err := io.ReadAll(resp.Body)
@@ -286,6 +314,167 @@ func TestExecutorConformance_Revalidation(t *testing.T) {
 		t.Fatalf("an executor handing back its raw 304 passed revalidation:\n%s", r.String())
 	}
 	t.Log(c.Failures)
+}
+
+// late304Path is the URL the late-304 case reads.
+const late304Path = "/late-304/plain.json"
+
+// late304Case runs every case against e and returns late-304's result.
+func late304Case(t *testing.T, e basecamp.Executor) (executortest.CaseResult, executortest.Report) {
+	t.Helper()
+	report := executortest.Check(e)
+	c, ok := report.Case(executortest.CaseLate304)
+	if !ok {
+		t.Fatalf("no late-304 case:\n%s", report.String())
+	}
+	return c, report
+}
+
+// notModifiedCounter is a transport that counts the 304s the origin sent
+// for one path.
+type notModifiedCounter struct {
+	path string
+	mu   sync.Mutex
+	n    int
+}
+
+func (x *notModifiedCounter) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && resp.StatusCode == http.StatusNotModified && r.URL.Path == x.path {
+		x.mu.Lock()
+		x.n++
+		x.mu.Unlock()
+	}
+	return resp, err
+}
+
+func (x *notModifiedCounter) count() int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.n
+}
+
+// oneAtATime sends one request at a time, each networkOnly read with a
+// short timeout of its own: a held read gives up while the next waits behind
+// it, as an app's single connection with a read timeout would.
+type oneAtATime struct {
+	inner   basecamp.Executor
+	timeout time.Duration
+	mu      sync.Mutex
+}
+
+func (x *oneAtATime) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	if req.RequestOptions.CachePolicy == basecamp.CachePolicyCacheOnly {
+		return x.inner.Execute(ctx, req)
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if req.RequestOptions.CachePolicy == basecamp.CachePolicyNetworkOnly {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, x.timeout)
+		defer cancel()
+	}
+	resp, err := x.inner.Execute(ctx, req)
+	if err != nil || resp.Body == nil {
+		return resp, err
+	}
+	// Read whole while the timeout still holds, so the body outlives it.
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	return resp, nil
+}
+
+func TestExecutorConformance_Late304(t *testing.T) {
+	t.Run("a store that refreshes only the entry its 304 validated passes, having reached the late 304", func(t *testing.T) {
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true}
+		c, report := late304Case(t, store)
+		if !c.Passed {
+			t.Fatalf("late-304 failed:\n%s", report.String())
+		}
+		if !report.Passed() {
+			t.Fatalf("the store failed another case:\n%s", report.String())
+		}
+		if n := store.revalidated[late304Path]; n != 1 {
+			t.Fatalf("the store resolved %d 304s for %s, want 1: the late one", n, late304Path)
+		}
+	})
+
+	t.Run("the same store writing a late 304's refresh back over the newer entry fails", func(t *testing.T) {
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true, late304Unconditional: true}
+		c, report := late304Case(t, store)
+		want := []string{"outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2"}
+		if c.Passed || !slices.Equal(c.Failures, want) {
+			t.Fatalf("late-304 failures %q, want %q:\n%s", c.Failures, want, report.String())
+		}
+		if n := store.revalidated[late304Path]; n != 1 {
+			t.Fatalf("the store resolved %d 304s for %s, want 1", n, late304Path)
+		}
+	})
+
+	t.Run("a store whose held read times out before the release passes: no 304 reaches it", func(t *testing.T) {
+		// A gives up while B waits behind it; B then stores version 2 before
+		// the release. The knob is on: had a 304 reached A, it would fail.
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true, late304Unconditional: true}
+		c, report := late304Case(t, &oneAtATime{inner: store, timeout: 500 * time.Millisecond})
+		if !c.Passed {
+			t.Fatalf("late-304 failed:\n%s", report.String())
+		}
+		if n := store.revalidated[late304Path]; n != 0 {
+			t.Fatalf("the store resolved %d 304s for %s, want 0: A ended before the release", n, late304Path)
+		}
+		// B stored version 2 while A was out: the case went past B, to A.
+		var newer bool
+		for key, entry := range store.stored {
+			newer = newer || (strings.HasSuffix(key, late304Path) && string(entry.body) == `{"fetched":2}`)
+		}
+		if !newer {
+			t.Fatalf("B never stored version 2, so the case never reached the release")
+		}
+	})
+
+	t.Run("a store that sends no validators passes: read A comes back without a 304", func(t *testing.T) {
+		store := &storingExecutor{mode: keepsWhatTheOriginSent}
+		if c, report := late304Case(t, store); !c.Passed {
+			t.Fatalf("late-304 failed:\n%s", report.String())
+		}
+		// Only the cache-only read after version 1: read A, networkOnly,
+		// went to the origin with no validator and came back a 200.
+		if n := store.storeAnswers(late304Path); n != 1 {
+			t.Fatalf("the store answered %d reads of %s, want 1", n, late304Path)
+		}
+	})
+
+	t.Run("an executor that stores nothing passes", func(t *testing.T) {
+		for name, e := range map[string]basecamp.Executor{"default": defaultExecutor(), "pass-through": passThroughExecutor{}} {
+			if c, report := late304Case(t, e); !c.Passed {
+				t.Fatalf("%s: late-304 failed:\n%s", name, report.String())
+			}
+		}
+	})
+
+	t.Run("the default executor with its ETag cache passes, having reached the late 304", func(t *testing.T) {
+		origin := &notModifiedCounter{path: late304Path}
+		executor := &cacheOnlyRecorder{inner: basecamp.NewDefaultExecutor(&basecamp.Config{BaseURL: "https://3.basecampapi.com"},
+			&basecamp.StaticTokenProvider{Token: "conformance"},
+			basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond),
+			basecamp.WithCache(basecamp.NewCache(t.TempDir())), basecamp.WithTransport(origin))}
+		if c, report := late304Case(t, executor); !c.Passed {
+			t.Fatalf("late-304 failed:\n%s", report.String())
+		}
+		// The held reply, released as a 304, is the only one the origin sent.
+		if n := origin.count(); n != 1 {
+			t.Fatalf("the origin sent %d 304s for %s, want 1: the late one", n, late304Path)
+		}
+		// Version 1 after the first read, version 2 before and after the late
+		// 304: all three from the store.
+		if got := executor.statuses(late304Path); !slices.Equal(got, []int{200, 200, 200}) {
+			t.Fatalf("cache-only reads answered %v, want the store's 200 three times", got)
+		}
+	})
 }
 
 func TestExecutorConformance_AllowedVariations(t *testing.T) {

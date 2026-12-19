@@ -1140,7 +1140,7 @@ class ExecutorTest < Minitest::Test
     assert report.passed?, report.to_s
     assert_equal %w[
       sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
-      error-keeps-stored redirected-read-whole streaming-body cancellation errors-pass-through
+      error-keeps-stored redirected-read-whole streaming-body cancellation late-304 errors-pass-through
     ], report.results.map(&:name)
   end
 
@@ -1316,12 +1316,22 @@ class ExecutorTest < Minitest::Test
   # - :stores_every_status (wrong) keeps whatever came back, a 5xx included;
   # - :drops_on_error (wrong) removes the entry on anything but a 2xx or 3xx;
   # - :keeps_redirects_as_200 (wrong) keeps a 3xx as a 200 with its empty body.
+  #
+  # validates: instead of answering a plain GET from the store, sends every
+  # GET that goes out with If-None-Match for the stored entry's ETag, and
+  # answers a 304 with that entry. A 304 refreshes the entry it validated
+  # only while that entry is still the one stored (SPEC §17 step 2);
+  # late_304_unconditional (wrong) writes it back regardless, over any newer
+  # entry stored since the request went out.
   class StoringExecutor
-    def initialize(mode)
+    def initialize(mode, validates: false, late_304_unconditional: false, wire: NetHttpExecutor.new)
       @mode = mode
-      @wire = NetHttpExecutor.new
+      @validates = validates
+      @late_304_unconditional = late_304_unconditional
+      @wire = wire
       @store = {}
       @answered = []
+      @revalidated = 0
       @mutex = Mutex.new
     end
 
@@ -1330,21 +1340,47 @@ class ExecutorTest < Minitest::Test
       @mutex.synchronize { @answered.count(path) }
     end
 
+    # How many 304s answered a validator it sent.
+    def revalidated
+      @mutex.synchronize { @revalidated }
+    end
+
     def call(request)
       directives = request.header("Cache-Control").to_s.split(",").map { |directive| directive.strip.downcase }
       get = request.method == "GET"
-      hit = get && !directives.include?("no-cache") ? @mutex.synchronize { @store[request.url] } : nil
-      if hit
+      prior = get ? @mutex.synchronize { @store[request.url] } : nil
+      cache_only = directives.include?("only-if-cached")
+      if prior && (cache_only || !(@validates || directives.include?("no-cache")))
         @mutex.synchronize { @answered << URI(request.url).path }
-        hit
-      elsif get && directives.include?("only-if-cached")
+        prior
+      elsif get && cache_only
         raise Basecamp::Executor::CacheMiss
       else
-        @wire.call(request).tap { |response| @mutex.synchronize { keep(request.url, response) } if get }
+        etag = @validates && prior ? etag_of(prior) : nil
+        sent = etag ? request.with(headers: request.headers.merge("If-None-Match" => etag)) : request
+        response = @wire.call(sent)
+        if response.status == 304 && etag
+          @mutex.synchronize { refresh(request.url, prior, etag) }
+          prior
+        else
+          response.tap { @mutex.synchronize { keep(request.url, response) } if get }
+        end
       end
     end
 
     private
+
+    def etag_of(response)
+      response.headers&.find { |name, _| name.to_s.casecmp?("ETag") }&.last
+    end
+
+    # A bare 304 refreshes the entry it validated; otherwise it answers from
+    # that entry and stores nothing.
+    def refresh(url, prior, etag)
+      @revalidated += 1
+      live = @store[url]
+      @store[url] = prior if @late_304_unconditional || (live && etag_of(live) == etag)
+    end
 
     def keep(url, response)
       kept = response.status.between?(200, 399)
@@ -2056,7 +2092,9 @@ class ExecutorTest < Minitest::Test
   # +extra_user_agent+ makes it the broken one: it appends a second
   # User-Agent where it should set the request's.
   class NetHttpExecutor
-    def initialize(extra_user_agent: false, app_user_agent: nil, reports_progress: true, declares_progress: false)
+    def initialize(extra_user_agent: false, app_user_agent: nil, reports_progress: true, declares_progress: false,
+      read_timeout: nil)
+      @read_timeout = read_timeout
       @extra_user_agent = extra_user_agent
       @app_user_agent = app_user_agent
       @reports_progress = reports_progress
@@ -2075,7 +2113,9 @@ class ExecutorTest < Minitest::Test
       wire.add_field("User-Agent", "app-stack/1.0") if @extra_user_agent
       wire["User-Agent"] = "#{@app_user_agent} #{request.header("User-Agent")}" if @app_user_agent
       stream = attach_body(wire, request.body)
-      response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(wire) }
+      # Net::HTTP resends an idempotent request once after a read timeout.
+      options = @read_timeout ? { read_timeout: @read_timeout, max_retries: 0 } : {}
+      response = Net::HTTP.start(uri.host, uri.port, **options) { |http| http.request(wire) }
       Basecamp::ExecutorResponse.new(status: response.code.to_i, headers: response.to_hash.transform_values(&:first),
         body: response.body.to_s, url: request.url)
     ensure
@@ -2371,8 +2411,94 @@ class ExecutorTest < Minitest::Test
     assert_match(/probe 2 .*expected the stored 200/, report["revalidation"].message)
   end
 
-  def test_errors_pass_through_runs_after_cancellation_and_never_calls_the_apps_executor
-    assert_equal %w[cancellation errors-pass-through], Basecamp::ExecutorConformance::CASES.last(2)
+  # --- late-304 (SPEC §13 "Page walks", §17 step 2) -------------------------
+
+  LATE_304_FAILURE = "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered " \
+    "version 1, not version 2"
+
+  def test_late_304_runs_after_cancellation_before_errors_pass_through
+    assert_equal %w[cancellation late-304 errors-pass-through], Basecamp::ExecutorConformance::CASES.last(3)
+  end
+
+  def test_a_store_that_refreshes_only_the_entry_its_304_validated_passes_late_304
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent, validates: true)
+    sent = Queue.new
+    recording = lambda do |request|
+      sent << request.header("Cache-Control")
+      executor.call(request)
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(recording, cases: %w[late-304]) }
+
+    assert report.passed?, report.to_s
+    assert_equal 1, executor.revalidated, "read A's held 304 reached the store"
+    # First read, cache-only, A, B (sent only once A was held), cache-only
+    # with version 2 stored, cache-only after A's late 304.
+    assert_equal [ nil, "only-if-cached", "no-cache", "no-cache", "only-if-cached", "only-if-cached" ],
+      Array.new(sent.size) { sent.pop }
+  end
+
+  def test_a_store_that_writes_a_late_304s_refresh_over_the_newer_entry_fails_late_304
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent, validates: true, late_304_unconditional: true)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[late-304]) }
+
+    assert_equal [ "late-304" ], report.failures.map(&:name)
+    assert_equal LATE_304_FAILURE, report["late-304"].message
+    assert_equal 1, executor.revalidated
+  end
+
+  # A gives up (a 1 s read timeout) while B waits behind it on the one
+  # connection; B then stores version 2 before the release, but no 304 ever
+  # reaches A. Even the knob that writes a late 304 back passes.
+  def test_an_executor_whose_held_read_times_out_before_the_release_passes_late_304
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent, validates: true, late_304_unconditional: true,
+      wire: NetHttpExecutor.new(read_timeout: 1))
+    connection = Mutex.new
+    one_at_a_time = ->(request) { connection.synchronize { executor.call(request) } }
+    report = with_loopback { Basecamp::ExecutorConformance.run(one_at_a_time, cases: %w[late-304]) }
+
+    assert report.passed?, report.to_s
+    assert_equal 0, executor.revalidated
+  end
+
+  def test_a_store_that_sends_no_validators_passes_late_304
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[late-304]) }
+
+    assert report.passed?, report.to_s
+    assert_equal 0, executor.revalidated
+    assert_equal 1, executor.store_answers(Basecamp::ExecutorConformance::LATE_PATH),
+      "only the cache-only read came from the store; read A, network-only, went out without a validator"
+  end
+
+  # The default executor keeps no store: the cache-only read after the
+  # first read misses, so read A is never sent.
+  def test_the_default_executor_passes_late_304_storing_nothing
+    executor = default_executor
+    sent = []
+    recording = ->(request) { executor.call(request).tap { sent << request.header("Cache-Control") } }
+    report = with_loopback { Basecamp::ExecutorConformance.run(recording, cases: %w[late-304]) }
+
+    assert report.passed?, report.to_s
+    assert_equal [ nil, "only-if-cached" ], sent
+  end
+
+  def test_late_304_fails_when_read_a_never_comes_back
+    report = with_loopback do
+      executor = StoringExecutor.new(:keeps_what_the_origin_sent)
+      # Read A, the first network-only read, never returns.
+      stuck = lambda do |request|
+        sleep if request.header("Cache-Control") == "no-cache"
+        executor.call(request)
+      end
+      Basecamp::ExecutorConformance.run(stuck, cases: %w[late-304], case_timeout: 15)
+    end
+
+    assert_equal "outside a walk: read A neither reached the server nor came back within 5s",
+      report["late-304"].message
+  end
+
+  def test_errors_pass_through_runs_after_late_304_and_never_calls_the_apps_executor
+    assert_equal %w[late-304 errors-pass-through], Basecamp::ExecutorConformance::CASES.last(2)
     executor = FakeExecutor.new
     report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[errors-pass-through]) }
 

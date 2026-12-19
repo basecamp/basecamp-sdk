@@ -30,7 +30,7 @@ module Basecamp
     # The case names, in the order they run.
     CASES = %w[
       sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
-      error-keeps-stored redirected-read-whole streaming-body cancellation errors-pass-through
+      error-keeps-stored redirected-read-whole streaming-body cancellation late-304 errors-pass-through
     ].freeze
 
     # One case's outcome.
@@ -115,6 +115,9 @@ module Basecamp
     # How long the cancellation case waits for the held request to arrive,
     # and for the cancelled call to return.
     ARRIVAL_LIMIT = 5
+    # The URL late-304 reads, and the ETag of each version of it.
+    LATE_PATH = "/late-304/plain.json"
+    LATE_ETAGS = { 1 => %("late-304-1"), 2 => %("late-304-2") }.freeze
 
     # The cancellation case's own: like Timeout.timeout's, not a StandardError.
     class Cancelled < Exception # rubocop:disable Lint/InheritException -- a cancellation, not an error
@@ -509,6 +512,77 @@ module Basecamp
           "one running detached)")
       end
 
+      # A 304 that arrives after a newer response was stored refreshes only
+      # the entry its own request validated (SPEC §13 "Page walks", §17 step
+      # 2): it never writes the older entry back over the newer one. Read A,
+      # network-only (Cache-Control: no-cache) so that a store with a fresh
+      # entry still sends it, goes out carrying If-None-Match for version 1,
+      # and the server holds it; meanwhile read B, network-only too, stores
+      # version 2 under another ETag; then A is answered with a bare 304. A must come back 2xx, and a
+      # cache-only read must still answer version 2. An executor that stores
+      # nothing, sends no validator, or never lets B past the held A passes.
+      # This SDK has no page walks, so the case runs outside any walk alone.
+      def late_304
+        label = "outside a walk"
+        failures = []
+        @server.late_version = 1
+        # Version 1, stored by a plain read.
+        @executor.call(request("GET", LATE_PATH, headers: late_headers))
+        stored = late_read
+        check(stored.first != :other, "#{label}: the cache-only read after the first read #{stored.last}")
+        late_revalidated(label, failures) if stored.first == :hit
+        check(failures.empty?, failures.join("; "))
+      ensure
+        @server.hold_next_late = false
+        @server.release_late
+      end
+
+      # The rest of late-304, for an executor that stored version 1: A held,
+      # B stored, A released. A is ended, released or not, before it returns.
+      def late_revalidated(label, failures)
+        @server.hold_next_late = true
+        a = Thread.new { capture { @executor.call(request("GET", LATE_PATH, headers: late_headers(no_cache: true))) } }
+        within(ARRIVAL_LIMIT) { @server.late_held? || !a.alive? }
+        held = @server.late_held?
+        @server.hold_next_late = false
+        check(held || !a.alive?, "#{label}: read A neither reached the server nor came back within #{ARRIVAL_LIMIT}s")
+        # Unheld, A came back first: it sent no If-None-Match for version 1,
+        # so nothing comes back late.
+        late_overtaken(label, failures, a) if held
+      ensure
+        @server.release_late
+        a&.kill unless a&.join(ARRIVAL_LIMIT)
+      end
+
+      # B stores version 2 while A is held, then A's 304 is released. B is
+      # ended, released or not, before it returns.
+      def late_overtaken(label, failures, a)
+        @server.late_version = 2
+        b = Thread.new { capture { @executor.call(request("GET", LATE_PATH, headers: late_headers(no_cache: true))) } }
+        # B waits on A (one connection, or coalesced reads): no newer entry
+        # can land first. Or B's 200 was not stored: nothing newer for A's
+        # 304 to overwrite. Either way it passes.
+        newer = b.join(ARRIVAL_LIMIT) ? late_read : nil
+        # A that already ended (its own timeout, say, while B waited behind
+        # it) gets no reply at all, so nothing can come back late: it passes.
+        pending = a.alive?
+        @server.release_late
+        answered = a.join(ARRIVAL_LIMIT) ? a.value : :still_running
+        if pending && newer == [ :hit, 2 ]
+          status = answered.is_a?(Exception) || answered == :still_running ? nil : status_of(answered)
+          unless status.is_a?(Integer) && status.between?(200, 299)
+            failures << "#{label}: read A, answered 304 after a newer 200 was stored, came back " \
+              "#{status ? "with #{status}" : "as #{answered == :still_running ? "nothing" : describe(answered)}"}"
+          end
+          after = late_read
+          failures << "#{label}: after a 304 for version 1 arrived late, the cache-only read " \
+            "#{describe_late(after)}, not version 2" if after != [ :hit, 2 ]
+        end
+      ensure
+        @server.release_late
+        b&.kill unless b&.join(ARRIVAL_LIMIT)
+      end
+
       # The SDK side of the seam (SPEC §13 "The executor's own errors are the
       # app's"): a client on an executor that raises an error of the suite's
       # own type surfaces that same instance, not wrapped, copied or
@@ -546,6 +620,45 @@ module Basecamp
           check(status_of(response) == 200 && response.body.to_s == PROBED_BODY,
             "probe #{number} came back not_modified as #{describe(response)} with body " \
             "#{response.body.to_s[0, 80].inspect}, expected the stored 200 with #{PROBED_BODY.inspect}")
+        end
+      end
+
+      # A late-304 read's headers, as the SDK's reads carry them; no-cache
+      # for a network-only read.
+      def late_headers(no_cache: false, only_if_cached: false)
+        headers = { "User-Agent" => Http::USER_AGENT, "Accept" => "application/json" }
+        headers["Cache-Control"] = "no-cache" if no_cache
+        headers["Cache-Control"] = "only-if-cached" if only_if_cached
+        headers
+      end
+
+      # A cache-only read of late-304's resource: [:hit, version] (nil when
+      # the body names none), [:miss] on CacheMiss or a 504, or [:other, what
+      # came back].
+      def late_read
+        response = @executor.call(request("GET", LATE_PATH, headers: late_headers(only_if_cached: true)))
+        status = status_of(response)
+        if status == 504
+          [ :miss ]
+        elsif status.is_a?(Integer) && status.between?(200, 299)
+          fetched = JSON.parse(response.body.to_s)
+          [ :hit, fetched.is_a?(Hash) ? fetched["fetched"] : nil ]
+        else
+          [ :other, "came back as #{describe(response)}" ]
+        end
+      rescue Executor::CacheMiss
+        [ :miss ]
+      rescue JSON::ParserError
+        [ :hit, nil ]
+      rescue StandardError => e
+        [ :other, "raised #{e.class}: #{e.message}" ]
+      end
+
+      def describe_late(read)
+        case read.first
+        when :hit then "answered version #{read.last || "unknown"}"
+        when :miss then "missed"
+        else read.last
         end
       end
 
@@ -724,6 +837,13 @@ module Basecamp
     # - /upload/... answers 200 once the whole body has arrived;
     # - .../hold answers 200 only when released (or after 10 seconds), and
     #   records each held request closed if the client ends it while held;
+    # - /late-304/plain.json answers 200 with {"fetched":N} and ETag
+    #   "late-304-N" for its current version N ({#late_version=}), or a bare
+    #   304 to If-None-Match for that version; once {#hold_next_late=} arms
+    #   it, the next request carrying If-None-Match: "late-304-1" is held
+    #   until {#release_late} (or after 10 seconds) and answered with a bare
+    #   304 for version 1, whatever the version by then. Each connection is
+    #   served on its own thread, so other requests are answered meanwhile;
     # - anything else answers 200 with "[]".
     # @api private
     class LoopbackServer
@@ -736,6 +856,9 @@ module Basecamp
         @released = false
         @failing = nil
         @closed = []
+        @late_version = 1
+        @hold_next_late = false
+        @late_release = nil
         @threads = []
         @acceptor = Thread.new { accept_loop }
       end
@@ -773,6 +896,27 @@ module Basecamp
         @mutex.synchronize { @released = true }
       end
 
+      # late-304's resource's current version.
+      def late_version=(version)
+        @mutex.synchronize { @late_version = version }
+      end
+
+      # Whether the next request carrying If-None-Match for late-304's
+      # version 1 is held.
+      def hold_next_late=(armed)
+        @mutex.synchronize { @hold_next_late = armed }
+      end
+
+      # Whether a late-304 reply is held now.
+      def late_held?
+        @mutex.synchronize { !@late_release.nil? }
+      end
+
+      # Answers the held late-304 reply, if one is held.
+      def release_late
+        @mutex.synchronize { @late_release.tap { @late_release = nil } }&.push(true)
+      end
+
       def stop
         @server.close
         @acceptor.join(1)
@@ -797,7 +941,8 @@ module Basecamp
         if request
           @mutex.synchronize { @requests << request }
           hold(socket, request[:target].split("?", 2).first) if held?(request)
-          write_response(socket, *answer(request))
+          release = late_hold(request)
+          write_response(socket, *(release ? held_late(release) : answer(request)))
         end
       rescue IOError, SystemCallError
         nil
@@ -854,6 +999,25 @@ module Basecamp
           !Http.only_if_cached?(request[:headers]["cache-control"])
       end
 
+      # The queue the late-304 reply waits on, when this request is the one
+      # armed to be held (which disarms it), or nil.
+      def late_hold(request)
+        @mutex.synchronize do
+          if @hold_next_late && request[:target].split("?", 2).first == LATE_PATH &&
+              !Http.only_if_cached?(request[:headers]["cache-control"]) &&
+              request[:headers]["if-none-match"] == LATE_ETAGS.fetch(1)
+            @hold_next_late = false
+            @late_release = Queue.new
+          end
+        end
+      end
+
+      # Waits for {#release_late} (or HOLD_LIMIT), then a bare 304 for version 1.
+      def held_late(release)
+        release.pop(timeout: HOLD_LIMIT)
+        [ 304, { "ETag" => LATE_ETAGS.fetch(1) }, "" ]
+      end
+
       def answer(request)
         path = request[:target].split("?", 2).first
         if Http.only_if_cached?(request[:headers]["cache-control"])
@@ -889,6 +1053,9 @@ module Basecamp
           [ 200, { "Content-Type" => "application/json" }, %({"size":#{request[:body].bytesize}}) ]
         elsif path.end_with?("/hold")
           [ 200, { "Content-Type" => "application/json" }, "{}" ]
+        elsif path == LATE_PATH
+          version = @mutex.synchronize { @late_version }
+          revalidated(request[:headers]["if-none-match"], LATE_ETAGS.fetch(version), %({"fetched":#{version}}))
         else
           [ 200, { "Content-Type" => "application/json" }, "[]" ]
         end

@@ -24,6 +24,7 @@ use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::oneshot;
 use url::Url;
 
 use crate::error::ErrorCode;
@@ -124,6 +125,7 @@ pub async fn run(executor: impl RequestExecutor + 'static) -> Report {
         redirected_read_whole(&server, &executor).await,
         streaming_body(&server, &executor).await,
         cancellation(&server, &executor, &account).await,
+        late_304(&server, &executor).await,
         errors_pass_through(&server).await,
     ];
     Report { cases }
@@ -1227,6 +1229,236 @@ async fn cancellation(
     report("cancellation", failures)
 }
 
+/// The URL late-304 reads, outside any walk: this SDK has no page walks.
+const LATE_PATH: &str = "/late-304/plain.json";
+/// The entity tags and bodies of the two versions late-304's server answers with.
+const LATE_ETAGS: [&str; 2] = ["\"late-304-1\"", "\"late-304-2\""];
+const LATE_BODIES: [&str; 2] = [r#"{"fetched":1}"#, r#"{"fetched":2}"#];
+/// How long late-304 waits for a read to reach the server or come back before it stops
+/// waiting.
+const LATE_WAIT: Duration = Duration::from_secs(5);
+
+/// What late-304's server answers a read with at a version, 1 or 2.
+fn late_version(version: usize) -> Reply {
+    Reply::new(200)
+        .header("Content-Type", "application/json")
+        .etag(LATE_ETAGS[version - 1])
+        .body(LATE_BODIES[version - 1])
+}
+
+/// What a cache-only read of late-304's URL came back with.
+enum LateRead {
+    /// A 2xx, and the version its body names, if it names one.
+    Hit(Option<u64>),
+    Miss,
+    Other(String),
+}
+
+impl LateRead {
+    fn is_version(&self, version: u64) -> bool {
+        matches!(self, LateRead::Hit(Some(got)) if *got == version)
+    }
+}
+
+impl fmt::Display for LateRead {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LateRead::Hit(Some(version)) => write!(f, "answered version {version}"),
+            LateRead::Hit(None) => write!(f, "answered version unknown"),
+            LateRead::Miss => write!(f, "missed"),
+            LateRead::Other(what) => write!(f, "{what}"),
+        }
+    }
+}
+
+/// A GET of late-304's URL, carrying `cache_control` when given: `only-if-cached` for a
+/// cache-only read, `no-cache` for a network-only one, none for a plain read.
+fn late_request(server: &Server, cache_control: Option<&'static str>) -> Option<ExecutorRequest> {
+    let mut sent = request(server, "Late304", Method::GET, LATE_PATH, true)?;
+    if let Some(directive) = cache_control {
+        sent.headers.insert(
+            crate::http::header::CACHE_CONTROL,
+            HeaderValue::from_static(directive),
+        );
+    }
+    Some(sent)
+}
+
+/// A cache-only read of late-304's URL: a miss is `CacheMiss` or the origin's 504, as
+/// cache-miss takes it.
+async fn late_cached_read(server: &Server, executor: &Arc<dyn RequestExecutor>) -> LateRead {
+    let Some(sent) = late_request(server, Some("only-if-cached")) else {
+        return LateRead::Other("could not be built".into());
+    };
+    match executor.execute(sent).await {
+        Err(ExecutorError::CacheMiss) => LateRead::Miss,
+        Ok(answer) if answer.status == StatusCode::GATEWAY_TIMEOUT => LateRead::Miss,
+        Ok(answer) if answer.status.is_success() => LateRead::Hit(
+            serde_json::from_slice::<serde_json::Value>(&answer.body)
+                .ok()
+                .and_then(|body| body.get("fetched").and_then(serde_json::Value::as_u64)),
+        ),
+        Ok(answer) => LateRead::Other(format!("came back {}", answer.status.as_u16())),
+        Err(error) => LateRead::Other(format!("failed: {error}")),
+    }
+}
+
+/// A read late-304 sends on a task of its own, so it runs while the case waits on another.
+type LateCall = tokio::task::JoinHandle<Result<ExecutorResponse, ExecutorError>>;
+
+fn late_spawn(executor: &Arc<dyn RequestExecutor>, sent: ExecutorRequest) -> LateCall {
+    let executor = executor.clone();
+    tokio::spawn(async move { executor.execute(sent).await })
+}
+
+/// Releases late-304's held reply and ends its reads however the case ends: the
+/// case's `finally`.
+struct LateCleanup<'a> {
+    server: &'a Server,
+    holding: Holding,
+    /// Every read the case spawned, registered as it is spawned, so a case that
+    /// is cancelled mid-exchange (its caller's timeout) stops them too.
+    calls: Vec<tokio::task::AbortHandle>,
+}
+
+impl Drop for LateCleanup<'_> {
+    fn drop(&mut self) {
+        self.server.unhold();
+        self.holding.release();
+        for call in &self.calls {
+            call.abort();
+        }
+    }
+}
+
+/// A 304 that arrives after a newer response was stored refreshes only the entry its own
+/// request validated (SPEC §13 "Page walks", §17 step 2): it never writes the older entry
+/// back over the newer one. A plain read stores version 1; read A, network-only (so a fresh
+/// entry doesn't answer it), goes out carrying `If-None-Match` for version 1, and the server
+/// holds it; meanwhile read B, network-only too, stores version 2 under another `ETag`;
+/// then A is answered with a bare 304. A cache-only read must still answer version 2. This
+/// SDK has no page walks, so only the half outside a walk runs. An executor that stores
+/// nothing, sends no validator, never lets B past the held A, or ends A itself before the
+/// release passes.
+async fn late_304(server: &Server, executor: &Arc<dyn RequestExecutor>) -> CaseReport {
+    report(
+        "late-304",
+        late_304_outside_a_walk(server, executor, "outside a walk").await,
+    )
+}
+
+#[allow(clippy::too_many_lines)]
+async fn late_304_outside_a_walk(
+    server: &Server,
+    executor: &Arc<dyn RequestExecutor>,
+    label: &str,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    // Version 1, stored by a plain read.
+    server.script(LATE_PATH, late_version(1));
+    let Some(first) = late_request(server, None) else {
+        return vec![format!("{label}: the case URL could not be built")];
+    };
+    if let Err(error) = executor.execute(first).await {
+        return vec![format!("{label}: the first read failed: {error}")];
+    }
+    match late_cached_read(server, executor).await {
+        // It stores nothing: no store to overwrite.
+        LateRead::Miss => return failures,
+        LateRead::Other(what) => {
+            return vec![format!(
+                "{label}: the cache-only read after the first read {what}"
+            )];
+        }
+        LateRead::Hit(_) => {}
+    }
+
+    // A: the read whose 304 arrives late, network-only as B is, so an executor with a fresh
+    // entry still goes to the origin, its validator with it.
+    let mut cleanup = LateCleanup {
+        server,
+        holding: server.hold(
+            LATE_PATH,
+            LATE_ETAGS[0],
+            Reply::new(304).header("ETag", LATE_ETAGS[0]),
+        ),
+        calls: Vec::new(),
+    };
+    let Some(a) = late_request(server, Some("no-cache")) else {
+        return vec![format!("{label}: the case URL could not be built")];
+    };
+    let mut a = late_spawn(executor, a);
+    cleanup.calls.push(a.abort_handle());
+    let held = tokio::time::timeout(LATE_WAIT, async {
+        tokio::select! {
+            arrived = &mut cleanup.holding.arrived => arrived.is_ok(),
+            _ = &mut a => false,
+        }
+    })
+    .await;
+    server.unhold();
+    match held {
+        Err(_) => {
+            return vec![format!(
+                "{label}: read A neither reached the server nor came back within {}ms",
+                LATE_WAIT.as_millis()
+            )];
+        }
+        // It sent no If-None-Match for version 1: nothing comes back late.
+        Ok(false) => return failures,
+        Ok(true) => {}
+    }
+
+    // B: version 2, under another ETag, stored while A's 304 is held.
+    server.script(LATE_PATH, late_version(2));
+    let Some(b) = late_request(server, Some("no-cache")) else {
+        return vec![format!("{label}: the case URL could not be built")];
+    };
+    let mut b = late_spawn(executor, b);
+    cleanup.calls.push(b.abort_handle());
+    if tokio::time::timeout(LATE_WAIT, &mut b).await.is_err() {
+        // B waits on A (one connection, or coalesced reads): no newer entry can land first.
+        cleanup.holding.release();
+        let _ = tokio::join!(a, b);
+        return failures;
+    }
+    if !late_cached_read(server, executor).await.is_version(2) {
+        // B's 200 was not stored: nothing newer for A's 304 to overwrite.
+        cleanup.holding.release();
+        let _ = a.await;
+        return failures;
+    }
+    if a.is_finished() {
+        // A already ended (its own timeout, or an error) while B ran: no 304 can come back
+        // late to a read that is over.
+        cleanup.holding.release();
+        return failures;
+    }
+
+    cleanup.holding.release();
+    let answered = a
+        .await
+        .map_err(|error| error.to_string())
+        .and_then(|answered| answered.map_err(|error| error.to_string()));
+    match answered {
+        Ok(answer) if answer.status.is_success() => {}
+        Ok(answer) => failures.push(format!(
+            "{label}: read A, answered 304 after a newer 200 was stored, came back with {}",
+            answer.status.as_u16()
+        )),
+        Err(error) => failures.push(format!(
+            "{label}: read A, answered 304 after a newer 200 was stored, came back as {error}"
+        )),
+    }
+    let after = late_cached_read(server, executor).await;
+    if !after.is_version(2) {
+        failures.push(format!(
+            "{label}: after a 304 for version 1 arrived late, the cache-only read {after}, not version 2"
+        ));
+    }
+    failures
+}
+
 /// The suite's own error: no app can name it, so only the SDK passing the executor's box
 /// through unopened can hand it back. Not zero-sized, so its box has an address of its own.
 #[derive(Debug)]
@@ -1390,10 +1622,39 @@ struct State {
     replies: HashMap<String, Reply>,
     received: Vec<Received>,
     closed_early: Vec<String>,
+    /// The one exchange to hold until the case releases it, while armed.
+    hold: Option<Hold>,
+}
+
+/// An exchange to hold: the next request for `path` whose `If-None-Match` names
+/// `validator`. It engages once, and is answered `reply` when the case sends on, or drops,
+/// the release's other end.
+struct Hold {
+    path: String,
+    validator: &'static str,
+    reply: Reply,
+    arrived: oneshot::Sender<()>,
+    release: oneshot::Receiver<()>,
+}
+
+/// The case's ends of an armed [`Hold`]: `arrived` fires once a request engages it, and
+/// sending on or dropping `release` lets the held reply go.
+struct Holding {
+    arrived: oneshot::Receiver<()>,
+    release: Option<oneshot::Sender<()>>,
+}
+
+impl Holding {
+    fn release(&mut self) {
+        if let Some(release) = self.release.take() {
+            let _ = release.send(());
+        }
+    }
 }
 
 /// A minimal HTTP/1.1 server on 127.0.0.1: one request per connection, answered from the
-/// script by path and closed.
+/// script by path and closed. Each connection is served on a task of its own, so a held
+/// exchange never keeps the next connection waiting.
 struct Server {
     base: Url,
     state: Arc<Mutex<State>>,
@@ -1443,6 +1704,32 @@ impl Server {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Arms a [`Hold`] on `path` for a request carrying `validator`, replacing any armed one.
+    fn hold(&self, path: &str, validator: &'static str, reply: Reply) -> Holding {
+        let (arrived, arrival) = oneshot::channel();
+        let (release, released) = oneshot::channel();
+        if let Ok(mut state) = self.state.lock() {
+            state.hold = Some(Hold {
+                path: path.to_string(),
+                validator,
+                reply,
+                arrived,
+                release: released,
+            });
+        }
+        Holding {
+            arrived: arrival,
+            release: Some(release),
+        }
+    }
+
+    /// Disarms the hold, if no request has engaged it.
+    fn unhold(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.hold = None;
+        }
     }
 
     /// How many held exchanges for `path` closed before their answer: one per arrival.
@@ -1508,7 +1795,12 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
     // 504 whatever the path is scripted with.
     let only_if_cached = carries_only_if_cached(&headers);
     let query = target.split_once('?').map(|(_, query)| query.to_string());
-    let reply = {
+    let names = |validator: &str| {
+        if_none_match
+            .as_deref()
+            .is_some_and(|sent| sent.split(',').any(|tag| tag.trim() == validator))
+    };
+    let (reply, hold) = {
         let mut state = state
             .lock()
             .map_err(|_| std::io::Error::other("poisoned"))?;
@@ -1518,7 +1810,13 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
             headers,
             body,
         });
-        if only_if_cached {
+        let engaged = !only_if_cached
+            && state
+                .hold
+                .as_ref()
+                .is_some_and(|hold| hold.path == path && names(hold.validator));
+        let hold = if engaged { state.hold.take() } else { None };
+        let reply = if only_if_cached {
             Reply::new(504)
         } else {
             state
@@ -1526,16 +1824,33 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
                 .get(&path)
                 .cloned()
                 .unwrap_or_else(|| Reply::new(404))
-        }
+        };
+        (reply, hold)
     };
+    if let Some(hold) = hold {
+        // Held until the case releases it (or drops its end), then answered as armed; a
+        // client that closes the connection first ends it.
+        let _ = hold.arrived.send(());
+        let mut probe = [0_u8; 1];
+        tokio::select! {
+            _ = hold.release => {}
+            read = socket.read(&mut probe) => {
+                if matches!(read, Ok(0) | Err(_)) {
+                    if let Ok(mut state) = state.lock() {
+                        state.closed_early.push(path);
+                    }
+                    return Ok(());
+                }
+            }
+        }
+        return respond(&mut socket, &hold.reply).await;
+    }
     let reply = match reply.query {
         Some(required) if query.as_deref() != Some(required) => Reply::new(404),
         _ => reply,
     };
-    let reply = match (reply.etag, if_none_match) {
-        (Some(etag), Some(sent)) if sent.split(',').any(|tag| tag.trim() == etag) => {
-            Reply::new(304).header("ETag", etag)
-        }
+    let reply = match reply.etag {
+        Some(etag) if names(etag) => Reply::new(304).header("ETag", etag),
         _ => reply,
     };
     if let Some(held) = reply.held {
@@ -1552,6 +1867,11 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
             }
         }
     }
+    respond(&mut socket, &reply).await
+}
+
+/// Writes `reply` and closes the connection.
+async fn respond(socket: &mut TcpStream, reply: &Reply) -> std::io::Result<()> {
     let reason = StatusCode::from_u16(reply.status)
         .ok()
         .and_then(|status| status.canonical_reason())

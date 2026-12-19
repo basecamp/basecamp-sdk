@@ -24,6 +24,7 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpMethod
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -31,6 +32,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -44,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -149,6 +153,16 @@ import kotlin.time.toKotlinDuration
  *   their begins, the later-begun one's entry stands. An executor that
  *   removes an entry on a 404 must not bring it back when a walk that stored
  *   it before the 404 commits.
+ * - **late-304** (SPEC §13 "Page walks", §17 step 2): a 304 refreshes only
+ *   the entry its own request validated. A plain GET stores version 1; a
+ *   network-only GET (A) goes out carrying its ETag as If-None-Match, and the
+ *   server holds the reply; meanwhile a network-only GET (B) is answered 200
+ *   with version 2 under another ETag; then A is answered with a bare 304. A
+ *   must come back 2xx, and a cache-only read must answer version 2. For an
+ *   executor that implements [PageWalkStaging] it runs again with A as a
+ *   begun walk's page, and reads version 2 again after that walk commits. An
+ *   executor that stores nothing, sends no validator, or doesn't let B reach
+ *   the server while A is held passes; the detail says which.
  * - **errors-pass-through**: a client on an executor the suite supplies, which
  *   throws an exception of a suite-private type, surfaces that same instance,
  *   unwrapped (SPEC §13 "The executor's own errors are the app's"). It checks
@@ -183,6 +197,7 @@ object ExecutorConformance {
         "cancellation",
         "page-walk-tag",
         "page-walk-staging",
+        "late-304",
         "errors-pass-through",
     )
 
@@ -324,6 +339,7 @@ object ExecutorConformance {
                 "cancellation" to { cancellation(executorFor(server.stallUrl), server) },
                 "page-walk-tag" to { pageWalkTag(executor, server) },
                 "page-walk-staging" to { pageWalkStaging(executor, server) },
+                "late-304" to { late304(executor, server) },
                 "errors-pass-through" to { errorsPassThrough(server) },
             )
             return Report(steps.map { (name, case) -> runCase(name, caseTimeout, case) })
@@ -337,6 +353,18 @@ object ExecutorConformance {
 
     /** page-walk-staging's resource: a new body and ETag on every fetch that reaches the server. */
     private const val WALK_STAGED_PATH = "/walk/staged"
+
+    /** late-304's resources: one read outside any walk, one as a begun walk's page. */
+    private const val LATE_PLAIN_PATH = "/late-304/plain.json"
+    private const val LATE_WALK_PATH = "/late-304/walk.json"
+
+    /** How long late-304 waits for a read to reach the server or come back before it stops waiting. */
+    private const val LATE_WAIT_MILLIS = 5_000L
+
+    /** late-304's ETag for [version]. */
+    private fun lateEtag(version: Int): String = "\"late-304-$version\""
+
+    private val LATE_FETCHED = Regex(""""fetched"\s*:\s*(\d+)""")
 
     /** The path a client's projects.list reads (with or without the .json suffix). */
     private fun isProjectsList(path: String): Boolean = path.removeSuffix(".json") == "/1/projects"
@@ -1157,6 +1185,171 @@ object ExecutorConformance {
             if (removes) ", and kept a 404's removal through a commit" else " (the 404 removed nothing; not checked)"
     }
 
+    /** How late-304's read A came back: its status, or what it threw. */
+    private class LateAnswer(val status: Int?, val thrown: String?)
+
+    /**
+     * A 304 that arrives after a newer response was stored refreshes only the
+     * entry its own request validated (SPEC §13 "Page walks", §17 step 2): it
+     * never writes the older entry back over the newer one. Read A, sent
+     * network-only (a store answers a plain read of a fresh entry itself),
+     * goes out carrying If-None-Match for version 1, and the server holds it;
+     * meanwhile read B stores version 2 under another ETag; then A is answered
+     * with a bare 304. A cache-only read must still answer version 2. Run
+     * outside any walk, and, for an executor that stages walks, with A as a
+     * begun walk's page, checked again after that walk commits. An executor
+     * that stores nothing, sends no validator, or never lets B past the held A
+     * passes.
+     */
+    private suspend fun late304(executor: RequestExecutor, server: Loopback): String {
+        val staging = executor as? PageWalkStaging
+        val failures = mutableListOf<String>()
+        val plain = late304Half(executor, server, null, "outside a walk", LATE_PLAIN_PATH, failures)
+            ?: return "stores nothing: the cache-only read after a plain read missed, so no entry for a late 304 to overwrite"
+        val walked = staging?.let { late304Half(executor, server, it, "a begun walk's page", LATE_WALK_PATH, failures) }
+        expect(failures.isEmpty()) { failures.joinToString("; ") }
+        return "outside a walk, $plain; " +
+            if (staging == null) "does not stage (not PageWalkStaging)" else "a begun walk's page, ${walked ?: "stored nothing"}"
+    }
+
+    /**
+     * One half of late-304, on [path]: as a begun walk's page when [staging]
+     * is given. Null when the first read stored nothing; else what it saw.
+     */
+    private suspend fun late304Half(
+        executor: RequestExecutor,
+        server: Loopback,
+        staging: PageWalkStaging?,
+        label: String,
+        path: String,
+        failures: MutableList<String>,
+    ): String? = coroutineScope {
+        server.lateVersion.set(1)
+        server.lateHoldNext.set(false)
+        val accept = Headers.build { append("Accept", "application/json") }
+        suspend fun read() = walkRead(executor, server, path, label)
+        fun versionOf(read: WalkRead): Int? =
+            (read as? WalkRead.Hit)?.let { LATE_FETCHED.find(it.body)?.groupValues?.get(1)?.toIntOrNull() }
+        fun describe(read: WalkRead): String = when (read) {
+            WalkRead.Miss -> "missed"
+            is WalkRead.Hit -> "answered " + (versionOf(read)?.let { "version $it" } ?: read.body)
+        }
+
+        // Version 1, stored by a plain read.
+        val first = try {
+            executor.execute(request(server, HttpMethod.Get, path, accept))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw Failure("$label: the first read threw ${e::class.simpleName} (${e.message})")
+        }
+        if (first.status !in 200..299) throw Failure("$label: the first read returned ${first.status}, not the 200 the server sent")
+        // It stores nothing: no entry for a late 304 to overwrite.
+        if (read() == WalkRead.Miss) return@coroutineScope null
+
+        val walk = staging?.let { PageWalk(walkId("late-304"), 1) }
+        var finished = false
+        if (walk != null) staging.beginWalk(walk.id)
+        try {
+            // A: the read whose 304 arrives late. Its outcome is recorded
+            // inside the call, as the cancellation case's is.
+            val holds = server.lateHolds.value
+            server.lateHoldNext.set(true)
+            val a = async {
+                try {
+                    // Network-only, as B is: a store answers a plain read of a
+                    // fresh entry itself, but still sends its validator here.
+                    var options = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+                    if (walk != null) options = options.with(PageWalk.Key, walk)
+                    val response = executor.execute(
+                        request(
+                            server, HttpMethod.Get, path,
+                            Headers.build {
+                                append("Accept", "application/json")
+                                append("Cache-Control", "no-cache")
+                            },
+                            options = options,
+                        ),
+                    )
+                    LateAnswer(response.status, null)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    LateAnswer(null, "${e::class.simpleName} (${e.message})")
+                }
+            }
+            val held = async { server.lateHolds.first { it > holds } }
+            val outcome = withTimeoutOrNull(LATE_WAIT_MILLIS) {
+                select<String> {
+                    held.onAwait { "held" }
+                    a.onAwait { "done" }
+                }
+            }
+            held.cancel()
+            server.lateHoldNext.set(false)
+            if (outcome == null) throw Failure("$label: read A neither reached the server nor came back within ${LATE_WAIT_MILLIS}ms")
+            // It sent no If-None-Match for version 1 (or answered a
+            // network-only read from its store): nothing comes back late.
+            if (outcome == "done") return@coroutineScope "read A came back without the server holding it (no validator for version 1 sent)"
+
+            // B: version 2, under another ETag, stored while A's 304 is held.
+            server.lateVersion.set(2)
+            val b = async {
+                try {
+                    walkFetch(executor, server, path, null, "$label: read B")
+                    null
+                } catch (e: Failure) {
+                    e.message
+                }
+            }
+            val bDone = withTimeoutOrNull(LATE_WAIT_MILLIS) { b.await() ?: "" }
+            if (bDone == null) {
+                // B waits on A (one connection, or coalesced reads): no newer entry can land first.
+                server.releaseLate()
+                a.await()
+                b.await()
+                return@coroutineScope "read B did not finish while read A was held; not checked"
+            }
+            // B failing (a pool that would not give it a connection, say) stores
+            // nothing newer, which the cache-only read below sees: not a failure here.
+            if (versionOf(read()) != 2) {
+                // B's 200 was not stored: nothing newer for A's 304 to overwrite.
+                server.releaseLate()
+                a.await()
+                return@coroutineScope "read B's version 2 was not stored; not checked"
+            }
+            if (a.isCompleted) {
+                // A ended before its reply (its own timeout, say): no 304 comes back late to it.
+                server.releaseLate()
+                return@coroutineScope "read A ended before its held reply was released; not checked"
+            }
+
+            server.releaseLate()
+            val answered = a.await()
+            if (answered.status == null || answered.status !in 200..299) {
+                failures += "$label: read A, answered 304 after a newer 200 was stored, came back " +
+                    (answered.status?.let { "with $it" } ?: "as ${answered.thrown}")
+            }
+            val after = read()
+            if (versionOf(after) != 2) {
+                failures += "$label: after a 304 for version 1 arrived late, the cache-only read ${describe(after)}, not version 2"
+            }
+            if (walk != null) {
+                finished = true
+                staging.finishWalk(walk.id, commit = true)
+                val committed = read()
+                if (versionOf(committed) != 2) {
+                    failures += "$label: after the walk committed, the cache-only read ${describe(committed)}, not version 2"
+                }
+            }
+            "kept version 2 through a late 304 for version 1" + if (walk != null) ", and through the walk's commit" else ""
+        } finally {
+            server.lateHoldNext.set(false)
+            server.releaseLate()
+            if (walk != null && !finished) withContext(NonCancellable) { staging.finishWalk(walk.id, commit = false) }
+        }
+    }
+
     /**
      * The suite's own failure type, which no SDK code knows. Copyable on
      * purpose (a message constructor), so coroutine stack-trace recovery could
@@ -1254,6 +1447,22 @@ object ExecutorConformance {
         /** Whether page-walk-staging's resource answers 404. */
         @Volatile
         var walkStagedGone = false
+
+        /** late-304's resource version: its body and ETag. */
+        val lateVersion = AtomicInteger(1)
+
+        /** Whether late-304's next read carrying version 1's ETag is held. */
+        val lateHoldNext = AtomicBoolean(false)
+
+        /** How many late-304 reads the server has held. */
+        val lateHolds = MutableStateFlow(0)
+
+        // The held late-304 read waits on this, on its handler's own pool
+        // thread: the pool grows, so another read is served meanwhile.
+        private val lateGate = AtomicReference<CountDownLatch?>(null)
+
+        @Volatile
+        private var stopped = false
         val baseUrl: String
         val stallUrl: String
 
@@ -1281,8 +1490,15 @@ object ExecutorConformance {
 
         fun releaseStall() = release.countDown()
 
+        /** Answers the held late-304 read, if one is held, with a bare 304 for version 1. */
+        fun releaseLate() {
+            lateGate.getAndSet(null)?.countDown()
+        }
+
         fun stop() {
+            stopped = true
             release.countDown()
+            releaseLate()
             runCatching { stallListener.close() }
             server.stop(0)
             pool.shutdownNow()
@@ -1343,6 +1559,7 @@ object ExecutorConformance {
                         exchange.responseHeaders.add("Cache-Control", "max-age=3600")
                         revalidate(exchange, "\"t$version\"", """{"v":$version}""")
                     }
+                    path == LATE_PLAIN_PATH || path == LATE_WALK_PATH -> lateReply(exchange)
                     path == WALK_STAGED_PATH && walkStagedGone -> reply(exchange, 404, "")
                     path == WALK_STAGED_PATH -> {
                         val n = walkStagedFetches.incrementAndGet()
@@ -1415,6 +1632,31 @@ object ExecutorConformance {
                     flush()
                 }
             }
+        }
+
+        /**
+         * late-304's resource: 200 with the current version and its ETag, 304
+         * to that ETag; the one read carrying version 1's ETag while
+         * [lateHoldNext] is set is held until [releaseLate] (or the stall
+         * bound), then answered with a bare 304 for version 1, whatever the
+         * version is by then.
+         */
+        private fun lateReply(exchange: HttpExchange) {
+            val validators = exchange.requestHeaders["If-None-Match"].orEmpty()
+            if (validators.any { lateEtag(1) in it } && lateHoldNext.compareAndSet(true, false)) {
+                val gate = CountDownLatch(1)
+                lateGate.set(gate)
+                lateHolds.update { it + 1 }
+                if (!stopped) gate.await(STALL_HOLD_MILLIS, TimeUnit.MILLISECONDS)
+                exchange.responseHeaders.add("ETag", lateEtag(1))
+                exchange.sendResponseHeaders(304, -1)
+                return
+            }
+            val version = lateVersion.get()
+            // Fresh for an hour, so an HTTP-cache-style executor answers
+            // only-if-cached from what it stored.
+            exchange.responseHeaders.add("Cache-Control", "max-age=3600")
+            revalidate(exchange, lateEtag(version), """{"fetched":$version}""")
         }
 
         /** [code] with its status as body (none for a 304), the status header, and Retry-After on a 429. */
