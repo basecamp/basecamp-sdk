@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Self
 
+from basecamp import _consistency
 from basecamp._async_http import AsyncHttpClient
 from basecamp._consistency import Consistency, FreshAfterJar
 from basecamp._executor_http import AsyncExecutorHttpClient, check_async_executor
@@ -15,6 +16,7 @@ from basecamp.download import DownloadResult, download_async
 from basecamp.errors import UsageError
 from basecamp.executor import AsyncRequestExecutor, supports_upload_progress
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, safe_hook
+from basecamp.request_options import RequestOptions
 from basecamp.resolve import ResolvedUrl, resolve_url
 from basecamp.services._campfire_index import AsyncCampfireIndex
 from basecamp.services.authorization import AsyncAuthorizationService
@@ -67,8 +69,8 @@ class AsyncClient:
         self._hooks = hooks or BasecampHooks()
         self._metadata = _load_metadata()
         self._executor = executor
-        # SPEC section 13: the read-your-writes jar and the operations a server
-        # confirmed to honour Idempotency-Key, shared by every account client.
+        # SPEC section 13: the read-your-writes jar and what the API origin
+        # said about Idempotency-Key, shared by every account client.
         self._consistency = Consistency()
 
         if access_token is not None:
@@ -96,6 +98,7 @@ class AsyncClient:
                 transport=transport,
                 consistency=self._consistency,
             )
+            self._http.prober = self._probe_key_support
         self._lock = threading.Lock()
         self._authorization: AsyncAuthorizationService | None = None
         self._campfire_index: AsyncCampfireIndex | None = None
@@ -135,6 +138,24 @@ class AsyncClient:
         app's own request, or carry one across processes with ``absorb``.
         """
         return self._consistency.jar
+
+    async def _probe_key_support(self, account_id: str) -> None:
+        """SPEC section 13 "Probe on ambiguity": one GetMyProfile on the account, for its headers alone.
+
+        Sent through the generated operation and the client's own stack, with
+        no Fresh-After (``freshness="omit"``), none of the create's request
+        options and no key; it is sent once and captures no token
+        (``PROBING``). Only what its response says about key support counts:
+        its body, its status and any failure are discarded. Never under an app
+        executor, whose retries are its own.
+        """
+        marker = _consistency.PROBING.set(True)
+        try:
+            await self.for_account(account_id).people.my_profile(request_options=RequestOptions(freshness="omit"))
+        except Exception:  # noqa: BLE001, S110 - the probe's own failure is discarded
+            pass
+        finally:
+            _consistency.PROBING.reset(marker)
 
     def for_account(self, account_id: str | int) -> AsyncAccountClient:
         account_id = str(account_id)

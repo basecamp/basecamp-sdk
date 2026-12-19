@@ -1,8 +1,9 @@
 """Read-your-writes tokens and idempotency keys (SPEC section 13).
 
 One ``Consistency`` per client, shared by its account clients: the jar of
-``Fresh-After`` tokens its writes earned, and the set of operations a server
-confirmed to honour ``Idempotency-Key``. Both live in memory only and are safe
+``Fresh-After`` tokens its writes earned, and what the client knows about its
+API origin's handling of ``Idempotency-Key`` (unknown, honoured or not
+honoured). Both live in memory only and are safe
 to use from threads (``Client``) and tasks (``AsyncClient``): every critical
 section is a few list operations under a ``threading.Lock``, with nothing
 awaited inside it.
@@ -17,6 +18,8 @@ given and its response returned unchanged.
 
 from __future__ import annotations
 
+import contextvars
+import os
 import re
 import threading
 import time
@@ -24,8 +27,20 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
-from basecamp.errors import NotConfirmedError, UsageError, only_if_cached
+import httpx
+
+from basecamp.errors import (
+    IDEMPOTENCY_IN_PROGRESS,
+    IDEMPOTENCY_UNSUPPORTED,
+    BasecampError,
+    NetworkError,
+    NotConfirmedError,
+    UsageError,
+    error_body_code,
+    only_if_cached,
+)
 
 #: SPEC Appendix A.
 FRESH_AFTER_TTL = 15.0
@@ -49,9 +64,20 @@ def is_token(value: object) -> bool:
     return isinstance(value, str) and _TOKEN.fullmatch(value) is not None
 
 
-def mint_idempotency_key() -> str:
-    """A lowercase random UUID as a structured-field string: ``"0f1e…"``."""
-    return f'"{uuid.uuid4()}"'
+def mint_idempotency_key(
+    *, clock: Callable[[], float] | None = None, random_bytes: Callable[[int], bytes] | None = None
+) -> str:
+    """A lowercase version 7 UUID (RFC 9562) as a structured-field string: ``"0190f3c2-7b1e-7…"``.
+
+    The first 48 bits are the Unix time in milliseconds read from ``clock``
+    (``time.time`` unless a test gives its own), then the version, 12 random
+    bits, the variant and 62 more random bits, all read from ``random_bytes``.
+    """
+    ms = int((clock or time.time)() * 1000) & 0xFFFF_FFFF_FFFF
+    b = bytearray(ms.to_bytes(6, "big") + (random_bytes or os.urandom)(10))
+    b[6] = (b[6] & 0x0F) | 0x70
+    b[8] = (b[8] & 0x3F) | 0x80
+    return f'"{uuid.UUID(bytes=bytes(b))}"'
 
 
 def freshness_mode(options: Any) -> str:
@@ -222,13 +248,19 @@ class FreshAfterJar:
         self._entries = [e for e in self._entries if now - e[1] < FRESH_AFTER_TTL]
 
 
+#: Support states for the client's API origin (SPEC section 13 "Support, per origin").
+SUPPORT_UNKNOWN = "unknown"
+SUPPORT_HONOURED = "honoured"
+SUPPORT_NOT_HONOURED = "not_honoured"
+
+
 class Consistency:
-    """The jar and the confirmed operations of one client and its account clients."""
+    """The jar and the API origin's key support of one client and its account clients."""
 
     def __init__(self, *, clock: Callable[[], float] | None = None) -> None:
         self.jar = FreshAfterJar(clock=clock)
         self._lock = threading.Lock()
-        self._confirmed: set[str] = set()
+        self._support = SUPPORT_UNKNOWN
 
     # -- read-your-writes -------------------------------------------------------
 
@@ -263,8 +295,11 @@ class Consistency:
         return out
 
     def received(self, outgoing: Outgoing | None, response_headers: Any) -> None:
-        """Captures a response's token, and drops what the request carried on ``invalid``."""
-        if outgoing is None:
+        """Captures a response's token, and drops what the request carried on ``invalid``.
+
+        The support probe captures nothing: only its headers' word on keys counts.
+        """
+        if outgoing is None or PROBING.get():
             return
         if outgoing.carried and header(response_headers, "freshness") == "invalid":
             self.jar.drop(outgoing.carried)
@@ -272,27 +307,82 @@ class Consistency:
 
     # -- idempotency keys -------------------------------------------------------
 
-    def confirmed(self, operation: str | None) -> bool:
-        if not operation:
-            return False
+    @property
+    def support(self) -> str:
+        """``unknown``, ``honoured`` or ``not_honoured``: what the API origin said last."""
         with self._lock:
-            return operation in self._confirmed
+            return self._support
 
-    def confirm(self, operation: str | None, sent_key: str | None, response_headers: Any) -> None:
-        """Adds ``operation`` when a keyed request's response says the server honours the key."""
-        if operation and confirms(sent_key, response_headers):
-            with self._lock:
-                self._confirmed.add(operation)
+    def honoured(self) -> bool:
+        return self.support == SUPPORT_HONOURED
+
+    def support_unknown(self) -> bool:
+        return self.support == SUPPORT_UNKNOWN
+
+    def observe(self, status: int, response_headers: Any, *, revalidated: bool = False) -> None:
+        """Reads one API-origin response, to any request, at any status.
+
+        ``Idempotency-Key-Honored: ?1`` makes the origin honoured; a 2xx without
+        it makes it not honoured. Nothing else changes it. A 2xx an executor's
+        cache revalidated (``revalidated``) is read as the 304 it was, which
+        replays an old response's headers and withdraws nothing.
+        """
+        if advertises_keys(response_headers):
+            state = SUPPORT_HONOURED
+        elif 200 <= status < 300 and not revalidated:
+            state = SUPPORT_NOT_HONOURED
+        else:
+            return
+        with self._lock:
+            self._support = state
 
 
-def confirms(sent_key: str | None, response_headers: Any) -> bool:
-    """An exact echo of the key sent, or ``Idempotency-Key-Honored: ?1``."""
-    if not sent_key:
-        return False
-    return (
-        header(response_headers, "idempotency-key") == sent_key
-        or header(response_headers, "idempotency-key-honored") == "?1"
-    )
+def advertises_keys(response_headers: Any) -> bool:
+    """``Idempotency-Key-Honored: ?1``, the structured-field true, exactly once.
+
+    httpx joins a repeated header with ``", "``, so a repeat is not ``?1``.
+    """
+    value = header(response_headers, "idempotency-key-honored")
+    return value is not None and value.strip() == "?1"
+
+
+#: Set while the client sends its support probe: that GET is sent once and
+#: captures no token. A context variable, so it holds across ``await`` within
+#: the probing task and reaches no other thread or task.
+PROBING: contextvars.ContextVar[bool] = contextvars.ContextVar("basecamp_idempotency_probe", default=False)
+
+
+class KeyedCall:
+    """One call of a POST operation that is not idempotent (SPEC section 13).
+
+    ``key`` is the caller's ``Idempotency-Key`` or one minted at the call's
+    first send, outside the retry and 401 replay loops, so every attempt
+    carries it. ``minted`` says which. ``probed`` holds "at most one probe per
+    call"; ``resent`` marks the one keyless request a refused minted key is
+    resent as, which is never retried itself.
+    """
+
+    __slots__ = ("key", "minted", "probed", "resent")
+
+    def __init__(self, key: str, *, minted: bool) -> None:
+        self.key = key
+        self.minted = minted
+        self.probed = False
+        self.resent = False
+
+    @property
+    def sending(self) -> str | None:
+        """The key the next request carries: none once the call resent without it."""
+        return None if self.resent else self.key
+
+    def refused_unsupported(self, error: BasecampError) -> bool:
+        """A 400 ``idempotency_unsupported`` refusing the key the SDK minted.
+
+        A caller's key fails as any 400.
+        """
+        if not self.minted or self.resent or error.http_status != 400:
+            return False
+        return response_code(error) == IDEMPOTENCY_UNSUPPORTED
 
 
 def keyed_post(method: str, operation: str | None, op_meta: Mapping[str, Any] | None) -> bool:
@@ -304,6 +394,78 @@ def caller_key(options: Any) -> str | None:
     """The caller's ``Idempotency-Key`` header (already validated by ``RequestOptions``)."""
     headers = getattr(options, "headers", None) if options is not None else None
     return header(headers, "idempotency-key") if headers else None
+
+
+def keyed_call(options: Any) -> KeyedCall:
+    """A keyed create's call state: the caller's key, or one minted now."""
+    given = caller_key(options)
+    return KeyedCall(given, minted=False) if given else KeyedCall(mint_idempotency_key(), minted=True)
+
+
+def response_code(error: BasecampError) -> str | None:
+    """The error body's top-level ``code`` of the response ``error`` was mapped from."""
+    response = getattr(error, "_basecamp_response", None)
+    if response is None:
+        return None
+    try:
+        return error_body_code(response.content)
+    except Exception:  # noqa: BLE001 - a body that cannot be read carries no code
+        return None
+
+
+def in_progress(error: BasecampError) -> bool:
+    """The 409 a server answers while the key's first attempt is still running; any other 409 is final."""
+    return error.http_status == 409 and response_code(error) == IDEMPOTENCY_IN_PROGRESS
+
+
+#: Set on a ``NetworkError`` whose request never reached the wire: a failed
+#: lookup, a refused or timed-out connect, no pooled connection free.
+UNSENT_ATTR = "_basecamp_unsent"
+
+
+def lost_response(error: BasecampError) -> bool:
+    """Whether a keyed create's failure is a lost response, the one failure that probes.
+
+    A network error once the request may have been sent (a reset, a read
+    timeout), not one that failed to connect. Every status is an answer, a
+    500, 502 or 504 included: an honoured origin resends only its retry
+    block's statuses, so a probe after one could lead to no resend. A lost
+    response is what an honoured origin always resends.
+    """
+    return isinstance(error, NetworkError) and not getattr(error, UNSENT_ATTR, False)
+
+
+#: Transport failures raised before the request reached the wire: a failed
+#: lookup or a refused connect (ConnectError), a connect that timed out, no
+#: pooled connection free. Nothing was sent, so nothing can have committed.
+_UNSENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+def keyed_network_error(error: NetworkError, cause: BaseException, idempotency_key: str | None) -> None:
+    """A keyed create's transport failure (SPEC section 13 "The key on an ambiguous failure").
+
+    It carries the key it sent, and is not retryable: a blind resend to a
+    server that does not honour keys is the duplicate the key exists to
+    prevent. Whether it reached the wire decides whether it can probe.
+    """
+    if idempotency_key is None:
+        return
+    error.idempotency_key = idempotency_key
+    error.retryable = False
+    setattr(error, UNSENT_ATTR, isinstance(cause, _UNSENT))
+
+
+def account_of(url: str, base_url: str) -> str | None:
+    """The account a generated request addresses: the first path segment under the API origin's own path."""
+    try:
+        path = urlsplit(url).path
+        base_path = urlsplit(base_url).path.rstrip("/")
+    except ValueError:
+        return None
+    if not path.startswith(base_path + "/"):
+        return None
+    account = path[len(base_path) + 1 :].split("/", 1)[0]
+    return account if account.isascii() and account.isdigit() else None
 
 
 __all__ = [

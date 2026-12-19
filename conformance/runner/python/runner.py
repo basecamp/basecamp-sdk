@@ -42,6 +42,7 @@ from basecamp.errors import (
     ErrorCode,
     BucketMismatchError,
     NotConfirmedError,
+    OutcomeUnknownError,
     CampfireDiscoveryIncompleteError,
     NoRecordingTypeError,
     RecordingUnresolvedError,
@@ -169,13 +170,16 @@ def _fixture_files(tests_dir: str | Path) -> list[Path]:
 def _conformance_code(error: BaseException) -> object:
     """The errorCode a fixture asserts for ``error``.
 
-    ``NotConfirmedError`` maps to ``not_confirmed`` by its class
-    (conformance/schema.json, requestOptions.freshness): SPEC section 6's
-    ErrorCode is closed, so the SDK's ``code`` for it stays ``api_error``.
-    Every other error is asserted by its own ``code``.
+    ``NotConfirmedError`` maps to ``not_confirmed`` and ``OutcomeUnknownError``
+    to ``outcome_unknown`` by their classes (conformance/schema.json,
+    requestOptions.freshness; SPEC section 13 "The outcome-unknown error"):
+    Python's ErrorCode is a closed StrEnum, so the SDK's ``code`` for each
+    stays ``api_error``. Every other error is asserted by its own ``code``.
     """
     if isinstance(error, NotConfirmedError):
         return "not_confirmed"
+    if isinstance(error, OutcomeUnknownError):
+        return "outcome_unknown"
     return getattr(error, "code", None)
 
 
@@ -2135,11 +2139,15 @@ class TestRunner:
 
             if idx < len(response_queue):
                 r = response_queue[idx]
-                # Genuine transport failure for this queued entry: raise a
-                # connection error the way a real network fault would. The
-                # request is already recorded above, so requestCount is correct.
+                # Genuine transport failure for this queued entry: the
+                # request reached the server, which dropped the connection
+                # without answering, as Go's runner does by closing the
+                # hijacked connection. A lost response, not a failure to
+                # connect: SPEC section 13 probes after the one and not the
+                # other. The request is already recorded above, so
+                # requestCount is correct.
                 if r.get("networkError"):
-                    raise httpx.ConnectError("simulated network error")
+                    raise httpx.RemoteProtocolError("simulated network error: server disconnected without a response")
                 # The mock holds the answer (read_your_writes.json's expiry
                 # case): respx answers in-process, so no client timeout runs.
                 if r.get("delay"):
@@ -2371,6 +2379,9 @@ class TestRunner:
                         # SPEC section 13: a require read not confirmed fresh.
                         # The class is the identity; its code stays `api_error`.
                         NotConfirmedError: "not_confirmed",
+                        # SPEC section 13: a keyed create's refusal whose
+                        # outcome is unknown. Its code stays `api_error`.
+                        OutcomeUnknownError: "outcome_unknown",
                     }
                     # Derived from the enum, not transcribed from it: the
                     # hand-written list had 8 of its 10 members, so a fixture
@@ -2763,6 +2774,8 @@ def _get_error_field(error: Exception, field_path: str) -> Any:
             return str(error)
         case "hint":
             return getattr(error, "hint", None)
+        case "idempotencyKey":
+            return getattr(error, "idempotency_key", None)
         case "confirmationPeople.0.id":
             people = getattr(error, "people", None)
             return people[0]["id"] if people else None

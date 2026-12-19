@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 import random
 import time
+from collections.abc import Awaitable, Callable
 
 import httpx
 
 from basecamp import _consistency, _security
 from basecamp import request_options as _request_options
-from basecamp._consistency import Consistency
+from basecamp._consistency import Consistency, KeyedCall
 from basecamp._executor_http import build_api_url, retry_policy_for
 from basecamp._version import API_VERSION, VERSION
 from basecamp.config import policy_backoff, saturating_backoff
@@ -21,6 +22,7 @@ from basecamp.errors import (
     UsageError,
     error_from_response,
     only_if_cached,
+    outcome_unknown_from_response,
 )
 from basecamp.executor import ExecutorRequest, RequestBody, RetryPolicy
 from basecamp.hooks import BasecampHooks, RequestInfo, RequestResult, safe_hook
@@ -44,9 +46,12 @@ class AsyncHttpClient:
         consistency: Consistency | None = None,
     ):
         self._config = config
-        # The client's jar and confirmed operations (SPEC section 13); None
-        # for an AsyncDefaultExecutor's own engine, as in HttpClient.
+        # The client's jar and its API origin's key support (SPEC section 13);
+        # None for an AsyncDefaultExecutor's own engine, as in HttpClient.
         self._consistency = consistency
+        # SPEC section 13 "Probe on ambiguity": the AsyncClient's one
+        # GetMyProfile on an account, as in HttpClient.
+        self.prober: Callable[[str], Awaitable[None]] | None = None
         self._auth = auth
         self._hooks = hooks or BasecampHooks()
         self._metadata = metadata or {}
@@ -82,9 +87,15 @@ class AsyncHttpClient:
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
-        response = await self._request_with_retry(
-            "GET", url, params=params, operation=operation, request_options=request_options
-        )
+        if _consistency.PROBING.get():
+            # The support probe is one request: no retry, no 401 replay.
+            response = await self._single_request(
+                "GET", url, params=params, operation=operation, request_options=request_options, refresh_replay=False
+            )
+        else:
+            response = await self._request_with_retry(
+                "GET", url, params=params, operation=operation, request_options=request_options
+            )
         # Judged by the URL the response answered: off the API origin, unknown.
         _consistency.require_fresh(
             "GET",
@@ -115,12 +126,7 @@ class AsyncHttpClient:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
         return await self._mutation(
-            "POST",
-            url,
-            json_body=json_body,
-            operation=operation,
-            request_options=request_options,
-            idempotency_key=self._idempotency_key("POST", operation, request_options),
+            "POST", url, json_body=json_body, operation=operation, request_options=request_options
         )
 
     async def put(
@@ -165,27 +171,14 @@ class AsyncHttpClient:
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
-        key = self._idempotency_key(method, operation, request_options)
-        if operation and self._retry_eligible(method, operation):
-            return await self._request_with_retry(
-                method,
-                url,
-                params=params,
-                content=content,
-                content_type=content_type,
-                operation=operation,
-                request_options=request_options,
-                idempotency_key=key,
-            )
-        return await self._single_request(
+        return await self._mutation(
             method,
             url,
             params=params,
             content=content,
             content_type=content_type,
-            request_options=request_options,
             operation=operation,
-            idempotency_key=key,
+            request_options=request_options,
         )
 
     async def request_multipart(
@@ -207,25 +200,8 @@ class AsyncHttpClient:
         safe_filename = filename.replace("\r", "").replace("\n", "")
         safe_content_type = content_type.replace("\r", "").replace("\n", "")
         files = {field: (safe_filename, content, safe_content_type)}
-        key = self._idempotency_key(method, operation, request_options)
-        if operation and self._retry_eligible(method, operation):
-            return await self._request_with_retry(
-                method,
-                url,
-                params=params,
-                files=files,
-                operation=operation,
-                request_options=request_options,
-                idempotency_key=key,
-            )
-        return await self._single_request(
-            method,
-            url,
-            params=params,
-            files=files,
-            request_options=request_options,
-            operation=operation,
-            idempotency_key=key,
+        return await self._mutation(
+            method, url, params=params, files=files, operation=operation, request_options=request_options
         )
 
     async def get_download(self, url: str) -> httpx.Response:
@@ -285,14 +261,14 @@ class AsyncHttpClient:
                     operation=None if download else operation,
                     retry_on=self.DOWNLOAD_RETRY_ON if download else None,
                     policy=policy,
-                    # The key the client put on a confirmed create, so a 409
-                    # that confirms it is retried here too (SPEC section 13).
-                    # Only a create's: a natively idempotent POST is retried
-                    # on its declared set alone, whatever key a caller sent.
-                    idempotency_key=(
-                        _consistency.header(request.headers, "idempotency-key")
-                        if _consistency.keyed_post(method, operation, self._metadata.get(operation or ""))
-                        else None
+                    # A keyed create the client built while its origin
+                    # honours keys also retries a 409 idempotency_in_progress
+                    # (SPEC section 13 "Retry"). Only a create's: a natively
+                    # idempotent POST is retried on its declared set alone,
+                    # whatever key a caller sent.
+                    retry_in_progress=(
+                        _consistency.header(request.headers, "idempotency-key") is not None
+                        and _consistency.keyed_post(method, operation, self._metadata.get(operation or ""))
                     ),
                     **kwargs,
                 )
@@ -313,45 +289,67 @@ class AsyncHttpClient:
         method: str,
         url: str,
         *,
-        json_body: dict | None = None,
-        params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
-        idempotency_key: str | None = None,
+        **send,
     ) -> httpx.Response:
-        if operation and self._retry_eligible(method, operation):
-            return await self._request_with_retry(
-                method,
-                url,
-                json_body=json_body,
-                params=params,
-                operation=operation,
-                request_options=request_options,
-                idempotency_key=idempotency_key,
+        keyed = self._keyed_call(method, operation, request_options)
+        if keyed is not None:
+            return await self._keyed_request(
+                method, url, keyed=keyed, operation=operation, request_options=request_options, **send
             )
-        return await self._single_request(
-            method,
-            url,
-            json_body=json_body,
-            params=params,
-            request_options=request_options,
-            operation=operation,
-            idempotency_key=idempotency_key,
-        )
+        if operation and self._is_retryable_operation(operation):
+            return await self._request_with_retry(
+                method, url, operation=operation, request_options=request_options, **send
+            )
+        return await self._single_request(method, url, request_options=request_options, operation=operation, **send)
 
-    def _idempotency_key(self, method: str, operation: str | None, options: RequestOptions | None) -> str | None:
-        """The call's Idempotency-Key, minted once, outside the retry and 401 replay loops (see HttpClient)."""
+    def _keyed_call(self, method: str, operation: str | None, options: RequestOptions | None) -> KeyedCall | None:
+        """SPEC section 13 "Which requests carry a key" (see HttpClient)."""
         if self._consistency is None:
             return None
         if not _consistency.keyed_post(method, operation, self._metadata.get(operation or "")):
             return None
-        return _consistency.caller_key(options) or _consistency.mint_idempotency_key()
+        return _consistency.keyed_call(options)
 
-    def _retry_eligible(self, method: str, operation: str) -> bool:
-        """SPEC section 7 Gate 2: idempotent, or a POST whose operation was confirmed when the call started."""
-        if self._is_retryable_operation(operation):
+    async def _keyed_request(self, method: str, url: str, *, keyed: KeyedCall, **kwargs) -> httpx.Response:
+        """A keyed create (see HttpClient): every error carries the key its last request sent."""
+        try:
+            return await self._request_with_retry(method, url, keyed=keyed, **kwargs)
+        except BasecampError as e:
+            if e.idempotency_key is None and keyed.sending is not None:
+                e.idempotency_key = keyed.sending
+            raise
+
+    def _keyed_eligible(self, keyed: KeyedCall) -> bool:
+        """Read at each retry decision: the origin honours keys, and this is not the keyless resend."""
+        return not keyed.resent and self._consistency is not None and self._consistency.honoured()
+
+    async def _keyed_retryable(
+        self, keyed: KeyedCall, error: BasecampError, operation: str | None, url: str, *, can_resend: bool
+    ) -> bool:
+        """Whether a keyed create retries after ``error``, probing first when that can decide it (see HttpClient)."""
+        consistency = self._consistency
+        if (
+            can_resend
+            and not keyed.resent
+            and not keyed.probed
+            and consistency is not None
+            and consistency.support_unknown()
+            and self.prober is not None
+            and _consistency.lost_response(error)
+        ):
+            account = _consistency.account_of(url, self._config.base_url)
+            if account is not None:
+                keyed.probed = True
+                await self.prober(account)
+        if not self._keyed_eligible(keyed):
+            return False
+        if isinstance(error, NetworkError):
             return True
-        return method.upper() == "POST" and self._consistency is not None and self._consistency.confirmed(operation)
+        if _consistency.in_progress(error):
+            return True
+        return operation is not None and error.http_status in self._operation_retry_on(operation)
 
     async def _request_with_retry(
         self,
@@ -371,7 +369,8 @@ class AsyncHttpClient:
         accept: str | None = "application/json",
         download: bool = False,
         request_options: RequestOptions | None = None,
-        idempotency_key: str | None = None,
+        retry_in_progress: bool = False,
+        keyed: KeyedCall | None = None,
     ) -> httpx.Response:
         # max_retries is a TOTAL attempt count (config validation guarantees it
         # is >= 0). 0 is accepted as a compatibility exception and means a single
@@ -420,7 +419,7 @@ class AsyncHttpClient:
                     download=download,
                     request_options=request_options,
                     operation=operation,
-                    idempotency_key=idempotency_key,
+                    idempotency_key=keyed.sending if keyed is not None else None,
                 )
             except AuthError as e:
                 # SPEC §4: the refresh replay is a request on the wire, so it
@@ -433,11 +432,25 @@ class AsyncHttpClient:
                 # burned on an attempt the loop has no room to make. Await the
                 # refresh rather than truthy-testing the coroutine, which would
                 # pass the gate without ever rotating the token.
-                if refreshed_once or e.http_status != 401 or attempt >= max_attempts:
+                if refreshed_once or e.http_status != 401 or RequestBody._sends_once(content):
                     raise
+                if attempt >= max_attempts:
+                    # A keyed create not retry-eligible is one request plus
+                    # its one 401 replay (see HttpClient).
+                    if keyed is None or self._keyed_eligible(keyed):
+                        raise
+                    max_attempts = attempt + 1
                 stale_auth = e
             except (RateLimitError, NetworkError, ApiError) as e:
                 error = e
+            except BasecampError as e:
+                # SPEC section 13 "Refusals": a refused minted key is resent
+                # once without it, never retried itself (see HttpClient).
+                if keyed is None or not keyed.refused_unsupported(e) or RequestBody._sends_once(content):
+                    raise
+                keyed.resent = True
+                max_attempts = attempt + 1
+                continue
 
             if stale_auth is not None:
                 # SPEC §4 tracks refresh with an "attempted" boolean, not a
@@ -466,7 +479,14 @@ class AsyncHttpClient:
                     continue
 
             if error is not None:
-                if not self._is_retryable_error(error, operation, retry_on=retry_on, idempotency_key=idempotency_key):
+                retryable = (
+                    await self._keyed_retryable(keyed, error, operation, url, can_resend=attempt < max_attempts)
+                    if keyed is not None
+                    else self._is_retryable_error(
+                        error, operation, retry_on=retry_on, retry_in_progress=retry_in_progress
+                    )
+                )
+                if not retryable:
                     raise error
                 last_error = error
                 if attempt >= max_attempts:
@@ -536,7 +556,7 @@ class AsyncHttpClient:
             # The client's own requests only: an ExecutorRequest's headers
             # already carry what the client above attached.
             # SPEC section 13: tokens go only to the API origin, and only its
-            # responses are captured, judged or confirm a key. Decided per hop,
+            # responses are captured, judged or read for key support. Decided per hop,
             # by this request's own URL (download hop 2 is another origin).
             on_origin = not allow_cross_origin and _security.same_origin(url, self._config.base_url)
             outgoing = (
@@ -585,11 +605,12 @@ class AsyncHttpClient:
                 _request_options.apply(request, request_options, set_headers=prepared_headers is None)
             response = await self._client.send(request)
             # SPEC section 13: read before anything is decoded or mapped, so a
-            # 204 and an error response capture and confirm alike.
+            # 204 and an error response capture alike, and every API-origin
+            # response, to any request, tells the client its key support.
             if outgoing is not None:
                 self._consistency.received(outgoing, response.headers)  # type: ignore[union-attr]
-            if idempotency_key is not None and self._consistency is not None and on_origin:
-                self._consistency.confirm(operation, request.headers.get("idempotency-key"), response.headers)
+            if self._consistency is not None and on_origin:
+                self._consistency.observe(response.status_code, response.headers)
 
             # A 3xx is an error too, except on download hop 1, whose redirect the
             # download flow follows itself (SPEC section 14). The client never
@@ -598,7 +619,7 @@ class AsyncHttpClient:
             # mapped (SPEC section 13 "Redirect Handling", section 6), never
             # handed to a decoder as if it were the answer.
             if response.status_code >= 400 or (response.status_code >= 300 and not download):
-                error = self._handle_error(response)
+                error = self._handle_error(response, idempotency_key)
                 # DefaultExecutor.execute returns the final response for any
                 # status rather than raising; the loop's last word carries it.
                 error._basecamp_response = _security.detached_response(response)  # type: ignore[attr-defined]
@@ -652,6 +673,7 @@ class AsyncHttpClient:
             # download hop 1 the httpx error is fixed, unchained, and raised
             # below, outside this handler.
             error = NetworkError("Network error") if download else NetworkError(f"Connection failed: {e}")
+            _consistency.keyed_network_error(error, e, idempotency_key)
             safe_hook(self._hooks.on_request_end, info, RequestResult(duration=duration, error=error))
             # Raised below, outside this handler, so __context__ keeps
             # nothing; __cause__ is the httpx error's scrubbed stand-in
@@ -671,8 +693,14 @@ class AsyncHttpClient:
 
         raise severed from transport_cause
 
-    def _handle_error(self, response: httpx.Response) -> BasecampError:
+    def _handle_error(self, response: httpx.Response, idempotency_key: str | None = None) -> BasecampError:
         body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None
+        if idempotency_key is not None:
+            # SPEC section 13 "Refusals": a keyed create's 409 or 410 refusal
+            # whose outcome is unknown; any other error carries the key too.
+            refusal = outcome_unknown_from_response(response.status_code, body, dict(response.headers), idempotency_key)
+            if refusal is not None:
+                return refusal
         # A response built without a request (a test double, a transport's
         # own) has none to read: no Cache-Control decision, no URL to resolve
         # a Location against.
@@ -682,13 +710,15 @@ class AsyncHttpClient:
         except RuntimeError:
             cache_control = None
             request_url = None
-        return error_from_response(
+        error = error_from_response(
             response.status_code,
             body,
             dict(response.headers),
             request_only_if_cached=only_if_cached(cache_control),
             request_url=request_url,
         )
+        error.idempotency_key = idempotency_key
+        return error
 
     def _request_headers(self, accept: str | None = "application/json") -> dict[str, str]:
         # accept=None is the binary-download carve-out (SPEC section 14): hop 1
@@ -734,13 +764,13 @@ class AsyncHttpClient:
         operation: str | None,
         *,
         retry_on: frozenset[int] | None = None,
-        idempotency_key: str | None = None,
+        retry_in_progress: bool = False,
     ) -> bool:
-        # SPEC section 13 "Idempotency Keys": a 409 that itself confirms the
-        # key on a retry-eligible keyed POST is retried; any other 409 is final.
-        if idempotency_key is not None and error.http_status == 409:
-            response = getattr(error, "_basecamp_response", None)
-            return response is not None and _consistency.confirms(idempotency_key, response.headers)
+        # SPEC section 13 "Retry": on a retry-eligible keyed POST, a 409
+        # idempotency_in_progress is the first attempt still running. Any other
+        # 409 stays final, as the declared set below leaves it.
+        if retry_in_progress and _consistency.in_progress(error):
+            return True
         # A network error carries no HTTP status, so the declared status set does
         # not apply; SPEC section 7's network-error rule governs, and errors.py's
         # classification is the right signal there.
