@@ -829,7 +829,7 @@ never carry them. You don't have to do anything: a read right after a write sees
 replica behind the API has not caught up.
 
 To insist on it, read with `FreshnessMode.Require`. The read then fails with
-`NotConfirmedException` (`code` `not_confirmed`, its `freshness` `stale`, `invalid` or `unknown`,
+`NotConfirmedException` (`code` `not_confirmed`, its `freshness` `stale` or `unknown`,
 and the `httpStatus`) unless the server answered `Freshness: fresh`. It is never resent, and on a walk
 every page must be fresh. A server that sends no tokens fails every such read, so use it only where a
 write must be confirmed, and keep the write's pending state when it fails. `FreshnessMode.Omit` sends

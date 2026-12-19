@@ -78,8 +78,8 @@ describe("the jar (an injected monotonic clock)", () => {
     for (const t of tokens) jar.absorb(t);
     const outgoing = jar.outgoing()!;
     // Four 512-byte tokens joined by ", " are 2,054 bytes: the oldest goes.
-    expect(outgoing.value).toBe(tokens.slice(1).join(", "));
-    expect(outgoing.value.length).toBeLessThanOrEqual(FRESH_AFTER_MAX_HEADER_BYTES);
+    expect(outgoing).toBe(tokens.slice(1).join(", "));
+    expect(outgoing.length).toBeLessThanOrEqual(FRESH_AFTER_MAX_HEADER_BYTES);
     // The jar keeps all four; only the header leaves one off.
     expect(jar.tokens()).toEqual(tokens);
   });
@@ -344,14 +344,14 @@ describe("only the API origin is read", () => {
       }),
       http.get(`${FOREIGN}/projects/1.json`, ({ request }) => {
         seen.push({ url: request.url, freshAfter: request.headers.get("Fresh-After") });
-        return HttpResponse.json(PROJECT, { headers: { "Fresh-After": "v1.foreign", Freshness: "invalid" } });
+        return HttpResponse.json(PROJECT, { headers: { "Fresh-After": "v1.foreign" } });
       }),
     );
     const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, enableRetry: false });
     client.freshAfter.absorb("v1.mine");
     await client.projects.get(1);
     expect(seen.map((s) => s.freshAfter)).toEqual(["v1.mine", null]);
-    // The foreign token is not kept, and its invalid dropped nothing.
+    // The foreign token is not kept.
     expect(client.freshAfter.tokens()).toEqual(["v1.mine"]);
   });
 

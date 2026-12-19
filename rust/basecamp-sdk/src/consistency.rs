@@ -67,34 +67,29 @@ pub enum Freshness {
     Fresh,
     /// It does not.
     Stale,
-    /// The server could read none of the tokens (expired, unreadable, another app's).
-    Invalid,
     /// No answer: no `Freshness` header, a value the SDK does not know, a cache-only read,
     /// or a server from before tokens existed.
     Unknown,
 }
 
 impl Freshness {
-    /// The value as the wire and every SDK spell it: `fresh`, `stale`, `invalid`,
-    /// `unknown`.
+    /// The value as the wire and every SDK spell it: `fresh`, `stale`, `unknown`.
     pub fn as_str(&self) -> &'static str {
         match self {
             Freshness::Fresh => "fresh",
             Freshness::Stale => "stale",
-            Freshness::Invalid => "invalid",
             Freshness::Unknown => "unknown",
         }
     }
 
     /// A response's `Freshness`, compared case-sensitively; anything but exactly one of
-    /// the three known values is unknown.
+    /// the two known values is unknown.
     pub(crate) fn of(headers: &HeaderMap) -> Freshness {
         let mut values = headers.get_all(FRESHNESS).iter();
         match (values.next(), values.next()) {
             (Some(value), None) => match value.as_bytes() {
                 b"fresh" => Freshness::Fresh,
                 b"stale" => Freshness::Stale,
-                b"invalid" => Freshness::Invalid,
                 _ => Freshness::Unknown,
             },
             _ => Freshness::Unknown,
@@ -126,23 +121,13 @@ pub struct FreshAfterJar {
 
 #[derive(Default)]
 struct JarState {
-    /// Held entries, lowest `index` first: the order they arrived in.
+    /// Held entries, in the order they arrived.
     entries: VecDeque<Entry>,
-    /// How many tokens the jar has ever received: the next entry's `index`, which names
-    /// the entries a read carried.
-    received: u64,
 }
 
 struct Entry {
     token: String,
     received_at: Instant,
-    index: u64,
-}
-
-/// What a read carried: the request's `Fresh-After` and the entries it named.
-pub(crate) struct Attached {
-    pub(crate) header: HeaderValue,
-    pub(crate) indices: Vec<u64>,
 }
 
 impl FreshAfterJar {
@@ -200,7 +185,7 @@ impl FreshAfterJar {
     /// The request `Fresh-After` for the live entries, oldest first, joined by `", "`, the
     /// oldest left off until it fits in [`FRESH_AFTER_MAX_HEADER_BYTES`]; `None` when no
     /// entry is live.
-    pub(crate) fn attach(&self) -> Option<Attached> {
+    pub(crate) fn attach(&self) -> Option<HeaderValue> {
         let now = (self.clock)();
         let mut state = self.state();
         state.expire(now);
@@ -221,10 +206,7 @@ impl FreshAfterJar {
             .collect::<Vec<_>>()
             .join(", ");
         let header = HeaderValue::from_str(&joined).ok()?;
-        (!kept.is_empty()).then(|| Attached {
-            header,
-            indices: kept.iter().map(|entry| entry.index).collect(),
-        })
+        (!kept.is_empty()).then_some(header)
     }
 
     /// SPEC §13 "Capture": any equal entry goes, then `token` joins as the newest. A newer
@@ -238,12 +220,9 @@ impl FreshAfterJar {
         state.add(token.to_string(), now);
     }
 
-    /// A response to a request carrying the entries `carried`: an `invalid` answer drops
-    /// those, and the token it earned, if any, is captured.
-    pub(crate) fn record(&self, carried: &[u64], headers: &HeaderMap) {
-        if !carried.is_empty() && Freshness::of(headers) == Freshness::Invalid {
-            self.drop_carried(carried);
-        }
+    /// A response from the API origin: the token it earned, if any, is captured. Its
+    /// `Freshness` drops nothing; tokens leave only by expiring.
+    pub(crate) fn record(&self, headers: &HeaderMap) {
         if let Some(token) = response_token(headers) {
             self.capture(token);
         }
@@ -251,25 +230,14 @@ impl FreshAfterJar {
 
     /// The request headers a read carries (SPEC §13 "Attach"): `Fresh-After` and
     /// `Cache-Control: no-cache` when a token is live, set only where the request has no
-    /// `Cache-Control` of its own. Answers the entries carried.
-    pub(crate) fn attach_to(&self, headers: &mut HeaderMap) -> Vec<u64> {
-        match self.attach() {
-            Some(attached) => {
-                headers.insert(FRESH_AFTER, attached.header);
-                headers
-                    .entry(crate::http::header::CACHE_CONTROL)
-                    .or_insert(HeaderValue::from_static("no-cache"));
-                attached.indices
-            }
-            None => Vec::new(),
+    /// `Cache-Control` of its own.
+    pub(crate) fn attach_to(&self, headers: &mut HeaderMap) {
+        if let Some(header) = self.attach() {
+            headers.insert(FRESH_AFTER, header);
+            headers
+                .entry(crate::http::header::CACHE_CONTROL)
+                .or_insert(HeaderValue::from_static("no-cache"));
         }
-    }
-
-    /// `Freshness: invalid`: the server could use none of the tokens the request carried.
-    pub(crate) fn drop_carried(&self, indices: &[u64]) {
-        self.state()
-            .entries
-            .retain(|entry| !indices.contains(&entry.index));
     }
 }
 
@@ -284,9 +252,7 @@ impl JarState {
         self.entries.push_back(Entry {
             token,
             received_at: now,
-            index: self.received,
         });
-        self.received += 1;
         while self.entries.len() > FRESH_AFTER_MAX_TOKENS {
             self.entries.pop_front();
         }
@@ -484,7 +450,7 @@ mod tests {
 
     fn header(jar: &FreshAfterJar) -> Option<String> {
         jar.attach()
-            .map(|attached| attached.header.to_str().unwrap().to_string())
+            .map(|attached| attached.to_str().unwrap().to_string())
     }
 
     #[test]
@@ -548,10 +514,9 @@ mod tests {
         // Four 512-character tokens and three separators are 2,054 bytes: the oldest
         // goes.
         let attached = jar.attach().unwrap();
-        let sent = attached.header.to_str().unwrap();
+        let sent = attached.to_str().unwrap();
         assert_eq!(sent, [long('b'), long('c'), long('d')].join(", "));
         assert!(sent.len() <= FRESH_AFTER_MAX_HEADER_BYTES);
-        assert_eq!(attached.indices, [1, 2, 3]);
         // The jar still holds all four: only the header leaves one off.
         assert_eq!(jar.tokens().len(), 4);
     }
@@ -595,16 +560,6 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_answer_drops_only_what_the_read_carried() {
-        let (jar, _) = jar();
-        jar.capture("v1.a");
-        let carried = jar.attach().unwrap().indices;
-        jar.capture("v1.b");
-        jar.drop_carried(&carried);
-        assert_eq!(jar.tokens(), ["v1.b"]);
-    }
-
-    #[test]
     fn only_a_single_token_value_is_read_from_a_response() {
         let mut headers = HeaderMap::new();
         assert_eq!(response_token(&headers), None);
@@ -626,7 +581,7 @@ mod tests {
         for (value, read) in [
             ("fresh", Freshness::Fresh),
             ("stale", Freshness::Stale),
-            ("invalid", Freshness::Invalid),
+            ("invalid", Freshness::Unknown),
             ("Fresh", Freshness::Unknown),
             ("fresh ", Freshness::Unknown),
         ] {
@@ -1084,8 +1039,8 @@ mod client_tests {
             account.with_request_options(RequestOptions::new().freshness(FreshnessMode::Omit));
         get(&omit, 1).await.unwrap();
         assert_eq!(script.sent()[0].header("fresh-after"), None);
-        // Captured, and since the read started after v1.a arrived, its token covers it.
-        assert_eq!(account.fresh_after().tokens(), ["v1.b"]);
+        // Captured beside v1.a: a newer token replaces no older one.
+        assert_eq!(account.fresh_after().tokens(), ["v1.a", "v1.b"]);
     }
 
     #[tokio::test]

@@ -58,7 +58,7 @@ func (m FreshnessMode) normalize() FreshnessMode {
 // and read again with FreshnessRequire while a token is live, or fall back to
 // a plain read once none is. Match it with errors.As.
 type NotConfirmedError struct {
-	// Freshness is what the server said: "stale", "invalid" or "unknown"
+	// Freshness is what the server said: "stale" or "unknown"
 	// (no answer, any other value, or a read answered from a store).
 	Freshness string
 	// HTTPStatus is the status of the response that was not confirmed.
@@ -199,29 +199,6 @@ func (j *FreshAfterJar) header() string {
 	return ""
 }
 
-// drop removes every entry holding one of tokens.
-func (j *FreshAfterJar) drop(tokens []string) {
-	if j == nil || len(tokens) == 0 {
-		return
-	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	kept := j.entries[:0]
-	for _, e := range j.entries {
-		dropped := false
-		for _, t := range tokens {
-			if e.token == t {
-				dropped = true
-				break
-			}
-		}
-		if !dropped {
-			kept = append(kept, e)
-		}
-	}
-	j.entries = kept
-}
-
 // validFreshAfterToken reports whether s is one token: 1 to 512 characters
 // of [A-Za-z0-9._-].
 func validFreshAfterToken(s string) bool {
@@ -296,8 +273,7 @@ func (c *Client) attachFreshAfter(req *http.Request) {
 
 // observeResponse reads what a response tells the client before anything
 // decodes or maps it, whatever its method and status (SPEC §13): a
-// Fresh-After token, a Freshness: invalid that drops the tokens the request
-// carried, and whether the origin honours Idempotency-Key. The idempotency
+// Fresh-After token and whether the origin honours Idempotency-Key. The idempotency
 // probe's answer tells it support alone. A cache-only read observes nothing: its answer came from
 // a store. Nor does an answer from off the API origin.
 func (c *Client) observeResponse(req *http.Request, resp *http.Response) {
@@ -322,33 +298,17 @@ func (c *Client) observeResponse(req *http.Request, resp *http.Response) {
 	if c.jar == nil || isProbe(req.Context()) {
 		return
 	}
-	if freshnessOf(resp.Header) == "invalid" {
-		c.jar.drop(sentFreshAfterTokens(req.Header))
-	}
 	if values := resp.Header.Values("Fresh-After"); len(values) == 1 && validFreshAfterToken(values[0]) {
 		c.jar.capture(values[0])
 	}
 }
 
-// sentFreshAfterTokens are the tokens a request's Fresh-After carried.
-func sentFreshAfterTokens(h http.Header) []string {
-	var tokens []string
-	for _, line := range h.Values("Fresh-After") {
-		for _, t := range strings.Split(line, ",") {
-			if t = strings.TrimSpace(t); t != "" {
-				tokens = append(tokens, t)
-			}
-		}
-	}
-	return tokens
-}
-
-// freshnessOf is a response's Freshness: "fresh", "stale" or "invalid",
-// compared case-sensitively, or "unknown" for anything else or none.
+// freshnessOf is a response's Freshness: "fresh" or "stale", compared
+// case-sensitively, or "unknown" for anything else or none.
 func freshnessOf(h http.Header) string {
 	if values := h.Values("Freshness"); len(values) == 1 {
 		switch values[0] {
-		case "fresh", "stale", "invalid":
+		case "fresh", "stale":
 			return values[0]
 		}
 	}

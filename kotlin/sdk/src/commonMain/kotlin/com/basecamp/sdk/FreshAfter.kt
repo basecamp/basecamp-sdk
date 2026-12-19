@@ -48,7 +48,7 @@ enum class FreshnessMode {
  * `Require` read can still confirm; once none is, nothing can.
  */
 class NotConfirmedException(
-    /** `stale`, `invalid` or `unknown` (no `Freshness`, or a cache-only read). */
+    /** `stale` or `unknown` (no `Freshness`, any other value, or a cache-only read). */
     val freshness: String,
     /** The status of the response that was not confirmed. */
     val httpStatus: Int,
@@ -136,12 +136,6 @@ class FreshAfterJar internal constructor() {
         }
     }
 
-    /** Drops every entry holding one of [tokens]: a read answered `Freshness: invalid` carried them. */
-    internal fun drop(tokens: Collection<String>) {
-        if (tokens.isEmpty()) return
-        state.update { entries -> entries.filter { it.token !in tokens } }
-    }
-
     private fun live(entry: Entry, at: Long): Boolean = at - entry.receivedAt < TTL_MILLIS
 
     internal companion object {
@@ -169,13 +163,9 @@ class FreshAfterJar internal constructor() {
         /** A response's `Fresh-After`, when it is exactly one value in the token grammar. */
         fun tokenOf(headers: Headers): String? = headers.getAll(FRESH_AFTER)?.singleOrNull()?.takeIf(::isToken)
 
-        /** A response's `Freshness`, compared case-sensitively: `fresh`, `stale`, `invalid`, or null for unknown. */
+        /** A response's `Freshness`, compared case-sensitively: `fresh`, `stale`, or null for unknown. */
         fun freshnessOf(headers: Headers): String? =
-            headers.getAll(FRESHNESS)?.singleOrNull()?.takeIf { it == "fresh" || it == "stale" || it == "invalid" }
-
-        /** The tokens a request's `Fresh-After` carried. */
-        fun carried(headers: Headers): List<String> =
-            headers.getAll(FRESH_AFTER).orEmpty().flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }
+            headers.getAll(FRESHNESS)?.singleOrNull()?.takeIf { it == "fresh" || it == "stale" }
 
         private fun monotonicMillis(): () -> Long {
             val origin = TimeSource.Monotonic.markNow()

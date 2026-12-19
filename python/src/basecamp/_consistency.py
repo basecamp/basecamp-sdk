@@ -118,7 +118,7 @@ def not_confirmed(
     value = None if cache_only or not on_origin else header(response_headers, "freshness")
     if value == "fresh":
         return None
-    freshness = value if value in ("stale", "invalid") else "unknown"
+    freshness = value if value == "stale" else "unknown"
     return NotConfirmedError(freshness=freshness, http_status=status)
 
 
@@ -144,20 +144,18 @@ def require_fresh(method: str, response: Any, options: Any, *, on_origin: bool =
 
 @dataclass(frozen=True)
 class Outgoing:
-    """What the jar put on one request: the header value and the entries it carried."""
+    """What the jar put on one request: the header value, or None."""
 
     value: str | None
-    carried: tuple[int, ...]
 
 
 class FreshAfterJar:
     """The client's ``Fresh-After`` tokens (SPEC section 13 "The jar").
 
     ``client.fresh_after``: ``tokens()``, ``absorb(token)``, ``clear()``, for
-    traffic the SDK does not send. Each entry is ``(token, received_at,
-    index)``; ``received_at`` is read from ``clock`` (``time.monotonic`` unless
-    a test gives its own), and ``index`` is its place in arrival order, which
-    names the entries a request carried. A newer token never replaces an older
+    traffic the SDK does not send. Each entry is ``(token, received_at)``;
+    ``received_at`` is read from ``clock`` (``time.monotonic`` unless a test
+    gives its own). A newer token never replaces an older
     one: a token names only the writes its minting primary had made, so after a
     failover it need not cover a write an older token names.
     """
@@ -165,15 +163,14 @@ class FreshAfterJar:
     def __init__(self, *, clock: Callable[[], float] | None = None) -> None:
         self._clock = clock or time.monotonic
         self._lock = threading.Lock()
-        # Oldest first: (token, received_at, index).
-        self._entries: list[tuple[str, float, int]] = []
-        self._received = 0
+        # Oldest first: (token, received_at).
+        self._entries: list[tuple[str, float]] = []
 
     def tokens(self) -> list[str]:
         """The live tokens, oldest first."""
         with self._lock:
             self._expire()
-            return [token for token, _, _ in self._entries]
+            return [token for token, _ in self._entries]
 
     def absorb(self, token: str) -> None:
         """Adds a token received elsewhere, as if it arrived now."""
@@ -204,11 +201,11 @@ class FreshAfterJar:
             self._expire()
             entries = list(self._entries)
         # Leave the oldest off until the joined value fits.
-        while entries and len(", ".join(t for t, _, _ in entries).encode("ascii")) > FRESH_AFTER_MAX_HEADER_BYTES:
+        while entries and len(", ".join(t for t, _ in entries).encode("ascii")) > FRESH_AFTER_MAX_HEADER_BYTES:
             entries.pop(0)
         if not entries:
-            return Outgoing(None, ())
-        return Outgoing(", ".join(t for t, _, _ in entries), tuple(i for _, _, i in entries))
+            return Outgoing(None)
+        return Outgoing(", ".join(t for t, _ in entries))
 
     def capture(self, response_headers: Any) -> None:
         """Reads a response's ``Fresh-After`` into the jar (SPEC section 13 "Capture")."""
@@ -218,19 +215,10 @@ class FreshAfterJar:
         with self._lock:
             self._add(token)  # type: ignore[arg-type]
 
-    def drop(self, indexes: tuple[int, ...]) -> None:
-        """Drops the entries one request carried (its answer was ``Freshness: invalid``)."""
-        if not indexes:
-            return
-        gone = set(indexes)
-        with self._lock:
-            self._entries = [e for e in self._entries if e[2] not in gone]
-
     def _add(self, token: str) -> None:
         # Caller holds the lock.
         self._entries = [e for e in self._entries if e[0] != token]
-        self._entries.append((token, self._clock(), self._received))
-        self._received += 1
+        self._entries.append((token, self._clock()))
         while len(self._entries) > FRESH_AFTER_MAX_TOKENS:
             self._entries.pop(0)
         self._expire()
@@ -277,9 +265,9 @@ class Consistency:
         if not on_origin or cache_only:
             return None
         if not is_read(method):
-            return Outgoing(None, ())
+            return Outgoing(None)
         if freshness_mode(options) == FRESHNESS_OMIT:
-            return Outgoing(None, ())
+            return Outgoing(None)
         out = self.jar.outgoing()
         if out.value is not None:
             headers["Fresh-After"] = out.value
@@ -288,14 +276,12 @@ class Consistency:
         return out
 
     def received(self, outgoing: Outgoing | None, response_headers: Any) -> None:
-        """Captures a response's token, and drops what the request carried on ``invalid``.
+        """Captures a response's token.
 
         The support probe captures nothing: only its headers' word on keys counts.
         """
         if outgoing is None or PROBING.get():
             return
-        if outgoing.carried and header(response_headers, "freshness") == "invalid":
-            self.jar.drop(outgoing.carried)
         self.jar.capture(response_headers)
 
     # -- idempotency keys -------------------------------------------------------

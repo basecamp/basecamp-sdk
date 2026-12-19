@@ -332,13 +332,13 @@ class TestRequire:
         )
 
     def test_the_error(self):
-        e = NotConfirmedError(freshness="invalid", http_status=200)
+        e = NotConfirmedError(freshness="stale", http_status=200)
         assert isinstance(e, BasecampError)
         # Identity is the class; the code stays inside the closed ErrorCode.
         assert e.code == basecamp.ErrorCode.API
         assert e.exit_code == basecamp.ExitCode.API
         assert e.retryable is False
-        assert (e.freshness, e.http_status) == ("invalid", 200)
+        assert (e.freshness, e.http_status) == ("stale", 200)
         assert basecamp.NotConfirmedError is NotConfirmedError
 
 
@@ -416,7 +416,7 @@ class TestAppExecutor:
         assert raised.value.freshness == "stale"
         assert ex.requests[0].request_options.freshness == "require"
 
-    def test_invalid_drops_what_the_request_carried(self):
+    def test_an_unrecognised_freshness_drops_nothing(self):
         def answer(request):
             if request.method == "PUT":
                 return reply(PROJECT_BODY, headers={"Fresh-After": "v1.x"})
@@ -426,7 +426,7 @@ class TestAppExecutor:
         projects = c.for_account(999).projects
         projects.update(project_id=12345, name="x")
         projects.get(project_id=12345)
-        assert c.fresh_after.tokens() == []
+        assert c.fresh_after.tokens() == ["v1.x"]
 
 
 # -- async ------------------------------------------------------------------------
@@ -513,11 +513,11 @@ class TestAsyncTwins:
         )
         with pytest.raises(NotConfirmedError) as raised:
             await c.for_account(999).projects.list(request_options=RequestOptions(freshness="require"))
-        assert raised.value.freshness == "invalid"
+        assert raised.value.freshness == "unknown"
         assert pages.call_count == 2
         assert all(call.request.headers["fresh-after"] == "v1.live" for call in pages.calls)
-        # invalid dropped the tokens that page carried.
-        assert c.fresh_after.tokens() == []
+        # An unrecognised Freshness drops nothing.
+        assert c.fresh_after.tokens() == ["v1.live"]
 
     @pytest.mark.asyncio
     async def test_tokens_through_an_app_executor(self):
@@ -556,7 +556,7 @@ class TestOnlyTheApiOriginCounts:
         assert raised.value.freshness == "unknown"
         assert c.fresh_after.tokens() == ["v1.live"]
 
-    def test_a_redirected_invalid_drops_nothing(self):
+    def test_a_redirected_answer_drops_nothing(self):
         def answer(request):
             return ExecutorResponse(
                 status=200,
@@ -586,9 +586,7 @@ class TestOnlyTheApiOriginCounts:
             return_value=httpx.Response(302, headers={"Location": f"{FOREIGN}/signed/logo.png"})
         )
         hop2 = respx.get(f"{FOREIGN}/signed/logo.png").mock(
-            return_value=httpx.Response(
-                200, content=b"pixels", headers={"Fresh-After": "v1.foreign", "Freshness": "invalid"}
-            )
+            return_value=httpx.Response(200, content=b"pixels", headers={"Fresh-After": "v1.foreign"})
         )
         c.for_account(999).download_url(f"{BASE}/999/blobs/abcd/download/logo.png")
         assert hop1.calls.last.request.headers["fresh-after"] == "v1.live"

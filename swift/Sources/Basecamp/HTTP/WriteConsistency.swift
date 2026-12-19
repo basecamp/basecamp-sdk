@@ -42,21 +42,19 @@ public enum FreshnessMode: Sendable, Equatable {
 /// A separate type rather than a `BasecampError` case, so an exhaustive
 /// `switch` over `BasecampError` still compiles. Never retryable: keep the
 /// write's pending state, and read again with `require` while a token is
-/// live; once none is (15 s after the write, or the server's
-/// `Freshness: invalid`), nothing can confirm it.
+/// live; once none is (15 s after the write), nothing can confirm it.
 public struct NotConfirmedError: Error, Sendable, Equatable, LocalizedError, CustomStringConvertible {
     /// What the server said about the read.
     public enum Freshness: String, Sendable, Equatable {
         /// What it read does not yet reflect every write the tokens name.
         case stale
-        /// It could read none of the tokens (expired, unreadable).
-        case invalid
-        /// No answer: a server from before tokens, an error while it checked,
-        /// no live token to send, or a cache-only read.
+        /// No answer it recognises: a server from before tokens, an error
+        /// while it checked, no live token to send, any other value, or a
+        /// cache-only read.
         case unknown
     }
 
-    /// What the server said: `stale`, `invalid` or `unknown`.
+    /// What the server said: `stale` or `unknown`.
     public let freshness: Freshness
     /// The response's HTTP status (a 2xx, or 200 for a stored answer).
     public let httpStatus: Int
@@ -152,14 +150,6 @@ public final class FreshAfterJar: @unchecked Sendable {
     package func capture(_ value: String?) {
         guard let value, Self.isToken(value) else { return }
         lock.withLock { add(value) }
-    }
-
-    /// Drops the entries a read carried that the server answered
-    /// `Freshness: invalid`.
-    package func drop(_ tokens: [String]) {
-        let dropped = Set(tokens)
-        guard !dropped.isEmpty else { return }
-        lock.withLock { entries.removeAll { dropped.contains($0.token) } }
     }
 
     /// Replaces the clock, for tests that move time.
@@ -416,10 +406,9 @@ extension HTTPClient {
     static let freshnessHeader = "Freshness"
 
     /// Reads a response through the client's executor: captures its token,
-    /// drops the tokens a read answered `Freshness: invalid` carried, and
-    /// fails a `require` read the server did not confirm. Runs on every
+    /// and fails a `require` read the server did not confirm. Runs on every
     /// response, whatever its status, before anything decodes or maps it. The
-    /// first two read only a response from the API origin (SPEC §13
+    /// capture reads only a response from the API origin (SPEC §13
     /// "Capture"); download hop 2 never comes through here at all. Support
     /// for `Idempotency-Key` is read per attempt, beneath (`observeSupport`).
     func settleConsistency(_ request: ExecutorRequest, _ response: HTTPURLResponse) throws {
@@ -435,10 +424,6 @@ extension HTTPClient {
         let onOrigin = isSameOrigin(answeredBy, apiBaseURL)
         if !cacheOnly, onOrigin {
             freshAfter.capture(response.value(forHTTPHeaderField: Self.freshAfterHeader))
-            if isRead, response.value(forHTTPHeaderField: Self.freshnessHeader) == "invalid",
-               let sent = request.header(Self.freshAfterHeader) {
-                freshAfter.drop(sent.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) })
-            }
         }
         guard isRead, request.requestOptions[FreshnessMode.Key.self] == .require,
               (200...299).contains(response.statusCode) else { return }
@@ -450,7 +435,6 @@ extension HTTPClient {
         switch response.value(forHTTPHeaderField: Self.freshnessHeader) {
         case "fresh": return
         case "stale": throw NotConfirmedError(freshness: .stale, httpStatus: response.statusCode)
-        case "invalid": throw NotConfirmedError(freshness: .invalid, httpStatus: response.statusCode)
         default: throw NotConfirmedError(freshness: .unknown, httpStatus: response.statusCode)
         }
     }

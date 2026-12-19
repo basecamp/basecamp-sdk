@@ -172,14 +172,14 @@ final class ReadYourWritesTests: XCTestCase {
         XCTAssertNil(request.header("Fresh-After"))
     }
 
-    func testFreshnessInvalidDropsTheTokensTheReadCarried() async throws {
+    func testAnUnrecognisedFreshnessDropsNothing() async throws {
         let transport = scripted([(200, ["Freshness": "invalid"], project())])
         let client = makeTestClient(transport: transport)
         try client.freshAfter.absorb("v1.a")
         try client.freshAfter.absorb("v1.b")
         _ = try await client.forAccount(account).projects.get(projectId: 1)
         XCTAssertEqual(header(transport.requests[0], "Fresh-After"), "v1.a, v1.b")
-        XCTAssertEqual(client.freshAfter.tokens(), [])
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.a", "v1.b"])
     }
 
     func testTheJarIsSharedByAccountClients() async throws {
@@ -222,7 +222,7 @@ final class ReadYourWritesTests: XCTestCase {
 
     func testRequireFailsAReadNotMarkedFresh() async throws {
         for (freshness, expected) in [
-            ("stale", NotConfirmedError.Freshness.stale), ("invalid", .invalid), (nil, .unknown),
+            ("stale", NotConfirmedError.Freshness.stale), ("invalid", .unknown), (nil, .unknown),
         ] {
             let headers = freshness.map { ["Freshness": $0] } ?? [:]
             let client = makeTestClient(transport: scripted([(200, headers, project())]))
@@ -792,8 +792,8 @@ final class ForeignOriginTests: XCTestCase {
         }
     }
 
-    func testAForeignAnswersTokenIsNotCapturedNorItsInvalidJudged() async throws {
-        let client = makeTestClient(transport: foreign(200, ["Fresh-After": "v1.foreign", "Freshness": "invalid"], project()))
+    func testAForeignAnswersTokenIsNotCaptured() async throws {
+        let client = makeTestClient(transport: foreign(200, ["Fresh-After": "v1.foreign"], project()))
         try client.freshAfter.absorb("v1.mine")
         _ = try await client.forAccount(account).projects.get(projectId: 1)
         XCTAssertEqual(client.freshAfter.tokens(), ["v1.mine"])
@@ -872,14 +872,14 @@ final class NotModifiedConsistencyTests: XCTestCase {
         }
     }
 
-    func testAnInvalid304DropsTheTokensTheReadCarried() async throws {
+    func testAnUnrecognisedFreshnessOnA304DropsNothing() async throws {
         let (client, transport) = client(["Freshness": "invalid"])
         let projects = client.forAccount(account).projects
         _ = try await projects.get(projectId: 1)
         XCTAssertEqual(client.freshAfter.tokens(), ["v1.old"])
         _ = try await projects.get(projectId: 1)
         XCTAssertEqual(header(transport.requests[1], "Fresh-After"), "v1.old")
-        XCTAssertEqual(client.freshAfter.tokens(), [])
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.old"])
     }
 
     func testA304sTokenIsCaptured() async throws {

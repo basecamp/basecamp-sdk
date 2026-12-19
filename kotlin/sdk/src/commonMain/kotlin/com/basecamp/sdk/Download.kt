@@ -596,7 +596,7 @@ private suspend fun AccountClient.downloadHop1(
 
         val response = attemptResponse!!
         httpClient.observeResponse(
-            HttpMethod.Get, response.request.headers,
+            response.request.headers,
             response.request.url.toString(), response.status.value, response.headers, cacheOnly = false,
         )
         val duration = currentTimeMillis() - reqStart

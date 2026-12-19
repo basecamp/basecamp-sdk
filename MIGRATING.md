@@ -80,7 +80,7 @@ Set it per call, with the request options every operation takes:
 
 The error is its own type (Swift's and Kotlin's sit outside the closed
 `BasecampError`, so exhaustive switches still compile) and carries what the
-server said (`stale`, `invalid`, or `unknown`). A CLI exits 7 on it, as on
+server said (`stale` or `unknown`). A CLI exits 7 on it, as on
 any `api_error`. Until a server sends tokens, `require` always
 fails: use it only where you would otherwise hold and re-read. `omit` sends no
 token, for background pollers.

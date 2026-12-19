@@ -994,11 +994,9 @@ impl AccountClient {
         // headers and before the caller's, so a caller's `Fresh-After` or `Cache-Control`
         // replaces them.
         let jar = &self.shared.fresh_after;
-        let carried = if read && mode != FreshnessMode::Omit && !cache_only {
-            jar.attach_to(&mut headers)
-        } else {
-            Vec::new()
-        };
+        if read && mode != FreshnessMode::Omit && !cache_only {
+            jar.attach_to(&mut headers);
+        }
         // SPEC §13 "Idempotency Keys": a caller's key is sent exactly as given, unless no
         // header can carry it as a key, on any request. A create without one gets a key
         // minted here, once per call, so every attempt and the replay after a refreshed 401
@@ -1051,7 +1049,6 @@ impl AccountClient {
             prober,
             probe: self.probe,
             track: Some(Track {
-                carried,
                 cache_only,
                 require: read && mode == FreshnessMode::Require,
             }),
@@ -1143,8 +1140,6 @@ pub(crate) struct Plan<'a> {
 
 /// One call's part in the client's read-your-writes and idempotency state (SPEC §13).
 pub(crate) struct Track {
-    /// The jar entries the request's `Fresh-After` carried.
-    carried: Vec<u64>,
     /// A caller's `Cache-Control: only-if-cached`: nothing captured, nothing confirmed.
     cache_only: bool,
     /// A GET or HEAD under [`FreshnessMode::Require`].
@@ -1184,7 +1179,6 @@ impl Plan<'_> {
             prober: None,
             probe: false,
             track: self.track.as_ref().map(|track| Track {
-                carried: track.carried.clone(),
                 cache_only: track.cache_only,
                 require: track.require,
             }),
@@ -1283,8 +1277,7 @@ pub(crate) async fn execute_default(
 impl Shared {
     /// SPEC §13: what every response a call receives leaves on the client, read before it
     /// is decoded or mapped, whatever its method and status — the `Fresh-After` token it
-    /// earned, the `Freshness: invalid` that drops the tokens its request carried, and what
-    /// it says about the origin's support for `Idempotency-Key`. The probe's answer leaves
+    /// earned, and what it says about the origin's support for `Idempotency-Key`. The probe's answer leaves
     /// only the last. `revalidated` marks an executor's stored 200 for a 304, which replays
     /// old headers and so can advertise support but never withdraw it.
     ///
@@ -1304,10 +1297,9 @@ impl Shared {
         if !is_same_origin(url, &self.base_url) {
             return;
         }
-        if let Some(track) = plan.track.as_ref().filter(|track| !track.cache_only) {
+        if plan.track.as_ref().is_some_and(|track| !track.cache_only) {
             if !plan.probe {
-                self.fresh_after
-                    .record(&track.carried, headers);
+                self.fresh_after.record(headers);
             }
             self.idempotency.observe(status, headers, revalidated);
         }

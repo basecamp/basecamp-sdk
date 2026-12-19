@@ -721,12 +721,11 @@ it makes, in memory only:
 - A response the server marks `Freshness: stale` is returned to you but never
   stored in the ETag cache, and a stale 304 answers from the stored copy
   without refreshing it.
-- `Freshness: invalid` drops the tokens that read carried.
 
 To make a read fail when the server did not confirm it reflects your writes,
 ask for `require`. It throws `NotConfirmedError`, a separate type (so an
 exhaustive `switch` over `BasecampError` still compiles), carrying the
-server's `freshness` (`stale`, `invalid` or `unknown`) and the HTTP status. It
+server's `freshness` (`stale` or `unknown`) and the HTTP status. It
 is never retried; keep the write's pending state, and read again with
 `require` while a token is live. `omit` sends no token (a background poller);
 `automatic` is the default.

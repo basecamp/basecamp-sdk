@@ -294,7 +294,6 @@ module Basecamp
     # the call (one page of a walk) is built, before any retry or 401 replay:
     # - headers: what the SDK adds after its own headers and before the
     #   caller's (Fresh-After and its Cache-Control, a minted Idempotency-Key);
-    # - carried: the tokens the request carries, dropped on Freshness: invalid;
     # - key: the Idempotency-Key a keyed create sends, the caller's or minted;
     # - minted: the SDK minted that key (a refused one is resent without it);
     # - probed: the call has sent its one probe. Nothing reaches a second
@@ -310,7 +309,7 @@ module Basecamp
     # - require: the freshness mode is :require on a read;
     # - cache_only: the caller asked for only-if-cached.
     # @api private
-    Call = Struct.new(:headers, :carried, :operation, :key, :minted, :probed, :probe, :capture, :observe,
+    Call = Struct.new(:headers, :operation, :key, :minted, :probed, :probe, :capture, :observe,
       :require, :cache_only, keyword_init: true) do
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
@@ -1197,17 +1196,14 @@ module Basecamp
       # storage hop runs without a call and reads nothing.
       on_origin = Security.same_origin?(url, @config.base_url)
       headers = {}
-      carried = []
-
       # SPEC §13 "Attach": reads on the API origin, unless cache-only or omit.
       # The SDK sets no Cache-Control of its own, so no-cache goes with the
       # tokens; a caller's Fresh-After or Cache-Control replaces the SDK's.
       outgoing = @fresh_after.outgoing \
         if read && !cache_only && !probe && options.freshness != :omit && on_origin
       if outgoing
-        headers["Fresh-After"] = outgoing.first
+        headers["Fresh-After"] = outgoing
         headers["Cache-Control"] = "no-cache"
-        carried = caller_header(options, "Fresh-After") ? [] : outgoing.last
       end
 
       # SPEC §13 "The key": the caller's, sent as given, or one minted here,
@@ -1217,7 +1213,7 @@ module Basecamp
       minted = keyed && key.nil?
       key = headers["Idempotency-Key"] = Idempotency.mint(now: @idempotency_clock.call) if minted
 
-      Call.new(headers: headers.freeze, carried: carried, operation: operation, key: key,
+      Call.new(headers: headers.freeze, operation: operation, key: key,
         minted: minted, probed: false, probe: probe, capture: !cache_only && on_origin && !probe,
         observe: !cache_only && on_origin, require: read && !probe && options.freshness == :require,
         cache_only: cache_only)
@@ -1230,16 +1226,12 @@ module Basecamp
 
     # What a response says back to the call that sent it, read before
     # anything decodes or maps it, whatever its status: its Fresh-After into
-    # the jar, a Freshness: invalid dropping the tokens it carried, and
-    # whether the origin honours Idempotency-Key. revalidated: a 2xx an app
+    # the jar, and whether the origin honours Idempotency-Key. revalidated: a 2xx an app
     # executor's cache made of a 304, which withdraws no support.
     def settle(call, headers, status, revalidated: false)
       if call&.observe && headers.respond_to?(:each)
         headers = Faraday::Utils::Headers.new.update(headers) unless headers.is_a?(Faraday::Utils::Headers)
-        if call.capture
-          @fresh_after.capture(headers["Fresh-After"])
-          @fresh_after.drop(call.carried) if headers["Freshness"] == "invalid"
-        end
+        @fresh_after.capture(headers["Fresh-After"]) if call.capture
         @idempotency.observe(status, headers, revalidated: revalidated)
       end
     end
@@ -1267,7 +1259,7 @@ module Basecamp
       if call&.require
         freshness = call.capture ? response.headers["Freshness"] : nil
         unless freshness == "fresh"
-          raise NotConfirmedError.new(freshness: %w[stale invalid].include?(freshness) ? freshness : "unknown",
+          raise NotConfirmedError.new(freshness: freshness == "stale" ? freshness : "unknown",
             http_status: response.status)
         end
       end

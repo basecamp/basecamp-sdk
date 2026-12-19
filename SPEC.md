@@ -3317,12 +3317,12 @@ sends no tokens.
 |--------|-----------|-------|
 | `Fresh-After` | response | One token: 1 to 512 characters of `[A-Za-z0-9._-]`. The server sends it on a response whose request committed a write (every 2xx answering a POST, PUT, PATCH or DELETE, and a read that wrote). |
 | `Fresh-After` | request | The client's live tokens, oldest first, joined by `", "`: at most 4. Sent on GET and HEAD only. |
-| `Freshness` | response | On a read that carried tokens: `fresh` when what the server read reflects every write the tokens it could read name, `stale` when it does not, `invalid` when it could read none of them (expired, unreadable, another app's). Absent means unknown: a server from before this section, or an error while it checked. |
+| `Freshness` | response | On a read that carried tokens: `fresh` when what the server read reflects every write the tokens it could read name, `stale` when it does not. Absent means unknown: a server from before this section, a read whose tokens the server could use none of (expired, unreadable, another app's), or an error while it checked. |
 
 The SDK reads a response's `Fresh-After` only when the whole value matches the token
 grammar; anything else (a list, a parameter, an empty value, an over-long one) is ignored
-and changes nothing. `Freshness` is compared case-sensitively with `fresh`, `stale` and
-`invalid`; any other value is unknown. A request's `Fresh-After` is at most 2,048 bytes
+and changes nothing. `Freshness` is compared case-sensitively with `fresh` and `stale`; any
+other value is unknown and changes nothing. A request's `Fresh-After` is at most 2,048 bytes
 (`FRESH_AFTER_MAX_HEADER_BYTES`), the most the server reads: when the live tokens would
 exceed it, the oldest are left off until they fit.
 
@@ -3339,7 +3339,7 @@ maps anything, so a 204 and an error response capture alike. It captures only fr
 response to a request on the API origin, the one origin tokens are sent to: a response from
 anywhere else (a redirect hop or download hop 2 on a storage host, an absolute URL off the
 origin) is neither captured nor judged, so a foreign server can neither fill the jar's four
-places nor empty it with `Freshness: invalid`. A token T answering a request on the API
+places nor confirm a read. A token T answering a request on the API
 origin:
 
 1. drops any held entry whose token equals T;
@@ -3355,11 +3355,9 @@ cache-only read (§13 "Cache Policy and Reactive
 Reads") captures nothing: its answer came from a store, never from the origin.
 
 **Expiry.** An entry is live for 15 s after `receivedAt` (`FRESH_AFTER_TTL`); an expired
-entry is never sent and is dropped. The server also says when to drop one: a read on the API
-origin answered `Freshness: invalid` carried tokens the server could use none of, so each entry that
-request carried is dropped. Nothing else drops one early: no `Freshness` header may mean an
-error while the server checked, which says nothing about the token, and a dropped token
-could never confirm its write.
+entry is never sent and is dropped. Nothing drops one early: no server tells a client a token
+is unusable (a read whose tokens it could use none of carries no `Freshness`, the same as an
+error while it checked), and a dropped token could never confirm its write.
 
 **Attach.** On every GET and HEAD the SDK hands the executor, when the jar holds a live
 entry, the SDK sets `Fresh-After` to the live tokens, and `Cache-Control: no-cache` unless
@@ -3411,14 +3409,14 @@ store that honours `no-store` already complies. The executor conformance case
 
 `require` is how a writer confirms a write: read with it, and on the error keep the pending
 state. While a token is live, a later `require` read can still confirm; once none is (15 s
-after the write, or `Freshness: invalid`), nothing can, and the writer falls back to what it
-did before this section (a hold, then a plain read). Unknown and `invalid` fail because
+after the write), nothing can, and the writer falls back to what it
+did before this section (a hold, then a plain read). Unknown fails because
 nothing confirmed the write: a server from before this section, a token the server could
 not read, an error while it checked, or a jar with no live token. So `require` against a
 server that sends no tokens always fails; it is opt-in for that reason.
 
 The error is not one of §6's status-mapped errors, and never retryable. It carries
-`freshness` (`stale`, `invalid` or `unknown`) and the response's HTTP status. Where an SDK's
+`freshness` (`stale` or `unknown`) and the response's HTTP status. Where an SDK's
 errors carry an exit code, its exit code is 7, `api_error`'s: a CLI reports a read it could not
 confirm as it reports any other answer it could not use. In Swift and Kotlin,
 whose `BasecampError` is closed, it is a separate type, so an exhaustive `switch` or `when`
@@ -3470,9 +3468,9 @@ response meta. That is additive and comes later; today a caller learns it throug
 it on one client (`priorCalls`, §19): capture on a write and on a 204, the echo (with its
 `no-cache`) on the next read and on every page of a walk, serial writes keeping each token,
 no echo on a write, the `omit` mode, the 15 s expiry (two reads the mock holds 8 s each),
-the server's `invalid` signal and a missing `Freshness` that drops nothing, a stale read
-not stored beside a fresh one that is, and `require` against `fresh`, `stale`, `invalid`
-and no answer. The harness runs one call at a time, so two overlapping writes answered in
+an unrecognised `Freshness` and a missing one that drop nothing, a stale read
+not stored beside a fresh one that is, and `require` against `fresh`, `stale`, an
+unrecognised value and no answer. The harness runs one call at a time, so two overlapping writes answered in
 reverse order are each SDK's own test, with concurrent calls.
 
 ### Idempotency Keys `[conformance]`

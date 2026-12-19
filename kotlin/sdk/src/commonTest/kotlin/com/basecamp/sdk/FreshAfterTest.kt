@@ -233,12 +233,12 @@ class FreshAfterTest {
     }
 
     @Test
-    fun aReadAnsweredInvalidDropsTheTokensItCarried() = runTest {
+    fun anUnrecognisedFreshnessDropsNothing() = runTest {
         val client = client { respond(projectJson(), HttpStatusCode.OK, headers("Freshness" to "invalid")) }
         client.freshAfter.absorb("v1.a")
         client.freshAfter.absorb("v1.b")
         client.forAccount("12345").projects.get(1)
-        assertEquals(emptyList(), client.freshAfter.tokens())
+        assertEquals(listOf("v1.a", "v1.b"), client.freshAfter.tokens())
         client.close()
     }
 
@@ -254,7 +254,6 @@ class FreshAfterTest {
                     headersOf(
                         HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
                         "Fresh-After" to listOf("v1.foreign"),
-                        "Freshness" to listOf("invalid"),
                     ),
                     projectJson().encodeToByteArray(),
                     url = "https://storage.example.com/12345/projects/1.json",
@@ -299,7 +298,7 @@ class FreshAfterTest {
 
     @Test
     fun requireFailsAStaleOrUnmarkedReadOnce() = runTest {
-        for ((freshness, expected) in listOf("stale" to "stale", "invalid" to "invalid", null to "unknown", "Fresh" to "unknown")) {
+        for ((freshness, expected) in listOf("stale" to "stale", "invalid" to "unknown", null to "unknown", "Fresh" to "unknown")) {
             var requests = 0
             val client = client {
                 requests++

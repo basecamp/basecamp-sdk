@@ -240,7 +240,7 @@ internal class BasecampHttpClient(
         hookUrl: String = url,
         /**
          * Whether this client reads what each response tells it (SPEC §13: a
-         * Fresh-After token, a Freshness: invalid, its origin's key support).
+         * Fresh-After token, its origin's key support).
          * False on [executeOnStack]: the client above the executor already does.
          */
         observe: Boolean = true,
@@ -373,7 +373,7 @@ internal class BasecampHttpClient(
 
         if (observe) {
             observeResponse(
-                method, response.request.headers, response.request.url.toString(), response.status.value, response.headers,
+                response.request.headers, response.request.url.toString(), response.status.value, response.headers,
                 cacheOnly = response.request.attributes.getOrNull(RequestOptions.Key)?.get(CachePolicy.Key) == CachePolicy.CacheOnly,
                 supportOnly = probing,
             )
@@ -728,7 +728,7 @@ internal class BasecampHttpClient(
         // A 2xx the executor revalidated is a 304 answered with a stored
         // response's headers: it withdraws no key support.
         observeResponse(
-            request.method, request.headers,
+            request.headers,
             response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.status, response.headers,
             cacheOnly = request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly,
             revalidated = response.notModified,
@@ -1173,13 +1173,10 @@ internal class BasecampHttpClient(
     /**
      * Reads what a response tells the client (SPEC §13), before anything maps
      * it, whatever its status: what it says about its origin's `Idempotency-Key`
-     * support; its `Fresh-After` token; and a read's
-     * `Freshness: invalid`, which drops the tokens [sent] carried. Only
-     * support from the probe ([supportOnly]). Nothing from a cache-only read
+     * support, and its `Fresh-After` token. Only support from the probe ([supportOnly]). Nothing from a cache-only read
      * (its answer came from a store) or from a response off the API origin.
      */
     internal fun observeResponse(
-        method: HttpMethod,
         sent: Headers,
         responseUrl: String,
         status: Int,
@@ -1197,9 +1194,6 @@ internal class BasecampHttpClient(
             idempotency.observe(status, received, revalidated)
             if (supportOnly) return
             FreshAfterJar.tokenOf(received)?.let { freshAfter.capture(it) }
-            if ((method == HttpMethod.Get || method == HttpMethod.Head) && FreshAfterJar.freshnessOf(received) == "invalid") {
-                freshAfter.drop(FreshAfterJar.carried(sent))
-            }
         }
     }
 

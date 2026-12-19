@@ -78,27 +78,27 @@ export function freshnessModeOf(options: RequestOptions | undefined): FreshnessM
 }
 
 /** What a response's `Freshness` says, compared case-sensitively; anything else is unknown. */
-export type Freshness = "fresh" | "stale" | "invalid" | "unknown";
+export type Freshness = "fresh" | "stale" | "unknown";
 
-/** The response's `Freshness`: `fresh`, `stale` or `invalid` exactly, else `unknown`. */
+/** The response's `Freshness`: `fresh` or `stale` exactly, else `unknown`. */
 export function freshnessOf(headers: Headers): Freshness {
   const value = headers.get("Freshness");
-  return value === "fresh" || value === "stale" || value === "invalid" ? value : "unknown";
+  return value === "fresh" || value === "stale" ? value : "unknown";
 }
 
 /**
  * A read under the `require` freshness mode that the server did not confirm
- * fresh: its response said `stale` or `invalid`, or said nothing (a server
+ * fresh: its response said `stale`, or nothing usable (a server
  * from before read-your-writes tokens, an error while it checked, a jar with
  * no live token, or a cache-only read). Keep the pending state and read again
  * later, or fall back to what the app did before: once no token is live (15 s
- * after the write, or after `invalid`), nothing can confirm the write.
+ * after the write), nothing can confirm the write.
  *
  * Not one of the status-mapped errors (it is not a `BasecampError`), and never
  * retryable.
  */
 export class NotConfirmedError extends Error {
-  /** What the response said: `stale`, `invalid`, or `unknown` when it said nothing usable. */
+  /** What the response said: `stale`, or `unknown` when it said nothing usable. */
   readonly freshness: Exclude<Freshness, "fresh">;
   /** The response's HTTP status (a 304 the store resolved reads as its 200). */
   readonly httpStatus: number;
@@ -177,19 +177,16 @@ interface Entry {
   token: string;
   /** Read from the monotonic clock when the token arrived. */
   receivedAt: number;
-  /** The token's place in arrival order: what a request's ticket names it by. */
-  index: number;
 }
 
-/** The tokens one request carried: what its answer is judged against. */
+/** A request whose answer is read for a token: every one but a cache-only read. */
 export interface FreshTicket {
-  readonly carried: ReadonlySet<number>;
+  readonly capture: true;
 }
 
 /** The jar's state. In memory only; JavaScript runs one call's step at a time, so no lock. */
 export class TokenJar implements FreshAfterJar {
   #entries: Entry[] = [];
-  #received = 0;
   readonly #now: () => number;
 
   /** `now` is a monotonic clock in milliseconds (`performance.now` unless a test injects one). */
@@ -231,7 +228,7 @@ export class TokenJar implements FreshAfterJar {
    */
   capture(token: string): void {
     this.#entries = this.#live().filter((entry) => entry.token !== token);
-    this.#entries.push({ token, receivedAt: this.#now(), index: this.#received++ });
+    this.#entries.push({ token, receivedAt: this.#now() });
     while (this.#entries.length > FRESH_AFTER_MAX_TOKENS) this.#entries.shift();
   }
 
@@ -239,19 +236,14 @@ export class TokenJar implements FreshAfterJar {
    * The live entries a read carries: oldest first, joined by ", ", the oldest
    * left off until the value fits in {@link FRESH_AFTER_MAX_HEADER_BYTES}.
    */
-  outgoing(): { value: string; carried: Set<number> } | undefined {
+  outgoing(): string | undefined {
     let selected = this.#live();
     // Tokens are ASCII, so a character is a byte.
     while (selected.length > 0 && selected.map((e) => e.token).join(SEPARATOR).length > FRESH_AFTER_MAX_HEADER_BYTES) {
       selected = selected.slice(1);
     }
     if (selected.length === 0) return undefined;
-    return { value: selected.map((e) => e.token).join(SEPARATOR), carried: new Set(selected.map((e) => e.index)) };
-  }
-
-  /** Drops the entries a request carried that the server could use none of (`Freshness: invalid`). */
-  drop(carried: ReadonlySet<number>): void {
-    this.#entries = this.#entries.filter((entry) => !carried.has(entry.index));
+    return selected.map((e) => e.token).join(SEPARATOR);
   }
 }
 
@@ -429,17 +421,16 @@ export class Consistency {
     const read = isRead(method);
     if (read && policyOf(options) === "cache-only") return undefined;
     const outgoing = read && freshnessModeOf(options) !== "omit" && this.#onOrigin(url) ? this.jar.outgoing() : undefined;
-    if (!outgoing) return { carried: new Set() };
-    headers.set("Fresh-After", outgoing.value);
+    if (!outgoing) return { capture: true };
+    headers.set("Fresh-After", outgoing);
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "no-cache");
-    return { carried: outgoing.carried };
+    return { capture: true };
   }
 
   /**
    * Reads one response that came back through the executor seam, whatever its
    * method and status, before anything decodes it: reads it for key support,
-   * drops the tokens the request carried on `Freshness: invalid`, and
-   * captures a `Fresh-After` in the token grammar.
+   * and captures a `Fresh-After` in the token grammar.
    *
    * Only a response on the API origin is read (SPEC §13 "Capture"), judged
    * by the URL of the hop that answered (`response.url`, or `requestUrl` for
@@ -449,7 +440,6 @@ export class Consistency {
   end(ticket: FreshTicket | undefined, response: Response, requestUrl: string): void {
     if (!ticket || !this.#onOrigin(response.url || requestUrl)) return;
     this.observe(response, requestUrl);
-    if (ticket.carried.size > 0 && response.headers.get("Freshness") === "invalid") this.jar.drop(ticket.carried);
     const token = response.headers.get("Fresh-After");
     if (token !== null && TOKEN.test(token)) this.jar.capture(token);
   }

@@ -683,7 +683,7 @@ account.todos.complete(todo_id: 123)
 begin
   todo = account.todos.get(todo_id: 123, request_options: Basecamp::RequestOptions.new(freshness: :require))
 rescue Basecamp::NotConfirmedError => e
-  e.freshness   # "stale", "invalid" or "unknown": keep showing the pending state
+  e.freshness   # "stale" or "unknown": keep showing the pending state
 end
 ```
 
@@ -774,7 +774,7 @@ end
 | `NetworkError` | Connection failures (an app executor's own errors reach you as it raised them; see Request Executor) |
 | `CacheMissError` | A cache-only read found nothing (`cache_miss`, exit code 11; a 504 answering `Cache-Control: only-if-cached`) |
 | `OutcomeUnknownError` | An `ApiError`: a server that honours `Idempotency-Key` refused a create's key and can't say whether it happened (`outcome_unknown`, exit code 7; a 409 `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`). Carries `idempotency_key` and `http_status`. Never retried |
-| `NotConfirmedError` | A read made with `freshness: :require` was not answered `Freshness: fresh` (`not_confirmed`; `freshness` is `"stale"`, `"invalid"` or `"unknown"`). Never retried |
+| `NotConfirmedError` | A read made with `freshness: :require` was not answered `Freshness: fresh` (`not_confirmed`; `freshness` is `"stale"` or `"unknown"`). Never retried |
 | `LimitExceededError` | Account limit reached (507) — file storage, projects, webhooks |
 
 ### Validation Errors

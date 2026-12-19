@@ -1018,8 +1018,8 @@ write, a cache-only read (`Cache-Control: only-if-cached`), or off the API
 origin, and with no token held a request is exactly what it was before.
 
 To confirm a write, read with `freshness="require"`: a read the server does not
-answer `Freshness: fresh` raises `NotConfirmedError` (`freshness` is `"stale"`,
-`"invalid"` or `"unknown"`; `http_status` is the read's). Keep your pending
+answer `Freshness: fresh` raises `NotConfirmedError` (`freshness` is `"stale"`
+or `"unknown"`; `http_status` is the read's). Keep your pending
 state and try again later; once no token is live (15 s after the write), fall
 back to what you did before. Against a server that sends no tokens, `require`
 always fails, so it is opt-in. `freshness="omit"` sends no tokens (a

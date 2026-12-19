@@ -206,7 +206,7 @@ class NotConfirmedError(BasecampError):
 
     Raised when a GET made with ``RequestOptions(freshness="require")`` maps to
     success but its response does not carry ``Freshness: fresh``. ``freshness``
-    is ``"stale"``, ``"invalid"`` or ``"unknown"`` (no answer, any other value,
+    is ``"stale"`` or ``"unknown"`` (no answer, any other value,
     or a cache-only read, which a store cannot confirm); ``http_status`` is the
     response's status. Not one of section 6's status-mapped errors, and never
     retryable: a resend would ask the same replica the same question. Its

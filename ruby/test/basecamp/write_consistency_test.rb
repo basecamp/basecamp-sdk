@@ -169,10 +169,9 @@ class WriteConsistencyTest < Minitest::Test
     jar = Basecamp::FreshAfterJar.new
     tokens = %w[a b c d].map { |letter| letter * 512 }
     tokens.each { |token| jar.capture(token) }
-    value, carried = jar.outgoing
+    value = jar.outgoing
 
-    assert_equal tokens.drop(1), carried, "four 512-byte tokens joined are 2,054 bytes"
-    assert_equal tokens.drop(1).join(", "), value
+    assert_equal tokens.drop(1).join(", "), value, "four 512-byte tokens joined are 2,054 bytes"
     assert_operator value.bytesize, :<=, Basecamp::FreshAfterJar::MAX_HEADER_BYTES
     assert_equal tokens, jar.tokens, "the jar keeps them; only the header leaves them off"
   end
@@ -230,7 +229,7 @@ class WriteConsistencyTest < Minitest::Test
     http = create_client(config: fast_config).http
     http.fresh_after.absorb("v1.held")
     read = http.send(:begin_call, :get, "https://elsewhere.example/authorization.json")
-    http.send(:settle, read, { "Fresh-After" => "v1.foreign", "Freshness" => "invalid" }, 200)
+    http.send(:settle, read, { "Fresh-After" => "v1.foreign" }, 200)
 
     assert_empty read.headers, "tokens go only to the API origin"
     assert_equal [ "v1.held" ], http.fresh_after.tokens
@@ -264,13 +263,13 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal "max-age=0", sent_header(0, "Cache-Control")
   end
 
-  def test_freshness_invalid_drops_only_the_tokens_the_read_carried
+  def test_an_unrecognised_freshness_drops_nothing
     account = create_account_client
     account.fresh_after.absorb("v1.carried")
     stub_replies(:get, project_url, { headers: { "Freshness" => "invalid", "Fresh-After" => "v1.new" } })
     account.projects.get(project_id: 1)
 
-    assert_equal [ "v1.new" ], account.fresh_after.tokens
+    assert_equal %w[v1.carried v1.new], account.fresh_after.tokens
   end
 
   def test_require_fails_a_walk_on_the_first_page_not_fresh

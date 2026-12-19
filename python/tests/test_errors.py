@@ -657,7 +657,7 @@ _ERROR_VARIANTS: dict[str, list[tuple[str, tuple[object, ...], dict[str, object]
     "NotConfirmedError": [
         ("default", (), {}),
         ("stale", (), {"freshness": "stale", "http_status": 200}),
-        ("custom message", (), {"message": "not yet", "freshness": "invalid"}),
+        ("custom message", (), {"message": "not yet", "freshness": "stale"}),
     ],
     "OutcomeUnknownError": [
         ("default", (), {}),

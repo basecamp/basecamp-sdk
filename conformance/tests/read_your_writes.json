@@ -677,7 +677,7 @@
   },
   {
     "name": "A response from another origin is not captured",
-    "description": "SPEC §13 Read-Your-Writes Tokens, Capture. A download's hop 1 carries the live token to the API origin and is redirected to another origin, whose answer carries its own Fresh-After and Freshness: invalid. Only a response on the API origin is captured or judged: the foreign token is not kept, the foreign invalid drops nothing, and the next read carries the original token alone. Hop 2 carries no token.",
+    "description": "SPEC §13 Read-Your-Writes Tokens, Capture. A download's hop 1 carries the live token to the API origin and is redirected to another origin, whose answer carries its own Fresh-After. Only a response on the API origin is captured: the foreign token is not kept, and the next read carries the original token alone. Hop 2 carries no token.",
     "operation": "GetProject",
     "method": "GET",
     "path": "/projects/{projectId}.json",
@@ -728,8 +728,7 @@
         "status": 200,
         "headers": {
           "Content-Type": "image/png",
-          "Fresh-After": "v1.foreign",
-          "Freshness": "invalid"
+          "Fresh-After": "v1.foreign"
         },
         "body": "pixels"
       },
@@ -930,8 +929,8 @@
     ]
   },
   {
-    "name": "A tokened read answered Freshness: invalid drops the tokens it carried",
-    "description": "SPEC §13 Read-Your-Writes Tokens. The server's drop signal: the first read carries the token and is answered Freshness: invalid (the server could use none of its tokens), so the next read carries nothing.",
+    "name": "An unrecognised Freshness drops nothing",
+    "description": "SPEC §13 Read-Your-Writes Tokens. No server tells a client a token is unusable, so the SDK knows only fresh and stale: the first read carries the token and is answered with another Freshness value (here invalid), which is unknown and changes nothing. The next read still carries the token; it leaves only by expiring.",
     "operation": "GetProject",
     "method": "GET",
     "path": "/projects/{projectId}.json",
@@ -1015,8 +1014,9 @@
         "index": 1
       },
       {
-        "type": "headerAbsent",
+        "type": "requestHeaderValue",
         "path": "Fresh-After",
+        "expected": "v1.tok-a",
         "index": 2
       },
       {
@@ -1696,8 +1696,8 @@
     ]
   },
   {
-    "name": "require: an invalid answer fails not confirmed",
-    "description": "SPEC §13 Read-Your-Writes Tokens. A read in require mode answered Freshness: invalid fails with the not-confirmed error.",
+    "name": "require: an unrecognised Freshness fails not confirmed",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A read in require mode answered with a Freshness value other than fresh or stale (here invalid) fails with the not-confirmed error: the value is unknown.",
     "operation": "GetProject",
     "method": "GET",
     "path": "/projects/{projectId}.json",
