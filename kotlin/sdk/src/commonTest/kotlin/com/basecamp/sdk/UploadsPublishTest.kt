@@ -77,19 +77,21 @@ class UploadsPublishTest {
 
     @Test
     fun aLostAnswerIsANetworkErrorAfterOneAttempt() = runTest {
-        var attempts = 0
+        // MockEngine's requestHistory leaves out requests whose handler threw.
+        val sent = mutableListOf<io.ktor.client.request.HttpRequestData>()
         val engine = MockEngine { request ->
-            if (request.method == HttpMethod.Post) attempts++
+            sent += request
             throw java.io.IOException("Connection reset by peer")
         }
 
         val error = assertFailsWith<BasecampException.Network> {
             client(engine).forAccount("12345").uploads.create(vaultId = 2, body = body)
         }
-        assertEquals(1, attempts)
-        // Then one GetMyProfile probe, which fails too and changes nothing (SPEC §13).
-        assertEquals(listOf(HttpMethod.Post, HttpMethod.Get), engine.requestHistory.map { it.method })
-        assertEquals(engine.requestHistory.first().headers["Idempotency-Key"], error.idempotencyKey)
+        // One attempt, then one GetMyProfile probe, which fails too and changes nothing (SPEC §13).
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Get), sent.map { it.method })
+        assertEquals("/12345/my/profile.json", sent[1].url.encodedPath)
+        assertEquals(sent[0].headers["Idempotency-Key"], error.idempotencyKey)
+        assertEquals(false, error.retryable)
     }
 
     private companion object {

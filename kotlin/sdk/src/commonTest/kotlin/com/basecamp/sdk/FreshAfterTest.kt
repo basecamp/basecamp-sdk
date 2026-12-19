@@ -713,9 +713,11 @@ class IdempotencyKeyTest {
                 throw java.io.IOException("connection reset")
             }
         }
-        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body) }
+        // The executor's own failure is passed through as the instance it threw
+        // (SPEC §13 "Request Executor"), and no probe follows: its retries are its own.
+        assertFailsWith<java.io.IOException> { client.forAccount("1").todos.create(2, body) }
         assertEquals(1, seen.size)
-        assertEquals(seen[0].headers["Idempotency-Key"], e.idempotencyKey)
+        assertTrue(v7Key.matches(seen[0].headers["Idempotency-Key"]!!))
         client.close()
     }
 
