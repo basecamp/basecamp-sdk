@@ -36,7 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * aligned with the main GET loop's declared-set discipline rather than the
  * error taxonomy's broader "all 5xx retryable" flag.
  */
-private val DOWNLOAD_RETRY_ON = setOf(429, 502, 503, 504)
+internal val DOWNLOAD_RETRY_ON = setOf(429, 502, 503, 504)
 
 /**
  * SPEC §14's hop-1 retry policy, as the default stack applies it and as an

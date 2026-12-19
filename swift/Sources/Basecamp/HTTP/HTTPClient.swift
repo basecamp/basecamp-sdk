@@ -252,7 +252,7 @@ package final class HTTPClient: Sendable {
     /// the day-long policy cap this used to apply, which SPEC §7 forbids: a
     /// client that silently caps a server's instruction retries sooner than
     /// the origin asked for.
-    private static func sleepNanoseconds(_ seconds: TimeInterval) -> UInt64 {
+    static func sleepNanoseconds(_ seconds: TimeInterval) -> UInt64 {
         guard seconds.isFinite, seconds > 0 else { return 0 }
         return UInt64(min(seconds, Double(BasecampError.maxRetryAfterSeconds)) * 1_000_000_000)
     }
@@ -1056,6 +1056,17 @@ package final class HTTPClient: Sendable {
     }
 
     private func calculateDelay(
+        attempt: Int,
+        baseDelayMs: UInt64,
+        backoff: RetryBackoff,
+        retryAfter: Int?
+    ) -> TimeInterval {
+        Self.retryDelay(attempt: attempt, baseDelayMs: baseDelayMs, backoff: backoff, retryAfter: retryAfter)
+    }
+
+    /// The sleep before the attempt after `attempt` (1-based), in seconds:
+    /// SPEC §7 step 3h. Shared with `RequestExecutor/retrying(isRetryable:)`.
+    static func retryDelay(
         attempt: Int,
         baseDelayMs: UInt64,
         backoff: RetryBackoff,

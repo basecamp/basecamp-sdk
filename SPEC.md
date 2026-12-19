@@ -3051,6 +3051,19 @@ happen), or passes a larger budget.
 | Kotlin | `BasecampClient { executor = … }`; `fun interface RequestExecutor { suspend fun execute(request: ExecutorRequest): ExecutorResponse }` | `DefaultExecutor { … }` | `throw ExecutorException.CacheMiss()`, `ExecutorException.Timeout()`; `CancellationException` | `ExecutorConformance.run { baseUrl -> executor }` (`com.basecamp.sdk.testing`, JVM) |
 | Rust | `Client::builder(config).executor(e)`; `trait RequestExecutor { async fn execute(&self, ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> }` | `DefaultExecutor`, from `Client::default_executor()` on a client built without one | `ExecutorError::CacheMiss`, `::Timeout`; a dropped future | `basecamp_sdk::executor_conformance::run(executor)` (feature `executor-conformance`) |
 
+#### Retrying an App Executor
+
+Rule 2 hands an app executor the policy and leaves the resend to it. An app whose runtime sends once (a pending-write queue that wants a blip on an idempotent mark-read resent, not rolled back) would otherwise write §7's loop again. Swift and Kotlin ship it as an optional wrapper: `executor.retrying(isRetryable:)` returns an executor that sends each request through `executor` as `retryPolicy` says, the way the default executor does:
+
+1. **Who is resent.** A request with `idempotent` false is sent once, whatever its policy (in Kotlin a hand-built request carrying `RetryPolicy.OPERATION_DEFAULT` gets its operation's declared policy first, as the default executor resolves it). So is a cache-only read (`only-if-cached`, or the cacheOnly policy): it reaches no origin, so a resend can't change its answer. Anything else gets `retryPolicy.maxAttempts` attempts, at least one.
+2. **Statuses.** A response whose status is in `retryOn` is resent while attempts remain; any other, and the last attempt's, is returned as it came, so the client maps it as §6 says.
+3. **Thrown errors.** Cancellation and the typed outcomes (`CacheMiss`, `Timeout`) are thrown at once. Any other error is resent while attempts remain when `isRetryable` says so, and thrown as it came otherwise. The default predicate, public as `ExecutorRetry.isNetworkFailure`, matches what the default executor resends: Swift's any `URLError` (cancellation aside) and the SDK's `network` error; Kotlin's an `IOException` and the SDK's `Network`, but not Ktor's `HttpRequestTimeoutException`, the whole request budget spent. An app error matches neither, so an app that wants its own failures resent passes a predicate that names them, and can call the default for the rest.
+4. **The wait** before each resend is §7 step 3h's: the response's parsed `Retry-After` when it carries one, else the backoff (`baseDelayMs`, the policy's curve, the 30 s ceiling, up to 100 ms of jitter), from the default executor's own functions. A thrown error has no `Retry-After`. The wait ends with the caller's cancellation.
+5. **One send beneath.** Each attempt reaches the wrapped executor with a `retryPolicy` of one attempt (the rest of the policy unchanged), so wrapping the default executor doesn't multiply its loop.
+6. **The seam is kept.** The result forwards `supportsUploadProgress`, and implements `PageWalkStaging`, forwarding both calls, exactly when the wrapped executor does. Its attempts are invisible to the client: the request hooks still see one `execute` per call, and `onRetry` still never fires. A stream body is reopened for each attempt by the wrapped executor, as rule "Bodies" already requires.
+
+It is optional: an executor with its own retry rules keeps them, and the SDK neither requires nor detects the wrapper. Both SDKs test it over a scripted executor and over the default executor, and run the executor conformance suite through it over the default executor; no case of the suite requires a resend, so an app executor that sends once still passes.
+
 ### Cache Policy and Reactive Reads `[conformance]`
 
 A cache-only read and a cached-then-fresh read are what an app with a cache asks for
@@ -4840,6 +4853,18 @@ The PUT is idempotent with that header, so §7 resends it, each time from byte z
 | other 5xx | `api_error` | Unknown: the retry can land just as the first finishes. Send it again. |
 
 After a 404 or 507, `ListUploads` may show the upload, but its absence proves nothing: the list can lag a new upload by a few seconds, and the first request may still be finishing. Staging the file again makes a new `attachable_sgid`, and publishing that one can create a second upload. Conformance: `uploads_write.json` "create-upload …".
+
+### Campfire Line Resends
+
+`CreateCampfireLine` (`campfires.createLine`) is the same case as `CreateUpload` above: a POST with no idempotency flag, which §7's Gate 2 never resends, where the server itself makes a resend safe. Its key is the request's optional `uuid`, a string the caller generates for the line (up to 255 characters). Since basecamp/bc3#14017 (`2d578f2`), a create carrying a `uuid` that matches a line the same person created in the same Campfire within the last day, of the same kind, answers `201` with that line and neither records nor announces another; one with no `uuid` always creates a line. The kind is the `content_type`'s: plain text and rich text are different kinds, though a plain-text line edited into rich text is still found by a plain-text resend. Only the `uuid` is matched, never the content. So the flag stays off, as `CreateUpload`'s does: the SDK resends nothing on its own, and a caller that doesn't know whether a line was saved sends the same request again with the same `uuid`.
+
+| Resend | Code | The first request |
+|---|---|---|
+| 201 | | Either saved the line this answer carries, or saved nothing and this resend did. Either way that line is the only one, returned as it is now (edited, or since deleted). |
+| 422 | `validation` | Unknown, if it may still be running: bc3 takes a lock per person and `uuid`, waits up to five seconds for an attempt in flight, then refuses the resend without saving anything. Send it again. The same 422 answers blank content or a reply to a line that is gone, which no resend cures. |
+| other 5xx | `api_error` | Unknown. Send it again. |
+
+A resend after the day has passed, or with another `uuid`, creates a second line. Campfire uploads (`CreateCampfireUpload`) dedupe by a `uuid` too in bc3, but the SDK doesn't model their `uuid` yet, so a resent `CreateCampfireUpload` posts the file again as a second upload line.
 
 ---
 

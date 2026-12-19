@@ -1622,7 +1622,8 @@ pub struct CreateCampfireLineRequestContent {
     /// characters. Repeating a create with the same `uuid` and `content_type`
     /// answers 201 with the line the first attempt created, instead of creating
     /// another; lines are matched per person within a Campfire for one day.
-    /// Without a `uuid`, every request creates a line.
+    /// While the first attempt is still running, a repeat can answer 422; send
+    /// it again. Without a `uuid`, every request creates a line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
 }

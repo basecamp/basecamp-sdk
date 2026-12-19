@@ -183,7 +183,8 @@ module Basecamp
       #   characters. Repeating a create with the same `uuid` and `content_type`
       #   answers 201 with the line the first attempt created, instead of creating
       #   another; lines are matched per person within a Campfire for one day.
-      #   Without a `uuid`, every request creates a line.
+      #   While the first attempt is still running, a repeat can answer 422; send
+      #   it again. Without a `uuid`, every request creates a line.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def create_line(campfire_id:, content:, content_type: nil, original_id: nil, excerpt: nil, uuid: nil, request_options: nil)
