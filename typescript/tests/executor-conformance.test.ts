@@ -400,25 +400,25 @@ describe("runExecutorConformance", () => {
       expect(model.revalidated.count).toBe(0);
     });
 
-    it("a store that sends one request at a time passes when read A times out before its reply is released", async () => {
-      // One connection: each send waits for the last, and gives up after 1 s.
-      // A times out while held, B then stores version 2, and A never sees the 304.
-      const model = store();
-      let last: Promise<unknown> = Promise.resolve();
-      const serial: RequestExecutor = (r) => {
-        const run = last.then(() => {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 1000);
-          return model.executor({ ...r, signal: controller.signal, requestOptions: { ...r.requestOptions, signal: controller.signal } })
-            .finally(() => clearTimeout(timer));
-        });
-        last = run.catch(() => undefined);
-        return run;
+    it("a store that ends its in-flight read when the next request comes passes: read A ended before its reply was released", async () => {
+      // One connection: a new send aborts the one still in flight. B's send ends
+      // the held A, B then stores version 2, and A never sees the 304, so even
+      // the store that writes a late refresh back unconditionally passes.
+      const model = store({ late304Unconditional: true });
+      let inFlight: AbortController | undefined;
+      let aborted = 0;
+      const oneConnection: RequestExecutor = (r) => {
+        if (inFlight) { aborted++; inFlight.abort(); }
+        const controller = new AbortController();
+        inFlight = controller;
+        return model.executor({ ...r, signal: controller.signal, requestOptions: { ...r.requestOptions, signal: controller.signal } })
+          .finally(() => { if (inFlight === controller) inFlight = undefined; });
       };
-      const report = await runExecutorConformance(Object.assign(serial, { beginWalk: () => {}, finishWalk: () => {} }), { only: ["late-304"] });
+      const report = await runExecutorConformance(Object.assign(oneConnection, { beginWalk: () => {}, finishWalk: () => {} }), { only: ["late-304"] });
       expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+      expect(aborted).toBeGreaterThan(0);
       expect(model.revalidated.count).toBe(0);
-    }, 30_000);
+    });
 
     it("the default executor passes: it stores nothing", async () => {
       expect((await runExecutorConformance(base, { only: ["late-304"] })).failed).toEqual([]);
