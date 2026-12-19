@@ -38,9 +38,12 @@ private let operationsHonoringRequestOptions: Set<String> = [
 
 /// Temporary capability skips, keyed by exact test name.
 ///
-/// It holds only the `recordings_filing_wait.json` cases, of the Go-first
-/// filing waits (SPEC Appendix F, Filing Waits), which a Swift port deletes.
-/// Every other case in `conformance/tests` that this runner can reach, it runs.
+/// It holds the `recordings_filing_wait.json` cases, of the Go-first filing
+/// waits (SPEC Appendix F, Filing Waits), which a Swift port deletes; and
+/// one `idempotency_key.json` case asking for the key on a network error,
+/// which Swift's closed `BasecampError` cannot carry (SPEC §13 "Idempotency
+/// Keys" names Swift's "none"), a standing platform exclusion rather than a
+/// gap. Every other case in `conformance/tests` that this runner can reach, it runs.
 /// It held the `recording_summary.json` cases while that Go-first composite
 /// (SPEC Appendix F, Recording Summaries and Mention Helpers) had no Swift port;
 /// the port landed and they went with it. Swift is three-gate (status, network
@@ -63,6 +66,8 @@ private let temporarySkips: [String: String] = [
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
     "RecordingsCopyAndWait never resends a copy whose start answered 503":
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
+    "A lost response's error carries the key it sent":
+        "closed enum: `BasecampError.network` has no member for the key, and adding one breaks every exhaustive switch (SPEC section 13, Idempotency Keys); a Swift caller passes its own key.",
 ]
 
 /// The roster the run loop consults. `SWIFT_CONFORMANCE_NO_SKIPS=1` empties it,
@@ -327,6 +332,9 @@ struct Runner {
         // not confirm. Its own type in Swift (BasecampError is closed), so
         // held apart from caughtError; asserted as errorCode not_confirmed.
         var notConfirmed: NotConfirmedError?
+        // SPEC §13 "Idempotency Keys": a refused keyed create, its own type
+        // for the same reason; asserted as errorCode outcome_unknown.
+        var outcomeUnknown: OutcomeUnknownError?
         // The requests each prior call made, in run order, and where the
         // case's own call began (SPEC §19 priorCalls).
         var priorSpans: [PriorSpan] = []
@@ -447,6 +455,10 @@ struct Runner {
                 notConfirmed = error
                 dispatchFailed = true
                 httpStatus = error.httpStatus
+            } catch let error as OutcomeUnknownError {
+                outcomeUnknown = error
+                dispatchFailed = true
+                httpStatus = error.httpStatus
             } catch let error as RunnerError {
                 // A fixture the dispatch table cannot honor as written: an
                 // unknown operation, or a parameter that would have been
@@ -486,6 +498,7 @@ struct Runner {
             caughtError: caughtError,
             semanticError: semanticError,
             notConfirmed: notConfirmed,
+            outcomeUnknown: outcomeUnknown,
             priorSpans: priorSpans,
             dispatchFailed: dispatchFailed,
             httpStatus: httpStatus,

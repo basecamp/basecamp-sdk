@@ -54,7 +54,10 @@ public struct ExecutorRequest: Sendable {
     /// can carry a file or a stream.
     public let body: RequestBody?
     /// Whether resending after a lost answer is safe: the method is GET, HEAD,
-    /// PUT or DELETE, or the operation is marked idempotent (SPEC §7).
+    /// PUT or DELETE, the operation is marked idempotent, or the request is a
+    /// create carrying an `Idempotency-Key`, built while the client's API
+    /// origin honours keys (SPEC §7 Gate 2, §13 "Idempotency Keys"); resend
+    /// that one only with the same key.
     public let idempotent: Bool
     /// The call's options, values untouched. `CachePolicy/Key` is how a
     /// caller (or `observe`) asks for a cache-only read.
@@ -80,6 +83,18 @@ public struct ExecutorRequest: Sendable {
     /// token its response earns supersedes every one received before. Not a
     /// member of the record; nil on a request the SDK did not build.
     package var freshAfterBuiltAt: Int? = nil
+
+    /// Whether this is a keyed create (SPEC §13 "Idempotency Keys"): a POST
+    /// of an operation that is not idempotent, carrying an `Idempotency-Key`.
+    /// On the client's own stack it is retry-eligible while its origin
+    /// honours keys, read at each retry decision, and may probe once. Cleared
+    /// on the copy an app executor gets, whose retries are its own.
+    package var keyedCreate = false
+
+    /// The key the SDK minted for this call, nil when the caller passed
+    /// their own: only a minted key is dropped on a 400
+    /// `idempotency_unsupported`.
+    package var mintedKey: String? = nil
 
     package enum Kind: Sendable {
         /// An operation's request, under its retry configuration.

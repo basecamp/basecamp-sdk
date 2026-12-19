@@ -219,22 +219,84 @@ public final class FreshAfterJar: @unchecked Sendable {
 
 // MARK: - Idempotency keys (SPEC §13 "Idempotency Keys")
 
-/// The operations a server confirmed honour `Idempotency-Key` for one client
-/// (and its account clients), for the client's lifetime. A POST of one of
-/// them is retry-eligible (SPEC §7 Gate 2).
-package final class IdempotencyConfirmations: @unchecked Sendable {
+/// A create whose outcome the server could not tell: an earlier attempt under
+/// the same `Idempotency-Key` may or may not have created it (SPEC §13
+/// "Idempotency Keys"). The server answered 409 `idempotency_outcome_unknown`
+/// or `idempotency_unreplayable`, or 410 `idempotency_key_expired`.
+///
+/// A separate type rather than a `BasecampError` case, so an exhaustive
+/// `switch` over `BasecampError` still compiles. Never retryable: check
+/// whether the create happened, or resend it under ``idempotencyKey``, which
+/// a server that still holds the key answers with what it created.
+public struct OutcomeUnknownError: Error, Sendable, Equatable, LocalizedError, CustomStringConvertible {
+    /// The `Idempotency-Key` the request sent, exactly as sent.
+    public let idempotencyKey: String
+    /// The refusal's HTTP status: 409 or 410.
+    public let httpStatus: Int
+    /// The server's message, or a default.
+    public let message: String
+    /// The response's `X-Request-Id`, when it had one.
+    public let requestId: String?
+
+    public init(idempotencyKey: String, httpStatus: Int, message: String? = nil, requestId: String? = nil) {
+        self.idempotencyKey = idempotencyKey
+        self.httpStatus = httpStatus
+        self.message = message ?? "The create may or may not have happened"
+        self.requestId = requestId
+    }
+
+    /// The error's code: `outcome_unknown`.
+    public var code: String { "outcome_unknown" }
+
+    /// Never: a blind resend may create twice.
+    public var isRetryable: Bool { false }
+
+    /// Exit code for CLI applications: 7, as on every SDK with exit codes.
+    public var exitCode: Int { 7 }
+
+    /// What to do about it.
+    public var hint: String { "Check whether it happened, or resend it under the same Idempotency-Key" }
+
+    public var description: String { "\(message) (HTTP \(httpStatus), Idempotency-Key \(idempotencyKey))" }
+
+    public var errorDescription: String? { description }
+}
+
+/// What a client knows about its API origin's handling of `Idempotency-Key`
+/// (SPEC §13 "Support, per origin"): unknown until a response says, for the
+/// client's lifetime, shared by its account clients, never persisted.
+package final class IdempotencySupport: @unchecked Sendable {
+    package enum State: Sendable, Equatable {
+        case unknown, honoured, notHonoured
+    }
+
     private let lock = NSLock()
-    private var operations: Set<String> = []
+    private var current: State = .unknown
 
     package init() {}
 
-    package func contains(_ operation: String) -> Bool {
-        lock.withLock { operations.contains(operation) }
-    }
+    package var state: State { lock.withLock { current } }
+    package var isHonoured: Bool { state == .honoured }
+    package var isUnknown: Bool { state == .unknown }
 
-    package func insert(_ operation: String) {
-        lock.withLock { _ = operations.insert(operation) }
+    /// Reads one API-origin response: `Idempotency-Key-Honored: ?1`, at any
+    /// status, makes the origin honoured; a 2xx without it makes it not
+    /// honoured. Nothing else changes it. A 200 the store made of a 304
+    /// (`revalidated`) replays an old response's headers, so it withdraws
+    /// nothing.
+    package func observe(status: Int, honoredHeader: String?, revalidated: Bool = false) {
+        if IdempotencyKey.advertises(honoredHeader) {
+            lock.withLock { current = .honoured }
+        } else if (200...299).contains(status), !revalidated {
+            lock.withLock { current = .notHonoured }
+        }
     }
+}
+
+/// Marks the probe's request options: the ETag store steps aside for it, so
+/// the probe neither answers from nor writes to it.
+enum IdempotencyProbeMark: RequestOptionKey {
+    typealias Value = Bool
 }
 
 /// The `Idempotency-Key` field (draft-ietf-httpapi-idempotency-key-header).
@@ -242,9 +304,32 @@ enum IdempotencyKey {
     static let headerName = "Idempotency-Key"
     static let honoredHeaderName = "Idempotency-Key-Honored"
 
-    /// A new key: a lowercase random UUID as a structured-field string.
-    static func mint() -> String {
-        "\"\(UUID().uuidString.lowercased())\""
+    /// A new key: a lowercase version 7 UUID (RFC 9562) as a structured-field
+    /// string, the UUID between double quotes. Its first 48 bits are `now` in
+    /// Unix milliseconds; then the version, 12 random bits, the variant and
+    /// 62 more random bits, all from `random`.
+    static func mint(now: Date = Date(), random: (inout [UInt8]) -> Void = fillRandom) -> String {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        var rest = [UInt8](repeating: 0, count: 10)
+        random(&rest)
+        bytes.replaceSubrange(6..<16, with: rest)
+        var ms = UInt64(max(0, (now.timeIntervalSince1970 * 1000).rounded(.down)))
+        for i in stride(from: 5, through: 0, by: -1) {
+            bytes[i] = UInt8(truncatingIfNeeded: ms)
+            ms >>= 8
+        }
+        bytes[6] = bytes[6] & 0x0F | 0x70
+        bytes[8] = bytes[8] & 0x3F | 0x80
+        let hex = bytes.map { String(format: "%02x", $0) }.joined()
+        let h = Array(hex)
+        func part(_ range: Range<Int>) -> String { String(h[range]) }
+        return "\"\(part(0..<8))-\(part(8..<12))-\(part(12..<16))-\(part(16..<20))-\(part(20..<32))\""
+    }
+
+    /// The system's cryptographically secure generator.
+    static func fillRandom(_ bytes: inout [UInt8]) {
+        var generator = SystemRandomNumberGenerator()
+        for i in bytes.indices { bytes[i] = generator.next() }
     }
 
     /// The longest caller key sent: 255 characters between a pair of quotes.
@@ -274,12 +359,64 @@ enum IdempotencyKey {
             hint: nil)
     }
 
-    /// Whether a response confirms the server honoured `sent`: an exact echo,
-    /// or `Idempotency-Key-Honored: ?1`.
-    static func confirms(sent: String, by response: HTTPURLResponse) -> Bool {
-        response.value(forHTTPHeaderField: headerName) == sent
-            || response.value(forHTTPHeaderField: honoredHeaderName) == "?1"
+    /// Whether `Idempotency-Key-Honored` says `?1`, the structured-field true.
+    static func advertises(_ value: String?) -> Bool {
+        value?.trimmingCharacters(in: .whitespaces) == "?1"
     }
+
+    // Refusal codes a server that honours keys answers with (SPEC §13 "Refusals").
+    static let inProgress = "idempotency_in_progress"
+    static let outcomeUnknown = "idempotency_outcome_unknown"
+    static let unreplayable = "idempotency_unreplayable"
+    static let keyExpired = "idempotency_key_expired"
+    static let unsupported = "idempotency_unsupported"
+
+    /// The top-level `code` string of an error body (SPEC §6), or nil.
+    static func errorCode(_ data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return object["code"] as? String
+    }
+
+    /// The outcome-unknown error a keyed POST's refusal maps to, or nil for
+    /// any other answer.
+    static func outcomeUnknown(status: Int, data: Data, key: String, requestId: String?) -> OutcomeUnknownError? {
+        let code = errorCode(data)
+        switch (status, code) {
+        case (409, outcomeUnknown?), (409, unreplayable?), (410, keyExpired?):
+            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+            return OutcomeUnknownError(
+                idempotencyKey: key, httpStatus: status,
+                message: message.flatMap { $0.isEmpty ? nil : BasecampError.truncate($0) }, requestId: requestId)
+        default:
+            return nil
+        }
+    }
+
+    /// Whether a transport failure lost the response: the request may have
+    /// been sent, so the server may have committed it. A status never
+    /// qualifies; it is the server's answer. A failure to connect (no host, no route,
+    /// refused, offline) sent nothing; cancellation is the caller's.
+    static func isAmbiguous(transportError error: any Error) -> Bool {
+        if HTTPClient.isCancellation(error) { return false }
+        var current: (any Error)? = error
+        for _ in 0..<8 {
+            guard let error = current else { break }
+            if let urlError = error as? URLError {
+                return !notSentCodes.contains(urlError.code)
+            }
+            if case .network(_, let cause)? = error as? BasecampError {
+                current = cause
+                continue
+            }
+            break
+        }
+        return true
+    }
+
+    /// URLSession's failures before any byte of the request left.
+    private static let notSentCodes: Set<URLError.Code> = [
+        .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet,
+    ]
 }
 
 // MARK: - The client side of both (SPEC §13)
@@ -289,12 +426,12 @@ extension HTTPClient {
     static let freshnessHeader = "Freshness"
 
     /// Reads a response through the client's executor: captures its token,
-    /// drops the tokens a read answered `Freshness: invalid` carried, records
-    /// a confirmed idempotency key, and fails a `require` read the server did
-    /// not confirm. Runs on every response, whatever its status, before
-    /// anything decodes or maps it. The first three read only a response
-    /// from the API origin (SPEC §13 "Capture", "Confirmation"); download
-    /// hop 2 never comes through here at all.
+    /// drops the tokens a read answered `Freshness: invalid` carried, and
+    /// fails a `require` read the server did not confirm. Runs on every
+    /// response, whatever its status, before anything decodes or maps it. The
+    /// first two read only a response from the API origin (SPEC §13
+    /// "Capture"); download hop 2 never comes through here at all. Support
+    /// for `Idempotency-Key` is read per attempt, beneath (`observeSupport`).
     func settleConsistency(_ request: ExecutorRequest, _ response: HTTPURLResponse) throws {
         let method = request.method.uppercased()
         let isRead = method == "GET" || method == "HEAD"
@@ -313,10 +450,6 @@ extension HTTPClient {
             if isRead, response.value(forHTTPHeaderField: Self.freshnessHeader) == "invalid",
                let sent = request.header(Self.freshAfterHeader) {
                 freshAfter.drop(sent.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) })
-            }
-            if let key = request.header(IdempotencyKey.headerName),
-               IdempotencyKey.confirms(sent: key, by: response) {
-                idempotencyConfirmations.insert(request.operation.operation)
             }
         }
         guard isRead, request.requestOptions[FreshnessMode.Key.self] == .require,
@@ -340,12 +473,67 @@ extension HTTPClient {
         response.value(forHTTPHeaderField: freshnessHeader) == "stale"
     }
 
-    /// A 409 to a keyed POST that itself confirms the key: the server saying
-    /// the first attempt is still running, retried like a 503 on a call that
-    /// is retry-eligible (SPEC §13 "Idempotency Keys").
-    static func isConfirmingConflict(_ response: HTTPURLResponse, to request: URLRequest) -> Bool {
-        guard response.statusCode == 409, request.httpMethod?.uppercased() == "POST",
-              let key = request.value(forHTTPHeaderField: IdempotencyKey.headerName) else { return false }
-        return IdempotencyKey.confirms(sent: key, by: response)
+    /// Reads one response's word on `Idempotency-Key` support, when it came
+    /// from the API origin (SPEC §13 "Support, per origin"). Every attempt's
+    /// raw response passes through here, before the store turns a 304 into
+    /// a 200, so a retry decision reads what the attempt before it said.
+    func observeSupport(_ response: HTTPURLResponse, requestURL: URL, revalidated: Bool = false) {
+        guard isSameOrigin((response.url ?? requestURL).absoluteString, apiBaseURL) else { return }
+        idempotencySupport.observe(
+            status: response.statusCode,
+            honoredHeader: response.value(forHTTPHeaderField: IdempotencyKey.honoredHeaderName),
+            revalidated: revalidated)
+    }
+
+    /// Sends the one probe a keyed create's ambiguous failure earns while its
+    /// origin's support is unknown (SPEC §13 "Probe on ambiguity"): the
+    /// generated `GetMyProfile` request on the create's account, through this
+    /// client's own stack, once, with no `Fresh-After`, none of the call's
+    /// options or key, and no store. Only what its response says about
+    /// support counts (`observeSupport`, per attempt); its body, status and
+    /// any failure are discarded, and no token it carries is captured.
+    func probeIdempotencySupport(after createURL: URL) async {
+        guard appExecutor == nil, let account = accountSegment(of: createURL) else { return }
+        let probe = Metadata.idempotencyProbe
+        let base = apiBaseURL.hasSuffix("/") ? String(apiBaseURL.dropLast()) : apiBaseURL
+        let declared = Metadata.retryConfig(for: probe.info.operation) ?? .default
+        let once = RetryConfig(
+            maxAttempts: 1, baseDelayMs: declared.baseDelayMs, backoff: declared.backoff, retryOn: declared.retryOn)
+        let options = RequestOptions()
+            .with(FreshnessMode.Key.self, .omit)
+            .with(IdempotencyProbeMark.self, true)
+        guard let request = try? makeRequest(
+            probe.info, method: probe.method, url: base + "/" + account + probe.path,
+            idempotent: false, requestOptions: options, kind: .operation(retryConfig: once))
+        else { return }
+        _ = try? await perform(request)
+    }
+
+    /// The account a request on the API origin addresses: the first path
+    /// segment after the origin's own path, when it is a number.
+    func accountSegment(of url: URL) -> String? {
+        guard isSameOrigin(url.absoluteString, apiBaseURL), let base = URL(string: apiBaseURL) else { return nil }
+        let basePath = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
+        let path = url.path
+        guard path.hasPrefix(basePath + "/") else { return nil }
+        let account = path.dropFirst(basePath.count + 1).prefix { $0 != "/" }
+        return !account.isEmpty && account.allSatisfy(\.isASCII) && account.allSatisfy(\.isNumber) ? String(account) : nil
+    }
+
+    /// The request an app executor gets: a keyed create's retries are the
+    /// executor's, so it is no longer one to this client's stack.
+    static func unkeyed(_ request: ExecutorRequest) -> ExecutorRequest {
+        var request = request
+        request.keyedCreate = false
+        return request
+    }
+
+    /// A 409 to a keyed POST whose error body says `idempotency_in_progress`:
+    /// the first attempt is still running, retried like a 503, its
+    /// `Retry-After` honoured. Any other 409 is final.
+    static func isInProgress(_ response: HTTPURLResponse, data: Data, to request: URLRequest) -> Bool {
+        response.statusCode == 409 && request.httpMethod?.uppercased() == "POST"
+            && request.value(forHTTPHeaderField: IdempotencyKey.headerName) != nil
+            && IdempotencyKey.errorCode(data) == IdempotencyKey.inProgress
     }
 }
