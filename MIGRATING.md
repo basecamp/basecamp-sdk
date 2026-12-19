@@ -25,32 +25,37 @@ Basecamp servers two things differ on the wire:
   `GetMyProfile` to ask whether the server honours keys. Today's answer is no,
   and the create's error surfaces as it always did.
 
-No create is resent, nothing is read differently, and every error keeps its
-type and code. Two fields change on a create's errors: each gains the key it
-sent, and a create's network error is no longer marked retryable (in every SDK
-but Swift, whose `BasecampError.network` derives it from the case), since a
-blind resend of a create duplicates it on a server that doesn't honour keys.
-Code that resent a create because its network error said retryable should
-resend it under the key that error carries, or not at all.
+No create is resent and nothing is read differently. What changes is a
+create's error: each gains the key it sent, and a create's lost response is no
+longer marked retryable (in every SDK but Swift, whose `BasecampError.network`
+derives it from the case), since a blind resend of a create duplicates it on a
+server that doesn't honour keys. Code that resent a create because its network
+error said retryable should resend it under the key that error carries, or not
+at all. In Go and TypeScript the lost response was the transport's raw error,
+which carried no `retryable` at all; it is now the SDK's network error, which
+keeps the raw one as its cause.
 
 | SDK | A create's lost response | The key on it |
 |-----|--------------------------|---------------|
-| Go | `*basecamp.Error`, code `network`, `Retryable` false; it was the transport's raw error, which it now wraps (`errors.Is`/`errors.As` still reach it) | `Error.IdempotencyKey` |
-| TypeScript | `BasecampError`, code `network`, `retryable` false (was true) | `idempotencyKey` |
+| Go | `*basecamp.Error`, code `network`, `Retryable` false; it was the transport's raw error, which it now wraps, so `errors.Is` and `errors.As` still reach it but a direct type assertion on it no longer matches | `Error.IdempotencyKey` |
+| TypeScript | `BasecampError`, code `network`, `retryable` false; it was the raw fetch rejection (a `TypeError`), now its `cause` | `idempotencyKey` |
 | Ruby | `Basecamp::NetworkError`, `retryable?` false (was true) | `idempotency_key` |
 | Python | `NetworkError`, `retryable` False (was True) | `idempotency_key` |
 | Kotlin | `BasecampException.Network`, `retryable` false (was true) | `idempotencyKey` |
 | Rust | `Error` with `ErrorCode::Network`, not retryable (was) | `Error::idempotency_key()` |
-| Swift | `BasecampError.network`, unchanged, still `isRetryable` | none: pass your own key | One Go-only edge: net/http treats a request carrying `Idempotency-Key`
-as safe to resend, so the Go client takes that resend away from a create its
-server doesn't honour keys for, and with it the replay of that create's body
-on a 307 or 308 redirect, which Basecamp doesn't send for a create. And a
-create's lost response now comes back as a `*basecamp.Error` with code
-`network` (not retryable, carrying the key), where it was the transport's raw
-error; it unwraps to that error, so `errors.Is` and `errors.As` still find it,
-but a direct type assertion on the raw error no longer matches. Both
-mechanisms switch on by themselves as the servers ship their halves (SPEC §13
-"Read-Your-Writes Tokens" and "Idempotency Keys").
+| Swift | `BasecampError.network`, unchanged, still `isRetryable` | none: pass your own key |
+
+One more Go-only edge: net/http treats a request carrying `Idempotency-Key` as
+safe to resend on its own after a reused connection drops, so the Go client
+keeps that resend from a create its server doesn't honour keys for. With a
+body it drops the body's replay (and with it the replay on a 307 or 308
+redirect, which Basecamp doesn't send for a create); a bodiless create
+(`JoinProject`, `PinMessage`, `EnableTool`) goes out with the header named
+`idempotency-key` in lower case, the same bytes on the wire, which net/http's
+check doesn't count.
+
+Both mechanisms switch on by themselves as the servers ship their halves (SPEC
+§13 "Read-Your-Writes Tokens" and "Idempotency Keys").
 
 **Read-your-writes.** A write's response will carry a `Fresh-After` token. The
 client keeps up to four for 15 seconds and sends them, with
