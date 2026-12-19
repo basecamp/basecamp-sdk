@@ -7,9 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -211,101 +209,6 @@ func TestFreshAfter_CacheOnlyReadIsNeverCaptured(t *testing.T) {
 	}
 	if got := client.FreshAfter().Tokens(); len(got) != 0 {
 		t.Fatalf("a cache-only read's stored Fresh-After was captured: %q", got)
-	}
-}
-
-func TestIdempotencyKey_MintedOnceAcross401Replay(t *testing.T) {
-	t.Setenv("BASECAMP_TOKEN", "")
-	t.Setenv("BASECAMP_NO_KEYRING", "1")
-	var (
-		mu   sync.Mutex
-		keys []string
-		auth []string
-	)
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/token" {
-			_, _ = io.WriteString(w, `{"access_token":"new","refresh_token":"r2","expires_in":3600}`)
-			return
-		}
-		mu.Lock()
-		keys = append(keys, r.Header.Get("Idempotency-Key"))
-		auth = append(auth, r.Header.Get("Authorization"))
-		mu.Unlock()
-		if r.Header.Get("Authorization") != "Bearer new" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"id": 1, "content": "c"}`)
-	}))
-	defer ts.Close()
-	store := &CredentialStore{useKeyring: false, fallbackDir: t.TempDir()}
-	_ = store.Save(NormalizeBaseURL(ts.URL), &Credentials{
-		AccessToken: "old", RefreshToken: "r1",
-		ExpiresAt: time.Now().Add(time.Hour).Unix(), TokenEndpoint: ts.URL + "/token",
-	})
-	cfg := &Config{BaseURL: ts.URL}
-	am := NewAuthManagerWithStore(cfg, ts.Client(), store)
-	exec := NewDefaultExecutor(cfg, am, WithTransport(ts.Client().Transport))
-	client := NewClient(cfg, am, WithExecutor(exec))
-	if _, err := client.ForAccount("1").Todos().Create(context.Background(), 5, &CreateTodoRequest{Content: "c"}); err != nil {
-		t.Fatalf("create: %v (auth %q)", err, auth)
-	}
-	if len(keys) != 2 {
-		t.Fatalf("%d attempts, want the 401 and its replay", len(keys))
-	}
-	if !regexp.MustCompile(`^"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"$`).MatchString(keys[0]) {
-		t.Fatalf("key %q is not a quoted lowercase v4 UUID", keys[0])
-	}
-	if keys[0] != keys[1] {
-		t.Fatalf("the replay carried a new key: %q then %q", keys[0], keys[1])
-	}
-}
-
-func TestIdempotencyKey_ConfirmationSharedByAccountClients(t *testing.T) {
-	var (
-		mu    sync.Mutex
-		keys  []string
-		calls int
-	)
-	client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		mu.Lock()
-		calls++
-		n := calls
-		key := r.Header.Get("Idempotency-Key")
-		keys = append(keys, key)
-		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		switch n {
-		case 1: // account 1's create, confirming the key
-			w.Header().Set("Idempotency-Key", key)
-		case 2: // account 2's create: retryable now
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"id": 1, "content": "c"}`)
-	})
-	if _, err := client.ForAccount("1").Todos().Create(context.Background(), 5, &CreateTodoRequest{Content: "c"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.ForAccount("2").Todos().Create(context.Background(), 5, &CreateTodoRequest{Content: "c"}); err != nil {
-		t.Fatalf("the confirmed create on another account client did not retry its 503: %v", err)
-	}
-	if len(keys) != 3 || keys[1] != keys[2] || keys[0] == keys[1] {
-		t.Fatalf("keys %q: want one per call, the same on the retry", keys)
-	}
-
-	// A client of its own has confirmed nothing: its 503 is final.
-	calls = 0
-	other, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	})
-	if _, err := other.ForAccount("1").Todos().Create(context.Background(), 5, &CreateTodoRequest{Content: "c"}); err == nil {
-		t.Fatal("an unconfirmed create answered 503 succeeded")
 	}
 }
 

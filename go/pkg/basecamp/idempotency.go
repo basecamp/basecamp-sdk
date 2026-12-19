@@ -1,11 +1,19 @@
 package basecamp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
 	"net/http"
-	"sync"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
@@ -13,21 +21,106 @@ import (
 // SPEC §13 "Idempotency Keys".
 //
 // Every call of a generated POST operation that is not idempotent carries an
-// Idempotency-Key: the caller's, sent as given, or one minted per call. A
-// server that honours the key for an operation says so on its answer, and
-// from then on the client retries that operation's calls under its declared
-// retry policy (SPEC §7 Gate 2), every attempt carrying the call's one key.
+// Idempotency-Key: the caller's, sent as given, or a UUIDv7 minted at the
+// call's first send. The client learns from its API origin's responses
+// whether that origin honours keys, and while it does, such a create retries
+// under its declared retry policy (SPEC §7 Gate 2), every attempt carrying
+// the call's one key. While the client does not know yet, a create that fails
+// ambiguously sends one GetMyProfile to find out.
 
-// idempotencyKeyKey carries a call's minted key from RetryGate.BeginCall to
-// the request editor, which sets it on every attempt of the call.
-type idempotencyKeyKey struct{}
+// Support states for the client's API origin.
+const (
+	supportUnknown int32 = iota
+	supportHonoured
+	supportNotHonoured
+)
 
-// mintIdempotencyKey is a lowercase random (version 4) UUID as a
-// structured-field string: the UUID between double quotes.
-func mintIdempotencyKey() string {
+// idempotencySupport is what a client knows about its API origin's handling
+// of Idempotency-Key: unknown until a response says, for the client's
+// lifetime, shared by its account clients, never persisted.
+type idempotencySupport struct{ state atomic.Int32 }
+
+func (s *idempotencySupport) honoured() bool { return s.state.Load() == supportHonoured }
+func (s *idempotencySupport) unknown() bool  { return s.state.Load() == supportUnknown }
+
+// observe reads one API-origin response: Idempotency-Key-Honored: ?1, at any
+// status, makes the origin honoured; a 2xx without it makes it not honoured.
+// Nothing else changes it. A 200 the ETag cache answered for a 304 is read as
+// the 304 it was.
+func (s *idempotencySupport) observe(resp *http.Response) {
+	switch {
+	case advertisesKeys(resp.Header):
+		s.state.Store(supportHonoured)
+	case resp.StatusCode >= 200 && resp.StatusCode < 300 && !isRevalidated(resp):
+		s.state.Store(supportNotHonoured)
+	}
+}
+
+// revalidatedKey marks the request of a 200 the ETag cache made of a 304.
+type revalidatedKey struct{}
+
+func markRevalidated(resp *http.Response) *http.Response {
+	if resp.Request != nil {
+		resp.Request = resp.Request.WithContext(context.WithValue(resp.Request.Context(), revalidatedKey{}, true))
+	}
+	return resp
+}
+
+func isRevalidated(resp *http.Response) bool {
+	if resp.Request == nil {
+		return false
+	}
+	revalidated, _ := resp.Request.Context().Value(revalidatedKey{}).(bool)
+	return revalidated
+}
+
+// advertisesKeys reports whether h carries Idempotency-Key-Honored: ?1, the
+// structured-field true, exactly once.
+func advertisesKeys(h http.Header) bool {
+	v := h.Values("Idempotency-Key-Honored")
+	return len(v) == 1 && strings.TrimSpace(v[0]) == "?1"
+}
+
+// keyedCall is one call of a POST operation that is not idempotent: the key
+// the SDK minted for it (empty when the caller passed their own), and whether
+// it has probed. It rides the call's context to every attempt.
+type keyedCall struct {
+	key string
+	// probed holds SPEC §13's "at most once per call". Nothing reaches it
+	// twice today (support never returns to unknown, and a call retries
+	// only while honoured), so it states the rule rather than enforcing it.
+	probed bool
+}
+
+type keyedCallKey struct{}
+
+func keyedCallOf(ctx context.Context) *keyedCall {
+	call, _ := ctx.Value(keyedCallKey{}).(*keyedCall)
+	return call
+}
+
+// withoutKeyedCall masks a call's state from ctx: for the probe, and for the
+// one request a refused minted key is resent as, neither of which carries a
+// key.
+func withoutKeyedCall(ctx context.Context) context.Context {
+	return context.WithValue(ctx, keyedCallKey{}, (*keyedCall)(nil))
+}
+
+// mintIdempotencyKey is a lowercase version 7 UUID (RFC 9562) as a
+// structured-field string, the UUID between double quotes: the first 48 bits
+// are now in Unix milliseconds, then the version, 12 random bits, the variant
+// and 62 more random bits, all read from random.
+func mintIdempotencyKey(now time.Time, random io.Reader) string {
 	var b [16]byte
-	_, _ = rand.Read(b[:]) // never fails (crypto/rand, Go 1.24+)
-	b[6] = b[6]&0x0f | 0x40
+	if _, err := io.ReadFull(random, b[6:]); err != nil {
+		panic("basecamp: reading random bytes for an Idempotency-Key: " + err.Error())
+	}
+	ms := uint64(now.UnixMilli())
+	for i := 5; i >= 0; i-- {
+		b[i] = byte(ms)
+		ms >>= 8
+	}
+	b[6] = b[6]&0x0f | 0x70
 	b[8] = b[8]&0x3f | 0x80
 	h := hex.EncodeToString(b[:])
 	return `"` + h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32] + `"`
@@ -49,101 +142,253 @@ func validIdempotencyKey(v string) bool {
 	return true
 }
 
+// callerPassesKey reports whether the call's request options carry an
+// Idempotency-Key, matched case-insensitively.
+func callerPassesKey(ctx context.Context) bool {
+	opts, _ := ctx.Value(requestOptionsKey{}).(RequestOptions)
+	for name := range opts.Header {
+		if strings.EqualFold(name, "Idempotency-Key") {
+			return true
+		}
+	}
+	return false
+}
+
 // setIdempotencyKey sets the call's minted key on req, if it has one. It runs
-// before the caller's headers, so a caller's Idempotency-Key replaces it.
+// before the caller's headers; a call whose caller passed a key mints none.
 func setIdempotencyKey(req *http.Request) {
-	if key, ok := req.Context().Value(idempotencyKeyKey{}).(string); ok {
-		req.Header.Set("Idempotency-Key", key)
+	if call := keyedCallOf(req.Context()); call != nil && call.key != "" && req.Method == http.MethodPost {
+		req.Header.Set("Idempotency-Key", call.key)
 	}
 }
 
-// confirmsIdempotencyKey reports whether resp says the server honours the
-// Idempotency-Key req carried: it echoes the value verbatim, or sends
-// Idempotency-Key-Honored: ?1. Anything else confirms nothing.
-func confirmsIdempotencyKey(req *http.Request, resp *http.Response) bool {
-	sent := req.Header.Values("Idempotency-Key")
-	if len(sent) != 1 || resp == nil {
-		return false
+// sentIdempotencyKey is the Idempotency-Key req sent as a keyed POST (the
+// caller's or the SDK's), or "" for any other request.
+func sentIdempotencyKey(req *http.Request) string {
+	if req == nil || req.Method != http.MethodPost || keyedCallOf(req.Context()) == nil {
+		return ""
 	}
-	if echo := resp.Header.Values("Idempotency-Key"); len(echo) == 1 && echo[0] == sent[0] {
+	return req.Header.Get("Idempotency-Key")
+}
+
+// errorBodyCode is the top-level "code" string of an error body (SPEC §6),
+// or "" when there is none.
+func errorBodyCode(body []byte) string {
+	var parsed struct {
+		Code json.RawMessage `json:"code"`
+	}
+	if json.Unmarshal(body, &parsed) != nil {
+		return ""
+	}
+	var code string
+	if json.Unmarshal(parsed.Code, &code) != nil {
+		return ""
+	}
+	return code
+}
+
+// peekErrorBodyCode reads resp's error body code, leaving the body for its
+// reader: the bytes read are put back in front of the rest.
+func peekErrorBodyCode(resp *http.Response) string {
+	if resp == nil || resp.Body == nil || resp.Body == http.NoBody {
+		return ""
+	}
+	prefix, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBodyBytes))
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(prefix), resp.Body), resp.Body}
+	return errorBodyCode(prefix)
+}
+
+// Refusal codes a server that honours keys answers with (SPEC §13
+// "Refusals").
+const (
+	refusalInProgress     = "idempotency_in_progress"
+	refusalOutcomeUnknown = "idempotency_outcome_unknown"
+	refusalUnreplayable   = "idempotency_unreplayable"
+	refusalKeyExpired     = "idempotency_key_expired"
+	refusalUnsupported    = "idempotency_unsupported"
+)
+
+// retriesInProgress reports whether resp is the 409 a server answers a keyed
+// POST with while the key's first attempt is still running, retried like a
+// 503 (its Retry-After honoured). Any other 409 is final.
+func retriesInProgress(req *http.Request, resp *http.Response) bool {
+	return resp != nil && resp.StatusCode == http.StatusConflict && req != nil && req.Method == http.MethodPost &&
+		req.Header.Get("Idempotency-Key") != "" && peekErrorBodyCode(resp) == refusalInProgress
+}
+
+// outcomeUnknownError is the error a keyed POST's refusal maps to when the
+// create may or may not have happened, or nil for any other answer.
+func outcomeUnknownError(status int, code, message, key, requestID string, retryAfter int) *Error {
+	switch {
+	case status == http.StatusConflict && (code == refusalOutcomeUnknown || code == refusalUnreplayable),
+		status == http.StatusGone && code == refusalKeyExpired:
+	default:
+		return nil
+	}
+	return &Error{
+		Code:           CodeOutcomeUnknown,
+		Message:        msgOrDefault(message, "the create may or may not have happened"),
+		Hint:           "Check whether it happened, or resend it under the same Idempotency-Key",
+		HTTPStatus:     status,
+		RetryAfter:     retryAfter,
+		RequestID:      requestID,
+		IdempotencyKey: key,
+	}
+}
+
+// withIdempotencyKey adds the key a keyed POST sent to err, the error it
+// failed with, when err is the SDK's own.
+func withIdempotencyKey(err error, key string) error {
+	var sdkErr *Error
+	if key != "" && errors.As(err, &sdkErr) && sdkErr.IdempotencyKey == "" {
+		sdkErr.IdempotencyKey = key
+	}
+	return err
+}
+
+// keyedTransportError is a keyed POST's transport failure as the network
+// error carrying the key it sent. The caller's own cancellation, and any
+// error that is already the SDK's, pass through as they are.
+func keyedTransportError(req *http.Request, err error) error {
+	key := sentIdempotencyKey(req)
+	// The caller's own cancellation or deadline is req's context; the
+	// client's timeout (WithTimeout) also satisfies DeadlineExceeded, and is
+	// a lost response like any other.
+	if key == "" || err == nil || req.Context().Err() != nil || errors.Is(err, context.Canceled) {
+		return err
+	}
+	var sdkErr *Error
+	if errors.As(err, &sdkErr) {
+		return err
+	}
+	mapped := ErrNetwork(err)
+	mapped.IdempotencyKey = key
+	// A create's lost response is not safe to resend blind: only under this
+	// key, to a server that honours it, which the caller must judge.
+	mapped.Retryable = false
+	return mapped
+}
+
+// ambiguousFailure reports whether an attempt's failure leaves unknown whether
+// the server committed it: a transport error once the request may have been
+// sent (not one that failed to connect), or a 500, 502 or 504. A 429, a 503
+// and every other status are answers the server gave on purpose.
+func ambiguousFailure(resp *http.Response, err error) bool {
+	if err != nil {
+		// The caller's cancellation; its deadline is the call context's,
+		// which Probe checks. The client's own timeout is ambiguous.
+		if errors.Is(err, context.Canceled) {
+			return false
+		}
+		// net/http reports a connection it never opened, a failed lookup
+		// included, as a dial error: nothing was sent.
+		var opErr *net.OpError
+		return !errors.As(err, &opErr) || opErr.Op != "dial"
+	}
+	switch resp.StatusCode {
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout:
 		return true
 	}
-	honored := resp.Header.Values("Idempotency-Key-Honored")
-	return len(honored) == 1 && honored[0] == "?1"
+	return false
 }
 
-// confirmedOperations is the set of operations a response confirmed honour
-// Idempotency-Key, for one client and its account clients, for the client's
-// lifetime. It is never persisted, and nothing removes an operation from it.
-type confirmedOperations struct {
-	mu  sync.Mutex
-	ops map[string]bool
+// probeKey marks the probe's context: its response tells the client the
+// origin's support and nothing else.
+type probeKey struct{}
+
+func isProbe(ctx context.Context) bool {
+	probe, _ := ctx.Value(probeKey{}).(bool)
+	return probe
 }
 
-func (s *confirmedOperations) add(op string) {
-	if s == nil {
-		return
+// accountOf is the account a generated request addresses: the first path
+// segment after the API origin's own path, when it is a number.
+func (c *Client) accountOf(u *url.URL) string {
+	base, err := url.Parse(c.cfg.BaseURL)
+	if err != nil || u == nil {
+		return ""
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ops == nil {
-		s.ops = map[string]bool{}
+	rest, ok := strings.CutPrefix(u.Path, strings.TrimSuffix(base.Path, "/")+"/")
+	if !ok {
+		return ""
 	}
-	s.ops[op] = true
+	account, _, _ := strings.Cut(rest, "/")
+	if account == "" || strings.Trim(account, "0123456789") != "" {
+		return ""
+	}
+	return account
 }
 
-func (s *confirmedOperations) has(op string) bool {
-	if s == nil {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.ops[op]
-}
-
-// recordConfirmation adds req's generated operation to the confirmed set when
-// resp confirms the key req carried, whatever its status.
-func (c *Client) recordConfirmation(req *http.Request, resp *http.Response) {
-	if req.Method != http.MethodPost {
-		return
-	}
-	op, _, ok := generated.OperationFromContext(req.Context())
-	if !ok || op == "" || !confirmsIdempotencyKey(req, resp) {
-		return
-	}
-	c.confirmed.add(op)
-}
-
-// idempotencyGate is the client's generated.RetryGate: it mints each call's
-// key and makes a call retry-eligible when its operation was confirmed when
-// the call started.
+// idempotencyGate is the client's generated.RetryGate.
 type idempotencyGate struct{ c *Client }
 
-func (g idempotencyGate) BeginCall(ctx context.Context, operationID string) (context.Context, bool) {
-	ctx = context.WithValue(ctx, idempotencyKeyKey{}, mintIdempotencyKey())
-	return ctx, g.c.confirmed.has(operationID)
+// BeginCall mints the call's key, unless its caller passed one, immediately
+// before its first attempt.
+func (g idempotencyGate) BeginCall(ctx context.Context, _ string) context.Context {
+	call := &keyedCall{}
+	if !callerPassesKey(ctx) {
+		call.key = mintIdempotencyKey(time.Now(), rand.Reader)
+	}
+	return context.WithValue(ctx, keyedCallKey{}, call)
 }
 
-// RetryResponse retries a 409 that itself confirms the call's key: the server
-// saying the first attempt is still running. Any other 409 stays final.
+// Eligible: a keyed create is retry-eligible while its origin honours keys.
+func (g idempotencyGate) Eligible(ctx context.Context) bool {
+	return keyedCallOf(ctx) != nil && g.c.idempotency.honoured()
+}
+
 func (g idempotencyGate) RetryResponse(req *http.Request, resp *http.Response) bool {
-	return retriesConfirmingConflict(req, resp)
+	return retriesInProgress(req, resp)
 }
 
-// retriesConfirmingConflict reports whether resp is a 409 confirming the key
-// of the POST req (SPEC §13 "Idempotency Keys": retried like a 503).
-func retriesConfirmingConflict(req *http.Request, resp *http.Response) bool {
-	return resp != nil && resp.StatusCode == http.StatusConflict && req.Method == http.MethodPost && confirmsIdempotencyKey(req, resp)
+// Probe sends one GetMyProfile on the create's account when the create
+// failed ambiguously while its origin's support is unknown, through the
+// generated wire method and the client's own stack, with no Fresh-After and
+// none of the call's request options or key. Only what its response says
+// about support counts; its body, status and any failure are discarded. A
+// call probes at most once, and never under an app executor, whose retries
+// are its own.
+func (g idempotencyGate) Probe(ctx context.Context, req *http.Request, resp *http.Response, err error) {
+	call := keyedCallOf(ctx)
+	if call == nil || call.probed || g.c.executor != nil || !g.c.idempotency.unknown() ||
+		ctx.Err() != nil || !ambiguousFailure(resp, err) {
+		return
+	}
+	account := g.c.accountOf(req.URL)
+	if account == "" {
+		return
+	}
+	call.probed = true
+	probeCtx := withoutKeyedCall(WithRequestOptions(ctx, RequestOptions{Freshness: FreshnessOmit}))
+	probeCtx = generated.WithSingleAttempt(context.WithValue(probeCtx, probeKey{}, true))
+	if r, probeErr := g.c.gen.GetMyProfile(probeCtx, account); probeErr == nil && r != nil && r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, MaxErrorBodyBytes))
+		_ = r.Body.Close()
+	}
+}
+
+// Resend: a 400 idempotency_unsupported refusing the key the SDK minted is
+// sent once more without it. A caller's key fails as any 400.
+func (g idempotencyGate) Resend(ctx context.Context, req *http.Request, resp *http.Response) (context.Context, bool) {
+	call := keyedCallOf(ctx)
+	if call == nil || call.key == "" || resp.StatusCode != http.StatusBadRequest ||
+		req.Header.Get("Idempotency-Key") != call.key || peekErrorBodyCode(resp) != refusalUnsupported {
+		return ctx, false
+	}
+	return withoutKeyedCall(ctx), true
 }
 
 // guardTransportReplay keeps net/http from resending req on its own. net/http
 // treats a request carrying Idempotency-Key as replayable and resends it after
-// a reused connection fails, which for a create no server has confirmed
-// honours the key is the duplicate the key exists to prevent (SPEC §13: no
-// create is retried until a response confirms its operation). Without
-// GetBody a request with a body is not replayable. The SDK never follows a
-// write's redirect, the other reader of GetBody, and its own retry loops
-// rebuild each attempt.
+// a reused connection fails, which for a create on an origin not known to
+// honour keys is the duplicate the key exists to prevent (SPEC §13). A keyed
+// attempt built while its origin honours keys is idempotent by its context
+// (RetryGate.Eligible), and keeps its GetBody. Without GetBody a request with
+// a body is not replayable. The SDK never follows a write's redirect, the
+// other reader of GetBody, and its own retry loops rebuild each attempt.
 //
 // A keyed POST with no body stays replayable to net/http whatever GetBody is
 // (a nil body is), and neither req.Close nor an empty body helps: Close does

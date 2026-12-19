@@ -763,11 +763,11 @@ func (c closeCounter) Close() error {
 // TestRedirect_RefusedResendClosesReopenedBody pins that a refused 307 does
 // not leak the body net/http reopened for the hop: every open of a stream
 // upload is closed. net/http reopens only a request with a GetBody, and an
-// unconfirmed create carries none (guardTransportReplay), so the upload runs
-// as a create the server already confirmed honours Idempotency-Key; the
-// unconfirmed one is opened exactly once.
+// create on an origin not known to honour Idempotency-Key carries none
+// (guardTransportReplay), so the upload runs on an origin that honours keys;
+// on one not known to, it is opened exactly once.
 func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
-	t.Run("unconfirmed create is never reopened", func(t *testing.T) {
+	t.Run("create on an unknown origin is never reopened", func(t *testing.T) {
 		p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere" })
 		p.api.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.Copy(io.Discard, r.Body)
@@ -798,7 +798,7 @@ func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
 	s := &countedStream{}
 	client := NewClient(p.config(), &StaticTokenProvider{Token: "t"},
 		WithTransport(http.DefaultTransport), WithMaxRetries(1))
-	client.confirmed.add("CreateAttachment")
+	client.idempotency.state.Store(supportHonoured)
 	_, err := client.ForAccount("12345").Attachments().CreateFromBody(context.Background(), "a.bin",
 		StreamBody("application/octet-stream", 7, s.open))
 	var apiErr *Error

@@ -693,8 +693,13 @@ func TestRecordingsServiceCopyIsNotRetried(t *testing.T) {
 	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			attempts := 0
-			svc := testRecordingsServiceClient(t, func(w http.ResponseWriter, _ *http.Request) {
-				attempts++
+			// Counted: the copy alone. A 500 on an origin not known to
+			// honour Idempotency-Key also sends one GetMyProfile probe
+			// (SPEC §13), which is not a resend.
+			svc := testRecordingsServiceClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					attempts++
+				}
 				w.WriteHeader(status)
 			})
 
