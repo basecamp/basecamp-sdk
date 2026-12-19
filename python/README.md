@@ -956,7 +956,7 @@ All exceptions inherit from `BasecampError`:
 | `ValidationError` | `validation` | 400, 422 | No |
 | `LimitExceededError` | `limit_exceeded` | 507 | No |
 | `NotConfirmedError` | `api_error` (match the class, not the code) | the read's own | No |
-| `OutcomeUnknownError` (an `ApiError`) | `outcome_unknown` | 409, 410 refusing an `Idempotency-Key` | No |
+| `OutcomeUnknownError` (an `ApiError`) | `api_error` (match the class, not the code) | 409, 410 refusing an `Idempotency-Key` | No |
 
 Every `BasecampError` provides:
 - `code` - `ErrorCode` enum value
@@ -1083,8 +1083,9 @@ A server that honours keys may refuse one:
 - a 409 `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410
   `idempotency_key_expired`, raises `OutcomeUnknownError`: the create may or
   may not have happened. It is an `ApiError`, so `except ApiError` still
-  catches it, with `code` `outcome_unknown`; it carries `idempotency_key` (the
-  key sent) and `http_status`, is never retryable, and its `exit_code` is 7;
+  catches it, and keeps `code` `api_error` (match the class, not the code); it
+  carries `idempotency_key` (the key sent) and `http_status`, is never
+  retryable, and its `exit_code` is 7;
 - a 400 `idempotency_unsupported` refusing a key the SDK minted sends the
   request once more without it (under an app executor too); a caller's key
   fails as any 400.

@@ -534,7 +534,7 @@ class TestRefusals:
         assert e.http_status == status
         assert e.retryable is False
         assert e.exit_code == ExitCode.API == 7
-        assert e.code == ErrorCode.OUTCOME_UNKNOWN == "outcome_unknown"
+        assert e.code == ErrorCode.API == "api_error"  # ErrorCode is closed; the class is the identity
         assert e.request_id == "req-1"
         assert isinstance(e, ApiError)  # an `except ApiError` still catches it
         assert basecamp.OutcomeUnknownError is OutcomeUnknownError

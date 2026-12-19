@@ -24,10 +24,6 @@ class ErrorCode(StrEnum):
     VALIDATION = "validation"
     LIMIT_EXCEEDED = "limit_exceeded"
     CACHE_MISS = "cache_miss"
-    # SPEC section 13 "The outcome-unknown error": a keyed create the server
-    # refused without running it. Exits 7, `api_error`'s; its class is an
-    # `ApiError`, so a handler for API errors still catches it.
-    OUTCOME_UNKNOWN = "outcome_unknown"
 
 
 class ExitCode(IntEnum):
@@ -56,7 +52,6 @@ _EXIT_CODE_MAP = {
     ErrorCode.VALIDATION: ExitCode.VALIDATION,
     ErrorCode.LIMIT_EXCEEDED: ExitCode.LIMIT_EXCEEDED,
     ErrorCode.CACHE_MISS: ExitCode.CACHE_MISS,
-    ErrorCode.OUTCOME_UNKNOWN: ExitCode.API,
 }
 
 
@@ -254,11 +249,11 @@ class OutcomeUnknownError(ApiError):
     ``idempotency_key`` is the key the request sent, so a person, an agent or
     an outbox can check, or resend under it; ``http_status`` is the refusal's
     status. Never retryable. An ``ApiError``, as these statuses always mapped,
-    so an ``except ApiError`` still catches it; ``code`` is
-    ``ErrorCode.OUTCOME_UNKNOWN`` and ``exit_code`` is 7, ``api_error``'s.
-    Unlike ``NotConfirmedError``, whose code stays inside section 6's set,
-    this one has a code of its own because section 13 names it, as Go's and
-    Rust's do.
+    so an ``except ApiError`` still catches it, and ``code`` stays
+    ``ErrorCode.API`` (``exit_code`` 7). Section 13 names the code
+    ``outcome_unknown`` where an SDK's codes are an open set; ``ErrorCode`` is
+    a closed ``StrEnum`` a caller may match exhaustively, so its identity is
+    the class, as for ``NotConfirmedError``.
     """
 
     def __init__(
@@ -273,12 +268,8 @@ class OutcomeUnknownError(ApiError):
         # is the caller's decision, under the key, never the SDK's.
         kwargs["retryable"] = False
         kwargs.setdefault("hint", "Check whether it happened, or resend it under the same Idempotency-Key")
-        # BasecampError's initialiser, not ApiError's: that one fixes `code`
-        # to `api_error`.
-        BasecampError.__init__(
-            self,
+        super().__init__(
             message or "The create may or may not have happened",
-            code=ErrorCode.OUTCOME_UNKNOWN,
             http_status=http_status,
             idempotency_key=idempotency_key,
             **kwargs,
