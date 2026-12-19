@@ -1250,7 +1250,7 @@
       {
         "type": "requestCount",
         "expected": 2
-      }, {"type": "requestPath", "expected": "/my/profile.json", "index": 1},
+      }, {"type": "requestPath", "expected": "/999/my/profile.json", "index": 1},
       {
         "type": "errorType",
         "expected": "network"
