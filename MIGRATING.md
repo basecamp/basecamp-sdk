@@ -21,7 +21,7 @@ Basecamp servers two things differ on the wire:
 - Every POST that isn't already safe to resend (a create, an upload, a
   publish) carries `Idempotency-Key: "<uuidv7>"`, which today's servers ignore.
 - A client that has had no successful response yet, whose create then fails
-  ambiguously (a lost response, a 500, 502 or 504), sends one
+  with its response lost (a network error or timeout), sends one
   `GetMyProfile` to ask whether the server honours keys. Today's answer is no,
   and the create's error surfaces as it always did.
 

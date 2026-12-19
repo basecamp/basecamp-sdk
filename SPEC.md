@@ -3523,21 +3523,23 @@ Under an app executor, `ExecutorRequest.idempotent` is true for a keyed POST whe
 request is built while the origin is honoured, and `retryPolicy` carries that block; an
 executor that resends must resend the same key.
 
-**Probe on ambiguity.** A keyed POST that fails ambiguously, with no answer the server
-committed to (a network error once the request may have been sent, or a 500, 502 or 504),
-while the origin is unknown, sends one probe: a `GetMyProfile` call on the same account,
-through the same stack, carrying no `Fresh-After` and capturing nothing but support. Only
-its headers count; its body, its status and any failure are discarded. If the probe left
-the origin honoured, the create continues as retry-eligible, under the same key, counting
-the failed attempt; otherwise the create's own failure surfaces, unchanged. A client probes
-at most once per call, never while the origin is known, never under an app executor (whose
-retries are its own), and never for a 429, a 503 or any status the server answered on
-purpose. It probes only when the call could still resend: the client retries at all,
-the request's body can be sent again, and the call's own time is not spent. A per-attempt
-timeout leaves it time (Go's `http.Client.Timeout`); a deadline over the whole call, the
-caller's cancellation or a failure to connect at all (the request never left) does not, and
-those surface at once. A connection that failed after the request may have been written
-(a reset, a browser's opaque `Failed to fetch`) counts as sent.
+**Probe on ambiguity.** A keyed POST whose response is lost (a network error or timeout
+once the request may have been sent) while the origin is unknown sends one probe: a
+`GetMyProfile` call on the same account, through the same stack, carrying no caller headers,
+no key and no `Fresh-After`, and capturing nothing but support. Only its headers count; its
+body, its status and any failure are discarded. If the probe left the origin honoured, the
+create is resent under the same key, counting the failed attempt; otherwise the create's own
+failure surfaces, unchanged. A status is never ambiguous here: a 5xx is an answer, and a
+create on an honoured origin retries only the statuses its `retry` block names. A client
+probes only when the resend could follow: at most once per call; never while the origin is
+known; never under an app executor (whose retries are its own); not when the SDK would not
+resend that failure on an honoured origin (it makes one attempt, its retries are off, the
+body can't be sent again, or it never resends that kind of failure); and not when the call's
+own time is spent. A per-attempt timeout leaves it time (Go's `http.Client.Timeout`); a
+deadline over the whole call, the caller's cancellation, or a failure to connect at all (the
+request never left) does not, and those surface at once. A connection that failed after the
+request may have been written (a reset, a browser's opaque `Failed to fetch`) counts as
+sent.
 
 **Refusals.** A server that honours keys may refuse one without running the request. The
 SDK reads the error body's `code`:
@@ -3587,7 +3589,7 @@ POSTs, no create is ever resent, the errors are the ones they were, and a client
 not yet seen a 2xx sends one `GetMyProfile` after a create's ambiguous failure.
 
 **Conformance.** `conformance/tests/idempotency_key.json`: a create sent once with a key
-while support is unknown; a probe after a lost response or a 500 and none after a 503; a
+while support is unknown; a probe after a lost response and none after a 500 or a 503; a
 probe that advertises leading to a resend under the same key, and one that doesn't leading
 to the create's own error; an honoured origin retrying a 503, a lost response and a 409
 `idempotency_in_progress` with one key; a 2xx without the header withdrawing support; a
