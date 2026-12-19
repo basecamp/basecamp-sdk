@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.62.0
 
 ### The executor conformance suite checks a late 304 (every SDK)
 
