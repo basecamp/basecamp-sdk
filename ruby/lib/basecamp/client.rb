@@ -80,6 +80,15 @@ module Basecamp
         faraday: faraday, executor: executor)
       @executor = executor
       @mutex = Mutex.new
+      # SPEC §13 "Probe on ambiguity": the one GetMyProfile a keyed create's
+      # ambiguous failure sends while support is unknown, through the
+      # generated method on the create's account. Never under an app
+      # executor, whose retries are its own.
+      unless executor
+        @http.idempotency_probe = lambda do |account_id|
+          for_account(account_id).people.my_profile(request_options: RequestOptions.new(freshness: :omit))
+        end
+      end
     end
 
     # Whether upload progress ({RequestBody} +on_progress+) is reported on

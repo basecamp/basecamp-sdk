@@ -1939,8 +1939,8 @@ class TestRunner
     setup_mock_responses
 
     # SPEC §19 priorCalls: made first, in order, on the same client, for what
-    # they leave on it (the read-your-writes jar, the operations confirmed to
-    # honour Idempotency-Key). Their results are not asserted; one that fails
+    # they leave on it (the read-your-writes jar, whether the origin honours
+    # Idempotency-Key). Their results are not asserted; one that fails
     # is a fixture error, never the error the case's own assertions read.
     (@test["priorCalls"] || []).each_with_index do |prior, i|
       outcome = @mapper.call(
@@ -2486,6 +2486,8 @@ class TestRunner
                    error.message
                  when "hint"
                    error.respond_to?(:hint) ? error.hint : nil
+                 when "idempotencyKey"
+                   error.respond_to?(:idempotency_key) ? error.idempotency_key : nil
                  when "confirmationPeople.0.id"
                    error.respond_to?(:people) ? error.people.first&.id : nil
                  else

@@ -17,7 +17,9 @@ module Basecamp
   #   the executor authenticates, adding headers of its own.
   # - +body+: a {RequestBody}, or nil.
   # - +idempotent+: whether resending after a lost answer is safe (GET, HEAD,
-  #   PUT, DELETE, or an operation declared idempotent).
+  #   PUT, DELETE, an operation declared idempotent, or a create carrying an
+  #   Idempotency-Key built while the API origin honours keys, SPEC §13; an
+  #   executor that resends it resends the same key).
   # - +retry_policy+: the operation's own {RetryPolicy} (SPEC §7), read-only:
   #   what the default executor would do. The SDK never retries under an app
   #   executor; one that wants the SDK's behaviour honours this. The SDK

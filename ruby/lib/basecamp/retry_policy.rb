@@ -9,8 +9,8 @@ module Basecamp
   #
   # - +max_attempts+: total attempts, the first included; 1 when the default
   #   stack would not retry the request. Ruby's default stack retries only
-  #   GETs and confirmed creates (a POST whose operation the server confirmed
-  #   honours Idempotency-Key, SPEC §13), so every other method is 1 whatever
+  #   GETs and keyed creates while the API origin honours Idempotency-Key
+  #   (SPEC §13, §7 Gate 2), so every other method is 1 whatever
   #   its idempotent trait: an executor honouring this never resends more
   #   than the SDK would.
   # - +retry_on+: the statuses retried (frozen Array of Integer).
@@ -25,8 +25,8 @@ module Basecamp
     # @param operation_id [String, nil]
     # @param method [String] the upper-case HTTP method
     # @param idempotent [Boolean]
-    # @param confirmed_create [Boolean] a create whose operation the server
-    #   confirmed honours Idempotency-Key: it retries under its declared block
+    # @param confirmed_create [Boolean] a keyed create built while the API
+    #   origin honours Idempotency-Key: it retries under its declared block
     # @return [RetryPolicy]
     def self.for(operation_id, method:, idempotent:, cap: Config::DEFAULT_MAX_RETRIES,
       base_delay: Config::DEFAULT_BASE_DELAY, confirmed_create: false)
