@@ -353,8 +353,11 @@ func (g idempotencyGate) RetryResponse(req *http.Request, resp *http.Response) b
 // are its own.
 func (g idempotencyGate) Probe(ctx context.Context, req *http.Request, resp *http.Response, err error) {
 	call := keyedCallOf(ctx)
+	// A probe that can't lead to a resend only delays the error: none when
+	// the client makes one attempt (WithMaxRetries(0) or 1), or the call's
+	// context is already done.
 	if call == nil || call.probed || g.c.executor != nil || !g.c.idempotency.unknown() ||
-		ctx.Err() != nil || !ambiguousFailure(resp, err) {
+		g.c.httpOpts.MaxRetries <= 1 || ctx.Err() != nil || !ambiguousFailure(resp, err) {
 		return
 	}
 	account := g.c.accountOf(req.URL)
