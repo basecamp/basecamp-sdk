@@ -246,18 +246,6 @@ describe("the probe", () => {
   });
 
   it("one that advertises resends the create under the same key, counting the failed attempt", async () => {
-    const { client, sent } = clientOver([
-      { status: 502 },
-      { status: 200, headers: HONOURED, body: { id: 1, name: "Me" } },
-      "network",
-      "network",
-    ]);
-    const error = await failure(create(client));
-    // 502 is not in CreateTodo's retryOn, so the 502 itself is final...
-    expect(paths(sent)).toEqual([CREATE, PROBE]);
-    expect((error as BasecampError).httpStatus).toBe(502);
-
-    // ...but a lost answer on a probed-honoured origin is resent: 3 attempts in all.
     const lost = clientOver(["network", { status: 200, headers: HONOURED, body: { id: 1 } }, "network", {}]);
     await create(lost.client);
     expect(paths(lost.sent)).toEqual([CREATE, PROBE, CREATE, CREATE]);
@@ -265,18 +253,18 @@ describe("the probe", () => {
   }, 10_000);
 
   it("a probe that itself fails is discarded, and the call probes no more; the next call may", async () => {
-    const { client, sent } = clientOver(["network", "network", { status: 500 }, { status: 503 }]);
+    const { client, sent } = clientOver(["network", "network", "network", { status: 503 }]);
     const first = await failure(create(client));
     expect((first as BasecampError).code).toBe("network");
     expect(paths(sent)).toEqual([CREATE, PROBE]);
-    // Support is still unknown: the next create's 500 probes again; its 503 ends it.
+    // Support is still unknown: the next create's lost answer probes again; its 503 ends it.
     const second = await failure(create(client));
     expect(paths(sent)).toEqual([CREATE, PROBE, CREATE, PROBE]);
-    expect((second as BasecampError).httpStatus).toBe(500);
+    expect((second as BasecampError).code).toBe("network");
   });
 
-  it("is not sent for a 503, a 429, a 4xx, or a failure to connect", async () => {
-    for (const reply of [{ status: 503 }, { status: 429, headers: { "Retry-After": "0" } }, { status: 422, body: { error: "x" } }]) {
+  it("is not sent for any status (a 5xx is an answer), or a failure to connect", async () => {
+    for (const reply of [{ status: 500 }, { status: 502 }, { status: 504 }, { status: 503 }, { status: 429, headers: { "Retry-After": "0" } }, { status: 422, body: { error: "x" } }]) {
       const { client, sent } = clientOver([reply, {}]);
       await failure(create(client));
       expect(paths(sent), JSON.stringify(reply)).toEqual([CREATE]);

@@ -59,7 +59,6 @@ import { registerPageWalks, walkIn, type PageWalk, type PageWalkStaging } from "
 import {
   Consistency,
   FRESHNESS_MODE,
-  isAmbiguousStatus,
   isInProgressRefusal,
   isNaturallyIdempotentPost,
   isUnsupportedRefusal,
@@ -2145,8 +2144,8 @@ function createRetryingFetch(
     };
 
     // A keyed create retries only while its origin honours keys, read at each
-    // decision; a 409 idempotency_in_progress joins its retryOn; and one that
-    // fails ambiguously while support is unknown sends the call's one probe
+    // decision; a 409 idempotency_in_progress joins its retryOn; and one whose
+    // response is lost while support is unknown sends the call's one probe
     // (SPEC §13 "Retry", "Probe on ambiguity"). The probe's own call never
     // probes.
     // `probed` states SPEC §13's "at most once per call" rather than enforcing
@@ -2159,7 +2158,9 @@ function createRetryingFetch(
           retryAlso: (response) => isInProgressRefusal(response),
           probe: async (response, error) => {
             if (probed || consistency.support !== "unknown") return;
-            if (response ? !isAmbiguousStatus(response.status) : !mayHaveBeenSent(error)) return;
+            // Only a lost response: a status, 5xx included, is an answer,
+            // and an honoured origin resends only what retryOn names.
+            if (response || !mayHaveBeenSent(error)) return;
             probed = true;
             await prober.send?.(requestOptions?.signal);
           },

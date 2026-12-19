@@ -358,14 +358,6 @@ export async function isUnsupportedRefusal(response: Response): Promise<boolean>
   return response.status === 400 && (await errorBodyCode(response)) === REFUSAL_UNSUPPORTED;
 }
 
-/**
- * Whether an attempt's failure leaves unknown whether the server committed
- * it (SPEC §13 "Probe on ambiguity"): a 500, 502 or 504. A 429, a 503 and
- * every other status are answers the server gave on purpose.
- */
-export function isAmbiguousStatus(status: number): boolean {
-  return status === 500 || status === 502 || status === 504;
-}
 
 /** Codes Node's fetch gives a failure to connect: the request was never sent. */
 const NOT_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EAI_NONAME", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
