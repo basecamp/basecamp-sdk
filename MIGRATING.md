@@ -29,7 +29,11 @@ No create is resent, nothing is read differently, and every error is the type
 it was. One Go-only edge: net/http treats a request carrying `Idempotency-Key`
 as safe to resend, so the Go client takes that resend away from a create its
 server doesn't honour keys for, and with it the replay of that create's body
-on a 307 or 308 redirect, which Basecamp doesn't send for a create. Both
+on a 307 or 308 redirect, which Basecamp doesn't send for a create. And a
+create's lost response now comes back as a `*basecamp.Error` with code
+`network` (not retryable, carrying the key), where it was the transport's raw
+error; it unwraps to that error, so `errors.Is` and `errors.As` still find it,
+but a direct type assertion on the raw error no longer matches. Both
 mechanisms switch on by themselves as the servers ship their halves (SPEC §13
 "Read-Your-Writes Tokens" and "Idempotency Keys").
 
