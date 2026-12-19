@@ -467,15 +467,19 @@ class WriteConsistencyTest < Minitest::Test
       "each client knows its own origin"
   end
 
-  def test_a_create_on_an_unknown_origin_is_sent_once_and_a_503_sends_no_probe
-    account = create_client(config: fast_config).for_account(ACCOUNT_ID)
-    stub_probe
-    stub_replies(:post, todos_url, { status: 503, body: {} })
+  def test_a_create_on_an_unknown_origin_is_sent_once_and_a_5xx_sends_no_probe
+    [ 500, 502, 503, 504 ].each do |status|
+      WebMock.reset!
+      @sent.clear
+      account = create_client(config: fast_config).for_account(ACCOUNT_ID)
+      stub_probe(headers: HONOURED)
+      stub_replies(:post, todos_url, { status: status, body: {} })
 
-    error = assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
-    assert_equal 1, @sent.size
-    assert_empty @probes, "a 503 is an answer the server gave on purpose"
-    assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
+      error = assert_raises(Basecamp::ApiError, status.to_s) { account.todos.create(todolist_id: 9, content: "x") }
+      assert_equal 1, @sent.size, status
+      assert_empty @probes, "a #{status} is an answer, not a lost response"
+      assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
+    end
   end
 
   def test_a_lost_response_probes_once_with_no_fresh_after_key_or_capture
@@ -531,13 +535,27 @@ class WriteConsistencyTest < Minitest::Test
     assert_empty @probes, "support is known: not honoured"
   end
 
+  def test_no_probe_when_the_call_could_not_resend
+    stub_probe(headers: HONOURED)
+    stub_request(:post, todos_url).to_raise(Errno::ECONNRESET)
+    client = create_client(config: fast_config(max_retries: 1))
+
+    error = assert_raises(Basecamp::NetworkError) do
+      client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
+    end
+    assert_empty @probes, "one attempt allowed: a probe could lead to no resend"
+    assert_predicate client.http.idempotency, :unknown?
+    assert_match KEY_FORM, error.idempotency_key
+    assert_not error.retryable?
+  end
+
   def test_a_probe_that_fails_leaves_the_creates_own_error
     account = create_client(config: fast_config).for_account(ACCOUNT_ID)
     stub_request(:get, profile_url).to_raise(Errno::ECONNRESET)
-    stub_request(:post, todos_url).to_return(status: 502, body: "{}")
+    stub_request(:post, todos_url).to_raise(Errno::ECONNRESET)
 
-    error = assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
-    assert_equal 502, error.http_status
+    error = assert_raises(Basecamp::NetworkError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_match KEY_FORM, error.idempotency_key
     assert_requested :get, profile_url, times: 1
     assert_requested :post, todos_url, times: 1
     assert_predicate account.http.idempotency, :unknown?
@@ -576,7 +594,7 @@ class WriteConsistencyTest < Minitest::Test
         assert_equal "req-1", error.request_id
         assert_not error.retryable?
         assert_equal 7, error.exit_code
-        assert_kind_of Basecamp::Error, error
+        assert_kind_of Basecamp::ApiError, error, "a handler for API errors still catches it"
       end
     end
   end
@@ -692,6 +710,18 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal 1, executor.requests.size, "no probe: an app executor's retries are its own"
     assert_equal executor.requests.first.header("Idempotency-Key"), error.idempotency_key
     assert_predicate account.http.idempotency, :unknown?
+  end
+
+  def test_an_app_executors_network_error_on_a_create_is_not_retryable
+    executor = ->(_request) { raise Basecamp::Executor::Timeout, "gave up" }
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::NetworkError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_match KEY_FORM, error.idempotency_key
+    assert_not error.retryable?, "a blind resend duplicates on a server that doesn't honour keys"
+
+    read = assert_raises(Basecamp::NetworkError) { account.projects.get(project_id: 1) }
+    assert_predicate read, :retryable?, "only a keyed create's"
   end
 
   def test_an_app_executor_is_handed_one_keyless_resend_of_a_refused_minted_key

@@ -716,22 +716,25 @@ longer does. While it does, a create retries like a read: its declared
 statuses, network errors, and a 409 `idempotency_in_progress` (the first
 attempt is still running; its `Retry-After` is honoured), with the one key on
 every attempt. Any other 409 is final. While the client doesn't know yet, a
-create that fails ambiguously (its response lost, or a 500, 502 or 504) sends
-one `GetMyProfile` on the same account to find out; if that answer
+create whose response is lost (a network error after the request may have
+been sent) sends one `GetMyProfile` on the same account to find out; if that answer
 advertises, the create carries on retrying under its key, and otherwise its
-own error is raised. A 429, a 503 or a connection that never opened sends no
-probe. Under an app executor the SDK never probes or retries:
+own error is raised. A status is an answer, so no 5xx probes. It probes only when
+the create could still be resent: a connection that never opened, a client whose `max_retries`
+allows one attempt, or a body that can be read only once sends no probe.
+Under an app executor the SDK never probes or retries:
 `ExecutorRequest#idempotent` and `retry_policy` say whether the origin honoured
 keys when the request was built.
 
 A server that honours keys may refuse one. A 409 `idempotency_outcome_unknown`
 or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`, raises
-`Basecamp::OutcomeUnknownError`: the create may or may not have happened, so
-check, or resend under its `idempotency_key`. A 400 `idempotency_unsupported`
+`Basecamp::OutcomeUnknownError`, an `ApiError` with code `outcome_unknown`:
+the create may or may not have happened, so check, or resend under its
+`idempotency_key`. A 400 `idempotency_unsupported`
 is sent once more without the key when the SDK minted it; a key you passed
 fails as any 400. Every other error a create fails with keeps its type and
-carries the key it sent as `idempotency_key` (nil on every other request); a
-lost response's `NetworkError` is not `retryable?`, since a blind resend to a
+carries the key it sent as `idempotency_key` (nil on every other request); its
+`NetworkError`, an app executor's included, is not `retryable?`, since a blind resend to a
 server that ignores keys creates twice.
 
 ```ruby
@@ -770,7 +773,7 @@ end
 | `RateLimitError` | Rate limit exceeded (429) |
 | `NetworkError` | Connection failures (an app executor's own errors reach you as it raised them; see Request Executor) |
 | `CacheMissError` | A cache-only read found nothing (`cache_miss`, exit code 11; a 504 answering `Cache-Control: only-if-cached`) |
-| `OutcomeUnknownError` | A server that honours `Idempotency-Key` refused a create's key and can't say whether it happened (`outcome_unknown`, exit code 7; a 409 `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`). Carries `idempotency_key` and `http_status`. Never retried |
+| `OutcomeUnknownError` | An `ApiError`: a server that honours `Idempotency-Key` refused a create's key and can't say whether it happened (`outcome_unknown`, exit code 7; a 409 `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`). Carries `idempotency_key` and `http_status`. Never retried |
 | `NotConfirmedError` | A read made with `freshness: :require` was not answered `Freshness: fresh` (`not_confirmed`; `freshness` is `"stale"`, `"invalid"` or `"unknown"`). Never retried |
 | `LimitExceededError` | Account limit reached (507) — file storage, projects, webhooks |
 

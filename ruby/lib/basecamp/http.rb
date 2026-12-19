@@ -1299,8 +1299,7 @@ module Basecamp
       end
 
       call = begin_call(method, url, operation: operation, request_options: options)
-      response = with_idempotency_key(call, resendable: body.nil? || body.bytes? || body.rereadable?, \
-        transport: false) do |sending|
+      response = with_idempotency_key(call, resendable: body.nil? || body.bytes? || body.rereadable?) do |sending|
         execute_app_once(method, url, sending, params: params, body: body, accept: accept, download: download, \
           operation: operation, operation_info: operation_info, options: options)
       end
@@ -1460,7 +1459,7 @@ module Basecamp
     def default_executor_error(error, request)
       key = request.header("Idempotency-Key")
       keyed = request.method.to_s.casecmp?("POST") && keyed_operation?(:post, request.operation_id) && !key.nil?
-      keyed ? keyed_error(error, key, transport: true) : error
+      keyed ? keyed_error(error, key) : error
     end
 
     # A create the client marked idempotent because it was built while the
@@ -1586,7 +1585,7 @@ module Basecamp
             # The create's own failure, not its token refresh's: probe once
             # when it is ambiguous and support unknown, then judge it by
             # what the client knows now.
-            probe_support(call, url) if probe?(call, error)
+            probe_support(call, url) if probe?(call, error, resendable: attempt < max_attempts)
             keyed_retry?(error, call.key, op_retry, retry_on)
           else
             false
@@ -1619,15 +1618,19 @@ module Basecamp
         (error.is_a?(Basecamp::NetworkError) || in_progress?(error, key) || retry_eligible?(error, op_retry, retry_on))
     end
 
-    # SPEC §13 "Probe on ambiguity": a keyed create that failed with no
-    # answer the server committed to (a network error once the request may
-    # have been sent, or a 500, 502 or 504), while support is unknown, on a
-    # client with no app executor, probes once per call.
-    def probe?(call, error)
-      !call.probed && !call.probe && @executor.nil? && !@idempotency_probe.nil? && @idempotency.unknown? && \
-        error.code != ErrorCode::CACHE_MISS && \
-        ((error.is_a?(Basecamp::NetworkError) && !error.instance_variable_get(:@unsent)) || \
-          [ 500, 502, 504 ].include?(error.http_status))
+    # SPEC §13 "Probe on ambiguity": a keyed create whose response is lost (a
+    # network error once the request may have been sent), while support is
+    # unknown, on a client with no app executor, probes once per call — and
+    # only when the call could still resend (resendable: attempts left under
+    # the cap; an honoured origin resends every network error). A status is
+    # an answer, never ambiguous: an honoured create retries only its retry
+    # block's statuses, so a 5xx sends no probe. A
+    # one-shot body never reaches here (it isn't retried), the client has no
+    # whole-call deadline, and a cancellation (Timeout.timeout, Thread#raise)
+    # unwinds past this as no StandardError, so each surfaces at once.
+    def probe?(call, error, resendable:)
+      resendable && !call.probed && !call.probe && @executor.nil? && !@idempotency_probe.nil? && @idempotency.unknown? && \
+        error.is_a?(Basecamp::NetworkError) && !error.instance_variable_get(:@unsent)
     end
 
     # Sends the probe: one GetMyProfile on the create's account, through the
@@ -1661,10 +1664,8 @@ module Basecamp
     # more without it (resendable: the body can be sent again), a new
     # request that is never retried; an outcome-unknown refusal is
     # {OutcomeUnknownError}; any other error keeps its type and gains the
-    # key. transport: the default stack's own, whose network error a keyed
-    # create surfaces as not retryable; an app executor's errors are the
-    # app's, and gain only the key. Yields the call to send.
-    def with_idempotency_key(call, resendable: true, transport: true)
+    # key, and a network error is not retryable. Yields the call to send.
+    def with_idempotency_key(call, resendable: true)
       response, error = begin
         [ yield(call), nil ]
       rescue Basecamp::Error => e
@@ -1678,7 +1679,7 @@ module Basecamp
       elsif resendable && unsupported_refusal?(error, call)
         yield call.keyless
       else
-        raise keyed_error(error, call.key, transport: transport)
+        raise keyed_error(error, call.key)
       end
     end
 
@@ -1691,7 +1692,7 @@ module Basecamp
 
     # A keyed create's error as the caller sees it: an outcome-unknown
     # refusal as {OutcomeUnknownError}, anything else as itself with the key.
-    def keyed_error(error, key, transport:)
+    def keyed_error(error, key)
       code = error.instance_variable_get(:@body_code)
       outcome_unknown = \
         (error.http_status == 409 && [ Idempotency::OUTCOME_UNKNOWN, Idempotency::UNREPLAYABLE ].include?(code)) || \
@@ -1705,7 +1706,7 @@ module Basecamp
         error.instance_variable_set(:@idempotency_key, key) if error.idempotency_key.nil?
         # A create's lost response is not safe to resend blind: only under
         # this key, to a server that honours it, which the caller judges.
-        error.instance_variable_set(:@retryable, false) if transport && error.is_a?(Basecamp::NetworkError)
+        error.instance_variable_set(:@retryable, false) if error.is_a?(Basecamp::NetworkError)
         error
       end
     end
