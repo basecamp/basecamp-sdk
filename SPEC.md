@@ -3560,15 +3560,20 @@ the key, so that a person, an agent or an outbox can check, or resend under the 
 It is never retryable, carries `idempotencyKey` (the value the request sent) and the HTTP
 status, and exits 7 (`api_error`'s) where an SDK's errors carry an exit code. Where an SDK's
 errors form a class hierarchy, it is a subclass of its API error, so a handler for API errors
-still catches it; its code is `outcome_unknown`. It is raised only for the
+still catches it. Its code is `outcome_unknown` where an SDK's codes are an open set (Go's
+string constants, Rust's `#[non_exhaustive]` enum, Ruby); where they are a closed type a
+caller may match exhaustively (TypeScript's `ErrorCode` union, Python's `ErrorCode`
+`StrEnum`), a new member would break that match, so the error keeps code `api_error`, as these
+statuses always mapped, and is told apart by its class. A conformance runner reads
+`errorCode` `outcome_unknown` as that class there. It is raised only for the
 refusals above, which no server sent before it honoured keys.
 
 | SDK | Outcome-unknown error | `idempotencyKey` on other errors |
 |-----|-----------------------|----------------------------------|
 | Go | `*basecamp.Error` with `Code` `outcome_unknown` (`basecamp.CodeOutcomeUnknown`; not a §6 status mapping) | `Error.IdempotencyKey` |
-| TypeScript | `OutcomeUnknownError` (`idempotencyKey`, `httpStatus`) | `BasecampError.idempotencyKey` |
+| TypeScript | `OutcomeUnknownError` (`idempotencyKey`, `httpStatus`; code `api_error`) | `BasecampError.idempotencyKey` |
 | Ruby | `Basecamp::OutcomeUnknownError` (`idempotency_key`, `http_status`) | `Basecamp::Error#idempotency_key` |
-| Python | `basecamp.OutcomeUnknownError` (`idempotency_key`, `http_status`) | `BasecampError.idempotency_key` |
+| Python | `basecamp.OutcomeUnknownError` (`idempotency_key`, `http_status`; code `api_error`) | `BasecampError.idempotency_key` |
 | Swift | `OutcomeUnknownError` (`idempotencyKey`, `httpStatus`), outside the closed `BasecampError` | none: a caller that needs the key passes its own |
 | Kotlin | `OutcomeUnknownException` (`idempotencyKey`, `httpStatus`), outside the sealed `BasecampException` | `BasecampException.idempotencyKey` |
 | Rust | `Error` with `ErrorCode::OutcomeUnknown` (`outcome_unknown`) | `Error::idempotency_key()` |

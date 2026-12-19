@@ -272,27 +272,24 @@ func keyedTransportError(req *http.Request, err error) error {
 	return mapped
 }
 
-// ambiguousFailure reports whether an attempt's failure leaves unknown whether
-// the server committed it: a transport error once the request may have been
-// sent (not one that failed to connect), or a 500, 502 or 504. A 429, a 503
-// and every other status are answers the server gave on purpose.
+// ambiguousFailure reports whether an attempt's response was lost: a
+// transport error once the request may have been sent (not one that failed to
+// connect). A status, 5xx included, is an answer: an honoured origin resends
+// only what its retry block names, so a probe after one could never lead to a
+// resend.
 func ambiguousFailure(resp *http.Response, err error) bool {
-	if err != nil {
-		// The caller's cancellation; its deadline is the call context's,
-		// which Probe checks. The client's own timeout is ambiguous.
-		if errors.Is(err, context.Canceled) {
-			return false
-		}
-		// net/http reports a connection it never opened, a failed lookup
-		// included, as a dial error: nothing was sent.
-		var opErr *net.OpError
-		return !errors.As(err, &opErr) || opErr.Op != "dial"
+	if err == nil {
+		return false
 	}
-	switch resp.StatusCode {
-	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout:
-		return true
+	// The caller's cancellation; its deadline is the call context's, which
+	// Probe checks. The client's own timeout is ambiguous.
+	if errors.Is(err, context.Canceled) {
+		return false
 	}
-	return false
+	// net/http reports a connection it never opened, a failed lookup
+	// included, as a dial error: nothing was sent.
+	var opErr *net.OpError
+	return !errors.As(err, &opErr) || opErr.Op != "dial"
 }
 
 // probeKey marks the probe's context: its response tells the client the

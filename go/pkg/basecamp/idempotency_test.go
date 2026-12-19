@@ -354,14 +354,14 @@ func TestIdempotencyProbe_CarriesNothingOfTheCall(t *testing.T) {
 	}
 }
 
-func TestIdempotencyProbe_OnlyOnAmbiguousStatuses(t *testing.T) {
+func TestIdempotencyProbe_NeverAfterAStatus(t *testing.T) {
 	for _, tc := range []struct {
 		status int
 		probes bool
 	}{
-		{http.StatusInternalServerError, true},
-		{http.StatusBadGateway, true},
-		{http.StatusGatewayTimeout, true},
+		{http.StatusInternalServerError, false},
+		{http.StatusBadGateway, false},
+		{http.StatusGatewayTimeout, false},
 		{http.StatusTooManyRequests, false},
 		{http.StatusServiceUnavailable, false},
 		{http.StatusUnprocessableEntity, false},
@@ -397,14 +397,14 @@ func TestIdempotencyProbe_NotWhenNoResendIsPossible(t *testing.T) {
 		t.Run(fmt.Sprint(attempts), func(t *testing.T) {
 			srv := &idemServer{}
 			hs := httptest.NewServer(srv.handler(func(_ int, w http.ResponseWriter, _ *http.Request) {
-				status(w, http.StatusInternalServerError, `{}`)
+				dropConnection(w)
 			}))
 			t.Cleanup(hs.Close)
 			client := NewClient(&Config{BaseURL: hs.URL}, &StaticTokenProvider{Token: "t"},
 				WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond), WithMaxRetries(attempts))
 			_, err := createTodo(client, "1")
-			if e := sdkErrorOf(t, err); e.HTTPStatus != http.StatusInternalServerError {
-				t.Fatalf("err %v, want the create's own 500", err)
+			if e := sdkErrorOf(t, err); e.Code != CodeNetwork {
+				t.Fatalf("err %v, want the create's own network error", err)
 			}
 			if n := len(srv.requests()); n != 1 {
 				t.Fatalf("%d requests, want 1: a client making one attempt can't resend, so it doesn't probe", n)
@@ -433,7 +433,7 @@ func TestIdempotencyProbe_OncePerCallAndNeverWhileKnown(t *testing.T) {
 			status(w, http.StatusOK, `{"id": 1}`) // a 2xx without the header: not honoured
 			return
 		}
-		status(w, http.StatusInternalServerError, `{}`)
+		dropConnection(w)
 	}))
 	_, _ = createTodo(client, "1")
 	_, _ = createTodo(client, "1")
