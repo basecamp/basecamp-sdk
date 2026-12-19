@@ -277,7 +277,7 @@ func keyedTransportError(req *http.Request, err error) error {
 // connect). A status, 5xx included, is an answer: an honoured origin resends
 // only what its retry block names, so a probe after one could never lead to a
 // resend.
-func ambiguousFailure(resp *http.Response, err error) bool {
+func ambiguousFailure(err error) bool {
 	if err == nil {
 		return false
 	}
@@ -354,7 +354,7 @@ func (g idempotencyGate) Probe(ctx context.Context, req *http.Request, resp *htt
 	// the client makes one attempt (WithMaxRetries(0) or 1), or the call's
 	// context is already done.
 	if call == nil || call.probed || g.c.executor != nil || !g.c.idempotency.unknown() ||
-		g.c.httpOpts.MaxRetries <= 1 || ctx.Err() != nil || !ambiguousFailure(resp, err) {
+		g.c.httpOpts.MaxRetries <= 1 || ctx.Err() != nil || !ambiguousFailure(err) {
 		return
 	}
 	account := g.c.accountOf(req.URL)

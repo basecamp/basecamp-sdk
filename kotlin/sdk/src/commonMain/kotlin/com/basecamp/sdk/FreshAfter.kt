@@ -76,22 +76,18 @@ class FreshAfterJar internal constructor() {
     /** Monotonic milliseconds; replaced by tests to move time. */
     internal var now: () -> Long = monotonicMillis()
 
-    private class Entry(val token: String, val receivedAt: Long, val index: Long)
+    private class Entry(val token: String, val receivedAt: Long)
 
-    /** [received] counts the tokens the jar has ever received: the next entry's index. */
-    private class State(val entries: List<Entry>, val received: Long)
-
-    private val state = MutableStateFlow(State(emptyList(), 0))
+    private val state = MutableStateFlow(emptyList<Entry>())
 
     /** The live tokens, oldest first. */
     fun tokens(): List<String> {
         val at = now()
-        return state.value.entries.filter { live(it, at) }.map { it.token }
+        return state.value.filter { live(it, at) }.map { it.token }
     }
 
     /**
-     * Adds [token], received elsewhere, as if it arrived now. It supersedes
-     * nothing, since nothing says what it covers.
+     * Adds [token], received elsewhere, as if it arrived now.
      *
      * @throws BasecampException.Usage when [token] is outside the token
      *   grammar: 1 to 512 characters of `[A-Za-z0-9._-]`.
@@ -102,18 +98,15 @@ class FreshAfterJar internal constructor() {
                 "A Fresh-After token is 1 to $MAX_TOKEN_LENGTH characters of letters, digits, '.', '_' and '-'"
             )
         }
-        add(token, supersedeBelow = null)
+        capture(token)
     }
 
     /** Drops every entry. */
     fun clear() {
-        state.update { State(emptyList(), it.received) }
+        state.value = emptyList()
     }
 
     override fun toString(): String = "FreshAfterJar(${tokens().size} live)"
-
-    /** How many tokens the jar has received: read when a request is built, handed back to [capture]. */
-    internal fun received(): Long = state.value.received
 
     /**
      * The tokens a read carries in its `Fresh-After`: the live ones, oldest
@@ -130,27 +123,23 @@ class FreshAfterJar internal constructor() {
     }
 
     /**
-     * Captures [token], from a response to a request built when the jar had
-     * received [startedAt] tokens: every entry that request's server state
-     * already covers (index below [startedAt]) and any equal token go, then
-     * the token joins, and the oldest go while more than [MAX_TOKENS] remain.
+     * Captures [token] (SPEC §13 "Capture"): any equal token goes, then the
+     * token joins, and the oldest go while more than [MAX_TOKENS] remain. A
+     * newer token never replaces an older one: a token names only the writes
+     * its minting primary had made, so after a failover it need not cover a
+     * write an older token names.
      */
-    internal fun capture(token: String, startedAt: Long) = add(token, supersedeBelow = startedAt)
+    internal fun capture(token: String) {
+        val at = now()
+        state.update { entries ->
+            (entries.filter { live(it, at) && it.token != token } + Entry(token, at)).takeLast(MAX_TOKENS)
+        }
+    }
 
     /** Drops every entry holding one of [tokens]: a read answered `Freshness: invalid` carried them. */
     internal fun drop(tokens: Collection<String>) {
         if (tokens.isEmpty()) return
-        state.update { s -> State(s.entries.filter { it.token !in tokens }, s.received) }
-    }
-
-    private fun add(token: String, supersedeBelow: Long?) {
-        val at = now()
-        state.update { s ->
-            val kept = s.entries.filter {
-                live(it, at) && it.token != token && (supersedeBelow == null || it.index >= supersedeBelow)
-            }
-            State((kept + Entry(token, at, s.received)).takeLast(MAX_TOKENS), s.received + 1)
-        }
+        state.update { entries -> entries.filter { it.token !in tokens } }
     }
 
     private fun live(entry: Entry, at: Long): Boolean = at - entry.receivedAt < TTL_MILLIS

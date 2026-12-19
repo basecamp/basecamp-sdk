@@ -247,10 +247,9 @@ func (c *Client) requestAPIDownload(ctx context.Context, rawURL string) (*apiDow
 			req.Header.Set("User-Agent", c.userAgent)
 			c.attachFreshAfter(req)
 
-			sentAt := c.jar.count()
 			r, doErr = apiClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
 			if doErr == nil {
-				c.observeResponse(req, r, sentAt)
+				c.observeResponse(req, r)
 			}
 		}
 

@@ -159,13 +159,13 @@ func TestFreshAfter_OverlappingWritesAnsweredInReverseKeepBoth(t *testing.T) {
 	if err := <-errs; err != nil {
 		t.Fatal(err)
 	}
-	// The first write's answer arrived last, but its request was sent before
-	// the second's token: it supersedes nothing that came after it was sent.
+	// The first write's answer arrived last; a newer token replaces nothing.
 	if got := strings.Join(client.FreshAfter().Tokens(), ","); got != "v1.second,v1.first" {
 		t.Fatalf("tokens %q, want both, in arrival order", got)
 	}
 
-	// A write sent after both arrived supersedes both.
+	// A write sent after both arrived replaces neither: a token names only the
+	// writes its minting primary had made, so it need not cover theirs.
 	client2, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Fresh-After", "v1.third")
@@ -176,8 +176,8 @@ func TestFreshAfter_OverlappingWritesAnsweredInReverseKeepBoth(t *testing.T) {
 	if _, err := client2.ForAccount("1").Projects().Update(context.Background(), 3, &UpdateProjectRequest{Name: "P"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(client2.FreshAfter().Tokens(), ","); got != "v1.third" {
-		t.Fatalf("tokens %q, want only the serial write's", got)
+	if got := strings.Join(client2.FreshAfter().Tokens(), ","); got != "v1.first,v1.second,v1.third" {
+		t.Fatalf("tokens %q, want all three, oldest first", got)
 	}
 }
 

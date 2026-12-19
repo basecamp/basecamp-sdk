@@ -1219,7 +1219,6 @@ extension HTTPClient {
         // copy stored before the writes, after the SDK's own headers and
         // before the caller's, which replace them. Never on a cache-only read
         // or under `omit`.
-        let freshAfterBuiltAt = freshAfter.receivedCount
         if upperMethod == "GET" || upperMethod == "HEAD",
            !(upperMethod == "GET" && requestOptions[CachePolicy.Key.self] == .cacheOnly),
            requestOptions[FreshnessMode.Key.self] != .omit,
@@ -1276,7 +1275,6 @@ extension HTTPClient {
         var request = ExecutorRequest(
             operation: operation, method: method, url: requestURL, headers: headers, body: body,
             idempotent: methodIdempotent || idempotent || honoured, requestOptions: options, kind: kind)
-        request.freshAfterBuiltAt = freshAfterBuiltAt
         request.keyedCreate = keyedCreate
         request.mintedKey = mintedKey
         // The client's retry cap (SPEC §13 "No retry"): with retries off, the

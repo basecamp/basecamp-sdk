@@ -84,13 +84,12 @@ describe("the jar (an injected monotonic clock)", () => {
     expect(jar.tokens()).toEqual(tokens);
   });
 
-  it("a response supersedes only tokens received before its request was built", () => {
+  it("a newer token replaces no older one", () => {
     const jar = new TokenJar(() => 0);
     jar.absorb("old");
-    const started = jar.received;
     jar.absorb("meanwhile");
-    jar.capture("mine", started);
-    expect(jar.tokens()).toEqual(["meanwhile", "mine"]);
+    jar.capture("mine");
+    expect(jar.tokens()).toEqual(["old", "meanwhile", "mine"]);
   });
 
   it("an equal token is replaced, not repeated", () => {
@@ -207,8 +206,8 @@ describe("capture and attach through a client", () => {
     // A networked read under the executor carries the token, and its answer's is captured.
     await client.projects.get(1);
     expect(seen[2]!.headers.get("Fresh-After")).toBe("v1.write");
-    // Built after v1.write arrived, so its answer's token supersedes it.
-    expect(client.freshAfter.tokens()).toEqual(["v1.stored"]);
+    // A newer token replaces no older one: both are kept.
+    expect(client.freshAfter.tokens()).toEqual(["v1.write", "v1.stored"]);
   });
 
   it("the store keeps its validator and key with a token on the read", async () => {

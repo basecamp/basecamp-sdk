@@ -80,9 +80,8 @@ func (e *NotConfirmedError) Error() string {
 // own networking, a WebView handed a token, a CLI that carries one across
 // processes.
 type FreshAfterJar struct {
-	mu       sync.Mutex
-	entries  []freshAfterEntry // ascending index
-	received uint64            // tokens ever received: the next index
+	mu      sync.Mutex
+	entries []freshAfterEntry // in the order received
 	// now reads the clock; time.Now's reading is monotonic. Tests inject one.
 	now func() time.Time
 }
@@ -90,7 +89,6 @@ type FreshAfterJar struct {
 type freshAfterEntry struct {
 	token      string
 	receivedAt time.Time
-	index      uint64
 }
 
 func newFreshAfterJar() *FreshAfterJar {
@@ -119,8 +117,7 @@ func (j *FreshAfterJar) Tokens() []string {
 	return tokens
 }
 
-// Absorb adds a token received elsewhere, as if it arrived now. It supersedes
-// nothing, since nothing says what it covers. A value outside the token
+// Absorb adds a token received elsewhere, as if it arrived now. A value outside the token
 // grammar (1 to 512 characters of A-Z, a-z, 0-9, '.', '_' and '-') is refused
 // with a usage *Error.
 func (j *FreshAfterJar) Absorb(token string) error {
@@ -132,7 +129,7 @@ func (j *FreshAfterJar) Absorb(token string) error {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.addLocked(token, 0)
+	j.addLocked(token)
 	return nil
 }
 
@@ -146,40 +143,29 @@ func (j *FreshAfterJar) Clear() {
 	j.entries = nil
 }
 
-// count is how many tokens the jar has ever received: read when a request is
-// sent, it is the N capture supersedes by.
-func (j *FreshAfterJar) count() uint64 {
-	if j == nil {
-		return 0
-	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.received
-}
-
-// capture adds token T, answering a request sent when the jar had received n
-// tokens: every entry received before that request, and any holding T, is
-// superseded (SPEC §13 "Capture").
-func (j *FreshAfterJar) capture(token string, n uint64) {
+// capture adds token T from a response on the API origin (SPEC §13
+// "Capture"). A newer token never replaces an older one: a token names only
+// the writes its minting primary had made, so after a failover it need not
+// cover a write an older token names.
+func (j *FreshAfterJar) capture(token string) {
 	if j == nil {
 		return
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.addLocked(token, n)
+	j.addLocked(token)
 }
 
-// addLocked drops every entry below index n and any holding token, adds token
-// at the next index, and keeps the newest four.
-func (j *FreshAfterJar) addLocked(token string, n uint64) {
+// addLocked drops any entry holding token, adds token as the newest, and
+// keeps the newest four.
+func (j *FreshAfterJar) addLocked(token string) {
 	kept := j.entries[:0]
 	for _, e := range j.entries {
-		if e.index >= n && e.token != token {
+		if e.token != token {
 			kept = append(kept, e)
 		}
 	}
-	kept = append(kept, freshAfterEntry{token: token, receivedAt: j.clock(), index: j.received})
-	j.received++
+	kept = append(kept, freshAfterEntry{token: token, receivedAt: j.clock()})
 	if over := len(kept) - freshAfterMaxTokens; over > 0 {
 		kept = kept[over:]
 	}
@@ -312,10 +298,9 @@ func (c *Client) attachFreshAfter(req *http.Request) {
 // decodes or maps it, whatever its method and status (SPEC §13): a
 // Fresh-After token, a Freshness: invalid that drops the tokens the request
 // carried, and whether the origin honours Idempotency-Key. The idempotency
-// probe's answer tells it support alone. n is the jar's count when the
-// request was sent. A cache-only read observes nothing: its answer came from
+// probe's answer tells it support alone. A cache-only read observes nothing: its answer came from
 // a store. Nor does an answer from off the API origin.
-func (c *Client) observeResponse(req *http.Request, resp *http.Response, n uint64) {
+func (c *Client) observeResponse(req *http.Request, resp *http.Response) {
 	if req == nil || resp == nil || isCacheOnlyRequest(req) {
 		return
 	}
@@ -341,7 +326,7 @@ func (c *Client) observeResponse(req *http.Request, resp *http.Response, n uint6
 		c.jar.drop(sentFreshAfterTokens(req.Header))
 	}
 	if values := resp.Header.Values("Fresh-After"); len(values) == 1 && validFreshAfterToken(values[0]) {
-		c.jar.capture(values[0], n)
+		c.jar.capture(values[0])
 	}
 }
 
@@ -404,12 +389,11 @@ type freshDoer struct {
 }
 
 func (d freshDoer) Do(req *http.Request) (*http.Response, error) {
-	n := d.client.jar.count()
 	resp, err := d.next.Do(guardTransportReplay(req))
 	if err != nil {
 		return resp, keyedTransportError(req, err)
 	}
-	d.client.observeResponse(req, resp, n)
+	d.client.observeResponse(req, resp)
 	return resp, nil
 }
 

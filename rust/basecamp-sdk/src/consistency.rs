@@ -128,7 +128,8 @@ pub struct FreshAfterJar {
 struct JarState {
     /// Held entries, lowest `index` first: the order they arrived in.
     entries: VecDeque<Entry>,
-    /// How many tokens the jar has ever received: the next entry's `index`.
+    /// How many tokens the jar has ever received: the next entry's `index`, which names
+    /// the entries a read carried.
     received: u64,
 }
 
@@ -175,8 +176,7 @@ impl FreshAfterJar {
     }
 
     /// Adds a token received elsewhere (an app's own networking, a `WebView`, another
-    /// process) as if it arrived now. It supersedes nothing, since nothing says what it
-    /// covers. A value outside the token grammar (1 to 512 characters of
+    /// process) as if it arrived now. A value outside the token grammar (1 to 512 characters of
     /// `[A-Za-z0-9._-]`) is refused with `usage`.
     pub fn absorb(&self, token: impl AsRef<str>) -> Result<(), Error> {
         let token = token.as_ref();
@@ -195,12 +195,6 @@ impl FreshAfterJar {
     /// Drops every entry.
     pub fn clear(&self) {
         self.state().entries.clear();
-    }
-
-    /// How many tokens the jar has received: what a request remembers from when it was
-    /// built, for the supersession rule.
-    pub(crate) fn received(&self) -> u64 {
-        self.state().received
     }
 
     /// The request `Fresh-After` for the live entries, oldest first, joined by `", "`, the
@@ -233,27 +227,25 @@ impl FreshAfterJar {
         })
     }
 
-    /// SPEC §13 "Capture": `token` answered a request built when the jar had received
-    /// `started_with` tokens.
-    pub(crate) fn capture(&self, token: &str, started_with: u64) {
+    /// SPEC §13 "Capture": any equal entry goes, then `token` joins as the newest. A newer
+    /// token never replaces an older one: a token names only the writes its minting
+    /// primary had made, so after a failover it need not cover a write an older token
+    /// names.
+    pub(crate) fn capture(&self, token: &str) {
         let now = (self.clock)();
         let mut state = self.state();
         state.expire(now);
-        state
-            .entries
-            .retain(|entry| entry.index >= started_with && entry.token != token);
         state.add(token.to_string(), now);
     }
 
-    /// A response to a request built when the jar had received `started_with` tokens and
-    /// carrying the entries `carried`: an `invalid` answer drops those, and the token it
-    /// earned, if any, is captured.
-    pub(crate) fn record(&self, started_with: u64, carried: &[u64], headers: &HeaderMap) {
+    /// A response to a request carrying the entries `carried`: an `invalid` answer drops
+    /// those, and the token it earned, if any, is captured.
+    pub(crate) fn record(&self, carried: &[u64], headers: &HeaderMap) {
         if !carried.is_empty() && Freshness::of(headers) == Freshness::Invalid {
             self.drop_carried(carried);
         }
         if let Some(token) = response_token(headers) {
-            self.capture(token, started_with);
+            self.capture(token);
         }
     }
 
@@ -498,7 +490,7 @@ mod tests {
     #[test]
     fn a_token_expires_fifteen_seconds_after_it_arrived() {
         let (jar, clock) = jar();
-        jar.capture("v1.a", 0);
+        jar.capture("v1.a");
         clock.advance(Duration::from_millis(14_999));
         assert_eq!(header(&jar).as_deref(), Some("v1.a"));
         assert_eq!(jar.tokens(), ["v1.a"]);
@@ -508,35 +500,30 @@ mod tests {
     }
 
     #[test]
-    fn serial_writes_keep_the_newest_token() {
+    fn serial_writes_keep_each_token() {
         let (jar, _) = jar();
-        let first = jar.received();
-        jar.capture("v1.a", first);
-        let second = jar.received();
-        jar.capture("v1.b", second);
-        assert_eq!(jar.tokens(), ["v1.b"]);
+        jar.capture("v1.a");
+        jar.capture("v1.b");
+        assert_eq!(jar.tokens(), ["v1.a", "v1.b"]);
     }
 
     #[test]
     fn overlapping_writes_answered_in_reverse_order_keep_both() {
         let (jar, _) = jar();
         // Both writes start before either answers.
-        let a = jar.received();
-        let b = jar.received();
-        jar.capture("v1.b", b);
-        jar.capture("v1.a", a);
+        jar.capture("v1.b");
+        jar.capture("v1.a");
         assert_eq!(jar.tokens(), ["v1.b", "v1.a"]);
-        // A write that started after both arrived covers them.
-        let c = jar.received();
-        jar.capture("v1.c", c);
-        assert_eq!(jar.tokens(), ["v1.c"]);
+        // A write that started after both arrived replaces neither.
+        jar.capture("v1.c");
+        assert_eq!(jar.tokens(), ["v1.b", "v1.a", "v1.c"]);
     }
 
     #[test]
     fn the_jar_holds_four_tokens_dropping_the_oldest() {
         let (jar, _) = jar();
         for token in ["v1.a", "v1.b", "v1.c", "v1.d", "v1.e"] {
-            jar.capture(token, 0);
+            jar.capture(token);
         }
         assert_eq!(jar.tokens(), ["v1.b", "v1.c", "v1.d", "v1.e"]);
         assert_eq!(header(&jar).as_deref(), Some("v1.b, v1.c, v1.d, v1.e"));
@@ -545,9 +532,9 @@ mod tests {
     #[test]
     fn a_repeated_token_moves_to_the_newest() {
         let (jar, _) = jar();
-        jar.capture("v1.a", 0);
-        jar.capture("v1.b", 0);
-        jar.capture("v1.a", 0);
+        jar.capture("v1.a");
+        jar.capture("v1.b");
+        jar.capture("v1.a");
         assert_eq!(jar.tokens(), ["v1.b", "v1.a"]);
     }
 
@@ -588,9 +575,9 @@ mod tests {
     }
 
     #[test]
-    fn absorb_supersedes_nothing_and_refuses_a_bad_token() {
+    fn absorb_replaces_nothing_and_refuses_a_bad_token() {
         let (jar, clock) = jar();
-        jar.capture("v1.a", 0);
+        jar.capture("v1.a");
         clock.advance(Duration::from_secs(10));
         jar.absorb("v1.b").unwrap();
         assert_eq!(jar.tokens(), ["v1.a", "v1.b"]);
@@ -610,9 +597,9 @@ mod tests {
     #[test]
     fn an_invalid_answer_drops_only_what_the_read_carried() {
         let (jar, _) = jar();
-        jar.capture("v1.a", 0);
+        jar.capture("v1.a");
         let carried = jar.attach().unwrap().indices;
-        jar.capture("v1.b", 0);
+        jar.capture("v1.b");
         jar.drop_carried(&carried);
         assert_eq!(jar.tokens(), ["v1.b"]);
     }

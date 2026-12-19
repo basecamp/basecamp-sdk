@@ -415,13 +415,13 @@ func TestIdempotencyProbe_NotWhenNoResendIsPossible(t *testing.T) {
 
 func TestIdempotencyProbe_NotForAConnectionThatNeverOpened(t *testing.T) {
 	dial := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
-	if ambiguousFailure(nil, fmt.Errorf("post: %w", dial)) {
+	if ambiguousFailure(fmt.Errorf("post: %w", dial)) {
 		t.Fatal("a dial failure counted as ambiguous: the request was never sent")
 	}
-	if ambiguousFailure(nil, context.Canceled) {
+	if ambiguousFailure(context.Canceled) {
 		t.Fatal("the caller's cancellation counted as ambiguous")
 	}
-	if !ambiguousFailure(nil, io.ErrUnexpectedEOF) {
+	if !ambiguousFailure(io.ErrUnexpectedEOF) {
 		t.Fatal("a lost response did not count as ambiguous")
 	}
 }

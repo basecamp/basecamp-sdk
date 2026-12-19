@@ -990,11 +990,10 @@ impl AccountClient {
                         .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
                 })
             });
-        // SPEC §13 "Read-Your-Writes Tokens": counted when the request is built, for the
-        // supersession rule; then the live tokens, set after the SDK's own headers and
-        // before the caller's, so a caller's `Fresh-After` or `Cache-Control` replaces them.
+        // SPEC §13 "Read-Your-Writes Tokens": the live tokens, set after the SDK's own
+        // headers and before the caller's, so a caller's `Fresh-After` or `Cache-Control`
+        // replaces them.
         let jar = &self.shared.fresh_after;
-        let started_with = jar.received();
         let carried = if read && mode != FreshnessMode::Omit && !cache_only {
             jar.attach_to(&mut headers)
         } else {
@@ -1052,7 +1051,6 @@ impl AccountClient {
             prober,
             probe: self.probe,
             track: Some(Track {
-                started_with,
                 carried,
                 cache_only,
                 require: read && mode == FreshnessMode::Require,
@@ -1145,8 +1143,6 @@ pub(crate) struct Plan<'a> {
 
 /// One call's part in the client's read-your-writes and idempotency state (SPEC §13).
 pub(crate) struct Track {
-    /// How many tokens the jar had received when the request was built.
-    started_with: u64,
     /// The jar entries the request's `Fresh-After` carried.
     carried: Vec<u64>,
     /// A caller's `Cache-Control: only-if-cached`: nothing captured, nothing confirmed.
@@ -1188,7 +1184,6 @@ impl Plan<'_> {
             prober: None,
             probe: false,
             track: self.track.as_ref().map(|track| Track {
-                started_with: track.started_with,
                 carried: track.carried.clone(),
                 cache_only: track.cache_only,
                 require: track.require,
@@ -1312,7 +1307,7 @@ impl Shared {
         if let Some(track) = plan.track.as_ref().filter(|track| !track.cache_only) {
             if !plan.probe {
                 self.fresh_after
-                    .record(track.started_with, &track.carried, headers);
+                    .record(&track.carried, headers);
             }
             self.idempotency.observe(status, headers, revalidated);
         }

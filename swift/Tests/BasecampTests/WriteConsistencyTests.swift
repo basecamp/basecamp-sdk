@@ -52,7 +52,7 @@ final class FreshAfterJarTests: XCTestCase {
     func testTokensExpireAfterFifteenSeconds() {
         let clock = ManualClock()
         let jar = FreshAfterJar(clock: clock.read)
-        jar.capture("v1.a", builtAt: 0)
+        jar.capture("v1.a")
         clock.advance(seconds: 14.9)
         XCTAssertEqual(jar.tokens(), ["v1.a"])
         XCTAssertEqual(jar.requestHeader(), "v1.a")
@@ -61,34 +61,32 @@ final class FreshAfterJarTests: XCTestCase {
         XCTAssertNil(jar.requestHeader())
     }
 
-    func testALaterRequestsTokenSupersedesWhatItsRequestSaw() {
+    func testALaterTokenReplacesNoEarlierOne() {
         let jar = FreshAfterJar()
-        jar.capture("v1.a", builtAt: jar.receivedCount)
-        jar.capture("v1.b", builtAt: jar.receivedCount)
-        XCTAssertEqual(jar.tokens(), ["v1.b"])
+        jar.capture("v1.a")
+        jar.capture("v1.b")
+        XCTAssertEqual(jar.tokens(), ["v1.a", "v1.b"])
     }
 
     func testOverlappingWritesAnsweredInReverseOrderKeepBoth() {
         let jar = FreshAfterJar()
-        let first = jar.receivedCount
-        let second = jar.receivedCount
-        // The second write's answer arrives first; neither request saw the other's token.
-        jar.capture("v1.second", builtAt: second)
-        jar.capture("v1.first", builtAt: first)
+        // The second write's answer arrives first.
+        jar.capture("v1.second")
+        jar.capture("v1.first")
         XCTAssertEqual(jar.tokens(), ["v1.second", "v1.first"])
         XCTAssertEqual(jar.requestHeader(), "v1.second, v1.first")
     }
 
     func testKeepsTheNewestFourTokens() {
         let jar = FreshAfterJar()
-        for i in 1...6 { jar.capture("v1.t\(i)", builtAt: 0) }
+        for i in 1...6 { jar.capture("v1.t\(i)") }
         XCTAssertEqual(jar.tokens(), ["v1.t3", "v1.t4", "v1.t5", "v1.t6"])
     }
 
     func testTheHeaderDropsTheOldestUntilItFitsIn2048Bytes() {
         let jar = FreshAfterJar()
         let big = (1...4).map { String(repeating: Character(String($0)), count: 512) }
-        for token in big { jar.capture(token, builtAt: 0) }
+        for token in big { jar.capture(token) }
         // Four 512-byte tokens and three separators are 2054 bytes: the oldest goes.
         let header = jar.requestHeader()
         XCTAssertEqual(header, big.dropFirst().joined(separator: ", "))
@@ -99,15 +97,15 @@ final class FreshAfterJarTests: XCTestCase {
     func testCaptureIgnoresAValueOutsideTheGrammar() {
         let jar = FreshAfterJar()
         for value in ["", "a b", "v1.a, v1.b", String(repeating: "a", count: 513), "tök"] {
-            jar.capture(value, builtAt: 0)
+            jar.capture(value)
         }
-        jar.capture(nil, builtAt: 0)
+        jar.capture(nil)
         XCTAssertEqual(jar.tokens(), [])
     }
 
     func testAbsorbTokensAndClear() throws {
         let jar = FreshAfterJar()
-        jar.capture("v1.a", builtAt: 0)
+        jar.capture("v1.a")
         try jar.absorb("v1.b")
         try jar.absorb("v1.a")
         XCTAssertEqual(jar.tokens(), ["v1.b", "v1.a"], "absorb supersedes nothing and dedupes")

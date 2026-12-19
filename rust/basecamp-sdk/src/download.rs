@@ -134,7 +134,6 @@ impl AccountClient {
         // Hop 1 is an API read on the client's origin, so it carries the jar's live tokens
         // and records what it earns (SPEC §13 "Read-Your-Writes Tokens"); hop 2 never does.
         let jar = &self.shared().fresh_after;
-        let started_with = jar.received();
         let carried = jar.attach_to(&mut request.headers);
         let info = RequestInfo {
             method: crate::http::Method::GET,
@@ -164,7 +163,7 @@ impl AccountClient {
                     .as_ref()
                     .is_none_or(|answered| crate::security::is_same_origin(answered, url))
                 {
-                    jar.record(started_with, &carried, &answer.headers);
+                    jar.record(&carried, &answer.headers);
                 }
                 // SPEC §13 "Revalidated responses": hop one is a GET; read only on a 2xx.
                 from_cache = answer.not_modified && status.is_success();
@@ -214,7 +213,6 @@ impl AccountClient {
         // Hop 1 is an API read on the client's origin, so it carries the jar's live tokens
         // and records what it earns (SPEC §13 "Read-Your-Writes Tokens"); hop 2 never does.
         let jar = &self.shared().fresh_after;
-        let started_with = jar.received();
         let mut tokens = HeaderMap::new();
         let carried = jar.attach_to(&mut tokens);
         loop {
@@ -241,7 +239,7 @@ impl AccountClient {
             let sent = deadline.bound(self.shared().http.send(request)).await;
             let duration = started.elapsed();
             if let Ok(response) = &sent {
-                jar.record(started_with, &carried, response.headers());
+                jar.record(&carried, response.headers());
             }
 
             // What this attempt failed with, if it failed; a status outside the retry set

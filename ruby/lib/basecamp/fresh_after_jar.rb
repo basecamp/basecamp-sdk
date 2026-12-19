@@ -33,14 +33,13 @@ module Basecamp
     # parameter, empty, over-long) is not captured.
     TOKEN = /\A[A-Za-z0-9._-]{1,#{MAX_TOKEN_LENGTH}}\z/
 
-    Entry = Data.define(:token, :received_at, :index)
+    Entry = Data.define(:token, :received_at)
     private_constant :Entry
 
     # @param clock [#call] monotonic seconds; injectable for tests
     def initialize(clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       @clock = clock
       @entries = []
-      @received = 0
       @mutex = Mutex.new
     end
 
@@ -50,8 +49,7 @@ module Basecamp
       @mutex.synchronize { live_entries.map(&:token) }
     end
 
-    # Adds a token received elsewhere, as if it arrived now. It supersedes
-    # nothing, since nothing says what writes it covers.
+    # Adds a token received elsewhere, as if it arrived now.
     # @param token [String]
     # @return [void]
     # @raise [UsageError] when the value is not one token
@@ -60,7 +58,7 @@ module Basecamp
         raise UsageError.new("Fresh-After token must be 1 to #{MAX_TOKEN_LENGTH} characters of [A-Za-z0-9._-]")
       end
 
-      @mutex.synchronize { add(token, since: 0) }
+      @mutex.synchronize { add(token) }
       nil
     end
 
@@ -77,15 +75,6 @@ module Basecamp
       value.is_a?(String) && value.match?(TOKEN)
     end
 
-    # How many tokens the jar has ever received: the count a request snapshots
-    # when it is built, so a token answering it supersedes only entries that
-    # arrived before it started.
-    # @api private
-    # @return [Integer]
-    def received
-      @mutex.synchronize { @received }
-    end
-
     # What a read sends: the live tokens, oldest first, joined by ", ",
     # leaving off the oldest until the value fits MAX_HEADER_BYTES.
     # @api private
@@ -97,15 +86,15 @@ module Basecamp
       carried.empty? ? nil : [ carried.join(", "), carried ]
     end
 
-    # Captures a response's Fresh-After, answering a request built when the
-    # jar had received +since+ tokens (SPEC §13 "Capture"). A value that is
-    # not one token changes nothing.
+    # Captures a response's Fresh-After (SPEC §13 "Capture"). A value that is
+    # not one token changes nothing. A newer token never replaces an older
+    # one: a token names only the writes its minting primary had made, so
+    # after a failover it need not cover a write an older token names.
     # @api private
     # @param value [String, nil] the response header
-    # @param since [Integer] {#received} when the request was built
     # @return [void]
-    def capture(value, since:)
-      @mutex.synchronize { add(value, since: since) } if FreshAfterJar.token?(value)
+    def capture(value)
+      @mutex.synchronize { add(value) } if FreshAfterJar.token?(value)
       nil
     end
 
@@ -121,12 +110,9 @@ module Basecamp
 
     private
 
-    def add(token, since:)
-      @entries.reject! { |entry| entry.index < since || entry.token == token }
-      # The index is the count before this token, so a request built after it
-      # arrived (since > index) supersedes it.
-      @entries << Entry.new(token: token, received_at: @clock.call, index: @received)
-      @received += 1
+    def add(token)
+      @entries.reject! { |entry| entry.token == token }
+      @entries << Entry.new(token: token, received_at: @clock.call)
       @entries.shift while @entries.size > MAX_TOKENS
     end
 

@@ -147,9 +147,8 @@ class FreshAfterTest {
         client.forAccount("12345").projects.get(1, RequestOptions.with(FreshnessMode.Key, FreshnessMode.Omit))
         assertNull(sent.single().headers["Fresh-After"])
         assertNull(sent.single().headers[HttpHeaders.CacheControl])
-        // Captured, and since the read was built after v1.a arrived, its
-        // server state covers v1.a: the supersession rule replaces it.
-        assertEquals(listOf("v1.read"), client.freshAfter.tokens())
+        // Captured beside v1.a: a newer token replaces no older one.
+        assertEquals(listOf("v1.a", "v1.read"), client.freshAfter.tokens())
         client.close()
     }
 
@@ -169,13 +168,13 @@ class FreshAfterTest {
     // -- Capture --
 
     @Test
-    fun aLaterWriteSupersedesTheTokensItsRequestAlreadyCovered() = runTest {
+    fun serialWritesKeepEachToken() = runTest {
         var n = 0
         val client = client { respond(projectJson(), HttpStatusCode.OK, headers("Fresh-After" to "v1.w${++n}")) }
         val projects = client.forAccount("12345").projects
         projects.update(1, UpdateProjectBody(name = "P"))
         projects.update(1, UpdateProjectBody(name = "P"))
-        assertEquals(listOf("v1.w2"), client.freshAfter.tokens())
+        assertEquals(listOf("v1.w1", "v1.w2"), client.freshAfter.tokens())
         client.close()
     }
 

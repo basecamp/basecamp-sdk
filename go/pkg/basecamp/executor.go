@@ -474,7 +474,6 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	}()
 
 	c.logger.Debug("executor request", "method", req.Method, "url", logURL(displayURL))
-	sentAt := c.jar.count()
 	resp, err := c.executor.Execute(hookCtx, er)
 	if err != nil {
 		if resp != nil && resp.Body != nil {
@@ -519,7 +518,7 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	resp.Request = final
 	// SPEC §13: what the response tells the client is read before anything
 	// decodes or maps it, whatever its status.
-	c.observeResponse(req, resp, sentAt)
+	c.observeResponse(req, resp)
 	result.StatusCode = resp.StatusCode
 	result.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 	return resp, nil

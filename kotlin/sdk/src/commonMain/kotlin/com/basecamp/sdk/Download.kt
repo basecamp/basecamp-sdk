@@ -526,7 +526,6 @@ private suspend fun AccountClient.downloadHop1(
         var attemptResponse: HttpResponse? = null
         // SPEC §13 "Read-Your-Writes Tokens": hop 1 is an API read, so it
         // carries the client's live tokens and its response is read for one.
-        val startedAt = httpClient.freshAfter.received()
         try {
             attemptResponse = client.request(url) {
                 method = HttpMethod.Get
@@ -597,7 +596,7 @@ private suspend fun AccountClient.downloadHop1(
 
         val response = attemptResponse!!
         httpClient.observeResponse(
-            HttpMethod.Get, startedAt, response.request.headers,
+            HttpMethod.Get, response.request.headers,
             response.request.url.toString(), response.status.value, response.headers, cacheOnly = false,
         )
         val duration = currentTimeMillis() - reqStart

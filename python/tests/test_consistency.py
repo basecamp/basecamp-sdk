@@ -99,10 +99,9 @@ class TestJar:
             jar.absorb(f"v1.{t}")
         assert jar.tokens() == ["v1.b", "v1.c", "v1.d", "v1.e"]
 
-    def test_absorb_supersedes_nothing(self):
+    def test_absorb_replaces_nothing(self):
         jar = FreshAfterJar()
-        mark = jar.mark()
-        jar.capture(httpx.Headers({"Fresh-After": "v1.write"}), mark)
+        jar.capture(httpx.Headers({"Fresh-After": "v1.write"}))
         jar.absorb("v1.elsewhere")
         assert jar.tokens() == ["v1.write", "v1.elsewhere"]
 
@@ -117,16 +116,15 @@ class TestJar:
 
     def test_overlapping_requests_answered_in_reverse_order_keep_both(self):
         jar = FreshAfterJar()
-        first, second = jar.mark(), jar.mark()  # both built before either answered
-        jar.capture(httpx.Headers({"Fresh-After": "v1.second"}), second)
-        jar.capture(httpx.Headers({"Fresh-After": "v1.first"}), first)
+        jar.capture(httpx.Headers({"Fresh-After": "v1.second"}))
+        jar.capture(httpx.Headers({"Fresh-After": "v1.first"}))
         assert jar.tokens() == ["v1.second", "v1.first"]
 
-    def test_a_later_request_supersedes_an_earlier_token(self):
+    def test_a_later_token_replaces_no_earlier_one(self):
         jar = FreshAfterJar()
-        jar.capture(httpx.Headers({"Fresh-After": "v1.a"}), jar.mark())
-        jar.capture(httpx.Headers({"Fresh-After": "v1.b"}), jar.mark())
-        assert jar.tokens() == ["v1.b"]
+        jar.capture(httpx.Headers({"Fresh-After": "v1.a"}))
+        jar.capture(httpx.Headers({"Fresh-After": "v1.b"}))
+        assert jar.tokens() == ["v1.a", "v1.b"]
 
     def test_the_header_leaves_off_the_oldest_until_it_fits_2048_bytes(self):
         jar = FreshAfterJar()
@@ -145,7 +143,7 @@ class TestJar:
         def work(n: int) -> None:
             for i in range(200):
                 jar.absorb(f"v1.{n}-{i}")
-                jar.capture(httpx.Headers({"Fresh-After": f"v1.c{n}-{i}"}), jar.mark())
+                jar.capture(httpx.Headers({"Fresh-After": f"v1.c{n}-{i}"}))
                 jar.outgoing()
                 jar.tokens()
 

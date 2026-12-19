@@ -3315,8 +3315,8 @@ exceed it, the oldest are left off until they fit.
 
 **The jar.** Each client holds one jar: the tokens its writes earned, for one identity on
 one origin. A client's account clients share their parent's jar. It holds at most 4
-entries of `(token, receivedAt, index)`, where `receivedAt` is read from a monotonic clock
-and `index` counts the tokens the jar has ever received. It lives in memory only (a token
+entries of `(token, receivedAt)` in the order they were received, where `receivedAt` is
+read from a monotonic clock. It lives in memory only (a token
 lives 15 s, so there is nothing worth persisting) and is safe to use from concurrent calls,
 threads or actors.
 
@@ -3326,18 +3326,19 @@ maps anything, so a 204 and an error response capture alike. It captures only fr
 response to a request on the API origin, the one origin tokens are sent to: a response from
 anywhere else (a redirect hop or download hop 2 on a storage host, an absolute URL off the
 origin) is neither captured nor judged, so a foreign server can neither fill the jar's four
-places nor empty it with `Freshness: invalid`. A token T answering a request
-that started when the jar had received N tokens:
+places nor empty it with `Freshness: invalid`. A token T answering a request on the API
+origin:
 
-1. drops every held entry whose `index` is below N, and any entry whose token equals T;
-2. adds T with the next `index` and `receivedAt` now;
-3. drops the lowest `index` while more than 4 are held.
+1. drops any held entry whose token equals T;
+2. adds T with `receivedAt` now;
+3. drops the earliest received while more than 4 are held.
 
-Every token covers every write committed before its own request began, so a token earned
-by a request that started after an older token arrived supersedes it. Serial writes
-therefore hold one token, and overlapping writes answered in either order keep each token
-no later request has covered (the server joins them on the read). The rule needs no clock,
-no parsing and no order among tokens. A cache-only read (§13 "Cache Policy and Reactive
+A newer token does not replace an older one. A token names only the writes the primary
+that minted it had made, so after a failover, or a switch back to a former primary, it
+need not cover a write an older token names. The server joins every token a read sends.
+Serial writes therefore hold up to 4 tokens for 15 s each, and so do overlapping writes
+answered in either order. The rule needs no parsing and no order among tokens. A
+cache-only read (§13 "Cache Policy and Reactive
 Reads") captures nothing: its answer came from a store, never from the origin.
 
 **Expiry.** An entry is live for 15 s after `receivedAt` (`FRESH_AFTER_TTL`); an expired
@@ -3428,9 +3429,8 @@ app's own networking for some screens, a WebView it hands a token to, a CLI that
 across processes):
 
 - `tokens()`: the live tokens, oldest first;
-- `absorb(token)`: adds a token received elsewhere, as if it arrived now. It supersedes
-  nothing, since nothing says what it covers; a value outside the token grammar is refused
-  with `usage`;
+- `absorb(token)`: adds a token received elsewhere, as if it arrived now; a value outside
+  the token grammar is refused with `usage`;
 - `clear()`: drops every entry.
 
 | SDK | Handle |
@@ -3455,7 +3455,7 @@ response meta. That is additive and comes later; today a caller learns it throug
 
 **Conformance.** `conformance/tests/read_your_writes.json` runs a write and the calls after
 it on one client (`priorCalls`, §19): capture on a write and on a 204, the echo (with its
-`no-cache`) on the next read and on every page of a walk, serial writes keeping one token,
+`no-cache`) on the next read and on every page of a walk, serial writes keeping each token,
 no echo on a write, the `omit` mode, the 15 s expiry (two reads the mock holds 8 s each),
 the server's `invalid` signal and a missing `Freshness` that drops nothing, a stale read
 not stored beside a fresh one that is, and `require` against `fresh`, `stale`, `invalid`

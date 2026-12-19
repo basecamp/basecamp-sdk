@@ -294,7 +294,6 @@ module Basecamp
     # the call (one page of a walk) is built, before any retry or 401 replay:
     # - headers: what the SDK adds after its own headers and before the
     #   caller's (Fresh-After and its Cache-Control, a minted Idempotency-Key);
-    # - since: the tokens the jar had received then (the supersession rule);
     # - carried: the tokens the request carries, dropped on Freshness: invalid;
     # - key: the Idempotency-Key a keyed create sends, the caller's or minted;
     # - minted: the SDK minted that key (a refused one is resent without it);
@@ -311,7 +310,7 @@ module Basecamp
     # - require: the freshness mode is :require on a read;
     # - cache_only: the caller asked for only-if-cached.
     # @api private
-    Call = Struct.new(:headers, :since, :carried, :operation, :key, :minted, :probed, :probe, :capture, :observe,
+    Call = Struct.new(:headers, :carried, :operation, :key, :minted, :probed, :probe, :capture, :observe,
       :require, :cache_only, keyword_init: true) do
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
@@ -1199,7 +1198,6 @@ module Basecamp
       on_origin = Security.same_origin?(url, @config.base_url)
       headers = {}
       carried = []
-      since = @fresh_after.received
 
       # SPEC §13 "Attach": reads on the API origin, unless cache-only or omit.
       # The SDK sets no Cache-Control of its own, so no-cache goes with the
@@ -1219,7 +1217,7 @@ module Basecamp
       minted = keyed && key.nil?
       key = headers["Idempotency-Key"] = Idempotency.mint(now: @idempotency_clock.call) if minted
 
-      Call.new(headers: headers.freeze, since: since, carried: carried, operation: operation, key: key,
+      Call.new(headers: headers.freeze, carried: carried, operation: operation, key: key,
         minted: minted, probed: false, probe: probe, capture: !cache_only && on_origin && !probe,
         observe: !cache_only && on_origin, require: read && !probe && options.freshness == :require,
         cache_only: cache_only)
@@ -1239,7 +1237,7 @@ module Basecamp
       if call&.observe && headers.respond_to?(:each)
         headers = Faraday::Utils::Headers.new.update(headers) unless headers.is_a?(Faraday::Utils::Headers)
         if call.capture
-          @fresh_after.capture(headers["Fresh-After"], since: call.since)
+          @fresh_after.capture(headers["Fresh-After"])
           @fresh_after.drop(call.carried) if headers["Freshness"] == "invalid"
         end
         @idempotency.observe(status, headers, revalidated: revalidated)

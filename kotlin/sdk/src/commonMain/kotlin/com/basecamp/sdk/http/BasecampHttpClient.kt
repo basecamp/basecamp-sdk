@@ -250,8 +250,6 @@ internal class BasecampHttpClient(
     ): HttpResponse {
         val info = RequestInfo(method = method.value, url = hookUrl, attempt = attempt)
         hooks.safeOnRequestStart(info)
-        // The tokens the jar had received when this attempt was built (SPEC §13 "Capture").
-        val startedAt = freshAfter.received()
         // The probe is sent once and reads nothing but its origin's key support (SPEC §13).
         val probing = currentCoroutineContext()[ProbeMarker] != null
 
@@ -375,7 +373,7 @@ internal class BasecampHttpClient(
 
         if (observe) {
             observeResponse(
-                method, startedAt, response.request.headers, response.request.url.toString(), response.status.value, response.headers,
+                method, response.request.headers, response.request.url.toString(), response.status.value, response.headers,
                 cacheOnly = response.request.attributes.getOrNull(RequestOptions.Key)?.get(CachePolicy.Key) == CachePolicy.CacheOnly,
                 supportOnly = probing,
             )
@@ -637,8 +635,6 @@ internal class BasecampHttpClient(
         val info = RequestInfo(method = request.method.value, url = hookUrl, attempt = 1)
         hooks.safeOnRequestStart(info)
         val startTime = currentTimeMillis()
-        // The tokens the jar had received when this request went out (SPEC §13 "Capture").
-        val startedAt = freshAfter.received()
         // An observe network pass counts every GET execute (SPEC §13
         // "Reactive reads"), so a failed or cancelled one leaves its emission
         // fresh: a read may catch either and fall back to something else.
@@ -732,7 +728,7 @@ internal class BasecampHttpClient(
         // A 2xx the executor revalidated is a 304 answered with a stored
         // response's headers: it withdraws no key support.
         observeResponse(
-            request.method, startedAt, request.headers,
+            request.method, request.headers,
             response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.status, response.headers,
             cacheOnly = request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly,
             revalidated = response.notModified,
@@ -1177,15 +1173,13 @@ internal class BasecampHttpClient(
     /**
      * Reads what a response tells the client (SPEC §13), before anything maps
      * it, whatever its status: what it says about its origin's `Idempotency-Key`
-     * support; its `Fresh-After` token, captured against the tokens the jar had
-     * received when the request was built ([startedAt]); and a read's
+     * support; its `Fresh-After` token; and a read's
      * `Freshness: invalid`, which drops the tokens [sent] carried. Only
      * support from the probe ([supportOnly]). Nothing from a cache-only read
      * (its answer came from a store) or from a response off the API origin.
      */
     internal fun observeResponse(
         method: HttpMethod,
-        startedAt: Long,
         sent: Headers,
         responseUrl: String,
         status: Int,
@@ -1202,7 +1196,7 @@ internal class BasecampHttpClient(
         if (origin && !cacheOnly && !carriesOnlyIfCached(sent)) {
             idempotency.observe(status, received, revalidated)
             if (supportOnly) return
-            FreshAfterJar.tokenOf(received)?.let { freshAfter.capture(it, startedAt) }
+            FreshAfterJar.tokenOf(received)?.let { freshAfter.capture(it) }
             if ((method == HttpMethod.Get || method == HttpMethod.Head) && FreshAfterJar.freshnessOf(received) == "invalid") {
                 freshAfter.drop(FreshAfterJar.carried(sent))
             }

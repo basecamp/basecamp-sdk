@@ -172,8 +172,8 @@
     ]
   },
   {
-    "name": "Serial writes keep only the newest token",
-    "description": "SPEC §13 Read-Your-Writes Tokens. Two writes in sequence, each answered with its own token. The second write's request started after the first token arrived, so its token covers the first and supersedes it: the read carries the second alone.",
+    "name": "Serial writes keep each token",
+    "description": "SPEC §13 Read-Your-Writes Tokens. Two writes in sequence, each answered with its own token. A newer token does not replace an older one: a token names only the writes the primary that minted it had made, so after a failover it need not cover the first write. The read carries both, oldest first, joined by \", \".",
     "operation": "GetProject",
     "method": "GET",
     "path": "/projects/{projectId}.json",
@@ -256,8 +256,182 @@
       {
         "type": "requestHeaderValue",
         "path": "Fresh-After",
-        "expected": "v1.tok-b",
+        "expected": "v1.tok-a, v1.tok-b",
         "index": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "Five serial writes send the newest four tokens",
+    "description": "SPEC §13 Read-Your-Writes Tokens. Five writes in sequence, each answered with its own token. Nothing supersedes, so the jar holds the cap of 4 (FRESH_AFTER_MAX_TOKENS) and drops the earliest received: the read carries the second through fifth, oldest first.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-b"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-c"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-d"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-e"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 6
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-b, v1.tok-c, v1.tok-d, v1.tok-e",
+        "index": 5
       },
       {
         "type": "noError"

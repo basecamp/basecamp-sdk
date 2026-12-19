@@ -58,7 +58,8 @@ Both mechanisms switch on by themselves as the servers ship their halves (SPEC
 §13 "Read-Your-Writes Tokens" and "Idempotency Keys").
 
 **Read-your-writes.** A write's response will carry a `Fresh-After` token. The
-client keeps up to four for 15 seconds and sends them, with
+client keeps each for 15 seconds, up to the four newest (a newer token never
+replaces an older one), and sends them, with
 `Cache-Control: no-cache`, on its GETs, so a read answered by a lagging replica
 either waits for your write or says it didn't (`Freshness: stale`). A stale
 answer is never stored in the ETag cache. To confirm a write, read in the
