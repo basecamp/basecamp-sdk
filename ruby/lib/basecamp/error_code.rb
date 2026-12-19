@@ -15,5 +15,6 @@ module Basecamp
     LIMIT_EXCEEDED = "limit_exceeded"
     CACHE_MISS = "cache_miss"
     NOT_CONFIRMED = "not_confirmed"
+    OUTCOME_UNKNOWN = "outcome_unknown"
   end
 end

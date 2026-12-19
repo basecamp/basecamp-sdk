@@ -40,6 +40,13 @@ module Basecamp
     #   type and Content-MD5 a resend needs; nil on any other error
     attr_reader :pending_upload
 
+    # @return [String, nil] the Idempotency-Key a create sent, on any error
+    #   that create failed with (SPEC §13 "Idempotency Keys"): resend it
+    #   under this key, by the +Idempotency-Key+ request option, to keep a
+    #   server that honours keys from creating twice. nil on every other
+    #   request.
+    attr_reader :idempotency_key
+
     # @param code [String] error category code
     # @param message [String] error message
     # @param hint [String, nil] user-friendly hint
@@ -114,6 +121,7 @@ module Basecamp
       when ErrorCode::VALIDATION then ExitCode::VALIDATION
       when ErrorCode::LIMIT_EXCEEDED then ExitCode::LIMIT_EXCEEDED
       when ErrorCode::CACHE_MISS then ExitCode::CACHE_MISS
+      when ErrorCode::OUTCOME_UNKNOWN then ExitCode::API
       else ExitCode::API
       end
     end

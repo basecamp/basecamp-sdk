@@ -11,7 +11,7 @@ class WriteConsistencyTest < Minitest::Test
 
   PROJECT = { "id" => 1, "name" => "P" }.freeze
   TODO = { "id" => 2, "content" => "T" }.freeze
-  KEY_FORM = /\A"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"\z/
+  KEY_FORM = /\A"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"\z/
 
   # A monotonic clock a test moves by hand.
   class Clock
@@ -223,26 +223,27 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal [ "v1.held" ], account.fresh_after.tokens
   end
 
-  # SPEC §13 "Capture" and "Confirmation": an answer from another origin
-  # (in Ruby, the Launchpad authorization fetch is the one cross-origin
-  # request with call state) is neither captured, judged, nor confirming.
+  # SPEC §13 "Capture" and "Support, per origin": an answer from another
+  # origin (in Ruby, the Launchpad authorization fetch is the one
+  # cross-origin request with call state) is neither captured, judged, nor
+  # read for support.
   def test_a_response_from_another_origin_is_not_read
     http = create_client(config: fast_config).http
     http.fresh_after.absorb("v1.held")
     read = http.send(:begin_call, :get, "https://elsewhere.example/authorization.json")
-    http.send(:settle, read, { "Fresh-After" => "v1.foreign", "Freshness" => "invalid" })
+    http.send(:settle, read, { "Fresh-After" => "v1.foreign", "Freshness" => "invalid" }, 200)
 
     assert_empty read.headers, "tokens go only to the API origin"
     assert_equal [ "v1.held" ], http.fresh_after.tokens
     call = http.send(:begin_call, :post, "https://elsewhere.example/1/todolists/9/todos.json", operation: "CreateTodo")
-    http.send(:settle, call, { "Idempotency-Key" => call.key })
+    http.send(:settle, call, { "Idempotency-Key-Honored" => "?1" }, 201)
 
     assert_not_nil call.key
-    assert_not http.confirmed_operation?("CreateTodo")
+    assert_equal :unknown, http.idempotency.state
     on_origin = http.send(:begin_call, :post, todos_url, operation: "CreateTodo")
-    http.send(:settle, on_origin, { "Idempotency-Key-Honored" => "?1" })
+    http.send(:settle, on_origin, { "Idempotency-Key-Honored" => "?1" }, 201)
 
-    assert http.confirmed_operation?("CreateTodo"), "the control: the same answer on the API origin confirms"
+    assert_equal :honoured, http.idempotency.state, "the control: the same answer on the API origin advertises"
   end
 
   def test_an_error_response_is_captured_too
@@ -332,14 +333,80 @@ class WriteConsistencyTest < Minitest::Test
 
   # --- Idempotency keys ----------------------------------------------------
 
+  PROFILE = { "id" => 1, "name" => "Me" }.freeze
+  HONOURED = { "Idempotency-Key-Honored" => "?1" }.freeze
+
+  def profile_url(account: ACCOUNT_ID)
+    "#{BASE_URL}/#{account}/my/profile.json"
+  end
+
+  # Answers the probe with a 200, advertising or not, recording its headers
+  # in @probes.
+  def stub_probe(account: ACCOUNT_ID, headers: {})
+    @probes = []
+    stub_request(:get, profile_url(account: account)).to_return do |request|
+      @probes << request.headers
+      { status: 200, body: PROFILE.to_json, headers: { "Content-Type" => "application/json" }.merge(headers) }
+    end
+  end
+
+  # A client whose origin a first answer said honours keys.
+  def honoured_client(token_provider: nil, **overrides)
+    create_client(config: fast_config(**overrides), token_provider: token_provider).tap do |client|
+      client.http.idempotency.observe(200, Faraday::Utils::Headers.new.update(HONOURED))
+    end
+  end
+
+  def outcome_unknown_body(code)
+    { "error" => "Idempotency refusal", "code" => code }
+  end
+
+  def test_a_minted_key_is_a_uuidv7_of_its_mint_time
+    random = Object.new
+    def random.bytes(count) = "\xFF".b * count
+
+    key = Basecamp::Idempotency.mint(now: Time.at(Rational(1_721_000_000_123, 1000)), random: random)
+
+    # 1_721_000_000_123 ms is 0x0190_b397_fa7b; version 7, variant 10, and
+    # the random bits all ones.
+    assert_equal %("0190b397-fa7b-7fff-bfff-ffffffffffff"), key
+    zero = Object.new
+    def zero.bytes(count) = "\x00".b * count
+
+    assert_equal %("00000000-0000-7000-8000-000000000000"), Basecamp::Idempotency.mint(now: Time.at(0), random: zero)
+    assert_match KEY_FORM, Basecamp::Idempotency.mint
+  end
+
+  def test_a_create_carries_the_key_minted_at_its_first_send
+    client = create_client(config: fast_config)
+    client.http.idempotency_clock = -> { Time.at(Rational(1_721_000_000_123, 1000)) }
+    stub_replies(:post, todos_url, { status: 201, body: TODO })
+    client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
+
+    key = sent_header(0, "Idempotency-Key")
+
+    assert_match KEY_FORM, key
+    assert_equal 1_721_000_000_123, key.delete('"-')[0, 12].to_i(16), "the first 48 bits are the mint time in ms"
+  end
+
   def test_the_key_is_minted_once_across_a_401_replay
-    client = create_client(config: fast_config, token_provider: RefreshingProvider.new)
+    client = create_client(config: fast_config(max_retries: 1), token_provider: RefreshingProvider.new)
     stub_replies(:post, todos_url, { status: 401, body: {} }, { status: 201, body: TODO })
     client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
 
-    assert_equal 2, @sent.size
+    assert_equal 2, @sent.size, "the replay is the mutation path's, uncounted, at a budget of one"
     assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
     assert_equal sent_header(0, "Idempotency-Key"), sent_header(1, "Idempotency-Key")
+  end
+
+  def test_the_key_is_one_across_retries_and_a_401_replay_on_an_honoured_origin
+    client = honoured_client(token_provider: RefreshingProvider.new, max_retries: 3)
+    stub_replies(:post, todos_url, { status: 503, body: {} }, { status: 401, body: {} }, { status: 503, body: {} },
+      { status: 201, body: TODO })
+    client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
+
+    assert_equal 4, @sent.size
+    assert_equal 1, @sent.map { |headers| headers["Idempotency-Key"] }.uniq.size
   end
 
   def test_a_callers_key_is_sent_exactly_as_given
@@ -363,38 +430,218 @@ class WriteConsistencyTest < Minitest::Test
     end
   end
 
-  def test_confirmation_is_shared_by_account_clients
+  def test_support_is_set_by_the_header_at_any_status_and_withdrawn_by_a_2xx_without_it
+    support = Basecamp::Idempotency::Support.new
+    headers = ->(hash) { Faraday::Utils::Headers.new.update(hash) }
+
+    assert_predicate support, :unknown?
+    support.observe(404, headers.({}))
+    support.observe(500, headers.({}))
+
+    assert_predicate support, :unknown?, "an error without the header says nothing"
+    support.observe(409, headers.(HONOURED))
+
+    assert_predicate support, :honoured?
+    support.observe(304, headers.({}))
+    support.observe(200, headers.({}), revalidated: true)
+
+    assert_predicate support, :honoured?, "a 304, and a 2xx a cache made of one, never withdraw"
+    support.observe(201, headers.({ "Idempotency-Key-Honored" => "?0" }))
+
+    assert_equal :not_honoured, support.state
+    support.observe(304, headers.(HONOURED))
+
+    assert_predicate support, :honoured?, "a 304 carrying the header advertises"
+  end
+
+  def test_support_is_shared_by_account_clients
     client = create_client(config: fast_config)
-    stub_replies(:post, todos_url(account: "1"), { status: 201, body: TODO, headers: { "Idempotency-Key-Honored" => "?1" } })
+    stub_replies(:get, project_url(account: "1"), { status: 200, headers: HONOURED })
     stub_replies(:post, todos_url(account: "2"), { status: 503, body: {} }, { status: 201, body: TODO })
-    client.for_account("1").todos.create(todolist_id: 9, content: "x")
+    client.for_account("1").projects.get(project_id: 1)
     client.for_account("2").todos.create(todolist_id: 9, content: "y")
 
     assert_equal 3, @sent.size, "the second account's create retried its 503"
-    assert_not_equal sent_header(0, "Idempotency-Key"), sent_header(1, "Idempotency-Key")
     assert_equal sent_header(1, "Idempotency-Key"), sent_header(2, "Idempotency-Key")
+    assert_not_equal client.http.idempotency, create_client(config: fast_config).http.idempotency,
+      "each client knows its own origin"
   end
 
-  def test_an_unconfirmed_create_is_sent_once_and_a_put_never_retries
-    account = create_client(config: fast_config).for_account(ACCOUNT_ID)
-    stub_replies(:post, todos_url, { status: 503, body: {} })
+  def test_a_create_on_an_unknown_origin_is_sent_once_and_a_5xx_sends_no_probe
+    [ 500, 502, 503, 504 ].each do |status|
+      WebMock.reset!
+      @sent.clear
+      account = create_client(config: fast_config).for_account(ACCOUNT_ID)
+      stub_probe(headers: HONOURED)
+      stub_replies(:post, todos_url, { status: status, body: {} })
 
-    assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
+      error = assert_raises(Basecamp::ApiError, status.to_s) { account.todos.create(todolist_id: 9, content: "x") }
+      assert_equal 1, @sent.size, status
+      assert_empty @probes, "a #{status} is an answer, not a lost response"
+      assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
+    end
+  end
+
+  def test_a_lost_response_probes_once_with_no_fresh_after_key_or_capture
+    client = create_client(config: fast_config)
+    client.fresh_after.absorb("v1.held")
+    stub_probe(headers: { "Fresh-After" => "v1.probe" })
+    stub_request(:post, todos_url).to_raise(Errno::ECONNRESET)
+    options = Basecamp::RequestOptions.new(headers: { "X-Mine" => "1" })
+
+    error = assert_raises(Basecamp::NetworkError) do
+      client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x", request_options: options)
+    end
+    assert_equal 1, @probes.size
+    probe = @probes.first
+
+    assert_nil probe["Fresh-After"]
+    assert_nil probe["Idempotency-Key"]
+    assert_nil probe["X-Mine"], "none of the call's request options"
+    assert_equal [ "v1.held" ], client.fresh_after.tokens, "the probe captures nothing but support"
+    assert_equal :not_honoured, client.http.idempotency.state
+    assert_match KEY_FORM, error.idempotency_key
+    assert_not error.retryable?, "a lost create is not safe to resend blind"
+  end
+
+  def test_a_probe_that_advertises_resends_the_create_under_its_key
+    client = create_client(config: fast_config)
+    stub_probe(headers: HONOURED)
+    keys = []
+    stub_request(:post, todos_url).to_raise(Errno::ECONNRESET).then.to_return do |request|
+      keys << request.headers["Idempotency-Key"]
+      { status: 201, body: TODO.to_json, headers: { "Content-Type" => "application/json" } }
+    end
+    client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
+
+    assert_equal 1, @probes.size
+    assert_requested :post, todos_url, times: 2
+    assert_match KEY_FORM, keys.first
+  end
+
+  def test_no_probe_when_the_request_never_left_or_support_is_known
+    account = create_client(config: fast_config).for_account(ACCOUNT_ID)
+    stub_probe
+    stub_request(:post, todos_url).to_raise(Errno::ECONNREFUSED)
+
+    assert_raises(Basecamp::NetworkError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_empty @probes, "a refused connection sent nothing"
+
+    known = create_client(config: fast_config)
+    known.http.idempotency.observe(200, Faraday::Utils::Headers.new)
+    stub_request(:post, todos_url).to_return(status: 500, body: "{}")
+
+    assert_raises(Basecamp::ApiError) { known.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x") }
+    assert_empty @probes, "support is known: not honoured"
+  end
+
+  def test_no_probe_when_the_call_could_not_resend
+    stub_probe(headers: HONOURED)
+    stub_request(:post, todos_url).to_raise(Errno::ECONNRESET)
+    client = create_client(config: fast_config(max_retries: 1))
+
+    error = assert_raises(Basecamp::NetworkError) do
+      client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
+    end
+    assert_empty @probes, "one attempt allowed: a probe could lead to no resend"
+    assert_predicate client.http.idempotency, :unknown?
+    assert_match KEY_FORM, error.idempotency_key
+    assert_not error.retryable?
+  end
+
+  def test_a_probe_that_fails_leaves_the_creates_own_error
+    account = create_client(config: fast_config).for_account(ACCOUNT_ID)
+    stub_request(:get, profile_url).to_raise(Errno::ECONNRESET)
+    stub_request(:post, todos_url).to_raise(Errno::ECONNRESET)
+
+    error = assert_raises(Basecamp::NetworkError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_match KEY_FORM, error.idempotency_key
+    assert_requested :get, profile_url, times: 1
+    assert_requested :post, todos_url, times: 1
+    assert_predicate account.http.idempotency, :unknown?
+  end
+
+  def test_an_honoured_origin_retries_a_409_in_progress_and_not_a_plain_409
+    account = honoured_client.for_account(ACCOUNT_ID)
+    stub_replies(:post, todos_url, { status: 409, body: outcome_unknown_body("idempotency_in_progress"), headers: HONOURED },
+      { status: 201, body: TODO })
+    account.todos.create(todolist_id: 9, content: "x")
+
+    assert_equal 2, @sent.size
+    @sent.clear
+    WebMock.reset!
+    stub_replies(:post, todos_url, { status: 409, body: { "error" => "Conflict" } }, { status: 201, body: TODO })
+
+    error = assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
     assert_equal 1, @sent.size
+    assert_equal 409, error.http_status
   end
 
-  def test_a_confirmed_raw_create_retries_with_one_key
-    account = create_client(config: fast_config).for_account(ACCOUNT_ID)
+  def test_each_outcome_unknown_refusal_is_its_own_error_with_the_key
+    { 409 => %w[idempotency_outcome_unknown idempotency_unreplayable], 410 => %w[idempotency_key_expired] }.each do |status, codes|
+      codes.each do |code|
+        WebMock.reset!
+        @sent.clear
+        account = honoured_client.for_account(ACCOUNT_ID)
+        stub_replies(:post, todos_url, { status: status, body: outcome_unknown_body(code),
+          headers: HONOURED.merge("X-Request-Id" => "req-1") })
+
+        error = assert_raises(Basecamp::OutcomeUnknownError, code) { account.todos.create(todolist_id: 9, content: "x") }
+        assert_equal 1, @sent.size, code
+        assert_equal "outcome_unknown", error.code
+        assert_equal status, error.http_status
+        assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
+        assert_equal "req-1", error.request_id
+        assert_not error.retryable?
+        assert_equal 7, error.exit_code
+        assert_kind_of Basecamp::ApiError, error, "a handler for API errors still catches it"
+      end
+    end
+  end
+
+  def test_a_refused_minted_key_is_resent_once_without_it_and_a_callers_is_not
+    account = create_account_client
+    refusal = { status: 400, body: outcome_unknown_body("idempotency_unsupported"), headers: HONOURED }
+    stub_replies(:post, todos_url, refusal)
+
+    error = assert_raises(Basecamp::ValidationError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_equal 2, @sent.size, "resent once, and the resend is never itself resent or retried"
+    assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
+    assert_nil sent_header(1, "Idempotency-Key")
+    assert_nil error.idempotency_key, "the resend sent no key"
+
+    @sent.clear
+    options = Basecamp::RequestOptions.new(headers: { "Idempotency-Key" => "k-1" })
+
+    error = assert_raises(Basecamp::ValidationError) do
+      account.todos.create(todolist_id: 9, content: "x", request_options: options)
+    end
+    assert_equal 1, @sent.size
+    assert_equal "k-1", error.idempotency_key
+  end
+
+  def test_the_key_rides_every_error_of_a_keyed_create_and_no_other
+    account = create_account_client
+    stub_replies(:post, todos_url, { status: 422, body: { "error" => "bad" } })
+    stub_replies(:put, project_url, { status: 422, body: { "error" => "bad" } })
+
+    create = assert_raises(Basecamp::ValidationError) { account.todos.create(todolist_id: 9, content: "x") }
+    update = assert_raises(Basecamp::ValidationError) { account.projects.update(project_id: 1, name: "x") }
+    assert_equal "validation", create.code
+    assert_equal sent_header(0, "Idempotency-Key"), create.idempotency_key
+    assert_nil update.idempotency_key
+  end
+
+  def test_an_honoured_raw_create_retries_with_one_key
+    account = honoured_client.for_account(ACCOUNT_ID)
     url = "#{BASE_URL}/#{ACCOUNT_ID}/attachments.json?name=a.txt"
     reply = { "attachable_sgid" => "sgid" }
-    stub_replies(:post, url, { status: 200, body: reply, headers: { "Idempotency-Key-Honored" => "?1" } },
-      { status: 503, body: {} }, { status: 200, body: reply })
-    account.attachments.create(data: "one", content_type: "text/plain", name: "a.txt")
+    stub_replies(:post, url, { status: 503, body: {} }, { status: 200, body: reply })
     account.attachments.create(data: "two", content_type: "text/plain", name: "a.txt")
 
-    assert_equal 3, @sent.size
-    assert_match KEY_FORM, sent_header(1, "Idempotency-Key")
-    assert_equal sent_header(1, "Idempotency-Key"), sent_header(2, "Idempotency-Key")
+    assert_equal 2, @sent.size
+    assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
+    assert_equal sent_header(0, "Idempotency-Key"), sent_header(1, "Idempotency-Key")
   end
 
   # --- Through an app executor ---------------------------------------------
@@ -441,18 +688,66 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal [ "v1.err" ], account.fresh_after.tokens
   end
 
-  def test_an_app_executor_sees_a_confirmed_create_as_idempotent_with_its_policy
-    executor = ScriptedExecutor.new(executor_reply(status: 201, body: TODO, headers: { "Idempotency-Key-Honored" => "?1" }))
+  def test_an_app_executor_sees_a_create_built_on_an_honoured_origin_as_idempotent_with_its_policy
+    executor = ScriptedExecutor.new(executor_reply(status: 201, body: TODO, headers: HONOURED))
     account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
     2.times { account.todos.create(todolist_id: 9, content: "x") }
-    unconfirmed, confirmed = executor.requests
+    unknown, honoured = executor.requests
 
-    assert_not unconfirmed.idempotent
-    assert_equal 1, unconfirmed.retry_policy.max_attempts
-    assert confirmed.idempotent
-    assert_equal 3, confirmed.retry_policy.max_attempts
-    assert_equal [ 429, 503 ], confirmed.retry_policy.retry_on
-    assert_match KEY_FORM, confirmed.header("Idempotency-Key")
+    assert_not unknown.idempotent
+    assert_equal 1, unknown.retry_policy.max_attempts
+    assert honoured.idempotent
+    assert_equal 3, honoured.retry_policy.max_attempts
+    assert_equal [ 429, 503 ], honoured.retry_policy.retry_on
+    assert_match KEY_FORM, honoured.header("Idempotency-Key")
+  end
+
+  def test_an_app_executor_never_probes_and_its_errors_carry_the_key
+    executor = ScriptedExecutor.new(executor_reply(status: 500, body: {}))
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_equal 1, executor.requests.size, "no probe: an app executor's retries are its own"
+    assert_equal executor.requests.first.header("Idempotency-Key"), error.idempotency_key
+    assert_predicate account.http.idempotency, :unknown?
+  end
+
+  def test_an_app_executors_network_error_on_a_create_is_not_retryable
+    executor = ->(_request) { raise Basecamp::Executor::Timeout, "gave up" }
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::NetworkError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_match KEY_FORM, error.idempotency_key
+    assert_not error.retryable?, "a blind resend duplicates on a server that doesn't honour keys"
+
+    read = assert_raises(Basecamp::NetworkError) { account.projects.get(project_id: 1) }
+    assert_predicate read, :retryable?, "only a keyed create's"
+  end
+
+  def test_an_app_executor_is_handed_one_keyless_resend_of_a_refused_minted_key
+    refusal = executor_reply(status: 400, body: outcome_unknown_body("idempotency_unsupported"), headers: HONOURED)
+    executor = ScriptedExecutor.new(refusal, executor_reply(status: 201, body: TODO))
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+    account.todos.create(todolist_id: 9, content: "x")
+    keyed, keyless = executor.requests
+
+    assert_match KEY_FORM, keyed.header("Idempotency-Key")
+    assert_nil keyless.header("Idempotency-Key")
+    assert_not keyless.idempotent
+    assert_equal 1, keyless.retry_policy.max_attempts
+  end
+
+  def test_an_app_executors_revalidated_2xx_does_not_withdraw_support
+    reply = Basecamp::ExecutorResponse.new(status: 200, headers: { "Content-Type" => "application/json" },
+      body: PROJECT.to_json, not_modified: true)
+    executor = ScriptedExecutor.new(executor_reply(headers: HONOURED), reply, executor_reply)
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+    2.times { account.projects.get(project_id: 1) }
+
+    assert_predicate account.http.idempotency, :honoured?
+    account.projects.get(project_id: 1)
+
+    assert_equal :not_honoured, account.http.idempotency.state, "the control: a 2xx from the origin withdraws"
   end
 
   def test_require_under_an_app_executor
@@ -466,11 +761,12 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal "unknown", error.freshness
   end
 
-  def test_a_wrapped_default_executor_retries_a_confirmed_create_with_its_key
+  def test_a_wrapped_default_executor_retries_an_honoured_create_with_its_key
     default = Basecamp::DefaultExecutor.new(config: fast_config, token_provider: token_provider)
     account = Basecamp::Client.new(config: fast_config, executor: default).for_account(ACCOUNT_ID)
-    stub_replies(:post, todos_url, { status: 201, body: TODO, headers: { "Idempotency-Key-Honored" => "?1" } },
-      { status: 409, body: {}, headers: { "Idempotency-Key-Honored" => "?1" } }, { status: 201, body: TODO })
+    stub_replies(:post, todos_url, { status: 201, body: TODO, headers: HONOURED },
+      { status: 409, body: outcome_unknown_body("idempotency_in_progress"), headers: HONOURED },
+      { status: 201, body: TODO })
     2.times { account.todos.create(todolist_id: 9, content: "x") }
 
     assert_equal 3, @sent.size

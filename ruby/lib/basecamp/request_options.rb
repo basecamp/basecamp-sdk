@@ -39,7 +39,8 @@ module Basecamp
   # An +Idempotency-Key+ header is sent as given on a create, so a create
   # resent after a restart carries the key persisted with it (SPEC §13
   # "Idempotency Keys"), exactly as given: the SDK neither quotes nor
-  # unquotes it. Only a value no header can carry as a key is a {UsageError}
+  # unquotes it, mints none for that call, and never resends it without
+  # it. Only a value no header can carry as a key is a {UsageError}
   # here: an empty one, one over 257 characters, or one holding a character
   # outside 0x20-0x7E.
   #
