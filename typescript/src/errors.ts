@@ -80,6 +80,8 @@ export interface BasecampErrorOptions {
   requestId?: string;
   /** Field-keyed validation messages from a 400/422 body, wrapped ({"errors": {field: [messages]}}) or bare ({field: [messages]}) */
   fieldErrors?: Record<string, string[]>;
+  /** The `Idempotency-Key` a create sent, when it failed (SPEC §13 "The key on an ambiguous failure") */
+  idempotencyKey?: string;
 }
 
 /**
@@ -167,6 +169,16 @@ export class BasecampError extends Error {
    */
   readonly fieldErrors?: Record<string, string[]>;
 
+  /**
+   * The `Idempotency-Key` the request sent, when it was a create that carries
+   * one (a POST of an operation that is not idempotent; SPEC §13 "The key on
+   * an ambiguous failure"): the caller's, or the one the SDK minted. A person
+   * or agent resending by hand within the server's window resends under it,
+   * passing it back as the `Idempotency-Key` request header. Undefined on
+   * every other request.
+   */
+  readonly idempotencyKey?: string;
+
   /** Original error that caused this error (ES2022+) */
   declare readonly cause?: Error;
 
@@ -180,6 +192,7 @@ export class BasecampError extends Error {
     this.retryAfter = options?.retryAfter;
     this.requestId = options?.requestId;
     this.fieldErrors = options?.fieldErrors;
+    if (options?.idempotencyKey !== undefined) this.idempotencyKey = options.idempotencyKey;
 
     // Set cause if provided (ES2022+)
     if (options?.cause) {
@@ -214,8 +227,73 @@ export class BasecampError extends Error {
       retryAfter: this.retryAfter,
       requestId: this.requestId,
       fieldErrors: this.fieldErrors,
+      idempotencyKey: this.idempotencyKey,
     };
   }
+}
+
+/**
+ * A create that may or may not have happened (SPEC §13 "The outcome-unknown
+ * error"): the server refused its `Idempotency-Key` without running the
+ * request, because an earlier attempt under it failed after it may have
+ * committed (409 `idempotency_outcome_unknown`), succeeded with an answer it
+ * cannot replay (409 `idempotency_unreplayable`), or because the key is older
+ * than the server's window (410 `idempotency_key_expired`).
+ *
+ * Check whether the create happened, or resend it under {@link idempotencyKey}
+ * (the value the request sent). Never retryable. A {@link BasecampError} whose
+ * `code` is `api_error` (exit code 7), as these statuses always mapped, so
+ * existing handling of a 409 or 410 still sees it; match it by class.
+ */
+export class OutcomeUnknownError extends BasecampError {
+  declare readonly idempotencyKey: string;
+  declare readonly httpStatus: number;
+
+  constructor(
+    message: string,
+    idempotencyKey: string,
+    httpStatus: number,
+    options?: Pick<BasecampErrorOptions, "hint" | "requestId" | "retryAfter">,
+  ) {
+    super("api_error", message, {
+      hint: "Check whether the create happened, or resend it under the same Idempotency-Key",
+      ...options,
+      httpStatus,
+      retryable: false,
+      idempotencyKey,
+    });
+    this.name = "OutcomeUnknownError";
+  }
+}
+
+/**
+ * The `Idempotency-Key` each response's request sent as a keyed create,
+ * recorded at the send boundary from the headers actually sent, so the
+ * status mapper can name it on the error (SPEC §13).
+ */
+const keyedResponses = new WeakMap<Response, string>();
+
+/** Records that `response` answered a keyed create that sent `key`. Returns the response. */
+export function noteIdempotencyKey(response: Response, key: string | null | undefined): Response {
+  if (key) keyedResponses.set(response, key);
+  return response;
+}
+
+/** The key the request `response` answered sent as a keyed create, if it was one. */
+export function idempotencyKeyOf(response: Response): string | undefined {
+  return keyedResponses.get(response);
+}
+
+/**
+ * Adds a keyed create's `key` to `error`, the error it failed with, when that
+ * is the SDK's own and carries none yet (the same instance, which keeps its
+ * type and code). Anything else passes as it is.
+ */
+export function withIdempotencyKey<T>(error: T, key: string | null | undefined): T {
+  if (key && error instanceof BasecampError && error.idempotencyKey === undefined) {
+    Object.defineProperty(error, "idempotencyKey", { value: key, enumerable: true, configurable: true });
+  }
+  return error;
 }
 
 /**
@@ -381,6 +459,18 @@ export function errorFromParsedBody(
   // whole-second boundary. Absent, the header is parsed here.
   retryAfter: number | undefined = parseRetryAfter(response.headers.get("Retry-After"))
 ): BasecampError {
+  const error = mapStatus(response, body, requestId, retryAfter);
+  return withIdempotencyKey(error, keyedResponses.get(response));
+}
+
+/** The refusals that leave a keyed create's outcome unknown (SPEC §13 "Refusals"). */
+function isOutcomeUnknownRefusal(status: number, body: unknown): boolean {
+  const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
+  return (status === 409 && (code === "idempotency_outcome_unknown" || code === "idempotency_unreplayable"))
+    || (status === 410 && code === "idempotency_key_expired");
+}
+
+function mapStatus(response: Response, body: unknown, requestId: string | undefined, retryAfter: number | undefined): BasecampError {
   const httpStatus = response.status;
 
   // Try to extract error message from the parsed body. The fallback is the
@@ -422,6 +512,16 @@ export function errorFromParsedBody(
         message = truncateErrorMessage(serverMessage ? `${serverMessage} (${flat})` : flat);
       }
     }
+  }
+
+  const key = keyedResponses.get(response);
+  if (key !== undefined && isOutcomeUnknownRefusal(httpStatus, body)) {
+    return new OutcomeUnknownError(
+      serverMessage ?? "The create may or may not have happened",
+      key,
+      httpStatus,
+      { requestId, retryAfter, ...(hint ? { hint } : {}) },
+    );
   }
 
   switch (httpStatus) {

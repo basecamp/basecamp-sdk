@@ -312,7 +312,11 @@ export function createDownloadURL(
             bindRequestOptions(prepared, requestOptions);
           }
           // Marks a 504 answering only-if-cached: a cache miss, never retried.
-          return noteCacheDirective(prepared.headers, await hop1Fetch(prepared));
+          const answered = noteCacheDirective(prepared.headers, await hop1Fetch(prepared));
+          // Every answer from the API origin says what it does with keys
+          // (SPEC §13 "Support, per origin"), a retried one too.
+          deps.consistency?.observe(answered, prepared.url);
+          return answered;
         } finally {
           clearTimeout(timeoutId);
         }

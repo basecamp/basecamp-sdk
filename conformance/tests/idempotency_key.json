@@ -162,8 +162,8 @@
     ]
   },
   {
-    "name": "A 500 with support unknown sends one probe",
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 500 is ambiguous: the server may have committed before it failed. With support unknown the client probes once; a probe that doesn't advertise leaves the 500 as the error.",
+    "name": "A 500 sends no probe",
+    "description": "SPEC §13 Idempotency Keys. A 500 is the server's answer, not a lost response: it sends no probe, and with support unknown the create is not resent.",
     "operation": "CreateTodo",
     "method": "POST",
     "path": "/todolists/{todolistId}/todos.json",
@@ -228,12 +228,12 @@
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
+        "expected": 1
       },
       {
-        "type": "requestPath",
-        "expected": "/999/my/profile.json",
-        "index": 1
+        "type": "headerPresent",
+        "path": "Idempotency-Key",
+        "index": 0
       },
       {
         "type": "errorCode",
@@ -241,8 +241,7 @@
       }
     ],
     "tags": [
-      "idempotency-key",
-      "probe"
+      "idempotency-key"
     ]
   },
   {

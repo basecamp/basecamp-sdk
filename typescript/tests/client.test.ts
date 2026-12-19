@@ -332,10 +332,11 @@ describe("BasecampClient", () => {
       expect(member).toBe("/{accountId}/buckets/{bucketId}/categories/{typeId}.json");
     });
 
-    it("should not retry a network error on a non-idempotent POST and preserve the error's identity", async () => {
-      // The sentinel must surface unwrapped: the conformance runner (and any
-      // caller) classifies transport failures by the raw error, so wrapping or
-      // rethrowing a copy would break that contract.
+    it("should not retry a network error on a non-idempotent POST, surfacing it as the network error carrying its key", async () => {
+      // A create's transport failure is the SDK's network error carrying the
+      // Idempotency-Key it sent, the original kept as its cause (SPEC §13
+      // "The key on an ambiguous failure"). A fresh client then sends its one
+      // probe, which fails here too and is discarded.
       const sentinel = new TypeError("Failed to fetch");
       const fetchSpy = vi
         .spyOn(globalThis, "fetch")
@@ -357,9 +358,19 @@ describe("BasecampClient", () => {
             (e: unknown) => e
           );
 
-        // CreateTodo is not idempotent, so exactly one attempt goes out.
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(err).toBe(sentinel);
+        // CreateTodo is not idempotent, so exactly one attempt goes out, then
+        // the probe.
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        const sent = fetchSpy.mock.calls.map(([input]) => input as Request);
+        expect(sent.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
+          "POST /12345/todolists/456/todos.json",
+          "GET /12345/my/profile.json",
+        ]);
+        expect(err).toBeInstanceOf(BasecampError);
+        expect((err as BasecampError).code).toBe("network");
+        expect((err as BasecampError).retryable).toBe(false);
+        expect((err as BasecampError).cause).toBe(sentinel);
+        expect((err as BasecampError).idempotencyKey).toBe(sent[0]!.headers.get("Idempotency-Key"));
       } finally {
         fetchSpy.mockRestore();
       }
