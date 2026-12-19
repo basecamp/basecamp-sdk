@@ -13,7 +13,12 @@ export type HeaderAccessor =
   | ((name: string) => string | undefined);
 
 export interface WebhookReceiverOptions {
-  /** HMAC secret for signature verification. If unset, verification is skipped. */
+  /**
+   * HMAC secret for signature verification. If unset, verification is skipped.
+   * Basecamp does not sign deliveries (SPEC.md §15): with a secret, every
+   * delivery straight from Basecamp is rejected. Set it only when a relay of
+   * your own signs each delivery.
+   */
   secret?: string;
   /** HTTP header containing the signature (default: "x-basecamp-signature"). */
   signatureHeader?: string;

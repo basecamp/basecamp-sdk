@@ -1,11 +1,14 @@
 package com.basecamp.sdk.webhooks
 
 /**
- * Webhook signature verification for Basecamp webhooks.
+ * HMAC-SHA256 webhook signature verification.
  *
- * Basecamp signs webhook payloads with HMAC-SHA256 using the webhook's
- * secret key. The signature is sent in the `X-Basecamp-Signature` header
- * as a hex-encoded string.
+ * Basecamp does not sign webhook deliveries: they carry no
+ * `X-Basecamp-Signature` header and a webhook has no secret, so this returns
+ * `false` for every delivery straight from Basecamp. It verifies a hex-encoded
+ * HMAC-SHA256 signature that something of your own (a relay that re-signs each
+ * delivery) adds. To authenticate Basecamp's deliveries, put an unguessable
+ * token in the registered `payload_url` and check it (SPEC.md §15).
  *
  * ```kotlin
  * val isValid = verifyWebhookSignature(

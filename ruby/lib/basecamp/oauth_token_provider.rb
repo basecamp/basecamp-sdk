@@ -128,6 +128,10 @@ module Basecamp
 
         data = JSON.parse(body)
         @access_token = data["access_token"]
+        # A server that rotates refresh tokens returns the new one here, and the
+        # old one may not refresh again: keep it, as the Python provider does.
+        rotated = data["refresh_token"]
+        @refresh_token = rotated if rotated.is_a?(String) && !rotated.empty?
         @expires_at = Time.now + data["expires_in"].to_i if data["expires_in"]
 
         @on_refresh&.call(@access_token, @refresh_token, @expires_at)

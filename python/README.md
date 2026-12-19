@@ -17,7 +17,7 @@ Official Python SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 - **Pagination handling** — Automatic Link header-based pagination with `ListResult`
 - **Structured errors** — Typed exceptions with error codes, hints, and CLI-friendly exit codes
 - **Observability hooks** — Integration points for logging, metrics, and tracing
-- **Webhook verification** — HMAC signature verification, deduplication, glob-based routing
+- **Webhook receiving** — deduplication and glob-based routing; an HMAC verifier for deliveries you sign yourself (Basecamp's are unsigned)
 - **Async support** — Full async/await API via `AsyncClient` backed by httpx
 - **File downloads** — Authenticated downloads with redirect following
 - **Type hints** — Full type annotations for IDE support
@@ -1061,12 +1061,15 @@ Hook exceptions are caught and logged to stderr. A failing hook never interrupts
 
 ## Webhooks
 
+Basecamp does not sign webhook deliveries: a delivery carries no signature header, and a webhook has no secret. Authenticate a delivery by an unguessable token in the `payload_url` you register, checked before you hand the request to the receiver. On top of that check, not instead of it, treat the payload as a hint: read the recording it names through the client before acting on it. SPEC.md §15 has the details.
+
 ### Receiver
 
 ```python
 from basecamp.webhooks import WebhookReceiver
 
-receiver = WebhookReceiver(secret="your-webhook-secret")
+# No secret: Basecamp's deliveries carry no signature to verify.
+receiver = WebhookReceiver()
 
 def handle_todos(event):
     print(f"Todo event: {event['kind']}")
@@ -1089,6 +1092,8 @@ result = receiver.handle_request(
 ```
 
 ### Signature Verification
+
+The receiver verifies a signature only when you give it a `secret`, and then rejects any request without a valid `X-Basecamp-Signature`, which is every delivery Basecamp sends. Use it only when something of your own in front of the receiver (a relay that re-signs each delivery) adds that header.
 
 ```python
 from basecamp.webhooks import verify_signature, compute_signature
@@ -1120,7 +1125,7 @@ receiver.use(log_events)
 The receiver automatically deduplicates events by `event["id"]` using an LRU window (default: 1,000 events). Configure with `dedup_window_size`:
 
 ```python
-receiver = WebhookReceiver(secret="...", dedup_window_size=5000)
+receiver = WebhookReceiver(dedup_window_size=5000)
 ```
 
 ## Async Support

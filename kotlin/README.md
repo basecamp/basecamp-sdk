@@ -14,7 +14,7 @@ Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 - Builder DSL for client configuration
 - `59` services covering the complete Basecamp API <!-- @service-count -->
 - OAuth 2.0 with PKCE support
-- Webhook signature verification (HMAC-SHA256)
+- Webhook HMAC-SHA256 verification, for deliveries you sign yourself (Basecamp's are unsigned)
 - ETag-based HTTP caching (opt-in)
 - Automatic retry with exponential backoff
 - Automatic pagination via Link headers
@@ -522,7 +522,9 @@ clients like `basecamp-cli` can refresh without a secret.
 
 ## Webhook Verification
 
-Verify incoming webhook signatures using HMAC-SHA256:
+Basecamp does not sign webhook deliveries: a delivery carries no `X-Basecamp-Signature` header, and a webhook has no secret. Authenticate a delivery by an unguessable token in the `payload_url` you register, checked before anything else reads the request. On top of that check, not instead of it, treat the payload as a hint: read the recording it names through the client before acting on it. SPEC.md §15 has the details.
+
+`verifyWebhookSignature` checks an HMAC-SHA256 signature that something of your own in front of your handler (a relay that re-signs each delivery) adds. It returns `false` for every delivery straight from Basecamp:
 
 ```kotlin
 import com.basecamp.sdk.webhooks.verifyWebhookSignature

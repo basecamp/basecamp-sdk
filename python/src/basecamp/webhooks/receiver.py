@@ -15,6 +15,10 @@ class WebhookReceiver:
     """Receives and routes webhook events from Basecamp.
 
     Framework-agnostic: works with raw body bytes and a header dict.
+
+    Basecamp does not sign deliveries (SPEC.md §15), so leave ``secret`` unset
+    for them: with one, every delivery straight from Basecamp is rejected. Set
+    it only when a relay of your own signs each delivery.
     """
 
     DEFAULT_SIGNATURE_HEADER = "X-Basecamp-Signature"
