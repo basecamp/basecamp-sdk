@@ -31,7 +31,17 @@ sent, and a create's network error is no longer marked retryable (in every SDK
 but Swift, whose `BasecampError.network` derives it from the case), since a
 blind resend of a create duplicates it on a server that doesn't honour keys.
 Code that resent a create because its network error said retryable should
-resend it under the key that error carries, or not at all. One Go-only edge: net/http treats a request carrying `Idempotency-Key`
+resend it under the key that error carries, or not at all.
+
+| SDK | A create's lost response | The key on it |
+|-----|--------------------------|---------------|
+| Go | `*basecamp.Error`, code `network`, `Retryable` false; it was the transport's raw error, which it now wraps (`errors.Is`/`errors.As` still reach it) | `Error.IdempotencyKey` |
+| TypeScript | `BasecampError`, code `network`, `retryable` false (was true) | `idempotencyKey` |
+| Ruby | `Basecamp::NetworkError`, `retryable?` false (was true) | `idempotency_key` |
+| Python | `NetworkError`, `retryable` False (was True) | `idempotency_key` |
+| Kotlin | `BasecampException.Network`, `retryable` false (was true) | `idempotencyKey` |
+| Rust | `Error` with `ErrorCode::Network`, not retryable (was) | `Error::idempotency_key()` |
+| Swift | `BasecampError.network`, unchanged, still `isRetryable` | none: pass your own key | One Go-only edge: net/http treats a request carrying `Idempotency-Key`
 as safe to resend, so the Go client takes that resend away from a create its
 server doesn't honour keys for, and with it the replay of that create's body
 on a 307 or 308 redirect, which Basecamp doesn't send for a create. And a
