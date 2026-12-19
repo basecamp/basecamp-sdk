@@ -392,6 +392,27 @@ func TestIdempotencyProbe_OnlyOnAmbiguousStatuses(t *testing.T) {
 	}
 }
 
+func TestIdempotencyProbe_NotWhenNoResendIsPossible(t *testing.T) {
+	for _, attempts := range []int{0, 1} {
+		t.Run(fmt.Sprint(attempts), func(t *testing.T) {
+			srv := &idemServer{}
+			hs := httptest.NewServer(srv.handler(func(_ int, w http.ResponseWriter, _ *http.Request) {
+				status(w, http.StatusInternalServerError, `{}`)
+			}))
+			t.Cleanup(hs.Close)
+			client := NewClient(&Config{BaseURL: hs.URL}, &StaticTokenProvider{Token: "t"},
+				WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond), WithMaxRetries(attempts))
+			_, err := createTodo(client, "1")
+			if e := sdkErrorOf(t, err); e.HTTPStatus != http.StatusInternalServerError {
+				t.Fatalf("err %v, want the create's own 500", err)
+			}
+			if n := len(srv.requests()); n != 1 {
+				t.Fatalf("%d requests, want 1: a client making one attempt can't resend, so it doesn't probe", n)
+			}
+		})
+	}
+}
+
 func TestIdempotencyProbe_NotForAConnectionThatNeverOpened(t *testing.T) {
 	dial := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 	if ambiguousFailure(nil, fmt.Errorf("post: %w", dial)) {
