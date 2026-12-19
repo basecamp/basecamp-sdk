@@ -315,6 +315,8 @@ There is no environment variable every SDK honours. The Quick Start snippets abo
 
 TypeScript, Swift, and Kotlin read no environment variables at all — configure them entirely through their options objects.
 
+**Adding an environment read to an SDK?** This table is checked against a pinned inventory in `scripts/check-readme-env-vars.py`, and that gate does not scan source for new reads — it verifies that the entries documented here still exist and stay consistent. When an SDK starts reading an environment variable it never read before, add the `(variable, SDK)` pair and its read-site needle to the inventory in that script and a row to this table in the same change, or the new read will be invisible to this check.
+
 **`BASECAMP_ACCOUNT_ID` is not an SDK variable.** No SDK reads it; it is a convention shared by this repository's examples, `make conformance-*-live`, and the nightly canary. Pass the account ID explicitly to `ForAccount` / `for_account` / `forAccount` / `accountId`.
 
 See individual SDK documentation for language-specific options.
