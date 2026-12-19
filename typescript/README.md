@@ -1042,7 +1042,7 @@ const client = createBasecampClient({
 
 ## Read-your-writes and idempotency keys
 
-Against today's servers, the only changes on the wire from either feature are one `Idempotency-Key` header on each POST of an operation that is not idempotent, which those servers ignore, and one `GetMyProfile` after a create's ambiguous failure on a client that has had no 2xx yet. Everything else below takes effect as servers start sending the headers it reads.
+Against today's servers, the only changes on the wire from either feature are one `Idempotency-Key` header on each POST of an operation that is not idempotent, which those servers ignore, and one `GetMyProfile` after a create's lost answer on a client that has had no 2xx yet. Everything else below takes effect as servers start sending the headers it reads.
 
 ### Read-your-writes
 
@@ -1083,7 +1083,7 @@ Only a caller's key no header can carry is refused, as `usage` before anything i
 
 Each client learns whether its API origin honours keys from that origin's responses: `Idempotency-Key-Honored: ?1` on any response, at any status, means it does; a 2xx without it means it doesn't (a server rolled back stops advertising). Until it knows, and while the answer is no, a create is attempted once. While the origin honours keys, a create retries like any idempotent request, under its declared retry statuses and on network errors, always with the same key, and also retries a 409 whose error body's `code` is `idempotency_in_progress` (the first attempt is still running), honouring its `Retry-After`. Any other 409 stays final.
 
-When a create fails ambiguously (its answer was lost after the request may have been sent, or a 500, 502 or 504) on a client that doesn't know yet, it sends one probe, `client.people.me()`, with no key and none of the create's headers, and reads only its headers. If the probe says the origin honours keys, the create carries on under its retry policy with the same key; otherwise the create's own error surfaces. No probe goes out for a 429, a 503 or any other status, after a failure to connect, when retry is disabled, or under an app executor.
+When a create's answer is lost (a network error or timeout after the request may have been sent) on a client that doesn't know yet, it sends one probe, `client.people.me()`, with no key and none of the create's headers, and reads only its headers. If the probe says the origin honours keys, the create carries on under its retry policy with the same key; otherwise the create's own error surfaces. No probe goes out for any status (a 5xx is an answer), after a failure to connect, when retry is disabled, or under an app executor.
 
 A server that honours keys may refuse one without running the request:
 
