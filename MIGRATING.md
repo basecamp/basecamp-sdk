@@ -13,6 +13,128 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Read-your-writes tokens and idempotency keys (additive)
+
+Nothing to change in your code, and no signature changed. Against today's
+Basecamp servers two things differ on the wire:
+
+- Every POST that isn't already safe to resend (a create, an upload, a
+  publish) carries `Idempotency-Key: "<uuidv7>"`, which today's servers ignore.
+- A client that has had no successful response yet, whose create then fails
+  with its response lost (a network error or timeout), sends one
+  `GetMyProfile` to ask whether the server honours keys. Today's answer is no,
+  and the create's error surfaces as it always did.
+
+No create is resent and nothing is read differently. What changes is a
+create's error: each gains the key it sent, and a create's lost response is no
+longer marked retryable (in every SDK but Swift, whose `BasecampError.network`
+derives it from the case), since a blind resend of a create duplicates it on a
+server that doesn't honour keys. Code that resent a create because its network
+error said retryable should resend it under the key that error carries, or not
+at all. In Go and TypeScript the lost response was the transport's raw error,
+which carried no `retryable` at all; it is now the SDK's network error, which
+keeps the raw one as its cause.
+
+| SDK | A create's lost response | The key on it |
+|-----|--------------------------|---------------|
+| Go | `*basecamp.Error`, code `network`, `Retryable` false; it was the transport's raw error, which it now wraps, so `errors.Is` and `errors.As` still reach it but a direct type assertion on it no longer matches | `Error.IdempotencyKey` |
+| TypeScript | `BasecampError`, code `network`, `retryable` false; it was the raw fetch rejection (a `TypeError`), now its `cause` | `idempotencyKey` |
+| Ruby | `Basecamp::NetworkError`, `retryable?` false (was true) | `idempotency_key` |
+| Python | `NetworkError`, `retryable` False (was True) | `idempotency_key` |
+| Kotlin | `BasecampException.Network`, `retryable` false (was true) | `idempotencyKey` |
+| Rust | `Error` with `ErrorCode::Network`, not retryable (was) | `Error::idempotency_key()` |
+| Swift | `BasecampError.network`, unchanged, still `isRetryable` | none: pass your own key |
+
+One more Go-only edge: net/http treats a request carrying `Idempotency-Key` as
+safe to resend on its own after a reused connection drops, so the Go client
+keeps that resend from a create its server doesn't honour keys for. With a
+body it drops the body's replay (and with it the replay on a 307 or 308
+redirect, which Basecamp doesn't send for a create); a bodiless create
+(`JoinProject`, `PinMessage`, `EnableTool`) goes out with the header named
+`idempotency-key` in lower case, the same bytes on the wire, which net/http's
+check doesn't count.
+
+Both mechanisms switch on by themselves as the servers ship their halves (SPEC
+§13 "Read-Your-Writes Tokens" and "Idempotency Keys").
+
+**Read-your-writes.** A write's response will carry a `Fresh-After` token. The
+client keeps each for 15 seconds, up to the four newest (a newer token never
+replaces an older one), and sends them, with
+`Cache-Control: no-cache`, on its GETs, so a read answered by a lagging replica
+either waits for your write or says it didn't (`Freshness: stale`). A stale
+answer is never stored in the ETag cache. To confirm a write, read in the
+`require` freshness mode: anything short of `Freshness: fresh` fails with a
+not-confirmed error instead of handing you an old copy.
+
+Set it per call, with the request options every operation takes:
+
+| SDK | Options | Error |
+|-----|---------|-------|
+| Go | `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Freshness: basecamp.FreshnessRequire})` | `*basecamp.NotConfirmedError` |
+| TypeScript | `{ values: { [FRESHNESS_MODE]: "require" } }` | `NotConfirmedError` |
+| Ruby | `Basecamp::RequestOptions.new(freshness: :require)` | `Basecamp::NotConfirmedError` |
+| Python | `RequestOptions(freshness="require")` | `basecamp.NotConfirmedError` |
+| Swift | `RequestOptions().with(FreshnessMode.Key.self, .require)` | `NotConfirmedError` |
+| Kotlin | `RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require)` | `NotConfirmedException` |
+| Rust | `RequestOptions::new().freshness(FreshnessMode::Require)` | `ErrorCode::NotConfirmed` |
+
+The error is its own type (Swift's and Kotlin's sit outside the closed
+`BasecampError`, so exhaustive switches still compile) and carries what the
+server said (`stale` or `unknown`). A CLI exits 7 on it, as on
+any `api_error`. Until a server sends tokens, `require` always
+fails: use it only where you would otherwise hold and re-read. `omit` sends no
+token, for background pollers.
+
+The client's jar is reachable for traffic the SDK doesn't send:
+`client.freshAfter` (`tokens()`, `absorb(token)`, `clear()`; Go
+`client.FreshAfter()`, Ruby and Python `client.fresh_after`, Rust
+`client.fresh_after()`). Hand `tokens()` to your own networking or a WebView,
+and `absorb` a token it received.
+
+**App executors.** Nothing new to implement: the token goes out in
+`ExecutorRequest.headers` and comes back in `ExecutorResponse.headers`. Two
+things to check in yours, which the executor conformance suite's new
+`read-your-writes` case checks:
+
+- Return the response's headers unchanged (a revalidated 304: the 304's
+  `Freshness`), and send the request's as given.
+- Don't store a response marked `Freshness: stale`. The server also sends
+  `Cache-Control: private, no-store` with it, so a cache that honours
+  `no-store` already complies.
+
+**Idempotency keys.** Every non-idempotent POST of a generated operation
+carries a key: a UUIDv7, minted at the call's first send and the same on every
+attempt. A server that honours keys says so with `Idempotency-Key-Honored: ?1`
+on its responses, and from then on the client retries a create as it retries
+any other request (its declared statuses, network errors, and a 409 meaning
+the first attempt is still running), with the same key. A 2xx without that
+header withdraws it. The window a server remembers keys for is its own
+setting; the SDK reads no number. A key the server has forgotten is one it
+refuses, never one it runs again.
+
+When the outcome can't be known, the SDK says so instead of guessing:
+
+- A server's refusal of a key that is too old, or of a resend whose first
+  attempt failed midway, raises the outcome-unknown error, which names the
+  key: `OutcomeUnknownError` (TypeScript, Ruby, Python, Swift),
+  `OutcomeUnknownException` (Kotlin), `outcome_unknown` (Go, Rust). It exits 7.
+- Any other error a create fails with keeps its type and carries the key it
+  sent (`idempotencyKey`, `IdempotencyKey`, `idempotency_key`), so a person or
+  agent can resend under it. Not in Swift, whose closed `BasecampError` can't
+  gain a member: pass your own key there.
+
+To resend a create after a restart (an outbox), mint a UUIDv7 at the write's
+first send, persist it with the pending record, and pass it as the caller
+header every time. The SDK sends a caller's `Idempotency-Key` exactly as
+given, so a key you already pass through request options keeps working; it
+refuses (`usage`, before sending) only an empty key, one over 257 characters,
+or one with a character outside printable ASCII, which earlier versions sent
+and no server can honour. A key that isn't a UUIDv7 is honoured for the
+server's window and then forgotten, so only a UUIDv7 is safe to resend late.
+Under an app executor, a create built while the origin honours keys arrives
+with `idempotent: true` and its declared `retryPolicy`; resend it only with
+the same key.
+
 ### The executor conformance suite checks a late 304 (every SDK)
 
 The executor conformance suite in every SDK has a new case, `late-304`

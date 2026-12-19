@@ -43,6 +43,40 @@ func requestBodyRawFailure(a Assertion, rawBodies [][]byte) string {
 // requestHeaderValueFailure checks a requestHeaderValue assertion: the request
 // at index carries header path (case-insensitive) exactly once, with exactly
 // expected as its value (SPEC §19). Returns the failure message, or "" when it passes.
+// requestHeaderSameFailure checks a requestHeaderSame assertion: the header
+// a.Path is on the request at Index and the one at OtherIndex exactly once
+// each, and a.Expected (a boolean) says whether the two values are equal. It
+// pins a value the SDK minted, which no fixture can spell (SPEC §19).
+func requestHeaderSameFailure(a Assertion, headers []http.Header) string {
+	expected, isBool := a.Expected.(bool)
+	if !isBool {
+		return fmt.Sprintf("requestHeaderSame expected must be a boolean, got %T", a.Expected)
+	}
+	if a.OtherIndex == nil {
+		return "requestHeaderSame needs otherIndex"
+	}
+	var values [2]string
+	for i, idx := range [2]int{assertionIndex(a), *a.OtherIndex} {
+		h, ok := requestHeadersAt(headers, idx)
+		if !ok {
+			return fmt.Sprintf("Expected header %s on request index %d, but only %d requests were recorded", a.Path, idx, len(headers))
+		}
+		v := h.Values(a.Path)
+		if len(v) != 1 {
+			return fmt.Sprintf("Expected header %s once on request index %d, but it was sent %d times: %q", a.Path, idx, len(v), v)
+		}
+		values[i] = v[0]
+	}
+	if same := values[0] == values[1]; same != expected {
+		relation := "differ"
+		if expected {
+			relation = "be equal"
+		}
+		return fmt.Sprintf("Expected header %s on request indexes %d and %d to %s, got %q and %q", a.Path, assertionIndex(a), *a.OtherIndex, relation, values[0], values[1])
+	}
+	return ""
+}
+
 func requestHeaderValueFailure(a Assertion, headers []http.Header) string {
 	idx := assertionIndex(a)
 	h, ok := requestHeadersAt(headers, idx)

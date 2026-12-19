@@ -80,8 +80,13 @@ type ExecutorRequest struct {
 	// Body is nil for a request without one. JSON bodies are bytes.
 	Body *RequestBody
 	// Idempotent reports whether resending the request after a lost answer is
-	// safe: GET, HEAD, PUT and DELETE, or an operation the spec marks
-	// idempotent.
+	// safe: GET, HEAD, PUT and DELETE, an operation the spec marks
+	// idempotent, or a create carrying an Idempotency-Key built while the
+	// client's API origin honours keys (SPEC §7 Gate 2, §13 "Idempotency
+	// Keys"), whose RetryPolicy is then its declared retry block. A resend
+	// of such a create must carry the same Idempotency-Key, as Header
+	// already does, and may also resend a 409 whose error body's code is
+	// idempotency_in_progress, as the default executor does.
 	Idempotent bool
 	// RetryPolicy is the operation's own SPEC §7 retry policy (§14's
 	// download set on download hop 1) under the calling client's retry
@@ -242,7 +247,10 @@ func (req *ExecutorRequest) isDownloadHop() bool {
 
 // NewHTTPRequest builds an *http.Request for req on ctx, with the body opened
 // from its start (reporting progress when the body's OnProgress is set) and a
-// GetBody that reopens it, for an executor that sends through net/http.
+// GetBody that reopens it, for an executor that sends through net/http. A
+// request that is not Idempotent but carries an Idempotency-Key gets no
+// GetBody: net/http would otherwise resend it on its own after a reused
+// connection fails, to an origin not known to honour the key.
 func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, error) {
 	if req.URL == nil {
 		return nil, errors.New("basecamp: ExecutorRequest has no URL")
@@ -279,6 +287,9 @@ func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, 
 		}
 		b := req.Body
 		hr.GetBody = func() (io.ReadCloser, error) { return b.Reader() }
+		if !req.Idempotent && (hr.Header.Get("Idempotency-Key") != "" || hr.Header.Get("X-Idempotency-Key") != "") {
+			hr.GetBody = nil
+		}
 	}
 	return hr, nil
 }
@@ -469,11 +480,15 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 			_ = resp.Body.Close()
 		}
 		mapped := c.executorError(ctx, err, download)
+		if errors.Is(err, ErrExecutorTimeout) && !download {
+			// The SDK's own network error: a keyed POST's carries its key.
+			mapped = withIdempotencyKey(mapped, sentIdempotencyKey(req))
+		}
 		result.Error = mapped
 		return nil, mapped
 	}
 	if resp == nil {
-		mapped := ErrNetwork(errors.New("executor returned no response and no error"))
+		mapped := withIdempotencyKey(ErrNetwork(errors.New("executor returned no response and no error")), sentIdempotencyKey(req))
 		result.Error = mapped
 		return nil, mapped
 	}
@@ -501,6 +516,9 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		final = &moved
 	}
 	resp.Request = final
+	// SPEC §13: what the response tells the client is read before anything
+	// decodes or maps it, whatever its status.
+	c.observeResponse(req, resp)
 	result.StatusCode = resp.StatusCode
 	result.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 	return resp, nil
@@ -666,7 +684,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		switch {
 		case err != nil:
 			if ctx.Err() != nil || !req.Idempotent {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, keyedTransportError(hr, err))
 			}
 			lastErr = err
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
@@ -686,7 +704,12 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			// Cache-Control may be the caller's rather than only-if-cached.
 			drainAndClose(resp)
 			return nil, ErrCacheMiss
-		case generated.IsCacheMissResponse(hr, resp) || !containsStatus(retryOn, resp.StatusCode) || !req.Idempotent:
+		case generated.IsCacheMissResponse(hr, resp) || !req.Idempotent ||
+			!containsStatus(retryOn, resp.StatusCode) && !retriesInProgress(hr, resp):
+			// A keyed create also retries a 409 whose error body's code is
+			// idempotency_in_progress: its first attempt is still running
+			// (SPEC §13 "Idempotency Keys"). Its Retry-After is honoured
+			// below.
 			return resp, nil
 		default:
 			lastErr = ErrAPI(resp.StatusCode, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode))
@@ -694,7 +717,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 
 		if attempt >= maxAttempts {
 			if err != nil {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, keyedTransportError(hr, err))
 			}
 			return resp, nil
 		}
@@ -745,6 +768,8 @@ func (c *Client) executorEditor(ctx context.Context, req *http.Request) error {
 	}
 	c.setDescriptiveHeaders(req)
 	setCachePolicyHeader(req)
+	c.attachFreshAfter(req)
+	setIdempotencyKey(req)
 	setCallerHeaders(req, callerHdr)
 	return nil
 }

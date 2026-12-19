@@ -25,6 +25,11 @@ doesn't let the second read past the held one passes it.
 the suite's own executor, which raises an error of a type private to the suite,
 and passes only when the call surfaces that same instance, unwrapped. The
 executor under test is not called by it.
+
+``read-your-writes`` writes, then reads through one client: the read must carry
+the write's ``Fresh-After`` token, so the executor has to return the write's
+response headers, and its stale answer must not be stored, so a cache-only read
+after it is a miss.
 """
 
 from __future__ import annotations
@@ -75,6 +80,7 @@ CASES = (
     "redirected-read-whole",
     "streaming-body",
     "cancellation",
+    "read-your-writes",
     "late-304",
     "errors-pass-through",
 )
@@ -138,6 +144,20 @@ _PROBE_PROJECT = 11
 _PROBE_ETAG = '"p1"'
 _PROBE_BODY = b'{"id": 11, "name": "probed"}'
 _PROBE_PATH = f"/{_ACCOUNT}/projects/{_PROBE_PROJECT}.json"
+#: read-your-writes (SPEC section 13 "Read-Your-Writes Tokens"): a project no
+#: other case reads. Its update is answered with a token; its read is answered
+#: stale, private and no-store; a cache-only read of it reaches the server
+#: only when the executor stored nothing.
+_RYW_PROJECT = 12
+_RYW_PATH = f"/{_ACCOUNT}/projects/{_RYW_PROJECT}.json"
+_RYW_TOKEN = "v1.conformance-ryw"  # noqa: S105 - a Fresh-After token, not a credential
+_RYW_NAME = "Stale replica"
+_RYW_BODY = (
+    b'{"id": 12, "status": "active", "created_at": "2025-01-01T00:00:00Z", '
+    b'"updated_at": "2025-01-01T00:00:00Z", "name": "Stale replica", '
+    b'"url": "https://3.basecampapi.com/1/projects/12.json", '
+    b'"app_url": "https://3.basecamp.com/1/projects/12"}'
+)
 _ETAGGED = {
     _ETAG_PROJECT: (_ETAG, _ETAG_BODY),
     _PROBE_PROJECT: (_PROBE_ETAG, _PROBE_BODY),
@@ -221,6 +241,8 @@ class _State:
     #: The status every read of error-keeps-stored's resource is answered
     #: with, or None while it answers 200.
     failing_status: int | None = None
+    #: read-your-writes: every Fresh-After line each read of its project carried.
+    ryw_reads: list[list[str]] = field(default_factory=list)
     #: late-304: the version the server answers with, whether the next read
     #: carrying version 1's ETag is held, and its own hold: cancellation
     #: leaves ``release`` set.
@@ -318,6 +340,23 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
             if only_if_cached:
                 # An origin has nothing cached: RFC 9111's answer for a miss.
                 self._reply(504, b"")
+                return
+            if path == _RYW_PATH:
+                if self.command == "GET":
+                    with state.lock:
+                        state.ryw_reads.append(list(self.headers.get_all("Fresh-After") or []))
+                    self._reply(
+                        200,
+                        _RYW_BODY,
+                        {
+                            "Content-Type": "application/json",
+                            "ETag": '"ryw1"',
+                            "Freshness": "stale",
+                            "Cache-Control": "private, no-store",
+                        },
+                    )
+                else:
+                    self._reply(200, _RYW_BODY, {"Content-Type": "application/json", "Fresh-After": _RYW_TOKEN})
                 return
             # write-redirect-not-followed: every write here is answered with a
             # same-origin redirect to _LANDED_PATH, which answers anything (so a
@@ -1017,6 +1056,33 @@ def _download_read_failures(request_url: str, read: int, answer: object, error: 
     return [f"{label}: returned {status}, not the redirect or the file"]
 
 
+def _ryw_read_failures(state: _State, project: object, error: BaseException | None) -> list[str]:
+    """read-your-writes' tokened read: carried the update's token once, and returned the stale body."""
+    if error is not None:
+        raise _Failed(f"the read after the update failed: {error!r}")
+    with state.lock:
+        reads = [list(r) for r in state.ryw_reads]
+    failures: list[str] = []
+    if reads != [[_RYW_TOKEN]]:
+        failures.append(
+            f"the read after the update reached the server with Fresh-After {reads!r}, not [{_RYW_TOKEN!r}] once: "
+            "the executor must return the update's Fresh-After and send the read's as given"
+        )
+    name = project.get("name") if isinstance(project, dict) else project
+    if name != _RYW_NAME:
+        failures.append(f"the stale read came back as {name!r}, not the body the server sent")
+    return failures
+
+
+def _ryw_cache_only_failures(error: BaseException | None, failures: list[str]) -> list[str]:
+    """read-your-writes' cache-only read must miss: the stale answer was never stored."""
+    if error is None:
+        failures.append("the cache-only read after the stale read hit: the executor stored a Freshness: stale answer")
+    elif not (isinstance(error, BasecampError) and error.code == "cache_miss"):
+        failures.append(f"the cache-only read after the stale read raised {error!r}, not cache_miss")
+    return failures
+
+
 # late-304: a 304 that arrives after a newer response was stored refreshes
 # only the entry its own request validated (SPEC section 13, "Page walks";
 # section 17 step 2), never writing the older entry back over the newer one.
@@ -1344,6 +1410,27 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 surfaced = e
             _check_passed_through(thrown, surfaced)
 
+        def read_your_writes() -> None:
+            # One client throughout: the token lives in its jar.
+            projects = account(executor).projects
+            try:
+                projects.update(project_id=_RYW_PROJECT, name="Updated")
+            except BasecampError as e:
+                raise _Failed(f"the update failed: {e.code} (HTTP {e.http_status})") from None
+            project: object = None
+            error: BaseException | None = None
+            try:
+                project = projects.get(project_id=_RYW_PROJECT)
+            except Exception as e:  # noqa: BLE001
+                error = e
+            failures = _ryw_read_failures(state, project, error)
+            miss: BaseException | None = None
+            try:
+                projects.get(project_id=_RYW_PROJECT, request_options=_cache_only())
+            except Exception as e:  # noqa: BLE001
+                miss = e
+            _check_none(_ryw_cache_only_failures(miss, failures))
+
         def late_304() -> None:
             state.late_reset()
 
@@ -1401,6 +1488,7 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 "sync Python has no per-call cancellation; run_executor_conformance_async runs this case",
             )
         )
+        results.append(_run("read-your-writes", read_your_writes))
         results.append(_run("late-304", late_304))
         results.append(_run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))
@@ -1664,6 +1752,27 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 surfaced = e
             _check_passed_through(thrown, surfaced)
 
+        async def read_your_writes() -> None:
+            # One client throughout: the token lives in its jar.
+            projects = account(executor).projects
+            try:
+                await projects.update(project_id=_RYW_PROJECT, name="Updated")
+            except BasecampError as e:
+                raise _Failed(f"the update failed: {e.code} (HTTP {e.http_status})") from None
+            project: object = None
+            error: BaseException | None = None
+            try:
+                project = await projects.get(project_id=_RYW_PROJECT)
+            except Exception as e:  # noqa: BLE001
+                error = e
+            failures = _ryw_read_failures(state, project, error)
+            miss: BaseException | None = None
+            try:
+                await projects.get(project_id=_RYW_PROJECT, request_options=_cache_only())
+            except Exception as e:  # noqa: BLE001
+                miss = e
+            _check_none(_ryw_cache_only_failures(miss, failures))
+
         async def late_304() -> None:
             state.late_reset()
 
@@ -1726,6 +1835,7 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                     task.cancel()  # no call outlives the case
 
         results.append(await run("cancellation", cancellation))
+        results.append(await run("read-your-writes", read_your_writes))
         results.append(await run("late-304", late_304))
         results.append(await run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))

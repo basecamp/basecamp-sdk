@@ -19,12 +19,15 @@ pub struct Run<'a> {
     pub case: &'a TestCase,
     pub outcome: &'a Result<Outcome, Error>,
     pub recorded: &'a Recorded,
+    /// Where the case's own requests start, after its `priorCalls`'.
+    pub own_start: usize,
 }
 
 pub fn check_all(run: &Run) -> Result<(), String> {
     // Implicit method invariant: the transport answers any verb, so a wrong-verb request
     // would consume a queued response silently. When the fixture declares a method and
-    // carries no explicit requestMethod assertion, the first request must use it.
+    // carries no explicit requestMethod assertion, the case's own first request (the one
+    // after its priorCalls') must use it.
     let has_method_assertion = run
         .case
         .assertions
@@ -32,7 +35,7 @@ pub fn check_all(run: &Run) -> Result<(), String> {
         .any(|a| a.kind == "requestMethod");
     if !run.case.method.is_empty()
         && !has_method_assertion
-        && let Some(first) = run.recorded.methods.first()
+        && let Some(first) = run.recorded.methods.get(run.own_start)
         && !first.eq_ignore_ascii_case(&run.case.method)
     {
         return Err(format!(
@@ -341,6 +344,8 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 // Absent is JSON null, as Go's *int and Python's None render it; the
                 // fixture pins a value only where a Retry-After was served.
                 "retryAfter" => error.retry_after().map_or(Value::Null, Value::from),
+                // SPEC §13: the key a keyed create sent; absent (null) on any other request.
+                "idempotencyKey" => error.idempotency_key().map_or(Value::Null, Value::from),
                 "confirmationPeople.0.id" => {
                     let Some(first) = error.confirmation_people().and_then(<[_]>::first) else {
                         return Err("Expected error.confirmationPeople.0.id, but confirmation people were absent".to_string());
@@ -413,6 +418,7 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 ))
             }
         }
+        "requestHeaderSame" => check_header_same(assertion, recorded),
         "requestHeaderValue" => {
             let name = &assertion.path;
             let expected = expected_string(assertion)?;
@@ -575,6 +581,52 @@ fn check_url_origin(expected: &str, request_count: usize, raised: bool) -> Optio
         Some("Expected cross-origin URL rejection, but the operation succeeded".to_string())
     } else {
         None
+    }
+}
+
+/// `requestHeaderSame`: the header on both requests, once each, and `expected` saying
+/// whether the two values are equal — a minted value no fixture can spell.
+pub fn check_header_same(assertion: &Assertion, recorded: &Recorded) -> Result<(), String> {
+    let name = &assertion.path;
+    let Some(same) = assertion.expected.as_bool() else {
+        return Err(format!(
+            "requestHeaderSame expects a boolean, got {}",
+            assertion.expected
+        ));
+    };
+    let Some(other) = assertion.other_index else {
+        return Err("requestHeaderSame names no otherIndex".to_string());
+    };
+    let n = recorded.headers.len();
+    let value = |index: i64| -> Result<&[u8], String> {
+        let i = resolve_index(index, n).ok_or_else(|| {
+            format!(
+                "Expected request header {name} on request index {index}, but only {n} requests were recorded"
+            )
+        })?;
+        let values: Vec<_> = recorded.headers[i].get_all(name.as_str()).iter().collect();
+        match values.as_slice() {
+            [value] => Ok(value.as_bytes()),
+            [] => Err(format!(
+                "Expected request header {name} on request index {index}, but it was absent"
+            )),
+            _ => Err(format!(
+                "Expected request header {name} once on request index {index}, but it was sent {} times",
+                values.len()
+            )),
+        }
+    };
+    let index = index_of(assertion);
+    let (first, second) = (value(index)?, value(other)?);
+    if (first == second) == same {
+        Ok(())
+    } else {
+        Err(format!(
+            "Expected request header {name} on requests {index} and {other} to be {}, got {:?} and {:?}",
+            if same { "the same" } else { "different" },
+            String::from_utf8_lossy(first),
+            String::from_utf8_lossy(second)
+        ))
     }
 }
 
@@ -970,6 +1022,7 @@ mod tests {
             case: &case,
             outcome: &Ok(Outcome::Unit),
             recorded: &recorded,
+            own_start: 0,
         };
         assert!(
             check_all(&run)
@@ -981,6 +1034,7 @@ mod tests {
             case: &case,
             outcome: &Ok(Outcome::Unit),
             recorded: &recorded,
+            own_start: 0,
         };
         assert_eq!(check_all(&run), Ok(()));
     }
@@ -1001,6 +1055,7 @@ mod tests {
             case: &case,
             outcome: &Ok(Outcome::Unit),
             recorded: &recorded,
+            own_start: 0,
         };
         assert!(
             check_all(&run)
@@ -1012,6 +1067,7 @@ mod tests {
             case: &case,
             outcome: &Ok(Outcome::Unit),
             recorded: &recorded,
+            own_start: 0,
         };
         assert_eq!(check_all(&run), Ok(()));
     }
@@ -1028,6 +1084,7 @@ mod tests {
             case,
             outcome: &Ok(Outcome::Unit),
             recorded,
+            own_start: 0,
         })
     }
 
@@ -1148,5 +1205,112 @@ mod tests {
         assert_eq!(lookup(&value, "a.b"), Some(&json!(1)));
         assert_eq!(lookup(&value, "list.0.id"), Some(&json!(7)));
         assert_eq!(lookup(&value, "missing"), None);
+    }
+
+    fn keyed(keys: &[Option<&[&'static str]>]) -> Recorded {
+        let mut recorded = Recorded::default();
+        for values in keys {
+            recorded.methods.push("POST".into());
+            let mut headers = HeaderMap::new();
+            for value in values.unwrap_or_default() {
+                headers.append(
+                    "idempotency-key",
+                    basecamp_sdk::http::HeaderValue::from_static(value),
+                );
+            }
+            recorded.headers.push(headers);
+        }
+        recorded
+    }
+
+    fn post_case(assertion: &Value) -> TestCase {
+        serde_json::from_value(json!({
+            "name": "a", "method": "POST", "assertions": [assertion]
+        }))
+        .unwrap()
+    }
+
+    fn same(index: i64, other: i64, expected: bool) -> TestCase {
+        post_case(&json!({
+            "type": "requestHeaderSame", "path": "Idempotency-Key",
+            "index": index, "otherIndex": other, "expected": expected
+        }))
+    }
+
+    #[test]
+    fn request_header_same_compares_two_requests_values() {
+        let recorded = keyed(&[Some(&["\"a\""]), Some(&["\"b\""]), Some(&["\"b\""])]);
+        assert_eq!(check_one(&same(1, 2, true), &recorded), Ok(()));
+        assert_eq!(check_one(&same(0, -1, false), &recorded), Ok(()));
+        assert!(
+            check_one(&same(0, 1, true), &recorded)
+                .unwrap_err()
+                .contains("to be the same, got \"\\\"a\\\"\" and \"\\\"b\\\"\"")
+        );
+        assert!(
+            check_one(&same(1, 2, false), &recorded)
+                .unwrap_err()
+                .contains("to be different")
+        );
+        assert!(
+            check_one(&same(0, 3, true), &recorded)
+                .unwrap_err()
+                .contains("only 3 requests were recorded")
+        );
+    }
+
+    #[test]
+    fn request_header_same_needs_the_header_once_on_both() {
+        let recorded = keyed(&[Some(&["\"a\""]), None, Some(&["\"a\"", "\"a\""])]);
+        assert!(
+            check_one(&same(0, 1, false), &recorded)
+                .unwrap_err()
+                .contains("on request index 1, but it was absent")
+        );
+        assert!(
+            check_one(&same(0, 2, true), &recorded)
+                .unwrap_err()
+                .contains("sent 2 times")
+        );
+        let no_other = post_case(&json!({
+            "type": "requestHeaderSame", "path": "Idempotency-Key", "expected": true
+        }));
+        assert!(
+            check_one(&no_other, &recorded)
+                .unwrap_err()
+                .contains("names no otherIndex")
+        );
+        let not_bool = post_case(&json!({
+            "type": "requestHeaderSame", "path": "Idempotency-Key", "otherIndex": 0, "expected": "yes"
+        }));
+        assert!(
+            check_one(&not_bool, &recorded)
+                .unwrap_err()
+                .contains("expects a boolean")
+        );
+    }
+
+    #[test]
+    fn the_implicit_method_check_reads_the_cases_own_first_request() {
+        let mut recorded = Recorded::default();
+        for method in ["POST", "PUT"] {
+            recorded.methods.push(method.into());
+            recorded.headers.push(HeaderMap::new());
+        }
+        let case: TestCase =
+            serde_json::from_value(json!({"name": "a", "method": "PUT", "assertions": []}))
+                .unwrap();
+        let run = |own_start| {
+            check_all(&Run {
+                case: &case,
+                outcome: &Ok(Outcome::Unit),
+                recorded: &recorded,
+                own_start,
+            })
+        };
+        assert_eq!(run(1), Ok(()));
+        assert!(run(0).unwrap_err().contains("got \"POST\""));
+        // A case whose own call sent nothing (a refused key) has no method to check.
+        assert_eq!(run(2), Ok(()));
     }
 }

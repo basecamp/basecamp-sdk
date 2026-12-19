@@ -2,7 +2,8 @@
  * Cache policy and reactive reads (SPEC §13 "Cache Policy and Reactive Reads").
  *
  * The policy is a per-call request option under the SDK's own key; it and
- * the page-walk key (`PAGE_WALK`) are the only keys in `values` the SDK reads.
+ * the page-walk key (`PAGE_WALK`) and the freshness mode (`FRESHNESS_MODE`) are the
+ * only keys in `values` the SDK reads.
  * Without its ETag cache (`enableCache`) this client has no response store, so it acts on the policy in HTTP's terms
  * only: on a GET whose policy is
  * cache-only or network-only it sets `Cache-Control: only-if-cached` or

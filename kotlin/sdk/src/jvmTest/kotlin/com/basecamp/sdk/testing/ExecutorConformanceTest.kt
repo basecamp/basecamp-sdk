@@ -841,8 +841,9 @@ class ExecutorConformanceTest {
             }
         }
         // Its store also answers a networkOnly read, so the 5xx never reaches
-        // the caller: error-keeps-stored catches that as well.
-        assertEquals(setOf("revalidation", "error-keeps-stored"), failed(report), report.toString())
+        // the caller: error-keeps-stored catches that as well. It keeps every
+        // 200 with an ETag, a Freshness: stale one too: read-your-writes.
+        assertEquals(setOf("revalidation", "error-keeps-stored", "read-your-writes"), failed(report), report.toString())
         assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("saw no request"), report.toString())
         assertTrue(detail(report, "error-keeps-stored").contains("the read answered 503 succeeded"), report.toString())
     }
@@ -922,10 +923,10 @@ class ExecutorConformanceTest {
     fun errorsPassThroughRunsAfterCancellationAndPassesWhateverTheAppsExecutorDoes() {
         // The case checks the SDK side of the seam on an executor the suite
         // supplies: an app executor that breaks other cases does not fail it.
-        // Last, after cancellation, the page-walk cases and late-304 (SPEC §13's order).
+        // Last, after cancellation, the page-walk cases, read-your-writes and late-304 (SPEC §13's order).
         assertEquals(
-            listOf("cancellation", "page-walk-tag", "page-walk-staging", "late-304", "errors-pass-through"),
-            ExecutorConformance.cases.takeLast(5),
+            listOf("cancellation", "page-walk-tag", "page-walk-staging", "read-your-writes", "late-304", "errors-pass-through"),
+            ExecutorConformance.cases.takeLast(6),
         )
         val report = run { baseUrl ->
             val inner = default(baseUrl)
@@ -936,6 +937,49 @@ class ExecutorConformanceTest {
         }
         val case = report.results.single { it.name == "errors-pass-through" }
         assertTrue(case.passed, report.toString())
+    }
+
+    // -- read-your-writes (SPEC §13 "Read-Your-Writes Tokens") --
+
+    @Test
+    fun theDefaultExecutorPassesReadYourWrites() {
+        val report = run { baseUrl -> default(baseUrl) }
+        assertTrue(passed(report, "read-your-writes"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatDropsFreshAfterFailsReadYourWrites() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val response = inner.execute(request)
+                val headers = Headers.build {
+                    response.headers.entries().filterNot { it.key.equals("Fresh-After", ignoreCase = true) }
+                        .forEach { (name, values) -> appendAll(name, values) }
+                }
+                ExecutorResponse(response.status, headers, response.body, response.url, response.notModified)
+            }
+        }
+        assertFalse(passed(report, "read-your-writes"), report.toString())
+        assertTrue(detail(report, "read-your-writes").startsWith("the read after the update carried Fresh-After []"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatStoresAStaleReadFailsReadYourWrites() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            val store = java.util.concurrent.ConcurrentHashMap<String, ExecutorResponse>()
+            RequestExecutor { request ->
+                val get = request.method == HttpMethod.Get
+                if (get && request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) {
+                    store[request.url] ?: throw ExecutorException.CacheMiss()
+                } else {
+                    inner.execute(request).also { if (get && it.status == 200) store[request.url] = it }
+                }
+            }
+        }
+        assertFalse(passed(report, "read-your-writes"), report.toString())
+        assertTrue(detail(report, "read-your-writes").contains("Freshness: stale came back with the project"), report.toString())
     }
 
     // -- page-walk-tag, page-walk-staging (SPEC §13 "Page walks") --

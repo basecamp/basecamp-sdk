@@ -30,8 +30,9 @@ _MODULE_TO_ACCESSOR = {"webhooks_service": "webhooks"}
 # Properties on an account client that are not service accessors.
 # `campfire_index` is the owning client's Campfire discovery cache, reached
 # through the account client for the RecordingsSummarize composite's use
-# (SPEC section 18, Appendix F) -- shared state, not a service.
-_INFRASTRUCTURE_PROPERTIES = {"account_id", "config", "http", "hooks", "campfire_index"}
+# (SPEC section 18, Appendix F) -- shared state, not a service. `fresh_after`
+# is the owning client's read-your-writes token jar (SPEC section 13), likewise.
+_INFRASTRUCTURE_PROPERTIES = {"account_id", "config", "http", "hooks", "campfire_index", "fresh_after"}
 
 
 def _generated_service_modules() -> list[str]:

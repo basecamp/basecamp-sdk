@@ -9299,8 +9299,38 @@ type Client struct {
 	// RetryConfig for idempotent operations
 	RetryConfig RetryConfig
 
+	// RetryGate, when set, decides at run time whether an attempt of a POST
+	// operation that is not idempotent is retry-eligible (SPEC §7 Gate 2).
+	RetryGate RetryGate
+
 	// Logger for debug output (optional)
 	Logger *slog.Logger
+}
+
+// RetryGate widens SPEC §7 Gate 2 at run time for a POST whose operation is
+// not idempotent: such a call carries an Idempotency-Key, and is
+// retry-eligible while the client's API origin honours keys (SPEC §13
+// "Idempotency Keys"). The generated client knows neither the key nor the
+// origin's support; the client that owns it does.
+type RetryGate interface {
+	// BeginCall runs once per call, immediately before its first attempt and
+	// outside every retry. It returns the context every attempt of the call
+	// is built under.
+	BeginCall(ctx context.Context, operationId string) context.Context
+	// Eligible reports whether the call is retry-eligible now. It is read as
+	// each attempt is built and at each retry decision, never once per call.
+	Eligible(ctx context.Context) bool
+	// RetryResponse reports whether resp, answering an eligible attempt, is
+	// retried though its status is outside the operation's declared retry set.
+	RetryResponse(req *http.Request, resp *http.Response) bool
+	// Probe is told an attempt the call was not eligible to retry failed:
+	// with err, or with resp. It may learn the origin's support on the
+	// side; the loop reads Eligible again afterwards.
+	Probe(ctx context.Context, req *http.Request, resp *http.Response, err error)
+	// Resend reports whether resp refuses the call's key in a way that
+	// sends the request once more without it, and the context that one
+	// request is built under. That request is never retried.
+	Resend(ctx context.Context, req *http.Request, resp *http.Response) (context.Context, bool)
 }
 
 // ClientOption allows setting custom parameters during construction
@@ -9383,6 +9413,14 @@ func WithRetryConfig(cfg RetryConfig) ClientOption {
 func WithLogger(logger *slog.Logger) ClientOption {
 	return func(c *Client) error {
 		c.Logger = logger
+		return nil
+	}
+}
+
+// WithRetryGate sets the client's RetryGate.
+func WithRetryGate(g RetryGate) ClientOption {
+	return func(c *Client) error {
+		c.RetryGate = g
 		return nil
 	}
 }
@@ -9537,7 +9575,11 @@ func sameReader(a, b io.ReadCloser) (same bool) {
 // wrong body. (An editor that mutates the body IN PLACE without updating GetBody
 // is undetectable and, like a net/http redirect, would replay GetBody's
 // snapshot; editors should replace the body, or keep req.GetBody in sync.)
-func captureReplayBody(req *http.Request, builderBody io.ReadCloser, retryEligible bool) (replay func() (io.ReadCloser, error), contentLength int64, retriable bool, err error) {
+//
+// verify opens GetBody once up front to prove it works. A call that may only
+// later become eligible (a keyed create on an origin not yet known to honour
+// keys) skips that open: a stream upload sent once is opened once.
+func captureReplayBody(req *http.Request, builderBody io.ReadCloser, retryEligible, verify bool) (replay func() (io.ReadCloser, error), contentLength int64, retriable bool, err error) {
 	// A nil body (GET/HEAD): a retry reproduces the nil body faithfully.
 	if req.Body == nil {
 		return nil, req.ContentLength, true, nil
@@ -9555,6 +9597,9 @@ func captureReplayBody(req *http.Request, builderBody io.ReadCloser, retryEligib
 	// carries a usable GetBody. Probe GetBody (without disturbing the finalized
 	// req.Body sent on attempt 1); on failure or an editor replacement, send once.
 	if req.GetBody != nil && sameReader(req.Body, builderBody) {
+		if !verify {
+			return req.GetBody, req.ContentLength, true, nil
+		}
 		rc, gErr := req.GetBody()
 		if gErr != nil {
 			return nil, req.ContentLength, false, nil
@@ -9587,6 +9632,34 @@ func (b *closeOnceBody) Close() error {
 
 // doWithRetry executes a request with retry logic for idempotent operations.
 func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	return c.doWithRetryGated(ctx, buildRequest, isIdempotent, false, operationId, reqEditors...)
+}
+
+// doGatedPost sends a call of a POST operation that is not idempotent (SPEC
+// §7 Gate 2). Without a RetryGate it is sent exactly once. With one, the call
+// runs the retry loop, eligible to retry only while the gate says so at each
+// decision, and so sent once while it does not.
+func (c *Client) doGatedPost(ctx context.Context, buildRequest func() (*http.Request, error), operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if c.RetryGate != nil {
+		ctx = c.RetryGate.BeginCall(ctx, operationId)
+		return c.doWithRetryGated(ctx, buildRequest, false, true, operationId, reqEditors...)
+	}
+	req, err := buildRequest()
+	if err != nil {
+		return nil, err
+	}
+	ctx = withOperation(ctx, operationId, false)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// doWithRetryGated is doWithRetry; gated marks a call doGatedPost sent
+// through the client's RetryGate, which decides its eligibility attempt by
+// attempt.
+func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent, gated bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	// The operation rides the context to the HttpRequestDoer, which has only the
 	// *http.Request: OperationFromContext.
 	ctx = withOperation(ctx, operationId, isIdempotent)
@@ -9597,7 +9670,7 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 	if err != nil {
 		return nil, err
 	}
-	if !isIdempotent {
+	if single, _ := ctx.Value(singleAttemptKey{}).(bool); single || !isIdempotent && !gated {
 		maxAttempts = 1
 	}
 	// Apply the per-operation retry ceiling from x-basecamp-retry as an upper
@@ -9618,7 +9691,14 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 	// otherwise ship an empty (or mid-stream) body on retries.
 	var bodyReplay func() (io.ReadCloser, error)
 	var replayContentLength int64
-	retryEligible := isIdempotent && maxAttempts > 1
+	retryEligible := isIdempotent && maxAttempts > 1 || gated
+	// resent marks the one request a gated call sends without its key after
+	// the server refused it (RetryGate.Resend): it is never retried.
+	resent := false
+	replayable := false
+	eligible := func() bool {
+		return isIdempotent || gated && !resent && c.RetryGate.Eligible(ctx)
+	}
 
 	// installReplay closes the current req.Body and swaps in a fresh replay of the
 	// captured first-attempt body (or nil when there is no body), restoring
@@ -9663,7 +9743,14 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 		if err != nil {
 			return nil, err
 		}
-		req = req.WithContext(ctx)
+		// A gated attempt is idempotent to whatever reads the context (a
+		// request executor, the transport's replay guard) exactly when it is
+		// retry-eligible as it is built.
+		attemptCtx := ctx
+		if gated {
+			attemptCtx = withOperation(ctx, operationId, eligible())
+		}
+		req = req.WithContext(attemptCtx)
 
 		// Capture the builder's body BEFORE the editors run so captureReplayBody
 		// can tell (on attempt 1) whether an editor replaced it — a replaced body
@@ -9686,7 +9773,7 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 			}
 		}
 
-		editErr := c.applyEditors(ctx, req, reqEditors)
+		editErr := c.applyEditors(attemptCtx, req, reqEditors)
 		if preEditorBody != nil {
 			_ = preEditorBody.Close()
 		}
@@ -9702,12 +9789,13 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 		if attempt == 1 {
 			// Snapshot the finalized first request's body exactly once; every
 			// later attempt replays THIS body.
-			replay, cl, retriable, capErr := captureReplayBody(req, builderBody, retryEligible)
+			replay, cl, retriable, capErr := captureReplayBody(req, builderBody, retryEligible, isIdempotent || eligible())
 			if capErr != nil {
 				return nil, capErr
 			}
 			bodyReplay = replay
 			replayContentLength = cl
+			replayable = retriable
 			if !retriable {
 				// The body is not safely replayable (an unrewindable stream with
 				// no GetBody): send it once and do not retry.
@@ -9731,8 +9819,13 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 					"error", err,
 				)
 			}
-			// Network errors are retryable for idempotent operations
-			if isIdempotent && attempt < maxAttempts {
+			// Network errors are retryable for idempotent operations, and
+			// for a gated call while it is eligible, which a probe may make
+			// it.
+			if gated && !resent && !eligible() {
+				c.RetryGate.Probe(ctx, req, nil, err)
+			}
+			if eligible() && attempt < maxAttempts {
 				select {
 				case <-ctx.Done():
 					return nil, ctx.Err()
@@ -9752,7 +9845,24 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 		// §5.2.1.7; SPEC §6 step 10): the request asked not to reach the
 		// origin, so a resend cannot change the answer, whatever the
 		// operation's declared retry set says.
-		if !isRetryableStatus(resp.StatusCode, operationId) || IsCacheMissResponse(req, resp) {
+		if gated && !resent {
+			if resendCtx, ok := c.RetryGate.Resend(ctx, req, resp); ok && replayable {
+				// One more request, without the key, outside the attempt
+				// budget and never retried itself.
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+				_ = resp.Body.Close()
+				ctx = resendCtx
+				resent = true
+				maxAttempts = attempt + 1
+				continue
+			}
+			if !eligible() {
+				c.RetryGate.Probe(ctx, req, resp, nil)
+			}
+		}
+		retryStatus := isRetryableStatus(resp.StatusCode, operationId) ||
+			gated && !resent && eligible() && c.RetryGate.RetryResponse(req, resp)
+		if !retryStatus || IsCacheMissResponse(req, resp) {
 			return resp, nil
 		}
 
@@ -9765,8 +9875,8 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 			)
 		}
 
-		// Don't retry if not idempotent or last attempt
-		if !isIdempotent || attempt >= maxAttempts {
+		// Don't retry if not eligible or last attempt
+		if !eligible() || attempt >= maxAttempts {
 			return resp, nil
 		}
 
@@ -11157,16 +11267,9 @@ func (c *Client) UpdateAccountName(ctx context.Context, accountId string, body U
 
 func (c *Client) CreateAttachmentWithBody(ctx context.Context, accountId string, params *CreateAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateAttachmentRequestWithBody(c.Server, accountId, params, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateAttachment", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateAttachmentRequestWithBody(c.Server, accountId, params, contentType, body)
+	}, "CreateAttachment", reqEditors...)
 
 }
 
@@ -11174,31 +11277,17 @@ func (c *Client) CreateAttachmentWithBody(ctx context.Context, accountId string,
 
 func (c *Client) CreateDirectUploadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDirectUploadRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDirectUpload", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDirectUploadRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateDirectUpload", reqEditors...)
 
 }
 
 func (c *Client) CreateDirectUpload(ctx context.Context, accountId string, body CreateDirectUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDirectUploadRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDirectUpload", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDirectUploadRequest(c.Server, accountId, body)
+	}, "CreateDirectUpload", reqEditors...)
 
 }
 
@@ -11340,31 +11429,17 @@ func (c *Client) UpdateWormhole(ctx context.Context, accountId string, bucketId 
 
 func (c *Client) CreateWormholeWithBody(ctx context.Context, accountId string, bucketId int64, cardTableId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateWormholeRequestWithBody(c.Server, accountId, bucketId, cardTableId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateWormhole", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateWormholeRequestWithBody(c.Server, accountId, bucketId, cardTableId, contentType, body)
+	}, "CreateWormhole", reqEditors...)
 
 }
 
 func (c *Client) CreateWormhole(ctx context.Context, accountId string, bucketId int64, cardTableId int64, body CreateWormholeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateWormholeRequest(c.Server, accountId, bucketId, cardTableId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateWormhole", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateWormholeRequest(c.Server, accountId, bucketId, cardTableId, body)
+	}, "CreateWormhole", reqEditors...)
 
 }
 
@@ -11382,31 +11457,17 @@ func (c *Client) ListMessageTypes(ctx context.Context, accountId string, bucketI
 
 func (c *Client) CreateMessageTypeWithBody(ctx context.Context, accountId string, bucketId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateMessageTypeRequestWithBody(c.Server, accountId, bucketId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateMessageType", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateMessageTypeRequestWithBody(c.Server, accountId, bucketId, contentType, body)
+	}, "CreateMessageType", reqEditors...)
 
 }
 
 func (c *Client) CreateMessageType(ctx context.Context, accountId string, bucketId int64, body CreateMessageTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateMessageTypeRequest(c.Server, accountId, bucketId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateMessageType", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateMessageTypeRequest(c.Server, accountId, bucketId, body)
+	}, "CreateMessageType", reqEditors...)
 
 }
 
@@ -11462,31 +11523,17 @@ func (c *Client) ListChatbots(ctx context.Context, accountId string, bucketId in
 
 func (c *Client) CreateChatbotWithBody(ctx context.Context, accountId string, bucketId int64, campfireId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateChatbotRequestWithBody(c.Server, accountId, bucketId, campfireId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateChatbot", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateChatbotRequestWithBody(c.Server, accountId, bucketId, campfireId, contentType, body)
+	}, "CreateChatbot", reqEditors...)
 
 }
 
 func (c *Client) CreateChatbot(ctx context.Context, accountId string, bucketId int64, campfireId int64, body CreateChatbotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateChatbotRequest(c.Server, accountId, bucketId, campfireId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateChatbot", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateChatbotRequest(c.Server, accountId, bucketId, campfireId, body)
+	}, "CreateChatbot", reqEditors...)
 
 }
 
@@ -11582,31 +11629,17 @@ func (c *Client) ListDoors(ctx context.Context, accountId string, bucketId int64
 
 func (c *Client) CreateDoorWithBody(ctx context.Context, accountId string, bucketId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDoorRequestWithBody(c.Server, accountId, bucketId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDoor", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDoorRequestWithBody(c.Server, accountId, bucketId, contentType, body)
+	}, "CreateDoor", reqEditors...)
 
 }
 
 func (c *Client) CreateDoor(ctx context.Context, accountId string, bucketId int64, body CreateDoorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDoorRequest(c.Server, accountId, bucketId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDoor", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDoorRequest(c.Server, accountId, bucketId, body)
+	}, "CreateDoor", reqEditors...)
 
 }
 
@@ -11614,31 +11647,17 @@ func (c *Client) CreateDoor(ctx context.Context, accountId string, bucketId int6
 
 func (c *Client) CreateToolWithBody(ctx context.Context, accountId string, bucketId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateToolRequestWithBody(c.Server, accountId, bucketId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTool", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateToolRequestWithBody(c.Server, accountId, bucketId, contentType, body)
+	}, "CreateTool", reqEditors...)
 
 }
 
 func (c *Client) CreateTool(ctx context.Context, accountId string, bucketId int64, body CreateToolJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateToolRequest(c.Server, accountId, bucketId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTool", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateToolRequest(c.Server, accountId, bucketId, body)
+	}, "CreateTool", reqEditors...)
 
 }
 
@@ -11646,31 +11665,17 @@ func (c *Client) CreateTool(ctx context.Context, accountId string, bucketId int6
 
 func (c *Client) CreateTemplatificationWithBody(ctx context.Context, accountId string, bucketId int64, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplatificationRequestWithBody(c.Server, accountId, bucketId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplatification", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplatificationRequestWithBody(c.Server, accountId, bucketId, recordingId, contentType, body)
+	}, "CreateTemplatification", reqEditors...)
 
 }
 
 func (c *Client) CreateTemplatification(ctx context.Context, accountId string, bucketId int64, recordingId int64, body CreateTemplatificationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplatificationRequest(c.Server, accountId, bucketId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplatification", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplatificationRequest(c.Server, accountId, bucketId, recordingId, body)
+	}, "CreateTemplatification", reqEditors...)
 
 }
 
@@ -11736,31 +11741,17 @@ func (c *Client) ListTodosetTodos(ctx context.Context, accountId string, bucketI
 
 func (c *Client) CreateTodosetTodoWithBody(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodosetTodoRequestWithBody(c.Server, accountId, bucketId, todosetId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodosetTodo", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodosetTodoRequestWithBody(c.Server, accountId, bucketId, todosetId, contentType, body)
+	}, "CreateTodosetTodo", reqEditors...)
 
 }
 
 func (c *Client) CreateTodosetTodo(ctx context.Context, accountId string, bucketId int64, todosetId int64, body CreateTodosetTodoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodosetTodoRequest(c.Server, accountId, bucketId, todosetId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodosetTodo", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodosetTodoRequest(c.Server, accountId, bucketId, todosetId, body)
+	}, "CreateTodosetTodo", reqEditors...)
 
 }
 
@@ -11768,31 +11759,17 @@ func (c *Client) CreateTodosetTodo(ctx context.Context, accountId string, bucket
 
 func (c *Client) CreateCloudFileWithBody(ctx context.Context, accountId string, bucketId int64, vaultId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCloudFileRequestWithBody(c.Server, accountId, bucketId, vaultId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCloudFile", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCloudFileRequestWithBody(c.Server, accountId, bucketId, vaultId, contentType, body)
+	}, "CreateCloudFile", reqEditors...)
 
 }
 
 func (c *Client) CreateCloudFile(ctx context.Context, accountId string, bucketId int64, vaultId int64, body CreateCloudFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCloudFileRequest(c.Server, accountId, bucketId, vaultId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCloudFile", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCloudFileRequest(c.Server, accountId, bucketId, vaultId, body)
+	}, "CreateCloudFile", reqEditors...)
 
 }
 
@@ -11800,31 +11777,17 @@ func (c *Client) CreateCloudFile(ctx context.Context, accountId string, bucketId
 
 func (c *Client) CreateGoogleDocumentWithBody(ctx context.Context, accountId string, bucketId int64, vaultId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateGoogleDocumentRequestWithBody(c.Server, accountId, bucketId, vaultId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateGoogleDocument", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateGoogleDocumentRequestWithBody(c.Server, accountId, bucketId, vaultId, contentType, body)
+	}, "CreateGoogleDocument", reqEditors...)
 
 }
 
 func (c *Client) CreateGoogleDocument(ctx context.Context, accountId string, bucketId int64, vaultId int64, body CreateGoogleDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateGoogleDocumentRequest(c.Server, accountId, bucketId, vaultId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateGoogleDocument", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateGoogleDocumentRequest(c.Server, accountId, bucketId, vaultId, body)
+	}, "CreateGoogleDocument", reqEditors...)
 
 }
 
@@ -11842,31 +11805,17 @@ func (c *Client) ListWebhooks(ctx context.Context, accountId string, bucketId in
 
 func (c *Client) CreateWebhookWithBody(ctx context.Context, accountId string, bucketId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateWebhookRequestWithBody(c.Server, accountId, bucketId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateWebhook", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateWebhookRequestWithBody(c.Server, accountId, bucketId, contentType, body)
+	}, "CreateWebhook", reqEditors...)
 
 }
 
 func (c *Client) CreateWebhook(ctx context.Context, accountId string, bucketId int64, body CreateWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateWebhookRequest(c.Server, accountId, bucketId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateWebhook", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateWebhookRequest(c.Server, accountId, bucketId, body)
+	}, "CreateWebhook", reqEditors...)
 
 }
 
@@ -11874,16 +11823,9 @@ func (c *Client) CreateWebhook(ctx context.Context, accountId string, bucketId i
 
 func (c *Client) JoinProject(ctx context.Context, accountId string, projectId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewJoinProjectRequest(c.Server, accountId, projectId)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "JoinProject", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewJoinProjectRequest(c.Server, accountId, projectId)
+	}, "JoinProject", reqEditors...)
 
 }
 
@@ -11965,31 +11907,17 @@ func (c *Client) AssignCard(ctx context.Context, accountId string, cardId int64,
 
 func (c *Client) MoveCardWithBody(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveCardRequestWithBody(c.Server, accountId, cardId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveCard", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveCardRequestWithBody(c.Server, accountId, cardId, contentType, body)
+	}, "MoveCard", reqEditors...)
 
 }
 
 func (c *Client) MoveCard(ctx context.Context, accountId string, cardId int64, body MoveCardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveCardRequest(c.Server, accountId, cardId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveCard", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveCardRequest(c.Server, accountId, cardId, body)
+	}, "MoveCard", reqEditors...)
 
 }
 
@@ -11997,31 +11925,17 @@ func (c *Client) MoveCard(ctx context.Context, accountId string, cardId int64, b
 
 func (c *Client) RepositionCardStepWithBody(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewRepositionCardStepRequestWithBody(c.Server, accountId, cardId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "RepositionCardStep", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewRepositionCardStepRequestWithBody(c.Server, accountId, cardId, contentType, body)
+	}, "RepositionCardStep", reqEditors...)
 
 }
 
 func (c *Client) RepositionCardStep(ctx context.Context, accountId string, cardId int64, body RepositionCardStepJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewRepositionCardStepRequest(c.Server, accountId, cardId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "RepositionCardStep", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewRepositionCardStepRequest(c.Server, accountId, cardId, body)
+	}, "RepositionCardStep", reqEditors...)
 
 }
 
@@ -12029,31 +11943,17 @@ func (c *Client) RepositionCardStep(ctx context.Context, accountId string, cardI
 
 func (c *Client) CreateCardStepWithBody(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCardStepRequestWithBody(c.Server, accountId, cardId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCardStep", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCardStepRequestWithBody(c.Server, accountId, cardId, contentType, body)
+	}, "CreateCardStep", reqEditors...)
 
 }
 
 func (c *Client) CreateCardStep(ctx context.Context, accountId string, cardId int64, body CreateCardStepJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCardStepRequest(c.Server, accountId, cardId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCardStep", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCardStepRequest(c.Server, accountId, cardId, body)
+	}, "CreateCardStep", reqEditors...)
 
 }
 
@@ -12099,31 +11999,17 @@ func (c *Client) ListCards(ctx context.Context, accountId string, columnId int64
 
 func (c *Client) CreateCardWithBody(ctx context.Context, accountId string, columnId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCardRequestWithBody(c.Server, accountId, columnId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCard", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCardRequestWithBody(c.Server, accountId, columnId, contentType, body)
+	}, "CreateCard", reqEditors...)
 
 }
 
 func (c *Client) CreateCard(ctx context.Context, accountId string, columnId int64, body CreateCardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCardRequest(c.Server, accountId, columnId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCard", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCardRequest(c.Server, accountId, columnId, body)
+	}, "CreateCard", reqEditors...)
 
 }
 
@@ -12207,31 +12093,17 @@ func (c *Client) GetCardTable(ctx context.Context, accountId string, cardTableId
 
 func (c *Client) CreateCardColumnWithBody(ctx context.Context, accountId string, cardTableId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCardColumnRequestWithBody(c.Server, accountId, cardTableId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCardColumn", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCardColumnRequestWithBody(c.Server, accountId, cardTableId, contentType, body)
+	}, "CreateCardColumn", reqEditors...)
 
 }
 
 func (c *Client) CreateCardColumn(ctx context.Context, accountId string, cardTableId int64, body CreateCardColumnJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCardColumnRequest(c.Server, accountId, cardTableId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCardColumn", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCardColumnRequest(c.Server, accountId, cardTableId, body)
+	}, "CreateCardColumn", reqEditors...)
 
 }
 
@@ -12239,31 +12111,17 @@ func (c *Client) CreateCardColumn(ctx context.Context, accountId string, cardTab
 
 func (c *Client) MoveCardColumnWithBody(ctx context.Context, accountId string, cardTableId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveCardColumnRequestWithBody(c.Server, accountId, cardTableId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveCardColumn", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveCardColumnRequestWithBody(c.Server, accountId, cardTableId, contentType, body)
+	}, "MoveCardColumn", reqEditors...)
 
 }
 
 func (c *Client) MoveCardColumn(ctx context.Context, accountId string, cardTableId int64, body MoveCardColumnJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveCardColumnRequest(c.Server, accountId, cardTableId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveCardColumn", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveCardColumnRequest(c.Server, accountId, cardTableId, body)
+	}, "MoveCardColumn", reqEditors...)
 
 }
 
@@ -12361,31 +12219,17 @@ func (c *Client) ListCampfireLines(ctx context.Context, accountId string, campfi
 
 func (c *Client) CreateCampfireLineWithBody(ctx context.Context, accountId string, campfireId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCampfireLineRequestWithBody(c.Server, accountId, campfireId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCampfireLine", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCampfireLineRequestWithBody(c.Server, accountId, campfireId, contentType, body)
+	}, "CreateCampfireLine", reqEditors...)
 
 }
 
 func (c *Client) CreateCampfireLine(ctx context.Context, accountId string, campfireId int64, body CreateCampfireLineJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCampfireLineRequest(c.Server, accountId, campfireId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCampfireLine", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCampfireLineRequest(c.Server, accountId, campfireId, body)
+	}, "CreateCampfireLine", reqEditors...)
 
 }
 
@@ -12441,16 +12285,9 @@ func (c *Client) ListCampfireUploads(ctx context.Context, accountId string, camp
 
 func (c *Client) CreateCampfireUploadWithBody(ctx context.Context, accountId string, campfireId int64, params *CreateCampfireUploadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCampfireUploadRequestWithBody(c.Server, accountId, campfireId, params, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateCampfireUpload", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCampfireUploadRequestWithBody(c.Server, accountId, campfireId, params, contentType, body)
+	}, "CreateCampfireUpload", reqEditors...)
 
 }
 
@@ -12478,31 +12315,17 @@ func (c *Client) ListPings(ctx context.Context, accountId string, reqEditors ...
 
 func (c *Client) CreatePingWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreatePingRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreatePing", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreatePingRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreatePing", reqEditors...)
 
 }
 
 func (c *Client) CreatePing(ctx context.Context, accountId string, body CreatePingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreatePingRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreatePing", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreatePingRequest(c.Server, accountId, body)
+	}, "CreatePing", reqEditors...)
 
 }
 
@@ -12934,31 +12757,17 @@ func (c *Client) ListForwards(ctx context.Context, accountId string, inboxId int
 
 func (c *Client) CreateDeviceWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDeviceRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDevice", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDeviceRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateDevice", reqEditors...)
 
 }
 
 func (c *Client) CreateDevice(ctx context.Context, accountId string, body CreateDeviceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDeviceRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDevice", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDeviceRequest(c.Server, accountId, body)
+	}, "CreateDevice", reqEditors...)
 
 }
 
@@ -13004,31 +12813,17 @@ func (c *Client) UpdateDevice(ctx context.Context, accountId string, deviceId in
 
 func (c *Client) CreateReplyWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateReplyRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateReply", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateReplyRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "CreateReply", reqEditors...)
 
 }
 
 func (c *Client) CreateReply(ctx context.Context, accountId string, recordingId int64, body CreateReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateReplyRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateReply", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateReplyRequest(c.Server, accountId, recordingId, body)
+	}, "CreateReply", reqEditors...)
 
 }
 
@@ -13046,31 +12841,17 @@ func (c *Client) ListLineupMarkers(ctx context.Context, accountId string, reqEdi
 
 func (c *Client) CreateLineupMarkerWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateLineupMarkerRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateLineupMarker", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateLineupMarkerRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateLineupMarker", reqEditors...)
 
 }
 
 func (c *Client) CreateLineupMarker(ctx context.Context, accountId string, body CreateLineupMarkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateLineupMarkerRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateLineupMarker", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateLineupMarkerRequest(c.Server, accountId, body)
+	}, "CreateLineupMarker", reqEditors...)
 
 }
 
@@ -13126,31 +12907,17 @@ func (c *Client) ListMessages(ctx context.Context, accountId string, boardId int
 
 func (c *Client) CreateMessageWithBody(ctx context.Context, accountId string, boardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateMessageRequestWithBody(c.Server, accountId, boardId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateMessage", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateMessageRequestWithBody(c.Server, accountId, boardId, contentType, body)
+	}, "CreateMessage", reqEditors...)
 
 }
 
 func (c *Client) CreateMessage(ctx context.Context, accountId string, boardId int64, body CreateMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateMessageRequest(c.Server, accountId, boardId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateMessage", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateMessageRequest(c.Server, accountId, boardId, body)
+	}, "CreateMessage", reqEditors...)
 
 }
 
@@ -13496,31 +13263,17 @@ func (c *Client) DeprioritizeAssignment(ctx context.Context, accountId string, r
 
 func (c *Client) ReorderUpNextWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewReorderUpNextRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "ReorderUpNext", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewReorderUpNextRequestWithBody(c.Server, accountId, contentType, body)
+	}, "ReorderUpNext", reqEditors...)
 
 }
 
 func (c *Client) ReorderUpNext(ctx context.Context, accountId string, body ReorderUpNextJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewReorderUpNextRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "ReorderUpNext", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewReorderUpNextRequest(c.Server, accountId, body)
+	}, "ReorderUpNext", reqEditors...)
 
 }
 
@@ -13694,31 +13447,17 @@ func (c *Client) GetOutOfOffice(ctx context.Context, accountId string, personId 
 
 func (c *Client) EnableOutOfOfficeWithBody(ctx context.Context, accountId string, personId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewEnableOutOfOfficeRequestWithBody(c.Server, accountId, personId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "EnableOutOfOffice", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewEnableOutOfOfficeRequestWithBody(c.Server, accountId, personId, contentType, body)
+	}, "EnableOutOfOffice", reqEditors...)
 
 }
 
 func (c *Client) EnableOutOfOffice(ctx context.Context, accountId string, personId int64, body EnableOutOfOfficeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewEnableOutOfOfficeRequest(c.Server, accountId, personId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "EnableOutOfOffice", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewEnableOutOfOfficeRequest(c.Server, accountId, personId, body)
+	}, "EnableOutOfOffice", reqEditors...)
 
 }
 
@@ -13736,31 +13475,17 @@ func (c *Client) ListProjects(ctx context.Context, accountId string, params *Lis
 
 func (c *Client) CreateProjectWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateProjectRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateProject", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateProjectRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateProject", reqEditors...)
 
 }
 
 func (c *Client) CreateProject(ctx context.Context, accountId string, body CreateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateProjectRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateProject", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateProjectRequest(c.Server, accountId, body)
+	}, "CreateProject", reqEditors...)
 
 }
 
@@ -13874,31 +13599,17 @@ func (c *Client) ListGaugeNeedles(ctx context.Context, accountId string, project
 
 func (c *Client) CreateGaugeNeedleWithBody(ctx context.Context, accountId string, projectId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateGaugeNeedleRequestWithBody(c.Server, accountId, projectId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateGaugeNeedle", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateGaugeNeedleRequestWithBody(c.Server, accountId, projectId, contentType, body)
+	}, "CreateGaugeNeedle", reqEditors...)
 
 }
 
 func (c *Client) CreateGaugeNeedle(ctx context.Context, accountId string, projectId int64, body CreateGaugeNeedleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateGaugeNeedleRequest(c.Server, accountId, projectId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateGaugeNeedle", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateGaugeNeedleRequest(c.Server, accountId, projectId, body)
+	}, "CreateGaugeNeedle", reqEditors...)
 
 }
 
@@ -14090,31 +13801,17 @@ func (c *Client) ListQuestions(ctx context.Context, accountId string, questionna
 
 func (c *Client) CreateQuestionWithBody(ctx context.Context, accountId string, questionnaireId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateQuestionRequestWithBody(c.Server, accountId, questionnaireId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateQuestion", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateQuestionRequestWithBody(c.Server, accountId, questionnaireId, contentType, body)
+	}, "CreateQuestion", reqEditors...)
 
 }
 
 func (c *Client) CreateQuestion(ctx context.Context, accountId string, questionnaireId int64, body CreateQuestionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateQuestionRequest(c.Server, accountId, questionnaireId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateQuestion", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateQuestionRequest(c.Server, accountId, questionnaireId, body)
+	}, "CreateQuestion", reqEditors...)
 
 }
 
@@ -14160,31 +13857,17 @@ func (c *Client) ListAnswers(ctx context.Context, accountId string, questionId i
 
 func (c *Client) CreateAnswerWithBody(ctx context.Context, accountId string, questionId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateAnswerRequestWithBody(c.Server, accountId, questionId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateAnswer", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateAnswerRequestWithBody(c.Server, accountId, questionId, contentType, body)
+	}, "CreateAnswer", reqEditors...)
 
 }
 
 func (c *Client) CreateAnswer(ctx context.Context, accountId string, questionId int64, body CreateAnswerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateAnswerRequest(c.Server, accountId, questionId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateAnswer", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateAnswerRequest(c.Server, accountId, questionId, body)
+	}, "CreateAnswer", reqEditors...)
 
 }
 
@@ -14260,16 +13943,9 @@ func (c *Client) UnpinMessage(ctx context.Context, accountId string, messageId i
 
 func (c *Client) PinMessage(ctx context.Context, accountId string, messageId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewPinMessageRequest(c.Server, accountId, messageId)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "PinMessage", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewPinMessageRequest(c.Server, accountId, messageId)
+	}, "PinMessage", reqEditors...)
 
 }
 
@@ -14327,31 +14003,17 @@ func (c *Client) ListRecordingBoosts(ctx context.Context, accountId string, reco
 
 func (c *Client) CreateRecordingBoostWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateRecordingBoostRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateRecordingBoost", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateRecordingBoostRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "CreateRecordingBoost", reqEditors...)
 
 }
 
 func (c *Client) CreateRecordingBoost(ctx context.Context, accountId string, recordingId int64, body CreateRecordingBoostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateRecordingBoostRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateRecordingBoost", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateRecordingBoostRequest(c.Server, accountId, recordingId, body)
+	}, "CreateRecordingBoost", reqEditors...)
 
 }
 
@@ -14425,31 +14087,17 @@ func (c *Client) ListComments(ctx context.Context, accountId string, recordingId
 
 func (c *Client) CreateCommentWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCommentRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateComment", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCommentRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "CreateComment", reqEditors...)
 
 }
 
 func (c *Client) CreateComment(ctx context.Context, accountId string, recordingId int64, body CreateCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateCommentRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateComment", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateCommentRequest(c.Server, accountId, recordingId, body)
+	}, "CreateComment", reqEditors...)
 
 }
 
@@ -14457,31 +14105,17 @@ func (c *Client) CreateComment(ctx context.Context, accountId string, recordingI
 
 func (c *Client) CopyRecordingWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCopyRecordingRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CopyRecording", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCopyRecordingRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "CopyRecording", reqEditors...)
 
 }
 
 func (c *Client) CopyRecording(ctx context.Context, accountId string, recordingId int64, body CopyRecordingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCopyRecordingRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CopyRecording", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCopyRecordingRequest(c.Server, accountId, recordingId, body)
+	}, "CopyRecording", reqEditors...)
 
 }
 
@@ -14509,31 +14143,17 @@ func (c *Client) ListEventBoosts(ctx context.Context, accountId string, recordin
 
 func (c *Client) CreateEventBoostWithBody(ctx context.Context, accountId string, recordingId int64, eventId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateEventBoostRequestWithBody(c.Server, accountId, recordingId, eventId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateEventBoost", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateEventBoostRequestWithBody(c.Server, accountId, recordingId, eventId, contentType, body)
+	}, "CreateEventBoost", reqEditors...)
 
 }
 
 func (c *Client) CreateEventBoost(ctx context.Context, accountId string, recordingId int64, eventId int64, body CreateEventBoostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateEventBoostRequest(c.Server, accountId, recordingId, eventId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateEventBoost", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateEventBoostRequest(c.Server, accountId, recordingId, eventId, body)
+	}, "CreateEventBoost", reqEditors...)
 
 }
 
@@ -14541,31 +14161,17 @@ func (c *Client) CreateEventBoost(ctx context.Context, accountId string, recordi
 
 func (c *Client) MoveRecordingToVaultWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveRecordingToVaultRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveRecordingToVault", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveRecordingToVaultRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "MoveRecordingToVault", reqEditors...)
 
 }
 
 func (c *Client) MoveRecordingToVault(ctx context.Context, accountId string, recordingId int64, body MoveRecordingToVaultJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveRecordingToVaultRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveRecordingToVault", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveRecordingToVaultRequest(c.Server, accountId, recordingId, body)
+	}, "MoveRecordingToVault", reqEditors...)
 
 }
 
@@ -14573,31 +14179,17 @@ func (c *Client) MoveRecordingToVault(ctx context.Context, accountId string, rec
 
 func (c *Client) MoveRecordingWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveRecordingRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveRecording", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveRecordingRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "MoveRecording", reqEditors...)
 
 }
 
 func (c *Client) MoveRecording(ctx context.Context, accountId string, recordingId int64, body MoveRecordingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewMoveRecordingRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "MoveRecording", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewMoveRecordingRequest(c.Server, accountId, recordingId, body)
+	}, "MoveRecording", reqEditors...)
 
 }
 
@@ -14713,31 +14305,17 @@ func (c *Client) ListSubtasks(ctx context.Context, accountId string, recordingId
 
 func (c *Client) CreateSubtaskWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateSubtaskRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateSubtask", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateSubtaskRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "CreateSubtask", reqEditors...)
 
 }
 
 func (c *Client) CreateSubtask(ctx context.Context, accountId string, recordingId int64, body CreateSubtaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateSubtaskRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateSubtask", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateSubtaskRequest(c.Server, accountId, recordingId, body)
+	}, "CreateSubtask", reqEditors...)
 
 }
 
@@ -14755,31 +14333,17 @@ func (c *Client) GetRecordingTimesheet(ctx context.Context, accountId string, re
 
 func (c *Client) CreateTimesheetEntryWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTimesheetEntryRequestWithBody(c.Server, accountId, recordingId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTimesheetEntry", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTimesheetEntryRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	}, "CreateTimesheetEntry", reqEditors...)
 
 }
 
 func (c *Client) CreateTimesheetEntry(ctx context.Context, accountId string, recordingId int64, body CreateTimesheetEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTimesheetEntryRequest(c.Server, accountId, recordingId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTimesheetEntry", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTimesheetEntryRequest(c.Server, accountId, recordingId, body)
+	}, "CreateTimesheetEntry", reqEditors...)
 
 }
 
@@ -14797,16 +14361,9 @@ func (c *Client) DisableTool(ctx context.Context, accountId string, toolId int64
 
 func (c *Client) EnableTool(ctx context.Context, accountId string, toolId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewEnableToolRequest(c.Server, accountId, toolId)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "EnableTool", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewEnableToolRequest(c.Server, accountId, toolId)
+	}, "EnableTool", reqEditors...)
 
 }
 
@@ -14988,31 +14545,17 @@ func (c *Client) ListScheduleEntries(ctx context.Context, accountId string, sche
 
 func (c *Client) CreateScheduleEntryWithBody(ctx context.Context, accountId string, scheduleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateScheduleEntryRequestWithBody(c.Server, accountId, scheduleId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateScheduleEntry", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateScheduleEntryRequestWithBody(c.Server, accountId, scheduleId, contentType, body)
+	}, "CreateScheduleEntry", reqEditors...)
 
 }
 
 func (c *Client) CreateScheduleEntry(ctx context.Context, accountId string, scheduleId int64, body CreateScheduleEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateScheduleEntryRequest(c.Server, accountId, scheduleId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateScheduleEntry", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateScheduleEntryRequest(c.Server, accountId, scheduleId, body)
+	}, "CreateScheduleEntry", reqEditors...)
 
 }
 
@@ -15050,31 +14593,17 @@ func (c *Client) ListFolders(ctx context.Context, accountId string, reqEditors .
 
 func (c *Client) CreateFolderWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateFolderRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateFolder", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateFolderRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateFolder", reqEditors...)
 
 }
 
 func (c *Client) CreateFolder(ctx context.Context, accountId string, body CreateFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateFolderRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateFolder", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateFolderRequest(c.Server, accountId, body)
+	}, "CreateFolder", reqEditors...)
 
 }
 
@@ -15206,31 +14735,17 @@ func (c *Client) GetTemplateLibraryCardTables(ctx context.Context, accountId str
 
 func (c *Client) CreateTemplateLibraryCardTableWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateLibraryCardTableRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplateLibraryCardTable", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateLibraryCardTableRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateTemplateLibraryCardTable", reqEditors...)
 
 }
 
 func (c *Client) CreateTemplateLibraryCardTable(ctx context.Context, accountId string, body CreateTemplateLibraryCardTableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateLibraryCardTableRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplateLibraryCardTable", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateLibraryCardTableRequest(c.Server, accountId, body)
+	}, "CreateTemplateLibraryCardTable", reqEditors...)
 
 }
 
@@ -15238,31 +14753,17 @@ func (c *Client) CreateTemplateLibraryCardTable(ctx context.Context, accountId s
 
 func (c *Client) CreateTemplateLibraryCopyWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateLibraryCopyRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplateLibraryCopy", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateLibraryCopyRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateTemplateLibraryCopy", reqEditors...)
 
 }
 
 func (c *Client) CreateTemplateLibraryCopy(ctx context.Context, accountId string, body CreateTemplateLibraryCopyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateLibraryCopyRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplateLibraryCopy", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateLibraryCopyRequest(c.Server, accountId, body)
+	}, "CreateTemplateLibraryCopy", reqEditors...)
 
 }
 
@@ -15290,31 +14791,17 @@ func (c *Client) GetTemplateLibraryTodolists(ctx context.Context, accountId stri
 
 func (c *Client) CreateTemplateLibraryTodolistWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateLibraryTodolistRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplateLibraryTodolist", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateLibraryTodolistRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateTemplateLibraryTodolist", reqEditors...)
 
 }
 
 func (c *Client) CreateTemplateLibraryTodolist(ctx context.Context, accountId string, body CreateTemplateLibraryTodolistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateLibraryTodolistRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplateLibraryTodolist", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateLibraryTodolistRequest(c.Server, accountId, body)
+	}, "CreateTemplateLibraryTodolist", reqEditors...)
 
 }
 
@@ -15332,31 +14819,17 @@ func (c *Client) ListTemplates(ctx context.Context, accountId string, params *Li
 
 func (c *Client) CreateTemplateWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateRequestWithBody(c.Server, accountId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplate", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateRequestWithBody(c.Server, accountId, contentType, body)
+	}, "CreateTemplate", reqEditors...)
 
 }
 
 func (c *Client) CreateTemplate(ctx context.Context, accountId string, body CreateTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTemplateRequest(c.Server, accountId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTemplate", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTemplateRequest(c.Server, accountId, body)
+	}, "CreateTemplate", reqEditors...)
 
 }
 
@@ -15402,31 +14875,17 @@ func (c *Client) UpdateTemplate(ctx context.Context, accountId string, templateI
 
 func (c *Client) CreateProjectFromTemplateWithBody(ctx context.Context, accountId string, templateId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateProjectFromTemplateRequestWithBody(c.Server, accountId, templateId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateProjectFromTemplate", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateProjectFromTemplateRequestWithBody(c.Server, accountId, templateId, contentType, body)
+	}, "CreateProjectFromTemplate", reqEditors...)
 
 }
 
 func (c *Client) CreateProjectFromTemplate(ctx context.Context, accountId string, templateId int64, body CreateProjectFromTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateProjectFromTemplateRequest(c.Server, accountId, templateId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateProjectFromTemplate", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateProjectFromTemplateRequest(c.Server, accountId, templateId, body)
+	}, "CreateProjectFromTemplate", reqEditors...)
 
 }
 
@@ -15538,31 +14997,17 @@ func (c *Client) ListTodolistGroups(ctx context.Context, accountId string, todol
 
 func (c *Client) CreateTodolistGroupWithBody(ctx context.Context, accountId string, todolistId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodolistGroupRequestWithBody(c.Server, accountId, todolistId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodolistGroup", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodolistGroupRequestWithBody(c.Server, accountId, todolistId, contentType, body)
+	}, "CreateTodolistGroup", reqEditors...)
 
 }
 
 func (c *Client) CreateTodolistGroup(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodolistGroupRequest(c.Server, accountId, todolistId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodolistGroup", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodolistGroupRequest(c.Server, accountId, todolistId, body)
+	}, "CreateTodolistGroup", reqEditors...)
 
 }
 
@@ -15590,31 +15035,17 @@ func (c *Client) ListTodos(ctx context.Context, accountId string, todolistId int
 
 func (c *Client) CreateTodoWithBody(ctx context.Context, accountId string, todolistId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodoRequestWithBody(c.Server, accountId, todolistId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodo", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodoRequestWithBody(c.Server, accountId, todolistId, contentType, body)
+	}, "CreateTodo", reqEditors...)
 
 }
 
 func (c *Client) CreateTodo(ctx context.Context, accountId string, todolistId int64, body CreateTodoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodoRequest(c.Server, accountId, todolistId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodo", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodoRequest(c.Server, accountId, todolistId, body)
+	}, "CreateTodo", reqEditors...)
 
 }
 
@@ -15804,31 +15235,17 @@ func (c *Client) ListHillChartVersions(ctx context.Context, accountId string, to
 
 func (c *Client) CreateHillChartVersionWithBody(ctx context.Context, accountId string, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateHillChartVersionRequestWithBody(c.Server, accountId, todosetId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateHillChartVersion", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateHillChartVersionRequestWithBody(c.Server, accountId, todosetId, contentType, body)
+	}, "CreateHillChartVersion", reqEditors...)
 
 }
 
 func (c *Client) CreateHillChartVersion(ctx context.Context, accountId string, todosetId int64, body CreateHillChartVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateHillChartVersionRequest(c.Server, accountId, todosetId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateHillChartVersion", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateHillChartVersionRequest(c.Server, accountId, todosetId, body)
+	}, "CreateHillChartVersion", reqEditors...)
 
 }
 
@@ -15856,31 +15273,17 @@ func (c *Client) ListTodolists(ctx context.Context, accountId string, todosetId 
 
 func (c *Client) CreateTodolistWithBody(ctx context.Context, accountId string, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodolistRequestWithBody(c.Server, accountId, todosetId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodolist", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodolistRequestWithBody(c.Server, accountId, todosetId, contentType, body)
+	}, "CreateTodolist", reqEditors...)
 
 }
 
 func (c *Client) CreateTodolist(ctx context.Context, accountId string, todosetId int64, body CreateTodolistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateTodolistRequest(c.Server, accountId, todosetId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateTodolist", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateTodolistRequest(c.Server, accountId, todosetId, body)
+	}, "CreateTodolist", reqEditors...)
 
 }
 
@@ -15926,31 +15329,17 @@ func (c *Client) ListUploadVersions(ctx context.Context, accountId string, uploa
 
 func (c *Client) CreateUploadVersionWithBody(ctx context.Context, accountId string, uploadId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateUploadVersionRequestWithBody(c.Server, accountId, uploadId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateUploadVersion", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateUploadVersionRequestWithBody(c.Server, accountId, uploadId, contentType, body)
+	}, "CreateUploadVersion", reqEditors...)
 
 }
 
 func (c *Client) CreateUploadVersion(ctx context.Context, accountId string, uploadId int64, body CreateUploadVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateUploadVersionRequest(c.Server, accountId, uploadId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateUploadVersion", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateUploadVersionRequest(c.Server, accountId, uploadId, body)
+	}, "CreateUploadVersion", reqEditors...)
 
 }
 
@@ -15996,31 +15385,17 @@ func (c *Client) ListDocuments(ctx context.Context, accountId string, vaultId in
 
 func (c *Client) CreateDocumentWithBody(ctx context.Context, accountId string, vaultId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDocumentRequestWithBody(c.Server, accountId, vaultId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDocument", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDocumentRequestWithBody(c.Server, accountId, vaultId, contentType, body)
+	}, "CreateDocument", reqEditors...)
 
 }
 
 func (c *Client) CreateDocument(ctx context.Context, accountId string, vaultId int64, body CreateDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateDocumentRequest(c.Server, accountId, vaultId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateDocument", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateDocumentRequest(c.Server, accountId, vaultId, body)
+	}, "CreateDocument", reqEditors...)
 
 }
 
@@ -16038,31 +15413,17 @@ func (c *Client) ListUploads(ctx context.Context, accountId string, vaultId int6
 
 func (c *Client) CreateUploadWithBody(ctx context.Context, accountId string, vaultId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateUploadRequestWithBody(c.Server, accountId, vaultId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateUpload", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateUploadRequestWithBody(c.Server, accountId, vaultId, contentType, body)
+	}, "CreateUpload", reqEditors...)
 
 }
 
 func (c *Client) CreateUpload(ctx context.Context, accountId string, vaultId int64, body CreateUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateUploadRequest(c.Server, accountId, vaultId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateUpload", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateUploadRequest(c.Server, accountId, vaultId, body)
+	}, "CreateUpload", reqEditors...)
 
 }
 
@@ -16080,31 +15441,17 @@ func (c *Client) ListVaults(ctx context.Context, accountId string, vaultId int64
 
 func (c *Client) CreateVaultWithBody(ctx context.Context, accountId string, vaultId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateVaultRequestWithBody(c.Server, accountId, vaultId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateVault", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateVaultRequestWithBody(c.Server, accountId, vaultId, contentType, body)
+	}, "CreateVault", reqEditors...)
 
 }
 
 func (c *Client) CreateVault(ctx context.Context, accountId string, vaultId int64, body CreateVaultJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
-	req, err := NewCreateVaultRequest(c.Server, accountId, vaultId, body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = withOperation(ctx, "CreateVault", false)
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	return c.doGatedPost(ctx, func() (*http.Request, error) {
+		return NewCreateVaultRequest(c.Server, accountId, vaultId, body)
+	}, "CreateVault", reqEditors...)
 
 }
 
@@ -34902,6 +34249,15 @@ type operationContextKey struct{}
 type operationContext struct {
 	id         string
 	idempotent bool
+}
+
+type singleAttemptKey struct{}
+
+// WithSingleAttempt returns a copy of ctx under which a generated call is
+// sent once, whatever its operation's retry policy: the one request the
+// caller asked for, not a retry loop.
+func WithSingleAttempt(ctx context.Context) context.Context {
+	return context.WithValue(ctx, singleAttemptKey{}, true)
 }
 
 func withOperation(ctx context.Context, operationId string, idempotent bool) context.Context {

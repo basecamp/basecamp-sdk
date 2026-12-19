@@ -49,6 +49,16 @@ class RawBodyEmissionTest {
     }
 
     @Test
+    fun createAttachmentNamesItsOperation() {
+        // The name is what keys the POST (SPEC §13 "Idempotency Keys") and
+        // finds its retry policy, on the default path as on every other.
+        assertTrue(
+            "httpPostBinary(\"/attachments.json\" + qs, data, contentType, operationName = info.operation)" in attachments,
+            attachments,
+        )
+    }
+
+    @Test
     fun uploadDirectUploadPutsItsBytes() {
         assertTrue(
             "httpPutBinary(\"/attachments/direct_uploads/${'$'}{pathSegment(attachableSgid)}.json\", data, contentType, operationName = info.operation)" in attachments,

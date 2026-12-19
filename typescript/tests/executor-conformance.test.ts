@@ -17,11 +17,11 @@ beforeEach(() => {
 const base = defaultExecutor({ accessToken: "tok" });
 
 describe("runExecutorConformance", () => {
-  it("the default executor passes all fourteen cases", async () => {
+  it("the default executor passes all fifteen cases", async () => {
     const report = await runExecutorConformance(base);
     expect(report.cases.map((c) => c.name)).toEqual([...EXECUTOR_CONFORMANCE_CASES]);
     expect(report.cases.filter((c) => !c.passed)).toEqual([]);
-    expect(report.passed).toHaveLength(14);
+    expect(report.passed).toHaveLength(15);
   }, 60_000);
 
   it("runs the cases in order, the three redirect and store cases among them", () => {
@@ -38,6 +38,7 @@ describe("runExecutorConformance", () => {
       "cancellation",
       "page-walk-tag",
       "page-walk-staging",
+      "read-your-writes",
       "late-304",
       "errors-pass-through",
     ]);
@@ -298,8 +299,8 @@ describe("runExecutorConformance", () => {
     const WALK_CASES = ["page-walk-tag", "page-walk-staging"] as const;
     const model = (options: WalkingStoreOptions = {}) => walkingStore((r) => sendUnfollowed(r), options).executor;
 
-    it("run after cancellation, before late-304 and errors-pass-through", () => {
-      expect(EXECUTOR_CONFORMANCE_CASES.slice(-5)).toEqual(["cancellation", "page-walk-tag", "page-walk-staging", "late-304", "errors-pass-through"]);
+    it("run after cancellation, before read-your-writes, late-304 and errors-pass-through", () => {
+      expect(EXECUTOR_CONFORMANCE_CASES.slice(-6)).toEqual(["cancellation", "page-walk-tag", "page-walk-staging", "read-your-writes", "late-304", "errors-pass-through"]);
     });
 
     it("a store that keeps tags and stages walks passes both", async () => {
@@ -910,3 +911,44 @@ function slowRetrying(inner: RequestExecutor) {
     settled: async () => { while (inFlight.size > 0) await Promise.all([...inFlight]); },
   };
 }
+
+describe("read-your-writes", () => {
+  /** An executor that stores every GET's 200 and answers cache-only reads from it, no-store and Freshness ignored. */
+  function storesEverything(): RequestExecutor {
+    const stored = new Map<string, { body: ArrayBuffer; headers: Headers }>();
+    return async (r) => {
+      if (r.method === "GET" && r.requestOptions?.values?.[CACHE_POLICY] === "cache-only") {
+        const hit = stored.get(r.url);
+        if (!hit) throw new CacheMissError();
+        return new Response(hit.body, { status: 200, headers: hit.headers });
+      }
+      const response = await base(r);
+      if (r.method === "GET" && response.ok) {
+        stored.set(r.url, { body: await response.clone().arrayBuffer(), headers: new Headers(response.headers) });
+      }
+      return response;
+    };
+  }
+
+  it("the default executor passes it", async () => {
+    const report = await runExecutorConformance(base, { only: ["read-your-writes"] });
+    expect(report.failed, report.cases[0]?.detail).toEqual([]);
+  });
+
+  it("an executor that stores the stale answer fails it by name", async () => {
+    const report = await runExecutorConformance(storesEverything(), { only: ["read-your-writes"] });
+    expect(report.failed).toEqual(["read-your-writes"]);
+    expect(report.cases[0]?.detail).toMatch(/stored an answer that said Freshness: stale/);
+  });
+
+  it("an executor that drops the SDK's Fresh-After fails it by name", async () => {
+    const dropping: RequestExecutor = async (r) => {
+      const headers = new Headers(r.headers);
+      headers.delete("Fresh-After");
+      return base({ ...r, headers });
+    };
+    const report = await runExecutorConformance(dropping, { only: ["read-your-writes"] });
+    expect(report.failed).toEqual(["read-your-writes"]);
+    expect(report.cases[0]?.detail).toMatch(/not v1\.conformance-ryw exactly once/);
+  });
+});

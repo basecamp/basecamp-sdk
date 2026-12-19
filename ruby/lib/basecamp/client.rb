@@ -80,6 +80,15 @@ module Basecamp
         faraday: faraday, executor: executor)
       @executor = executor
       @mutex = Mutex.new
+      # SPEC §13 "Probe on ambiguity": the one GetMyProfile a keyed create's
+      # ambiguous failure sends while support is unknown, through the
+      # generated method on the create's account. Never under an app
+      # executor, whose retries are its own.
+      unless executor
+        @http.idempotency_probe = lambda do |account_id|
+          for_account(account_id).people.my_profile(request_options: RequestOptions.new(freshness: :omit))
+        end
+      end
     end
 
     # Whether upload progress ({RequestBody} +on_progress+) is reported on
@@ -96,6 +105,16 @@ module Basecamp
     # @return [Boolean]
     def app_executor?
       !@executor.nil?
+    end
+
+    # The client's read-your-writes tokens (SPEC §13 "Read-Your-Writes
+    # Tokens"), shared by every {AccountClient} it hands out: +tokens+ (the
+    # live ones, oldest first), +absorb(token)+ (one received elsewhere) and
+    # +clear+. For traffic the SDK does not send; the SDK's own reads and
+    # writes use it by themselves.
+    # @return [FreshAfterJar]
+    def fresh_after
+      @http.fresh_after
     end
 
     # Returns an AccountClient bound to the specified Basecamp account.
@@ -208,6 +227,11 @@ module Basecamp
     # @return [Boolean] see {Client#supports_upload_progress?}
     def supports_upload_progress?
       @parent.supports_upload_progress?
+    end
+
+    # @return [FreshAfterJar] the parent Client's jar; see {Client#fresh_after}
+    def fresh_after
+      @parent.fresh_after
     end
 
     # @api private

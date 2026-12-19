@@ -440,3 +440,46 @@ extension PublicAPIConsumer {
             refused.map { "\($0.entry) \($0.reason) \($0.description)" })
     }
 }
+
+// MARK: - Read-your-writes and idempotency keys (SPEC §13)
+
+extension PublicAPIConsumer {
+    /// A read that must reflect the app's own writes, as an app writes it:
+    /// `require` under the SDK's key, the not-confirmed failure caught by its
+    /// own type (BasecampError stays closed), and the jar handle for a token
+    /// carried in from elsewhere.
+    public static func confirmedRead(_ client: BasecampClient, account: String, token: String?) async -> String {
+        if let token { try? client.freshAfter.absorb(token) }
+        let carried = client.freshAfter.tokens().joined(separator: ", ")
+        do {
+            let project = try await client.forAccount(account).projects.get(
+                projectId: 1, requestOptions: .init().with(FreshnessMode.Key.self, .require))
+            return project.name
+        } catch let error as NotConfirmedError {
+            let freshness: NotConfirmedError.Freshness = error.freshness
+            switch freshness {
+            case .stale, .unknown: break
+            }
+            client.freshAfter.clear()
+            return "\(carried) \(freshness.rawValue) \(error.httpStatus) \(error.isRetryable) \(error.localizedDescription)"
+        } catch {
+            let mode: FreshnessMode = .omit
+            _ = (mode == .automatic, FreshnessMode.require)
+            return "\(error)"
+        }
+    }
+
+    /// A create the app persisted a key for, resent with that key; a refusal
+    /// whose outcome is unknown comes back as its own type, with the key.
+    public static func keyedCreate(_ client: BasecampClient, account: String, key: String) async throws -> String? {
+        do {
+            _ = try await client.forAccount(account).projects.create(
+                req: CreateProjectRequest(name: "x"),
+                requestOptions: RequestOptions(headers: ["Idempotency-Key": key]))
+            return nil
+        } catch let error as OutcomeUnknownError {
+            _ = OutcomeUnknownError(idempotencyKey: key, httpStatus: 410)
+            return "\(error.idempotencyKey) \(error.httpStatus) \(error.isRetryable) \(error.exitCode) \(error.code) \(error.hint) \(error.requestId ?? "")"
+        }
+    }
+}

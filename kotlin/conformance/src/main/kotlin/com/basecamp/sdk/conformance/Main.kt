@@ -132,6 +132,8 @@ private val KOTLIN_SKIPS: Map<String, String> = mapOf(
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
     "RecordingsCopyAndWait never resends a copy whose start answered 503" to
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
+    "A fresh tokened read is stored and revalidated" to
+        "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.",
 )
 
 
@@ -616,12 +618,43 @@ data class TestCase(
      * a leading `{origin}` standing for the mock server's origin.
      */
     val link: String? = null,
+    /**
+     * Calls made first, in order, on the same client (SPEC §19): what one call
+     * leaves on the client for the next — the read-your-writes jar, the
+     * operations confirmed to honour Idempotency-Key.
+     */
+    val priorCalls: List<PriorCall> = emptyList(),
 )
+
+@kotlinx.serialization.Serializable
+data class PriorCall(
+    val operation: String,
+    val method: String = "",
+    val path: String = "",
+    val pathParams: JsonObject? = null,
+    val queryParams: JsonObject? = null,
+    val requestBody: JsonObject? = null,
+    val requestOptions: RequestOptionsFixture? = null,
+) {
+    /** This call as a case of its own, for the case's dispatch arms. */
+    fun asCase(of: TestCase): TestCase = TestCase(
+        name = "${of.name} (prior $operation)",
+        operation = operation,
+        method = method,
+        path = path,
+        pathParams = pathParams,
+        queryParams = queryParams,
+        requestBody = requestBody,
+        requestOptions = requestOptions,
+    )
+}
 
 @kotlinx.serialization.Serializable
 data class RequestOptionsFixture(
     val headers: Map<String, String> = emptyMap(),
     val probe: String? = null,
+    /** The call's freshness mode (SPEC §13 "Read-Your-Writes Tokens"): automatic, require or omit. */
+    val freshness: String? = null,
 )
 
 /**
@@ -655,7 +688,14 @@ private fun requestOptionsOf(tc: TestCase): RequestOptions {
     requestOptionsForwarded = true
     val fixture = tc.requestOptions ?: return RequestOptions.Default
     val options = RequestOptions(headers = fixture.headers)
-    return fixture.probe?.let { options.with(PROBE_KEY, it) } ?: options
+    val probed = fixture.probe?.let { options.with(PROBE_KEY, it) } ?: options
+    return when (fixture.freshness) {
+        null -> probed
+        "automatic" -> probed.with(FreshnessMode.Key, FreshnessMode.Automatic)
+        "require" -> probed.with(FreshnessMode.Key, FreshnessMode.Require)
+        "omit" -> probed.with(FreshnessMode.Key, FreshnessMode.Omit)
+        else -> throw IllegalArgumentException("unknown requestOptions.freshness \"${fixture.freshness}\"")
+    }
 }
 
 @kotlinx.serialization.Serializable
@@ -671,6 +711,11 @@ data class ConfigOverrides(
     val developmentHttpHosts: List<String>? = null,
     /** Web origins the client takes links on (SPEC §24 "Web Origins"). */
     val webOrigins: List<String>? = null,
+    /**
+     * Turns on an SDK ETag store (SPEC §17). Kotlin has none, so it is read and
+     * ignored: a case using it holds for an SDK with no store.
+     */
+    val cacheEnabled: Boolean? = null,
 )
 
 @kotlinx.serialization.Serializable
@@ -693,6 +738,8 @@ data class Assertion(
     val index: Int? = null,
     /** requestBodyRaw: how `expected` spells the bytes, utf8 (default) or base64. */
     val encoding: String? = null,
+    /** requestHeaderSame: the second request to compare, indexed as [index] is. */
+    val otherIndex: Int? = null,
 )
 
 data class TestResult(
@@ -840,6 +887,14 @@ private fun runTest(tc: TestCase): TestResult {
 
     // Handle configOverrides.baseUrl for HTTPS enforcement tests
     var caughtException: BasecampException? = null
+    // A require read the server did not confirm fresh (SPEC §13): a type of
+    // its own, outside the sealed BasecampException, with the code not_confirmed.
+    var notConfirmed: NotConfirmedException? = null
+    // A keyed create the server refused with its outcome unknown (SPEC §13):
+    // also outside the sealed BasecampException, with the code outcome_unknown.
+    var outcomeUnknown: OutcomeUnknownException? = null
+    // The requests the case's prior calls made: the case's own start from here.
+    var priorRequests = 0
     var httpStatusCode: Int? = null
     var dispatchResult = DispatchResult()
 
@@ -887,6 +942,29 @@ private fun runTest(tc: TestCase): TestResult {
 
         val account = client.forAccount(TEST_ACCOUNT_ID)
 
+        // Prior calls (SPEC §19): same client, in order, before the case's own
+        // call. One that fails is a fixture error, not the case's verdict.
+        for (prior in tc.priorCalls) {
+            val priorCase = prior.asCase(tc)
+            requestOptionsForwarded = false
+            val failure = try {
+                runBlocking { dispatchOperation(priorCase, account) }
+                null
+            } catch (e: Exception) {
+                "${e::class.simpleName}: ${e.message}"
+            }
+            if (failure == null && prior.requestOptions != null && !requestOptionsForwarded) {
+                client.close()
+                return TestResult(false, "fixture error: prior ${prior.operation} declares requestOptions but its dispatch arm does not forward them")
+            }
+            if (failure != null) {
+                client.close()
+                return TestResult(false, "fixture error: prior ${prior.operation} failed: $failure")
+            }
+        }
+        priorRequests = requestCounter.get()
+        requestOptionsForwarded = false
+
         try {
             runBlocking {
                 dispatchResult = dispatchOperation(tc, account)
@@ -920,6 +998,14 @@ private fun runTest(tc: TestCase): TestResult {
                 dispatchFailed = true
                 httpStatusCode = e.httpStatus
             }
+        } catch (e: NotConfirmedException) {
+            notConfirmed = e
+            dispatchFailed = true
+            httpStatusCode = e.httpStatus
+        } catch (e: OutcomeUnknownException) {
+            outcomeUnknown = e
+            dispatchFailed = true
+            httpStatusCode = e.httpStatus
         } catch (e: MissingFieldException) {
             // Reached only by a decode the SDK's primitives do not own — the
             // wrapper-field decode a generated wrapped-list method runs after
@@ -973,11 +1059,12 @@ private fun runTest(tc: TestCase): TestResult {
     // queued response silently. When the fixture declares a method and
     // carries no explicit requestMethod assertions, the first request must
     // use the fixture method.
+    // The case's own first request, after any its prior calls made (SPEC §19).
     val fixtureMethod = tc.method.uppercase()
     if (fixtureMethod.isNotEmpty() && tc.assertions.none { it.type == "requestMethod" } &&
-        requestMethods.isNotEmpty() && requestMethods[0] != fixtureMethod
+        requestMethods.size > priorRequests && requestMethods[priorRequests] != fixtureMethod
     ) {
-        return TestResult(false, "Expected first request method $fixtureMethod, got ${requestMethods[0]}")
+        return TestResult(false, "Expected first request method $fixtureMethod, got ${requestMethods[priorRequests]}")
     }
 
     for (assertion in tc.assertions) {
@@ -1023,6 +1110,12 @@ private fun runTest(tc: TestCase): TestResult {
             }
 
             "noError" -> {
+                if (notConfirmed != null) {
+                    return TestResult(false, "Expected no error, got: ${notConfirmed.message}")
+                }
+                if (outcomeUnknown != null) {
+                    return TestResult(false, "Expected no error, got: ${outcomeUnknown.message}")
+                }
                 if (caughtException != null) {
                     return TestResult(false, "Expected no error, got: ${caughtException.message}")
                 }
@@ -1189,6 +1282,9 @@ private fun runTest(tc: TestCase): TestResult {
             "errorType" -> {
                 val expectedType = assertion.expected?.asString()
                     ?: return TestResult(false, "errorType assertion missing expected value")
+                if (outcomeUnknown != null) {
+                    return TestResult(false, "Expected error type \"$expectedType\", got the outcome-unknown error")
+                }
                 if (caughtException == null) {
                     return TestResult(false, "Expected error type \"$expectedType\", but got no error")
                 }
@@ -1242,10 +1338,17 @@ private fun runTest(tc: TestCase): TestResult {
                         "\"$expected\" is a composite identity, not a SPEC §6 code: assert it as errorType",
                     )
                 }
-                if (caughtException == null) {
+                if (notConfirmed != null) {
+                    if (notConfirmed.code != expected) {
+                        return TestResult(false, "Expected error code \"$expected\", got \"${notConfirmed.code}\"")
+                    }
+                } else if (outcomeUnknown != null) {
+                    if (outcomeUnknown.code != expected) {
+                        return TestResult(false, "Expected error code \"$expected\", got \"${outcomeUnknown.code}\"")
+                    }
+                } else if (caughtException == null) {
                     return TestResult(false, "Expected error code \"$expected\", but got no error")
-                }
-                if (caughtException.code != expected) {
+                } else if (caughtException.code != expected) {
                     return TestResult(false, "Expected error code \"$expected\", got \"${caughtException.code}\"")
                 }
             }
@@ -1263,6 +1366,21 @@ private fun runTest(tc: TestCase): TestResult {
 
             "errorField" -> {
                 val fieldPath = assertion.path
+                if (outcomeUnknown != null) {
+                    val actual: Any? = when (fieldPath) {
+                        "idempotencyKey" -> outcomeUnknown.idempotencyKey
+                        "httpStatus" -> outcomeUnknown.httpStatus
+                        "retryable" -> outcomeUnknown.retryable
+                        "code" -> outcomeUnknown.code
+                        "message" -> outcomeUnknown.message
+                        "requestId" -> outcomeUnknown.requestId
+                        "hint" -> outcomeUnknown.hint
+                        else -> return TestResult(false, "Unknown error field on the outcome-unknown error: $fieldPath")
+                    }
+                    val result = compareValues("error.$fieldPath", assertion.expected, actual)
+                    if (result != null) return result
+                    continue
+                }
                 if (caughtException == null) {
                     return TestResult(false, "Expected error field $fieldPath, but got no error")
                 }
@@ -1274,6 +1392,7 @@ private fun runTest(tc: TestCase): TestResult {
                     "requestId" -> caughtException.requestId
                     "retryAfter" -> caughtException.retryAfterSeconds
                     "hint" -> caughtException.hint
+                    "idempotencyKey" -> caughtException.idempotencyKey
                     "confirmationPeople.0.id" ->
                         (caughtException as? BasecampException.PeopleConfirmationRequired)?.people?.firstOrNull()?.id
                     else -> return TestResult(false, "Unknown error field: $fieldPath")
@@ -1306,6 +1425,17 @@ private fun runTest(tc: TestCase): TestResult {
                 if (!matches) {
                     return TestResult(false, "Expected header $headerName=\"$expected\", got \"$actual\"")
                 }
+            }
+
+            "requestHeaderSame" -> {
+                val label = "requestHeaderSame ${assertion.path}"
+                val expected = (assertion.expected as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+                    ?: return TestResult(false, "$label: expected must be a JSON boolean, got ${assertion.expected}")
+                val index = assertion.index ?: return TestResult(false, "$label: missing index")
+                val otherIndex = assertion.otherIndex ?: return TestResult(false, "$label: missing otherIndex")
+                checkRequestHeaderSame(
+                    requestHeadersList.map { it.getAll(assertion.path).orEmpty() }, assertion.path, index, otherIndex, expected,
+                )?.let { return TestResult(false, it) }
             }
 
             "headerPresent" -> {
@@ -1820,7 +1950,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "UpdateProject" -> {
             val projectId = tc.pathParams.longParam("projectId")
             val name = tc.requestBody.stringParam("name")
-            account.projects.update(projectId, UpdateProjectBody(name = name))
+            account.projects.update(projectId, UpdateProjectBody(name = name), requestOptions = requestOptionsOf(tc))
             DispatchResult()
         }
 
@@ -2172,7 +2302,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "CreateTodo" -> {
             val todolistId = tc.pathParams.longParam("todolistId")
             val content = tc.requestBody.stringParam("content")
-            account.todos.create(todolistId, CreateTodoBody(content = content))
+            account.todos.create(todolistId, CreateTodoBody(content = content), requestOptions = requestOptionsOf(tc))
             DispatchResult()
         }
 

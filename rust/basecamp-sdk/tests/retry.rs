@@ -282,7 +282,14 @@ async fn network_errors_retry_under_the_idempotency_gate() {
     assert_eq!(project.id, 12345);
     assert_eq!(script.sent_count(), 3);
 
-    let script = Scripted::new(vec![Answer::NetworkError]);
+    // A create's lost response, its origin's support unknown, sends one probe (SPEC §13); a
+    // probe answered without `Idempotency-Key-Honored` leaves the create sent once, its
+    // network error carrying its key and not retryable, since a blind resend could
+    // duplicate it.
+    let script = Scripted::new(vec![
+        Answer::NetworkError,
+        Answer::Status(200, vec![], "{}"),
+    ]);
     let request = CreateProjectRequestContent::new("x");
     let error = scripted_account(script.clone(), no_jitter())
         .projects()
@@ -290,8 +297,9 @@ async fn network_errors_retry_under_the_idempotency_gate() {
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::Network);
-    assert!(error.is_retryable());
-    assert_eq!(script.sent_count(), 1);
+    assert!(!error.is_retryable());
+    assert!(error.idempotency_key().is_some());
+    assert_eq!(script.sent_count(), 2);
 }
 
 #[tokio::test(start_paused = true)]

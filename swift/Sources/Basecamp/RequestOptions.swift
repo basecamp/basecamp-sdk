@@ -101,8 +101,11 @@ public struct RequestOptions: Sendable {
             && !headers.keys.contains { $0.caseInsensitiveCompare("Cache-Control") == .orderedSame }
             && values.keys.allSatisfy {
                 $0 == ObjectIdentifier(CachePolicy.Key.self) || $0 == ObjectIdentifier(PageWalk.Key.self)
+                    || $0 == ObjectIdentifier(FreshnessMode.Key.self)
             }
             && (self[CachePolicy.Key.self] ?? .default) == .default
+            // require can fail a read, and omit changes what it may see.
+            && (self[FreshnessMode.Key.self] ?? .automatic) == .automatic
     }
 
     /// Headers the SDK sets itself; a caller header naming one is refused.
@@ -149,6 +152,9 @@ public struct RequestOptions: Sendable {
                     hint: nil)
             }
         }
+        // SPEC §13 "Idempotency Keys": a key a server would ignore is refused
+        // on any request, so no caller believes a create keyed that was not.
+        try IdempotencyKey.validate(headers)
     }
 
     /// True when the caller sent its own validator (`If-None-Match` or

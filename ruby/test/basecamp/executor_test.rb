@@ -1140,7 +1140,7 @@ class ExecutorTest < Minitest::Test
     assert report.passed?, report.to_s
     assert_equal %w[
       sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
-      error-keeps-stored redirected-read-whole streaming-body cancellation late-304 errors-pass-through
+      error-keeps-stored redirected-read-whole streaming-body read-your-writes cancellation late-304 errors-pass-through
     ], report.results.map(&:name)
   end
 
@@ -1445,6 +1445,24 @@ class ExecutorTest < Minitest::Test
       "the cache-only reads before and after each 5xx came from the store"
     assert_equal 2, executor.store_answers(Basecamp::ExecutorConformance::DOWNLOAD_PATH),
       "reads 2 and 3 were the stored 302"
+  end
+
+  def test_an_executor_that_stores_a_stale_read_fails_read_your_writes
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(StoringExecutor.new(:keeps_what_the_origin_sent), cases: %w[read-your-writes])
+    end
+
+    assert_match(/the cache-only read after it gave .*, not cache_miss/, report["read-your-writes"].message.to_s)
+  end
+
+  def test_an_executor_that_drops_fresh_after_fails_read_your_writes
+    inner = default_executor
+    dropping = lambda do |request|
+      inner.call(request).then { |response| response.with(headers: response.headers.reject { |name, _| name.casecmp?("Fresh-After") }) }
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(dropping, cases: %w[read-your-writes]) }
+
+    assert_match(/the read reached the server with Fresh-After \[\]/, report["read-your-writes"].message.to_s)
   end
 
   def test_an_executor_that_stores_a_5xx_fails_error_keeps_stored

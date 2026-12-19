@@ -849,7 +849,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 if (op.bodyContentType == "octet-stream" && streamingBody) {
                     sb.appendLine("            httpPostBody($pathWithQuery, body, operationName = info.operation)")
                 } else if (op.bodyContentType == "octet-stream") {
-                    sb.appendLine("            httpPostBinary($pathWithQuery, data, contentType)")
+                    sb.appendLine("            httpPostBinary($pathWithQuery, data, contentType, operationName = info.operation)")
                 } else if (op.bodyContentType == "json" && op.bodyProperties.isNotEmpty()) {
                     sb.appendLine("            httpPost($pathWithQuery, json.encodeToString(${buildBodySerializer(op, partial)}), operationName = info.operation)")
                 } else {

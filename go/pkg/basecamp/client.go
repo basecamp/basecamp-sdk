@@ -100,6 +100,12 @@ type Client struct {
 	// every AccountClient this Client hands out.
 	campfireOnce sync.Once
 	campfireIdx  *campfireIndex
+
+	// jar holds the read-your-writes tokens this client's writes earned, and
+	// idempotency what the client knows of its API origin's support for
+	// Idempotency-Key (SPEC §13). Every AccountClient shares both.
+	jar         *FreshAfterJar
+	idempotency idempotencySupport
 }
 
 // campfires returns the Client's Campfire index, creating it on first use.
@@ -440,6 +446,7 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	}
 
 	c.credentials = &credentialNames{}
+	c.jar = newFreshAfterJar()
 
 	// Default to BearerAuth if no custom auth strategy was provided
 	if c.authStrategy == nil {
@@ -711,7 +718,11 @@ func (c *Client) initGeneratedClient() {
 			req.Header.Set("Accept", "application/json")
 			// Per-call request options (SPEC §13): after the SDK's headers, and
 			// before etagDoer, which steps aside for a caller If-None-Match.
+			// The read-your-writes tokens and the call's Idempotency-Key are
+			// the SDK's, set before the caller's headers so a caller's wins.
 			setCachePolicyHeader(req)
+			c.attachFreshAfter(req)
+			setIdempotencyKey(req)
 			setCallerHeaders(req, callerHdr)
 			prepareStreamBody(req)
 			return nil
@@ -751,7 +762,7 @@ func (c *Client) initGeneratedClient() {
 			retryCfg.BaseDelay = 0
 		}
 
-		var doer generated.HttpRequestDoer = &etagDoer{client: c, next: c.httpClient}
+		var doer generated.HttpRequestDoer = freshDoer{client: c, next: &etagDoer{client: c, next: c.httpClient}}
 		editor := authEditor
 		if c.executor != nil {
 			// SPEC §13 "Request Executor": one execute per call, no auth, no
@@ -765,6 +776,9 @@ func (c *Client) initGeneratedClient() {
 		gen, err := generated.NewClientWithResponses(serverURL,
 			generated.WithHTTPClient(doer),
 			generated.WithRetryConfig(retryCfg),
+			// SPEC §7 Gate 2: every create carries an Idempotency-Key, and
+			// retries while its origin honours keys.
+			generated.WithRetryGate(idempotencyGate{c: c}),
 			// The path probe runs first, so a probed request stops before
 			// authentication can fetch or refresh a token for it.
 			generated.WithRequestEditorFn(pathProbeEditor),
@@ -1155,6 +1169,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// SPEC §13 "Request Executor": no auth, no cache; one execute.
 		c.setDescriptiveHeaders(req)
 		setCachePolicyHeader(req)
+		c.attachFreshAfter(req)
 		setCallerHeaders(req, callerHdr)
 		resp, err = c.execute(req)
 		if err != nil {
@@ -1171,8 +1186,11 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		req.Header.Set("Accept", "application/json")
 
 		// Per-call request options (SPEC §13), before the cache looks at the
-		// request so a caller If-None-Match makes it step aside.
+		// request so a caller If-None-Match makes it step aside. The
+		// read-your-writes tokens are the SDK's: they come first, and the
+		// store does not step aside for them.
 		setCachePolicyHeader(req)
+		c.attachFreshAfter(req)
 		setCallerHeaders(req, callerHdr)
 
 		// Make cached GETs conditional (see conditionalGET). A cache-only
@@ -1181,6 +1199,9 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		if c.cache != nil && cachePolicyOf(req) == CachePolicyCacheOnly {
 			if !entry.answerable() {
 				return nil, errCacheMissStatus("", 0)
+			}
+			if err := requireFresh(req, http.StatusOK, entry.header()); err != nil {
+				return nil, err
 			}
 			return &Response{
 				Data:        entry.body,
@@ -1194,10 +1215,11 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		c.logger.Debug("http request", "method", method, "url", logURL(url), "attempt", attempt)
 
 		// Execute request (hooks are called in transport layer)
-		resp, err = c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+		resp, err = c.httpClient.Do(guardTransportReplay(req)) // #nosec G704 -- SDK HTTP client: URL is caller-configured
 		if err != nil {
 			return nil, ErrNetwork(err)
 		}
+		c.observeResponse(req, resp)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -1215,10 +1237,21 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		if entry != nil && validatorReached(resp) {
 			c.logger.Debug("cache hit", "status", 304)
 			// A 304 need not repeat Link or X-Total-Count (Cache.revalidated).
+			// One carrying Freshness: stale answers from the entry and stores
+			// nothing back (SPEC §17 step 2).
+			var headers http.Header
+			if freshnessOf(resp.Header) == "stale" {
+				headers = revalidatedHeaders(entry, resp.Header)
+			} else {
+				headers = c.cache.revalidatedAt(cacheKey, entry, resp.Header, responseRequestURL(resp))
+			}
+			if err := requireFresh(answeringRequest(req, resp), http.StatusOK, headers); err != nil {
+				return nil, err
+			}
 			return &Response{
 				Data:        entry.body,
 				StatusCode:  http.StatusOK,
-				Headers:     c.cache.revalidatedAt(cacheKey, entry, resp.Header, responseRequestURL(resp)),
+				Headers:     headers,
 				FromCache:   true,
 				answeredURL: responseRequestURL(resp),
 			}, nil
@@ -1242,12 +1275,16 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 			respBody = json.RawMessage("null")
 		}
 
-		// Cache GET responses with ETag
-		if method == "GET" && cacheKey != "" {
+		// Cache GET responses with ETag; never one the server marked stale
+		// (SPEC §17 step 3): the entry held stays.
+		if method == "GET" && cacheKey != "" && freshnessOf(resp.Header) != "stale" {
 			if etag := resp.Header.Get("ETag"); etag != "" {
 				_ = c.cache.put(cacheKey, storedResponse(resp, respBody)) // Ignore cache write errors
 				c.logger.Debug("cache stored", "etag", etag)
 			}
+		}
+		if err := requireFresh(answeringRequest(req, resp), resp.StatusCode, resp.Header); err != nil {
+			return nil, err
 		}
 
 		return &Response{

@@ -143,7 +143,15 @@ abstract class BaseService(
      * Executes a POST request with binary body data.
      */
     protected suspend fun httpPostBinary(path: String, data: ByteArray, contentType: String): HttpResponse =
-        http.requestBinaryWithRetry(HttpMethod.Post, accountUrl(path), data, contentType, requestOptions = currentRequestOptions(), operation = currentOperation())
+        httpPostBinary(path, data, contentType, operationName = null)
+
+    /**
+     * Executes a POST request with binary body data for [operationName], which
+     * names the operation for its retry policy and its `Idempotency-Key`
+     * (SPEC §13 "Idempotency Keys").
+     */
+    protected suspend fun httpPostBinary(path: String, data: ByteArray, contentType: String, operationName: String?): HttpResponse =
+        http.requestBinaryWithRetry(HttpMethod.Post, accountUrl(path), data, contentType, operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
 
     /**
      * Executes a POST request with a [RequestBody] — a file or stream sent as
@@ -1045,7 +1053,11 @@ abstract class BaseService(
             retryAfter = parseRetryAfter(response.headers["Retry-After"]),
             json = json,
             onlyIfCached = carriesOnlyIfCached(response.request.headers),
-        )
+        ).also {
+            // A keyed create's error names the key it sent (SPEC §13 "The key
+            // on an ambiguous failure"); the attribute is on no other request.
+            it.idempotencyKey = response.request.attributes.getOrNull(BasecampHttpClient.SENT_IDEMPOTENCY_KEY)
+        }
     }
 
     companion object {

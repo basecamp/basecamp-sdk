@@ -828,7 +828,7 @@ final class Late304ConformanceTests: XCTestCase {
 
     func testRunsSecondToLastBeforeErrorsPassThrough() {
         XCTAssertEqual(
-            ExecutorConformance.caseNames.suffix(3), ["page-walk-staging", "late-304", "errors-pass-through"])
+            ExecutorConformance.caseNames.suffix(4), ["page-walk-staging", "read-your-writes", "late-304", "errors-pass-through"])
     }
 
     func testAStoreThatRefreshesOnlyTheEntryIts304ValidatedPassesOutsideAWalkAndInAStagedOne() async {

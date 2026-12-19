@@ -2,6 +2,8 @@
 
 require "faraday"
 require "json"
+require "securerandom"
+require "set"
 require "time"
 require "timeout"
 require "uri"
@@ -254,11 +256,70 @@ module Basecamp
       @hooks = hooks || NoopHooks.new
       @faraday = build_faraday_client
       @signed_download = build_signed_download_client
+      @fresh_after = FreshAfterJar.new
+      @idempotency = Idempotency::Support.new
+      @idempotency_probe = nil
+      @idempotency_clock = -> { Time.now }
     end
 
     # @return [String] the configured base URL
     def base_url
       @config.base_url
+    end
+
+    # The read-your-writes jar this client's calls capture into and send
+    # from (SPEC §13 "Read-Your-Writes Tokens"); see {Client#fresh_after}.
+    # @return [FreshAfterJar]
+    attr_reader :fresh_after
+
+    # What this client knows about its API origin's handling of
+    # Idempotency-Key (SPEC §13 "Idempotency Keys"), shared by its account
+    # clients, held for its lifetime, never persisted.
+    # @api private
+    # @return [Idempotency::Support]
+    attr_reader :idempotency
+
+    # The probe a keyed create sends after an ambiguous failure while
+    # support is unknown: called with the account id, it makes one
+    # GetMyProfile through the generated method on this client. {Client}
+    # installs it; without one there is no probe.
+    # @api private
+    attr_writer :idempotency_probe
+
+    # The clock a minted key's time comes from (a callable answering a Time).
+    # @api private
+    attr_writer :idempotency_clock
+
+    # One call's read-your-writes and idempotency state, decided once when
+    # the call (one page of a walk) is built, before any retry or 401 replay:
+    # - headers: what the SDK adds after its own headers and before the
+    #   caller's (Fresh-After and its Cache-Control, a minted Idempotency-Key);
+    # - key: the Idempotency-Key a keyed create sends, the caller's or minted;
+    # - minted: the SDK minted that key (a refused one is resent without it);
+    # - probed: the call has sent its one probe. Nothing reaches a second
+    #   today (support never returns to unknown, and a create retries only
+    #   while honoured), so it states SPEC §13's "at most once per call"
+    #   rather than enforcing it;
+    # - probe: the call is the probe, which goes once and reads only support;
+    # - capture: false for a cache-only read, whose answer no origin gave,
+    #   for a request off the API origin, whose answer is not read, and for
+    #   the probe, which captures nothing but support;
+    # - observe: the call's answers say whether the origin honours keys (on
+    #   the API origin, not cache-only);
+    # - require: the freshness mode is :require on a read;
+    # - cache_only: the caller asked for only-if-cached.
+    # @api private
+    Call = Struct.new(:headers, :operation, :key, :minted, :probed, :probe, :capture, :observe,
+      :require, :cache_only, keyword_init: true) do
+      # The same call as the one request a refused minted key is resent as:
+      # no key, nothing to probe for.
+      def keyless
+        dup.tap do |call|
+          call.headers = headers.reject { |name, _| name.casecmp?("Idempotency-Key") }.freeze
+          call.key = nil
+          call.minted = false
+        end
+      end
     end
 
     # Performs a GET request.
@@ -388,8 +449,21 @@ module Basecamp
         execute_app(:post, url, raw_body: body, content_type: content_type, operation: operation, \
           operation_info: operation_info, request_options: request_options)
       else
-        single_request_raw(:post, url, body: body, content_type: content_type, attempt: 1, \
-          request_options: request_options)
+        call = begin_call(:post, url, operation: operation, request_options: request_options)
+        # A keyed create may retry (SPEC §13 "Idempotency Keys") when its
+        # body can be sent again; one that opens once (a pipe) goes once,
+        # and is never resent without its key either.
+        body = RequestBody.coerce(body) unless body.is_a?(String)
+        rereadable = body.is_a?(String) || body.rereadable?
+        with_idempotency_key(call, resendable: rereadable) do |sending|
+          if sending.key && rereadable
+            request_with_retry(:post, url, body: body, raw_content_type: content_type, operation: operation, \
+              request_options: request_options, call: sending)
+          else
+            single_request_raw(:post, url, body: body, content_type: content_type, attempt: 1, \
+              request_options: request_options, call: sending)
+          end
+        end
       end
     end
 
@@ -410,7 +484,8 @@ module Basecamp
           operation_info: operation_info, request_options: request_options)
       else
         single_request_raw(:put, url, body: body, content_type: content_type, attempt: 1, \
-          request_options: request_options)
+          request_options: request_options, call: begin_call(:put, url, operation: operation, \
+          request_options: request_options))
       end
     end
 
@@ -436,7 +511,8 @@ module Basecamp
       if @executor
         execute_app(:get, url, accept: nil, download: true, operation: "DownloadURL", operation_info: operation_info)
       else
-        request_with_retry(:get, url, retry_on: DOWNLOAD_RETRY_ON, accept: nil, download: true)
+        request_with_retry(:get, url, retry_on: DOWNLOAD_RETRY_ON, accept: nil, download: true, \
+          call: begin_call(:get, url))
       end
     end
 
@@ -536,10 +612,17 @@ module Basecamp
       options = nil if options.nil? || options.empty?
       download = request.operation_id == "DownloadURL"
       response = begin
+        if retrying_create?(request)
+          # The one non-GET this stack retries (SPEC §13 "Idempotency Keys"),
+          # with the key the request carries on every attempt.
+          json = request.body.nil? || (json_bytes?(request) && !request.body.on_progress)
+          request_with_retry(method, request.url, operation: request.operation_id, request_options: options, \
+            body: json ? request.body&.read_all : request.body, base_headers: request.headers, \
+            policy: executor_retry_policy(request), key: request.header("Idempotency-Key"))
         # A body with progress goes the streamed way even when it is JSON
         # bytes: progress is reported as the bytes go out, after the
         # request's guards, never up front by read_all.
-        if request.body.is_a?(RequestBody) && (!json_bytes?(request) || request.body.on_progress)
+        elsif request.body.is_a?(RequestBody) && (!json_bytes?(request) || request.body.on_progress)
           single_request_raw(method, request.url, body: request.body, content_type: nil, attempt: 1, \
             request_options: options, base_headers: request.headers)
         elsif method == :get && request.idempotent
@@ -554,8 +637,9 @@ module Basecamp
         end
       rescue Basecamp::Error => e
         # A mapped status is handed back as the response it was; anything
-        # else (a transport failure, a usage refusal) is the executor's error.
-        e.instance_variable_get(:@executor_response) || raise
+        # else (a transport failure, a usage refusal) is the executor's error,
+        # a keyed create's carrying its key as the default stack's does.
+        e.instance_variable_get(:@executor_response) || raise(default_executor_error(e, request))
       end
 
       response.is_a?(ExecutorResponse) ? response : \
@@ -1058,16 +1142,24 @@ module Basecamp
           operation_info: operation_info, request_options: request_options)
       end
 
+      call = begin_call(method, url, operation: operation, request_options: request_options)
       # Mutations don't retry on 429/5xx to avoid duplicating data. A mutation
       # declared naturally idempotent (CreateStreamTicket) should retry per its
-      # operation metadata instead; routing it here is tracked in #901.
-      if method == :get
-        request_with_retry(method, url, params: params, allow_cross_origin: allow_cross_origin, operation: operation, \
-          request_options: request_options)
-      else
-        single_request(method, url, params: params, body: body, attempt: 1, allow_cross_origin: allow_cross_origin, \
-          request_options: request_options)
+      # operation metadata instead; routing it here is tracked in #901. The one
+      # mutation that may retry is a keyed create (SPEC §7 Gate 2, §13): it
+      # runs the retry loop, which reads at each decision whether the origin
+      # honours keys, and every attempt carries the one key, so a resend
+      # cannot create twice. The probe is a GET sent once.
+      response = with_idempotency_key(call) do |sending|
+        if (method == :get && !sending.probe) || sending.key
+          request_with_retry(method, url, params: params, body: body, allow_cross_origin: allow_cross_origin, \
+            operation: operation, request_options: request_options, call: sending)
+        else
+          single_request(method, url, params: params, body: body, attempt: 1, \
+            allow_cross_origin: allow_cross_origin, request_options: request_options, call: sending)
+        end
       end
+      require_fresh!(call, response)
     end
 
     JSON_CONTENT_TYPE = %r{\Aapplication/(vnd\..+\+)?json\s*(;|\z)}i
@@ -1082,13 +1174,106 @@ module Basecamp
       %i[get head put delete].include?(method) || !Http.operation_metadata(operation)&.dig("idempotent").nil?
     end
 
+    # Whether a POST carries an Idempotency-Key (SPEC §13 "Idempotency
+    # Keys"): a generated operation Gate 2 does not already make retryable.
+    def keyed_operation?(method, operation)
+      method == :post && !Http.operation_metadata(operation).nil? && !idempotent_request?(method, operation)
+    end
+
+    # Builds a call's state (see {Call}) for a request to +url+. Run once per
+    # call (per page of a walk), outside the retry and 401 replay loops, so
+    # every attempt carries the same tokens and the same key.
+    def begin_call(method, url, operation: nil, request_options: nil)
+      options = request_options || RequestOptions::EMPTY
+      cache_only = Http.only_if_cached?(caller_header(options, "Cache-Control"))
+      read = %i[get head].include?(method)
+      # The probe (SPEC §13 "Probe on ambiguity") carries no Fresh-After and
+      # captures nothing but support.
+      probe = Idempotency.probing?
+      # SPEC §13 "Capture": only the API origin's answers are read for
+      # tokens, Freshness and support. This stack follows no redirect on an
+      # API request, so the request's URL is the hop's; the download's
+      # storage hop runs without a call and reads nothing.
+      on_origin = Security.same_origin?(url, @config.base_url)
+      headers = {}
+      # SPEC §13 "Attach": reads on the API origin, unless cache-only or omit.
+      # The SDK sets no Cache-Control of its own, so no-cache goes with the
+      # tokens; a caller's Fresh-After or Cache-Control replaces the SDK's.
+      outgoing = @fresh_after.outgoing \
+        if read && !cache_only && !probe && options.freshness != :omit && on_origin
+      if outgoing
+        headers["Fresh-After"] = outgoing
+        headers["Cache-Control"] = "no-cache"
+      end
+
+      # SPEC §13 "The key": the caller's, sent as given, or one minted here,
+      # once per call, outside the retry and 401 replay loops.
+      keyed = keyed_operation?(method, operation)
+      key = keyed ? caller_header(options, "Idempotency-Key") : nil
+      minted = keyed && key.nil?
+      key = headers["Idempotency-Key"] = Idempotency.mint(now: @idempotency_clock.call) if minted
+
+      Call.new(headers: headers.freeze, operation: operation, key: key,
+        minted: minted, probed: false, probe: probe, capture: !cache_only && on_origin && !probe,
+        observe: !cache_only && on_origin, require: read && !probe && options.freshness == :require,
+        cache_only: cache_only)
+    end
+
+    # A caller header's value, its name matched case-insensitively.
+    def caller_header(options, name)
+      options&.headers&.find { |key, _| key.casecmp?(name) }&.last
+    end
+
+    # What a response says back to the call that sent it, read before
+    # anything decodes or maps it, whatever its status: its Fresh-After into
+    # the jar, and whether the origin honours Idempotency-Key. revalidated: a 2xx an app
+    # executor's cache made of a 304, which withdraws no support.
+    def settle(call, headers, status, revalidated: false)
+      if call&.observe && headers.respond_to?(:each)
+        headers = Faraday::Utils::Headers.new.update(headers) unless headers.is_a?(Faraday::Utils::Headers)
+        @fresh_after.capture(headers["Fresh-After"]) if call.capture
+        @idempotency.observe(status, headers, revalidated: revalidated)
+      end
+    end
+
+    # The response headers of a Faraday status error, or nil for a transport
+    # failure that has none.
+    def settle_failure(call, failure)
+      settle(call, failure.response[:headers], failure.response[:status]) \
+        if call && failure.respond_to?(:response) && failure.response
+    end
+
+    # A 409 answering a keyed create whose first attempt is still running: it
+    # is retried like a 503, its Retry-After honoured (SPEC §13 "Retry"). Any
+    # other 409 stays final.
+    def in_progress?(error, key)
+      !key.nil? && error.http_status == 409 && error.instance_variable_get(:@body_code) == Idempotency::IN_PROGRESS
+    end
+
+    # SPEC §13 freshness mode require: a read that succeeded fails unless the
+    # server answered Freshness: fresh. A cache-only read, and one answered
+    # off the API origin, always fails (unknown): neither answer is the
+    # origin's to confirm. Run once the call's retries are done, so
+    # the read is never resent.
+    def require_fresh!(call, response)
+      if call&.require
+        freshness = call.capture ? response.headers["Freshness"] : nil
+        unless freshness == "fresh"
+          raise NotConfirmedError.new(freshness: freshness == "stale" ? freshness : "unknown",
+            http_status: response.status)
+        end
+      end
+      response
+    end
+
     # One call (one page of a walk) through the app's executor (SPEC §13
     # "Request Executor"): build the request, hand it over once, map what
     # comes back. No auth, no retry, no redirect policy; hooks fire once
-    # around the execute, with attempt 1.
+    # around the execute, with attempt 1. A keyed create's refused minted
+    # key is the one exception: the SDK hands the executor a second request,
+    # without the key (SPEC §13 "Refusals").
     def execute_app(method, url, params: {}, json_body: nil, raw_body: nil, content_type: nil,
       accept: "application/json", download: false, operation: nil, operation_info: nil, request_options: nil)
-      pair = RequestPair.new(@hooks)
       RequestOptions.check!(request_options)
       options = request_options || RequestOptions::EMPTY
       if options.configure
@@ -1103,18 +1288,40 @@ module Basecamp
         RequestBody.bytes(::JSON.generate(json_body), content_type: "application/json")
       end
 
+      call = begin_call(method, url, operation: operation, request_options: options)
+      response = with_idempotency_key(call, resendable: body.nil? || body.bytes? || body.rereadable?) do |sending|
+        execute_app_once(method, url, sending, params: params, body: body, accept: accept, download: download, \
+          operation: operation, operation_info: operation_info, options: options)
+      end
+      require_fresh!(call, response)
+    end
+
+    # One request through the app's executor, for {#execute_app}.
+    def execute_app_once(method, url, call, params:, body:, accept:, download:, operation:, operation_info:, options:)
+      pair = RequestPair.new(@hooks)
       headers = { "User-Agent" => USER_AGENT }
       headers["Accept"] = accept if accept
       headers["Content-Type"] = body.content_type if body&.content_type
-      headers.merge!(options.headers)
+      headers.merge!(call.headers)
+      # A plain Hash: a caller header replaces the SDK's of the same name in
+      # any case (Fresh-After, Cache-Control, Idempotency-Key), not beside it.
+      options.headers.each do |name, value|
+        headers.delete_if { |key, _| key.casecmp?(name) }
+        headers[name] = value
+      end
 
+      # A keyed create built while the origin honours keys is idempotent to
+      # the executor, and its policy is the operation's declared retry block
+      # (SPEC §13 "Idempotency Keys", §7 Gate 2).
+      honoured_create = !call.key.nil? && @idempotency.honoured?
+      idempotent = idempotent_request?(method, operation) || honoured_create
       request = ExecutorRequest.new(
         operation: operation_info, operation_id: operation, method: method.to_s.upcase,
         url: executor_url(url, params), headers: headers.freeze, body: body,
-        idempotent: idempotent_request?(method, operation),
+        idempotent: idempotent,
         retry_policy: RetryPolicy.for(operation, method: method.to_s.upcase,
-          idempotent: idempotent_request?(method, operation), cap: @config.max_retries,
-          base_delay: @config.base_delay),
+          idempotent: idempotent, cap: @config.max_retries,
+          base_delay: @config.base_delay, confirmed_create: honoured_create),
         request_options: options
       )
       info = RequestInfo.new(method: request.method, url: download ? Security.display_url(url) : url, attempt: 1)
@@ -1122,6 +1329,11 @@ module Basecamp
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       reply, error = call_executor(request, download: download)
+      # Read before the reply is mapped, whatever its status (SPEC §13
+      # "Capture"); a reply that is no response has nothing to read.
+      if !error && reply.respond_to?(:headers) && reply.headers.is_a?(Hash) && reply.respond_to?(:status)
+        settle(call, reply.headers, reply.status, revalidated: ExecutorResponse.not_modified?(reply))
+      end
       response, error = executor_reply(reply, url, request, download: download) unless error
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
       pair.on_request_end(info, RequestResult.new(
@@ -1231,6 +1443,27 @@ module Basecamp
       @faraday.build_exclusive_url(request.path, request.params, request.options.params_encoder).to_s
     end
 
+    # The error DefaultExecutor raises for a request: a keyed create's, as
+    # the default stack surfaces it (SPEC §13 "The key on an ambiguous
+    # failure"), with the key the request carries.
+    def default_executor_error(error, request)
+      key = request.header("Idempotency-Key")
+      keyed = request.method.to_s.casecmp?("POST") && keyed_operation?(:post, request.operation_id) && !key.nil?
+      keyed ? keyed_error(error, key) : error
+    end
+
+    # A create the client marked idempotent because it was built while the
+    # origin honours Idempotency-Key: a POST of a generated operation not
+    # declared idempotent, carrying a key, that may be retried. A POST
+    # declared idempotent, and every PUT and DELETE, stays single-attempt.
+    def retrying_create?(request)
+      body = request.body
+      request.method.to_s.casecmp?("POST") && request.idempotent && \
+        keyed_operation?(:post, request.operation_id) && !request.header("Idempotency-Key").nil? && \
+        executor_retry_policy(request).max_attempts > 1 && \
+        (body.nil? || (body.is_a?(RequestBody) && (body.bytes? || body.rereadable?)))
+    end
+
     # The policy the default executor applies to an executor request: its own,
     # or, for one built by hand without one, the operation's declared policy
     # (SPEC §13). A request outside any operation keeps the error taxonomy.
@@ -1240,8 +1473,16 @@ module Basecamp
           idempotent: request.idempotent, cap: @config.max_retries, base_delay: @config.base_delay))
     end
 
-    def request_with_retry(method, url, params: {}, allow_cross_origin: false, operation: nil, retry_on: nil,
-      accept: "application/json", download: false, request_options: nil, base_headers: nil, policy: nil)
+    # body: a keyed create's (SPEC §13 "Idempotency Keys"), sent on every
+    # attempt; JSON unless raw_content_type names a raw body's type. call: the
+    # call's state from {#begin_call}, whose headers ride every attempt and
+    # which every response settles; a keyed call's attempts are judged by
+    # {#keyed_retry?}. key: the Idempotency-Key the request carries, whose 409
+    # in progress is retried; defaults to the call's (DefaultExecutor passes
+    # the one its request carries, built retry-eligible).
+    def request_with_retry(method, url, params: {}, body: nil, raw_content_type: nil, allow_cross_origin: false,
+      operation: nil, retry_on: nil, accept: "application/json", download: false, request_options: nil,
+      base_headers: nil, policy: nil, call: nil, key: call&.key)
       op_retry = operation && Http.operation_retry(operation)
       # The cap is floored at one attempt on every path: whether a request
       # reaches the wire at all must not depend on whether the operation
@@ -1272,9 +1513,15 @@ module Basecamp
         stale_auth = nil
 
         begin
-          return single_request(method, url, params: params, body: nil, attempt: attempt,
+          # retry_count: 1 leaves the 401 replay to this loop, as
+          # refresh_replay: false does for single_request.
+          return single_request_raw(method, url, body: body, content_type: raw_content_type, attempt: attempt, \
+            request_options: request_options, base_headers: base_headers, retry_count: 1, call: call) \
+            if raw_content_type || body.is_a?(RequestBody)
+
+          return single_request(method, url, params: params, body: body, attempt: attempt,
             allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: false, download: download,
-            request_options: request_options, base_headers: base_headers)
+            request_options: request_options, base_headers: base_headers, call: call)
         rescue Basecamp::AuthError => e
           # SPEC §4: the refresh replay is a request on the wire, so it spends
           # an attempt from THIS budget rather than an uncounted one inside
@@ -1283,7 +1530,10 @@ module Basecamp
           #
           # The budget is checked BEFORE refresh so a rotation is never burned
           # on an attempt the loop has no room to make.
-          raise e if refreshed_once || e.http_status != 401 || attempt >= max_attempts
+          #
+          # A keyed create's replay is the mutation path's: one, uncounted,
+          # whatever the budget, as it was before keyed creates ran this loop.
+          raise e if refreshed_once || e.http_status != 401 || (attempt >= max_attempts && call&.key.nil?)
 
           stale_auth = e
         rescue Basecamp::RateLimitError, Basecamp::NetworkError, Basecamp::ApiError => e
@@ -1311,13 +1561,26 @@ module Basecamp
             raise stale_auth unless refreshed
 
             # No backoff: the token is fresh, and the server never asked us to
-            # wait. The replay still costs the attempt counted above.
+            # wait. The replay still costs the attempt counted above, except
+            # a keyed create's, which reuses its attempt's number.
+            attempt -= 1 if call&.key
             next
           end
         end
 
         if error
-          raise error unless retry_eligible?(error, op_retry, retry_on)
+          eligible = if call&.key.nil?
+            retry_eligible?(error, op_retry, retry_on) || in_progress?(error, key)
+          elsif stale_auth.nil?
+            # The create's own failure, not its token refresh's: probe once
+            # when it is ambiguous and support unknown, then judge it by
+            # what the client knows now.
+            probe_support(call, url) if probe?(call, error, resendable: attempt < max_attempts)
+            keyed_retry?(error, call.key, op_retry, retry_on)
+          else
+            false
+          end
+          raise error unless eligible
 
           last_error = error
 
@@ -1335,6 +1598,107 @@ module Basecamp
 
       noun = max_attempts == 1 ? "attempt" : "attempts"
       raise last_error || Basecamp::ApiError.new("Request failed after #{max_attempts} #{noun}")
+    end
+
+    # SPEC §7 Gate 2 for a keyed create, read at each retry decision: it is
+    # retry-eligible while the origin honours keys, and then retries its
+    # declared statuses, a network error, and a 409 in progress.
+    def keyed_retry?(error, key, op_retry, retry_on)
+      @idempotency.honoured? && \
+        (error.is_a?(Basecamp::NetworkError) || in_progress?(error, key) || retry_eligible?(error, op_retry, retry_on))
+    end
+
+    # SPEC §13 "Probe on ambiguity": a keyed create whose response is lost (a
+    # network error once the request may have been sent), while support is
+    # unknown, on a client with no app executor, probes once per call — and
+    # only when the call could still resend (resendable: attempts left under
+    # the cap; an honoured origin resends every network error). A status is
+    # an answer, never ambiguous: an honoured create retries only its retry
+    # block's statuses, so a 5xx sends no probe. A
+    # one-shot body never reaches here (it isn't retried), the client has no
+    # whole-call deadline, and a cancellation (Timeout.timeout, Thread#raise)
+    # unwinds past this as no StandardError, so each surfaces at once.
+    def probe?(call, error, resendable:)
+      resendable && !call.probed && !call.probe && @executor.nil? && !@idempotency_probe.nil? && @idempotency.unknown? && \
+        error.is_a?(Basecamp::NetworkError) && !error.instance_variable_get(:@unsent)
+    end
+
+    # Sends the probe: one GetMyProfile on the create's account, through the
+    # generated method and this stack, carrying no Fresh-After and none of
+    # the call's request options or key. Only what its response says about
+    # support counts; its body, status and any failure are discarded.
+    def probe_support(call, url)
+      call.probed = true
+      account = account_of(url)
+      begin
+        Idempotency.probing { @idempotency_probe.call(account) } if account
+      rescue StandardError
+        nil
+      end
+    end
+
+    # The account a request addresses: the first path segment after the
+    # API origin's own path, when it is a number.
+    def account_of(url)
+      base = URI.parse(@config.base_url).path.chomp("/")
+      path = URI.parse(url).path
+      segment = path.start_with?("#{base}/") ? path.delete_prefix("#{base}/").split("/").first : nil
+      segment if segment&.match?(/\A\d+\z/)
+    rescue URI::Error
+      nil
+    end
+
+    # Runs one call, and settles what a keyed create's failure means (SPEC
+    # §13 "Refusals", "The key on an ambiguous failure"): a 400
+    # idempotency_unsupported refusing the key the SDK minted is sent once
+    # more without it (resendable: the body can be sent again), a new
+    # request that is never retried; an outcome-unknown refusal is
+    # {OutcomeUnknownError}; any other error keeps its type and gains the
+    # key, and a network error is not retryable. Yields the call to send.
+    def with_idempotency_key(call, resendable: true)
+      response, error = begin
+        [ yield(call), nil ]
+      rescue Basecamp::Error => e
+        raise if call.key.nil?
+
+        [ nil, e ]
+      end
+
+      if error.nil?
+        response
+      elsif resendable && unsupported_refusal?(error, call)
+        yield call.keyless
+      else
+        raise keyed_error(error, call.key)
+      end
+    end
+
+    # Whether a keyed create's error is the refusal of the key the SDK
+    # minted: a 400 idempotency_unsupported. A caller's key fails as any 400.
+    def unsupported_refusal?(error, call)
+      call.minted && error.http_status == 400 && \
+        error.instance_variable_get(:@body_code) == Idempotency::UNSUPPORTED
+    end
+
+    # A keyed create's error as the caller sees it: an outcome-unknown
+    # refusal as {OutcomeUnknownError}, anything else as itself with the key.
+    def keyed_error(error, key)
+      code = error.instance_variable_get(:@body_code)
+      outcome_unknown = \
+        (error.http_status == 409 && [ Idempotency::OUTCOME_UNKNOWN, Idempotency::UNREPLAYABLE ].include?(code)) || \
+        (error.http_status == 410 && code == Idempotency::KEY_EXPIRED)
+      if outcome_unknown
+        OutcomeUnknownError.new(error.message, idempotency_key: key, http_status: error.http_status, \
+          hint: error.hint, request_id: error.request_id, retry_after: error.retry_after).tap do |unknown|
+          unknown.instance_variable_set(:@executor_response, error.instance_variable_get(:@executor_response))
+        end
+      else
+        error.instance_variable_set(:@idempotency_key, key) if error.idempotency_key.nil?
+        # A create's lost response is not safe to resend blind: only under
+        # this key, to a server that honours it, which the caller judges.
+        error.instance_variable_set(:@retryable, false) if error.is_a?(Basecamp::NetworkError)
+        error
+      end
     end
 
     # For a governed request — an operation's declared retry block, or an
@@ -1372,8 +1736,14 @@ module Basecamp
       operation && @operation_metadata[operation]
     end
 
+    # call: the call's state ({#begin_call}): its headers go after the SDK's
+    # own and before the caller's, and the response settles into it (SPEC §13
+    # "Read-Your-Writes Tokens", "Idempotency Keys"). Under DefaultExecutor
+    # there is none: the request's headers are already complete, and the
+    # client above the executor settles what it returns.
     def single_request(method, url, params:, body:, attempt:, retry_count: 0, allow_cross_origin: false,
-      accept: "application/json", refresh_replay: true, download: false, request_options: nil, base_headers: nil)
+      accept: "application/json", refresh_replay: true, download: false, request_options: nil, base_headers: nil,
+      call: nil)
       pair = RequestPair.new(@hooks)
       assert_credential_origin!(url, allow_cross_origin)
       # download: the SPEC §9 projection for a URL whose query can carry a
@@ -1388,11 +1758,13 @@ module Basecamp
       failure = nil
       result = begin
         headers = base_headers ? authenticated(base_headers) : request_headers(accept: accept, json_body: !body.nil?)
+        headers.merge!(call.headers) if call && base_headers.nil?
         response = @faraday.run_request(method, url, body, headers) do |req|
           req.params.merge!(params) if params.any?
           apply_request_options(req, request_options, merge_headers: base_headers.nil?)
         end
 
+        settle(call, response.headers, response.status)
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
         redirect = api_redirect(response, url, download: download)
         result = RequestResult.new(status_code: response.status, duration: duration, error: redirect)
@@ -1416,6 +1788,7 @@ module Basecamp
       if failure.nil?
         result
       else
+        settle_failure(call, failure)
         error = faraday_failure(failure, info: info, hooks: pair, start_time: start_time, download: download,
           refresh_on_401: refresh_replay)
         # 401 replay for callers that come here directly (mutations), which
@@ -1425,7 +1798,7 @@ module Basecamp
         if refresh_replay && retry_count < 1 && replay_after_refresh?(error)
           single_request(method, url, params: params, body: body, attempt: attempt, retry_count: retry_count + 1,
             allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: refresh_replay, download: download,
-            request_options: request_options, base_headers: base_headers)
+            request_options: request_options, base_headers: base_headers, call: call)
         else
           raise error, cause: error.cause
         end
@@ -1493,6 +1866,10 @@ module Basecamp
       else
         Basecamp::NetworkError.new(transport_failure_message(exception), cause: exception)
       end
+      # Read here, where the Faraday error still wraps the adapter's: a
+      # request that never left fails unambiguously (SPEC §13 "Probe on
+      # ambiguity"). The scrubbed cause keeps no wrapped exception.
+      error.instance_variable_set(:@unsent, Idempotency.unsent?(exception))
       hooks.on_request_end(info, RequestResult.new(duration: duration, error: error))
       error
     end
@@ -1565,8 +1942,9 @@ module Basecamp
       nil
     end
 
+    # call: as {#single_request}'s.
     def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil, base_headers: nil,
-      retry_count: 0)
+      retry_count: 0, call: nil)
       pair = RequestPair.new(@hooks)
       assert_credential_origin!(url, false)
       # Coerced once, so the replay after a refreshed 401 reopens the same body
@@ -1581,6 +1959,7 @@ module Basecamp
 
       result = begin
         headers = base_headers ? authenticated(base_headers) : request_headers.merge("Content-Type" => content_type)
+        headers.merge!(call.headers) if call && base_headers.nil?
         payload = body
         # An IO is framed as a stream too: handed to Net::HTTP bare, it has
         # neither Content-Length nor chunked framing and is refused.
@@ -1589,6 +1968,7 @@ module Basecamp
           apply_request_options(req, request_options, merge_headers: base_headers.nil?)
         end
 
+        settle(call, response.headers, response.status)
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
         redirect = api_redirect(response, url, download: false)
         result = RequestResult.new(status_code: response.status, duration: duration, error: redirect)
@@ -1620,6 +2000,7 @@ module Basecamp
         # token on, so its 401 is raised as answered, not as a usage error
         # from reopening it (SPEC section 18).
         replayable = retry_count < 1 && (!body.is_a?(RequestBody) || body.rereadable?)
+        settle_failure(call, failure)
         error = faraday_failure(failure, info: info, hooks: pair, start_time: start_time,
           refresh_on_401: replayable)
         # SPEC §4: the token handle_error just refreshed is used, once, as
@@ -1627,7 +2008,7 @@ module Basecamp
         # would spend a rotation for nothing.
         if replayable && replay_after_refresh?(error)
           single_request_raw(method, url, body: body, content_type: content_type, attempt: attempt,
-            request_options: request_options, base_headers: base_headers, retry_count: retry_count + 1)
+            request_options: request_options, base_headers: base_headers, retry_count: retry_count + 1, call: call)
         else
           raise error, cause: error.cause
         end
@@ -1827,6 +2208,9 @@ module Basecamp
       end
 
       err.instance_variable_set(:@request_id, request_id) if request_id
+      # The body's top-level code, which a keyed create's refusals are read
+      # by (SPEC §13 "Refusals").
+      err.instance_variable_set(:@body_code, Idempotency.error_code(body))
       # Every status carries a parsed Retry-After (SPEC §6), including the arms
       # whose error classes take no such argument.
       err.instance_variable_set(:@retry_after, retry_after) if retry_after && err.retry_after.nil?

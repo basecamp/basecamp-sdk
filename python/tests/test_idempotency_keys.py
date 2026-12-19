@@ -1,0 +1,805 @@
+"""Idempotency keys (SPEC section 13 "Idempotency Keys"): what the fixtures can't reach.
+
+idempotency_key.json runs one call at a time on the sync default stack. These
+cover the UUIDv7 layout against an injected clock, the 401 replay, support
+shared by account clients and not set from another origin, the probe's
+headers, the app executor (sync and async), and the async stack.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+
+import httpx
+import pytest
+import respx
+
+import basecamp
+from basecamp import (
+    AsyncClient,
+    AsyncDefaultExecutor,
+    Client,
+    Config,
+    DefaultExecutor,
+    ExecutorRequest,
+    ExecutorResponse,
+    ExecutorTimeout,
+    OutcomeUnknownError,
+    RequestBody,
+    RequestOptions,
+)
+from basecamp._consistency import mint_idempotency_key
+from basecamp.auth import StaticTokenProvider
+from basecamp.errors import (
+    ApiError,
+    BasecampError,
+    ErrorCode,
+    ExitCode,
+    NetworkError,
+    NotFoundError,
+    UsageError,
+    ValidationError,
+)
+
+BASE = "https://3.basecampapi.com"
+PROJECT = f"{BASE}/999/projects/12345.json"
+TODOS = f"{BASE}/999/todolists/67890/todos.json"
+PROFILE = f"{BASE}/999/my/profile.json"
+FOREIGN = "https://storage.example.net"
+PROJECT_BODY = {
+    "id": 12345,
+    "status": "active",
+    "created_at": "2025-01-01T00:00:00Z",
+    "updated_at": "2025-01-01T00:00:00Z",
+    "name": "P",
+    "url": PROJECT,
+    "app_url": "https://3.basecamp.com/999/projects/12345",
+}
+PROFILE_BODY = {
+    "id": 1,
+    "name": "Test User",
+    "created_at": "2025-01-01T00:00:00Z",
+    "updated_at": "2025-01-01T00:00:00Z",
+}
+TODO_BODY = {"id": 111, "content": "New todo"}
+V7 = re.compile(r'"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"')
+HONOURED = {"Idempotency-Key-Honored": "?1"}
+CALLER_KEY = '"00000000-0000-7000-8000-000000000001"'
+
+
+def config(**overrides) -> Config:
+    return Config(base_url=BASE, base_delay=0.001, max_jitter=0.0, **overrides)
+
+
+def client(**overrides) -> Client:
+    return Client(access_token="t", config=config(**overrides))
+
+
+def aclient(**overrides) -> AsyncClient:
+    return AsyncClient(access_token="t", config=config(**overrides))
+
+
+def created(headers=None) -> httpx.Response:
+    return httpx.Response(201, json=TODO_BODY, headers=headers or {})
+
+
+def project(headers=None, status=200) -> httpx.Response:
+    return httpx.Response(status, json=PROJECT_BODY, headers=headers or {})
+
+
+def refusal(status: int, code: str, headers=None) -> httpx.Response:
+    return httpx.Response(status, json={"error": "Idempotency refusal", "code": code}, headers=headers or {})
+
+
+def lost() -> httpx.ReadError:
+    """A response lost after the request was sent."""
+    return httpx.ReadError("connection reset after the request was sent")
+
+
+def keys(route) -> list[str | None]:
+    return [call.request.headers.get("idempotency-key") for call in route.calls]
+
+
+def honour(c) -> None:
+    """Makes the client's origin honoured, through a read on account 999."""
+    with respx.mock:
+        respx.get(PROJECT).mock(return_value=project(HONOURED))
+        c.for_account(999).projects.get(project_id=12345)
+
+
+async def ahonour(c) -> None:
+    with respx.mock:
+        respx.get(PROJECT).mock(return_value=project(HONOURED))
+        await c.for_account(999).projects.get(project_id=12345)
+
+
+class _RefreshableProvider(StaticTokenProvider):
+    refreshable = True
+
+    def __init__(self) -> None:
+        super().__init__("t")
+        self.refreshes = 0
+
+    def refresh(self) -> bool:
+        self.refreshes += 1
+        return True
+
+
+class _AsyncRefreshableProvider:
+    refreshable = True
+
+    def __init__(self) -> None:
+        self.refreshes = 0
+
+    async def access_token(self) -> str:
+        return "t"
+
+    async def refresh(self) -> bool:
+        self.refreshes += 1
+        return True
+
+
+class Recording:
+    def __init__(self, *answers) -> None:
+        self.answers = list(answers)
+        self.requests: list[ExecutorRequest] = []
+
+    def _next(self, request: ExecutorRequest) -> ExecutorResponse:
+        self.requests.append(request)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer(request) if callable(answer) else answer
+
+    def execute(self, request: ExecutorRequest) -> ExecutorResponse:
+        return self._next(request)
+
+
+class AsyncRecording(Recording):
+    async def execute(self, request: ExecutorRequest) -> ExecutorResponse:  # type: ignore[override]
+        return self._next(request)
+
+
+def reply(body, status=200, headers=None, url=None) -> ExecutorResponse:
+    return ExecutorResponse(
+        status=status,
+        headers={"Content-Type": "application/json", **(headers or {})},
+        body=json.dumps(body).encode(),
+        url=url,
+    )
+
+
+def sent_key(request: ExecutorRequest) -> str | None:
+    for name, value in request.headers.items():
+        if name.lower() == "idempotency-key":
+            return value
+    return None
+
+
+# -- the key ---------------------------------------------------------------------
+
+
+class TestMintedKey:
+    def test_the_layout_is_a_quoted_lowercase_uuid7_whose_first_48_bits_are_the_clock_in_ms(self):
+        ms = 1_700_000_000_123
+        for fill in (b"\x00", b"\xff", b"\x5a"):
+            key = mint_idempotency_key(clock=lambda: ms / 1000, random_bytes=lambda n, fill=fill: fill * n)
+            assert V7.fullmatch(key), key
+            digits = key.strip('"').replace("-", "")
+            assert int(digits[:12], 16) == ms
+            assert digits[12] == "7"
+            assert int(digits[16], 16) >> 2 == 0b10
+        # The random bits are the random source's, around version and variant.
+        zeros = mint_idempotency_key(clock=lambda: 0.0, random_bytes=lambda n: b"\x00" * n)
+        assert zeros == '"00000000-0000-7000-8000-000000000000"'
+        ones = mint_idempotency_key(clock=lambda: 0.0, random_bytes=lambda n: b"\xff" * n)
+        assert ones == '"00000000-0000-7fff-bfff-ffffffffffff"'
+
+    def test_the_random_source_is_asked_for_ten_bytes(self):
+        asked: list[int] = []
+        mint_idempotency_key(clock=lambda: 1.0, random_bytes=lambda n: asked.append(n) or b"\x01" * n)
+        assert asked == [10]
+
+    @respx.mock
+    def test_a_create_mints_one_at_its_first_send_new_per_call(self):
+        route = respx.post(TODOS).mock(return_value=created())
+        todos = client().for_account(999).todos
+        before = int(time.time() * 1000)
+        todos.create(todolist_id=67890, content="a")
+        todos.create(todolist_id=67890, content="b")
+        after = int(time.time() * 1000)
+        sent = keys(route)
+        assert all(V7.fullmatch(k or "") for k in sent), sent
+        assert sent[0] != sent[1]
+        for k in sent:
+            assert before <= int(k.strip('"').replace("-", "")[:12], 16) <= after  # type: ignore[union-attr]
+
+    @respx.mock
+    def test_a_put_and_an_idempotent_post_carry_none(self):
+        put = respx.put(PROJECT).mock(return_value=project())
+        complete = respx.post(f"{BASE}/999/todos/111/completion.json").mock(return_value=httpx.Response(204))
+        account = client().for_account(999)
+        account.projects.update(project_id=12345, name="x")
+        account.todos.complete(todo_id=111)
+        assert keys(put) == [None] and keys(complete) == [None]
+
+
+class TestOneKeyPerCall:
+    @respx.mock
+    def test_across_a_401_replay_while_support_is_unknown(self):
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config())
+        route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
+        c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert provider.refreshes == 1
+        sent = keys(route)
+        assert len(sent) == 2 and sent[0] == sent[1] and V7.fullmatch(sent[0] or "")
+
+    @respx.mock
+    def test_the_401_replay_is_not_spent_from_a_cap_of_one(self):
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config(max_retries=1))
+        route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
+        c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 2 and provider.refreshes == 1
+
+    def test_across_a_401_replay_and_retries_on_an_honoured_origin(self):
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config(max_retries=5))
+        honour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), lost(), created()])
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert provider.refreshes == 1
+        # CreateTodo declares retry.max 3: the 401 replay spends one of them.
+        assert route.call_count == 3 and len(set(keys(route))) == 1
+
+    def test_a_callers_key_is_sent_as_given_on_every_attempt(self):
+        c = client()
+        honour(c)
+        bare = "00000000-0000-4000-8000-000000000002"
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created()])
+            c.for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(headers={"Idempotency-Key": bare})
+            )
+        assert [call.request.headers.get_list("idempotency-key") for call in route.calls] == [[bare]] * 2
+
+    @pytest.mark.parametrize("bad", ["", "x" * 258, '"' + "x" * 256 + '"', "kéy", "k\x7fy", "k\x01y"])
+    def test_a_callers_key_no_header_can_carry_is_refused(self, bad):
+        with pytest.raises(UsageError) as raised:
+            RequestOptions(headers={"Idempotency-Key": bad})
+        assert bad == "" or bad not in str(raised.value)  # the key is not echoed
+
+    @pytest.mark.parametrize(
+        "good", ["00000000-0000-4000-8000-000000000002", '"k"', "x" * 257, '"' + "x" * 255 + '"', '"a\\b"', "a b ~"]
+    )
+    def test_a_callers_key_is_taken_bare_or_quoted(self, good):
+        assert RequestOptions(headers={"idempotency-key": good}).headers["idempotency-key"] == good
+
+
+# -- support, per origin ------------------------------------------------------------
+
+
+class TestSupport:
+    def test_starts_unknown_and_an_advertising_answer_at_any_status_makes_it_honoured(self):
+        c = client()
+        assert c.http._consistency.support == "unknown"
+        with respx.mock:
+            respx.get(PROJECT).mock(return_value=httpx.Response(404, headers=HONOURED))
+            with pytest.raises(NotFoundError):
+                c.for_account(999).projects.get(project_id=12345)
+        assert c.http._consistency.support == "honoured"
+
+    def test_a_2xx_without_the_header_withdraws_it_and_an_error_without_it_does_not(self):
+        c = client()
+        honour(c)
+        with respx.mock:
+            respx.get(PROJECT).mock(side_effect=[httpx.Response(404), project()])
+            with pytest.raises(NotFoundError):
+                c.for_account(999).projects.get(project_id=12345)
+            assert c.http._consistency.support == "honoured"
+            c.for_account(999).projects.get(project_id=12345)
+        assert c.http._consistency.support == "not_honoured"
+
+    def test_a_repeated_header_is_not_the_structured_true(self):
+        c = client()
+        with respx.mock:
+            respx.get(PROJECT).mock(
+                return_value=httpx.Response(
+                    200,
+                    json=PROJECT_BODY,
+                    headers=[("Idempotency-Key-Honored", "?1"), ("Idempotency-Key-Honored", "?1")],
+                )
+            )
+            c.for_account(999).projects.get(project_id=12345)
+        assert c.http._consistency.support == "not_honoured"
+
+    def test_a_304_sets_honoured_and_a_304_without_the_header_withdraws_nothing(self):
+        c = client()
+        with respx.mock:
+            respx.get(PROJECT).mock(side_effect=[httpx.Response(304, headers=HONOURED), httpx.Response(304)])
+            for _ in range(2):
+                with pytest.raises(ApiError):
+                    c.for_account(999).projects.get(project_id=12345)
+                assert c.http._consistency.support == "honoured"
+
+    def test_shared_by_account_clients_and_not_by_another_client(self):
+        c = client()
+        honour(c)  # through account 999
+        with respx.mock:
+            route = respx.post(f"{BASE}/2/todolists/67890/todos.json").mock(
+                side_effect=[httpx.Response(503), created(), httpx.Response(503)]
+            )
+            c.for_account(2).todos.create(todolist_id=67890, content="retried")
+            assert route.call_count == 2
+            with pytest.raises(ApiError):
+                client().for_account(2).todos.create(todolist_id=67890, content="once")
+            assert route.call_count == 3
+
+    def test_not_set_from_another_origin(self):
+        ex = Recording(reply(PROJECT_BODY, headers=HONOURED, url=f"{FOREIGN}/x"))
+        c = Client(executor=ex, config=config())
+        c.for_account(999).projects.get(project_id=12345)
+        assert c.http._consistency.support == "unknown"
+        # A foreign 2xx without the header withdraws nothing either.
+        c.http._consistency.observe(200, HONOURED)
+        ex.answers = [reply(PROJECT_BODY, url=f"{FOREIGN}/x")]
+        c.for_account(999).projects.get(project_id=12345)
+        assert c.http._consistency.support == "honoured"
+
+    def test_a_revalidated_2xx_from_an_executor_withdraws_nothing(self):
+        def answer(request):
+            return ExecutorResponse(
+                status=200,
+                headers={"Content-Type": "application/json"},
+                body=json.dumps(PROJECT_BODY).encode(),
+                not_modified=True,
+            )
+
+        c = Client(executor=Recording(answer), config=config())
+        c.http._consistency.observe(200, HONOURED)
+        c.for_account(999).projects.get(project_id=12345)
+        assert c.http._consistency.support == "honoured"
+
+    def test_a_2xx_withdrawal_mid_call_stops_the_retries(self):
+        c = client()
+        honour(c)
+
+        def withdraw_then_fail(request):
+            c.http._consistency.observe(200, {})
+            return httpx.Response(503)
+
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=withdraw_then_fail)
+            with pytest.raises(ApiError):
+                c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 1
+
+
+# -- the probe ----------------------------------------------------------------------
+
+
+class TestProbe:
+    @respx.mock
+    def test_carries_no_fresh_after_no_key_no_caller_header_and_captures_nothing(self):
+        c = client()
+        c.fresh_after.absorb("v1.live")
+        create = respx.post(TODOS).mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(
+            return_value=httpx.Response(200, json=PROFILE_BODY, headers={"Fresh-After": "v1.probe"})
+        )
+        with pytest.raises(NetworkError) as raised:
+            c.for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(headers={"X-Request-Tag": "mine"})
+            )
+        assert create.call_count == 1 and probe.call_count == 1
+        sent = probe.calls.last.request.headers
+        assert "fresh-after" not in sent
+        assert "idempotency-key" not in sent
+        assert "x-request-tag" not in sent
+        assert c.fresh_after.tokens() == ["v1.live"]
+        assert raised.value.idempotency_key == keys(create)[0]
+        assert raised.value.retryable is False
+        assert c.http._consistency.support == "not_honoured"
+
+    @respx.mock
+    def test_its_own_failure_is_discarded_and_it_is_sent_once(self):
+        c = client()
+        create = respx.post(TODOS).mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(503))
+        with pytest.raises(NetworkError) as raised:
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert raised.value.idempotency_key == keys(create)[0]
+        assert probe.call_count == 1 and create.call_count == 1
+
+    @respx.mock
+    def test_a_probe_that_advertises_retries_the_create_under_the_same_key(self):
+        # Retried under its declared block from then on: a later 503 too.
+        c = client()
+        create = respx.post(TODOS).mock(side_effect=[lost(), httpx.Response(503), created()])
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 1
+        assert create.call_count == 3 and len(set(keys(create))) == 1
+
+    @pytest.mark.parametrize("status", [500, 502, 504, 429, 503, 400, 409])
+    @respx.mock
+    def test_none_after_any_status_a_5xx_included(self, status):
+        respx.post(TODOS).mock(return_value=httpx.Response(status))
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY))
+        with pytest.raises(BasecampError):
+            client().for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0
+
+    @pytest.mark.parametrize("unsent", [httpx.ConnectError("refused"), httpx.ConnectTimeout("connect timed out")])
+    @respx.mock
+    def test_none_after_a_failure_to_connect(self, unsent):
+        create = respx.post(TODOS).mock(side_effect=unsent)
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY))
+        with pytest.raises(NetworkError) as raised:
+            client().for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0 and create.call_count == 1
+        assert raised.value.idempotency_key == keys(create)[0]
+
+    @respx.mock
+    def test_a_timeout_after_sending_is_a_lost_response(self):
+        respx.post(TODOS).mock(side_effect=httpx.ReadTimeout("read timed out"))
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY))
+        with pytest.raises(NetworkError):
+            client().for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 1
+
+    @respx.mock
+    def test_none_when_the_client_retries_nothing(self):
+        create = respx.post(TODOS).mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(NetworkError) as raised:
+            client(max_retries=1).for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0 and create.call_count == 1
+        assert raised.value.idempotency_key == keys(create)[0] and raised.value.retryable is False
+
+    @respx.mock
+    def test_none_when_a_401_replay_spent_the_last_attempt(self):
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config(max_retries=1))
+        create = respx.post(TODOS).mock(side_effect=[httpx.Response(401), lost()])
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(NetworkError):
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert create.call_count == 2 and probe.call_count == 0
+
+    @respx.mock
+    def test_none_when_the_body_sends_once(self):
+        create = respx.post(f"{BASE}/999/attachments.json").mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        body = RequestBody.from_stream(lambda: iter([b"x"]), content_type="text/plain")._sent_once()
+        with pytest.raises(NetworkError) as raised:
+            client().for_account(999).attachments.create(body=body, name="a.txt")
+        assert probe.call_count == 0 and create.call_count == 1
+        assert raised.value.idempotency_key == keys(create)[0]
+
+    @respx.mock
+    def test_a_resendable_body_probes(self):
+        create = respx.post(f"{BASE}/999/attachments.json").mock(
+            side_effect=[lost(), httpx.Response(200, json={"attachable_sgid": "s"})]
+        )
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        body = RequestBody.from_stream(lambda: iter([b"x"]), content_type="text/plain")
+        client().for_account(999).attachments.create(body=body, name="a.txt")
+        assert probe.call_count == 1 and create.call_count == 2 and len(set(keys(create))) == 1
+
+    def test_none_while_support_is_known(self):
+        c = client()
+        with respx.mock:
+            respx.get(PROJECT).mock(return_value=project())
+            c.for_account(999).projects.get(project_id=12345)
+        with respx.mock:
+            create = respx.post(TODOS).mock(side_effect=lost())
+            probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY))
+            with pytest.raises(NetworkError):
+                c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0 and create.call_count == 1
+
+    @pytest.mark.parametrize("failure", [ExecutorTimeout(), None])
+    def test_none_under_an_app_executor(self, failure):
+        ex = Recording(failure if failure is not None else reply({"error": "boom"}, 500))
+        c = Client(executor=ex, config=config())
+        with pytest.raises(BasecampError) as raised:
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert [r.method for r in ex.requests] == ["POST"]
+        assert raised.value.idempotency_key == sent_key(ex.requests[0])
+        # A lost answer is not safe to resend blind; a 500 keeps its section 6 classification.
+        assert raised.value.retryable is (failure is None)
+
+
+# -- refusals -------------------------------------------------------------------------
+
+
+class TestRefusals:
+    @pytest.mark.parametrize(
+        "status,code",
+        [(409, "idempotency_outcome_unknown"), (409, "idempotency_unreplayable"), (410, "idempotency_key_expired")],
+    )
+    @respx.mock
+    def test_the_outcome_unknown_error(self, status, code):
+        route = respx.post(TODOS).mock(return_value=refusal(status, code, {**HONOURED, "X-Request-Id": "req-1"}))
+        with pytest.raises(OutcomeUnknownError) as raised:
+            client().for_account(999).todos.create(todolist_id=67890, content="a")
+        e = raised.value
+        assert route.call_count == 1
+        assert e.idempotency_key == keys(route)[0] and V7.fullmatch(e.idempotency_key or "")
+        assert e.http_status == status
+        assert e.retryable is False
+        assert e.exit_code == ExitCode.API == 7
+        assert e.code == ErrorCode.API == "api_error"  # ErrorCode is closed; the class is the identity
+        assert e.request_id == "req-1"
+        assert isinstance(e, ApiError)  # an `except ApiError` still catches it
+        assert basecamp.OutcomeUnknownError is OutcomeUnknownError
+
+    def test_a_plain_409_is_final_and_a_refusal_code_on_a_put_is_no_refusal(self):
+        c = client()
+        honour(c)
+        with respx.mock:
+            self._plain_409(c)
+
+    def _plain_409(self, c):
+        create = respx.post(TODOS).mock(return_value=httpx.Response(409, json={"error": "conflict"}))
+        respx.put(PROJECT).mock(return_value=refusal(409, "idempotency_outcome_unknown"))
+        with pytest.raises(ApiError) as raised:
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert not isinstance(raised.value, OutcomeUnknownError)
+        assert create.call_count == 1
+        with pytest.raises(ApiError) as raised:
+            c.for_account(999).projects.update(project_id=12345, name="x")
+        assert not isinstance(raised.value, OutcomeUnknownError)
+        assert raised.value.idempotency_key is None
+
+    def test_an_honoured_origin_retries_a_409_in_progress_after_its_retry_after(self):
+        c = client()
+        honour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(
+                side_effect=[refusal(409, "idempotency_in_progress", {"Retry-After": "1"}), created()]
+            )
+            start = time.monotonic()
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+            assert time.monotonic() - start >= 1.0
+        assert route.call_count == 2 and len(set(keys(route))) == 1
+
+    @respx.mock
+    def test_a_refused_minted_key_is_resent_once_without_it_and_never_retried(self):
+        route = respx.post(TODOS).mock(
+            side_effect=[refusal(400, "idempotency_unsupported", HONOURED), httpx.Response(503), created()]
+        )
+        with pytest.raises(ApiError) as raised:
+            client().for_account(999).todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 2
+        first, second = keys(route)
+        assert V7.fullmatch(first or "") and second is None
+        assert raised.value.http_status == 503
+        assert raised.value.idempotency_key is None  # the keyless request sent none
+
+    @respx.mock
+    def test_a_refused_callers_key_fails_as_any_400(self):
+        route = respx.post(TODOS).mock(return_value=refusal(400, "idempotency_unsupported", HONOURED))
+        with pytest.raises(ValidationError) as raised:
+            client().for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(headers={"Idempotency-Key": CALLER_KEY})
+            )
+        assert route.call_count == 1
+        assert raised.value.idempotency_key == CALLER_KEY
+
+
+class TestKeyOnErrors:
+    @respx.mock
+    def test_every_other_error_keeps_its_type_and_gains_the_key(self):
+        route = respx.post(TODOS).mock(return_value=httpx.Response(404))
+        with pytest.raises(NotFoundError) as raised:
+            client().for_account(999).todos.create(todolist_id=67890, content="a")
+        assert raised.value.code == ErrorCode.NOT_FOUND
+        assert raised.value.idempotency_key == keys(route)[0]
+
+    def test_retries_exhausted_carry_the_key(self):
+        c = client(max_retries=2)
+        honour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(return_value=httpx.Response(503))
+            with pytest.raises(ApiError) as raised:
+                c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 2
+        assert raised.value.idempotency_key == keys(route)[0]
+
+    @respx.mock
+    def test_no_key_on_another_requests_error(self):
+        respx.get(PROJECT).mock(return_value=httpx.Response(404))
+        with pytest.raises(NotFoundError) as raised:
+            client().for_account(999).projects.get(project_id=12345)
+        assert raised.value.idempotency_key is None
+        assert NetworkError().idempotency_key is None
+
+
+# -- an app executor ------------------------------------------------------------------
+
+
+class TestAppExecutor:
+    def test_idempotent_and_retry_policy_reflect_support_when_the_request_is_built(self):
+        ex = Recording(lambda r: reply(TODO_BODY, 201, HONOURED))
+        todos = Client(executor=ex, config=config()).for_account(999).todos
+        todos.create(todolist_id=67890, content="a")
+        todos.create(todolist_id=67890, content="b")
+        first, second = ex.requests
+        assert V7.fullmatch(sent_key(first) or "")
+        assert first.idempotent is False and first.retry_policy.max_attempts == 1
+        assert second.idempotent is True
+        assert second.retry_policy.max_attempts == 3
+        assert second.retry_policy.retry_on == frozenset({429, 503})
+        assert sent_key(first) != sent_key(second)
+
+    def test_a_refused_minted_key_hands_the_executor_one_keyless_request(self):
+        ex = Recording(reply({"error": "no", "code": "idempotency_unsupported"}, 400, HONOURED), reply(TODO_BODY, 201))
+        Client(executor=ex, config=config()).for_account(999).todos.create(todolist_id=67890, content="a")
+        first, second = ex.requests
+        assert V7.fullmatch(sent_key(first) or "") and sent_key(second) is None
+        assert second.idempotent is False and second.retry_policy.max_attempts == 1
+
+    def test_a_refused_callers_key_is_not_resent(self):
+        ex = Recording(reply({"error": "no", "code": "idempotency_unsupported"}, 400))
+        with pytest.raises(ValidationError) as raised:
+            Client(executor=ex, config=config()).for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(headers={"Idempotency-Key": CALLER_KEY})
+            )
+        assert len(ex.requests) == 1 and raised.value.idempotency_key == CALLER_KEY
+
+    def test_the_outcome_unknown_error(self):
+        ex = Recording(reply({"error": "gone", "code": "idempotency_key_expired"}, 410))
+        with pytest.raises(OutcomeUnknownError) as raised:
+            Client(executor=ex, config=config()).for_account(999).todos.create(todolist_id=67890, content="a")
+        assert raised.value.http_status == 410
+        assert raised.value.idempotency_key == sent_key(ex.requests[0])
+
+    def test_the_default_executor_under_a_client_retries_a_409_in_progress_with_one_key(self):
+        c = Client(executor=DefaultExecutor(access_token="t", config=config()), config=config())
+        with respx.mock:
+            route = respx.post(TODOS).mock(
+                side_effect=[created(HONOURED), refusal(409, "idempotency_in_progress"), created()]
+            )
+            todos = c.for_account(999).todos
+            todos.create(todolist_id=67890, content="honour")
+            todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 3
+        assert keys(route)[1] == keys(route)[2]
+
+    def test_the_default_executor_does_not_retry_a_409_on_an_idempotent_post(self):
+        options = RequestOptions(headers={"Idempotency-Key": '"k"'})
+        c = Client(executor=DefaultExecutor(access_token="t", config=config()), config=config())
+        with respx.mock:
+            route = respx.post(f"{BASE}/999/todos/111/completion.json").mock(
+                return_value=refusal(409, "idempotency_in_progress")
+            )
+            with pytest.raises(BasecampError):
+                c.for_account(999).todos.complete(todo_id=111, request_options=options)
+        assert route.call_count == 1
+
+
+# -- async ------------------------------------------------------------------------------
+
+
+class TestAsync:
+    @pytest.mark.asyncio
+    async def test_one_key_across_a_401_replay_and_retries_on_an_honoured_origin(self):
+        provider = _AsyncRefreshableProvider()
+        c = AsyncClient(token_provider=provider, config=config(max_retries=5))
+        await ahonour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), lost(), created()])
+            await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert provider.refreshes == 1
+        # CreateTodo declares retry.max 3: the 401 replay spends one of them.
+        assert route.call_count == 3 and len(set(keys(route))) == 1 and V7.fullmatch(keys(route)[0] or "")
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_probe_that_advertises_retries_the_create_under_the_same_key(self):
+        c = aclient()
+        c.fresh_after.absorb("v1.live")
+        create = respx.post(TODOS).mock(side_effect=[lost(), created()])
+        probe = respx.get(PROFILE).mock(
+            return_value=httpx.Response(200, json=PROFILE_BODY, headers={**HONOURED, "Fresh-After": "v1.probe"})
+        )
+        await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 1
+        assert "fresh-after" not in probe.calls.last.request.headers
+        assert c.fresh_after.tokens() == ["v1.live"]
+        assert create.call_count == 2 and len(set(keys(create))) == 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_probe_that_does_not_advertise_surfaces_the_creates_error(self):
+        c = aclient()
+        create = respx.post(TODOS).mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY))
+        with pytest.raises(NetworkError) as raised:
+            await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 1 and create.call_count == 1
+        assert raised.value.retryable is False and raised.value.idempotency_key == keys(create)[0]
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_no_probe_when_the_client_retries_nothing(self):
+        create = respx.post(TODOS).mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(NetworkError) as raised:
+            await aclient(max_retries=1).for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0 and create.call_count == 1
+        assert raised.value.retryable is False
+
+    @pytest.mark.asyncio
+    async def test_support_is_shared_by_account_clients(self):
+        c = aclient()
+        await ahonour(c)
+        with respx.mock:
+            route = respx.post(f"{BASE}/2/todolists/67890/todos.json").mock(
+                side_effect=[httpx.Response(503), created()]
+            )
+            await c.for_account(2).todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 2 and len(set(keys(route))) == 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_refusals(self):
+        c = aclient()
+        route = respx.post(TODOS).mock(
+            side_effect=[
+                refusal(400, "idempotency_unsupported"),
+                created(),
+                refusal(409, "idempotency_unreplayable"),
+            ]
+        )
+        await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert keys(route)[1] is None and V7.fullmatch(keys(route)[0] or "")
+        with pytest.raises(OutcomeUnknownError) as raised:
+            await c.for_account(999).todos.create(todolist_id=67890, content="b")
+        assert raised.value.idempotency_key == keys(route)[2]
+        assert raised.value.http_status == 409
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_none_after_a_failure_to_connect_and_the_key_on_the_error(self):
+        create = respx.post(TODOS).mock(side_effect=httpx.ConnectError("refused"))
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY))
+        with pytest.raises(NetworkError) as raised:
+            await aclient().for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0
+        assert raised.value.idempotency_key == keys(create)[0] and raised.value.retryable is False
+
+    @pytest.mark.asyncio
+    async def test_an_app_executor_never_probes_and_resends_a_refused_minted_key_keyless(self):
+        ex = AsyncRecording(ExecutorTimeout())
+        c = AsyncClient(executor=ex, config=config())
+        with pytest.raises(NetworkError) as raised:
+            await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert [r.method for r in ex.requests] == ["POST"]
+        assert raised.value.idempotency_key == sent_key(ex.requests[0])
+
+        ex = AsyncRecording(
+            reply({"error": "no", "code": "idempotency_unsupported"}, 400), reply(TODO_BODY, 201, HONOURED)
+        )
+        c = AsyncClient(executor=ex, config=config())
+        await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert sent_key(ex.requests[1]) is None
+        await c.for_account(999).todos.create(todolist_id=67890, content="b")
+        assert ex.requests[2].idempotent is True
+
+    @pytest.mark.asyncio
+    async def test_the_async_default_executor_under_a_client_retries_a_409_in_progress(self):
+        c = AsyncClient(executor=AsyncDefaultExecutor(access_token="t", config=config()), config=config())
+        with respx.mock:
+            route = respx.post(TODOS).mock(
+                side_effect=[created(HONOURED), refusal(409, "idempotency_in_progress"), created()]
+            )
+            await c.for_account(999).todos.create(todolist_id=67890, content="honour")
+            await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 3 and keys(route)[1] == keys(route)[2]

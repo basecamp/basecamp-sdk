@@ -1043,7 +1043,7 @@ Retry eligibility is determined by three sequential gates. All three must pass f
 
 **Gate 2 — Idempotency override (POST only):**
 
-If `behavior-model.json` marks an operation with `idempotent: true`, the POST becomes retryable. The `retry` block present on non-idempotent POSTs is **inert metadata** — it describes what retry parameters WOULD apply if the operation were retryable, but does not activate retry. The `idempotent` flag is the sole gate for POST retry eligibility.
+If `behavior-model.json` marks an operation with `idempotent: true`, the POST becomes retryable. So does a POST that carries an `Idempotency-Key` while its client's API origin is known to honour keys, read at each retry decision (§13 "Idempotency Keys"): every attempt carries the call's one key. The `retry` block present on non-idempotent POSTs is **inert metadata** until then — it describes what retry parameters apply once the operation is retryable, but does not activate retry. The `idempotent` flag and that per-origin support are the only gates for POST retry eligibility.
 
 **Gate 3 — Error retryability:**
 
@@ -2570,7 +2570,7 @@ TypeScript, Python, Ruby: any key the caller owns, ideally a symbol or object it
 exported). The SDK never reads, copies into the request, logs, serializes or hashes a
 value — it only hands the whole set to the transport. A value therefore never reaches
 the wire except by the transport's own act. The SDK never reads a value under a key the
-caller defined; the only keys it reads are its own: the cache-policy key and the page-walk key ("Cache Policy and Reactive Reads" below).
+caller defined; the only keys it reads are its own: the cache-policy key and the page-walk key ("Cache Policy and Reactive Reads" below), and the freshness mode ("Read-Your-Writes Tokens" below).
 
 **Headers and `configure` are the only fields the SDK interprets**, because they are the
 only two that mean the same thing to every transport. Nothing else joins them without
@@ -3022,6 +3022,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`, and the request ends at the server too: within the case's bound, the server sees every held exchange that arrived for the call closed while it still holds the reply, so an executor that stops waiting but leaves a send running (or sends the request twice and cancels one) fails. The held reply is released only after that verdict. |
 | `page-walk-tag` | Swift, Kotlin and TypeScript ("Page walks"). Networked GETs carrying a `PageWalk` the executor was never told to begin, then cache-only reads of the same URL: an executor that answers them with no `walkTag` passes (it keeps no tags). One that returns a tag must return the tag of the request that last stored or refreshed the entry: a 200 under walk A's tag, a bare 304 under walk B's (retagged though nothing else changed), and none after a 200 from a request carrying no walk. |
 | `page-walk-staging` | Swift, Kotlin and TypeScript, for an executor that implements `PageWalkStaging` (one that doesn't passes). Through `beginWalk`, `finishWalk` and cache-only reads of one URL the server changes on every fetch: a begun walk's 200 is not seen until it commits; an abandoned walk leaves the entry stored before it; a committed one is answered with its body and tag; of two overlapping walks committed in the opposite order to their begins, the later-begun one's entry stands. An executor that removes an entry on a 404 must not bring it back when a walk that stored it before the 404 commits. |
+| `read-your-writes` | Through a client, on a project the suite has not read before (§13 "Read-Your-Writes Tokens"): an update the server answers 200 with `Fresh-After: v1.conformance-ryw`, then a read, which must reach the server carrying `Fresh-After: v1.conformance-ryw` exactly once (so the executor returned the update's header and sent the read's as given) and which the server answers 200 with an `ETag`, `Freshness: stale` and `Cache-Control: private, no-store`; the read returns that body. Then a cacheOnly read of the same project must miss: an executor that stored the stale answer fails. An executor with no store, or one that honours `no-store`, passes. |
 | `late-304` | A 304 refreshes only the entry its own request validated ("Page walks", §17 step 2). A plain GET stores version 1 under one `ETag`; a networkOnly GET (A) goes out carrying `If-None-Match` for it (networkOnly, so a store with a fresh entry still revalidates rather than answering A itself), and the server holds its reply; meanwhile another networkOnly GET (B) is answered 200 with version 2 under another `ETag`; then A is answered with a bare 304. A must come back 2xx, and a cache-only read must answer version 2: an executor that stores the 304's refresh of version 1 regardless writes the older page back over the newer one, and fails. Swift, Kotlin and TypeScript run it again for an executor that implements `PageWalkStaging`, with A as a begun walk's page, and read version 2 again after that walk commits. An executor that stores nothing, sends no validator, or doesn't let B reach the server while A is held passes. |
 | `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
@@ -3297,6 +3298,328 @@ END
 | TypeScript | exported symbol `PAGE_WALK` (value `{ id, page, tag }`) | `return markWalkTag(response, tag)`; `walkTagOf(response)` reads it | optional `beginWalk(id)` and `finishWalk(id, commit)` properties on the executor function, each returning `void` or a `Promise<void>` |
 | Go, Ruby, Python, Rust | not yet: they land with `observePages` | | |
 
+
+---
+
+### Read-Your-Writes Tokens `[conformance]`
+
+A client that writes and then reads can be answered by a database replica that has not yet
+applied its write: the to-do it just completed reads as open, and an app that redraws from
+the read reverts the row. The server cures that with a token it mints after the write
+commits and judges when the client echoes it. To the client the token is opaque, like a
+pagination cursor or an `ETag`: it is stored and sent back, never parsed, compared or
+edited. The server may change what it holds (it is versioned), and a token from another
+app means nothing here. Nothing in this section changes a request against a server that
+sends no tokens.
+
+**The wire.**
+
+| Header | Direction | Value |
+|--------|-----------|-------|
+| `Fresh-After` | response | One token: 1 to 512 characters of `[A-Za-z0-9._-]`. The server sends it on a response whose request committed a write (every 2xx answering a POST, PUT, PATCH or DELETE, and a read that wrote). |
+| `Fresh-After` | request | The client's live tokens, oldest first, joined by `", "`: at most 4. Sent on GET and HEAD only. |
+| `Freshness` | response | On a read that carried tokens: `fresh` when what the server read reflects every write the tokens it could read name, `stale` when it does not. Absent means unknown: a server from before this section, a read whose tokens the server could use none of (expired, unreadable, another app's), or an error while it checked. |
+
+The SDK reads a response's `Fresh-After` only when the whole value matches the token
+grammar; anything else (a list, a parameter, an empty value, an over-long one) is ignored
+and changes nothing. `Freshness` is compared case-sensitively with `fresh` and `stale`; any
+other value is unknown and changes nothing. A request's `Fresh-After` is at most 2,048 bytes
+(`FRESH_AFTER_MAX_HEADER_BYTES`), the most the server reads: when the live tokens would
+exceed it, the oldest are left off until they fit.
+
+**The jar.** Each client holds one jar: the tokens its writes earned, for one identity on
+one origin. A client's account clients share their parent's jar. It holds at most 4
+entries of `(token, receivedAt)` in the order they were received, where `receivedAt` is
+read from a monotonic clock. It lives in memory only (a token
+lives 15 s, so there is nothing worth persisting) and is safe to use from concurrent calls,
+threads or actors.
+
+**Capture.** When the SDK receives a response through the executor (the default executor
+or an app's), whatever the method and status, it reads `Fresh-After` before it decodes or
+maps anything, so a 204 and an error response capture alike. It captures only from a
+response to a request on the API origin, the one origin tokens are sent to: a response from
+anywhere else (a redirect hop or download hop 2 on a storage host, an absolute URL off the
+origin) is neither captured nor judged, so a foreign server can neither fill the jar's four
+places nor confirm a read. A token T answering a request on the API
+origin:
+
+1. drops any held entry whose token equals T;
+2. adds T with `receivedAt` now;
+3. drops the earliest received while more than 4 are held.
+
+A newer token does not replace an older one. A token names only the writes the primary
+that minted it had made, so after a failover, or a switch back to a former primary, it
+need not cover a write an older token names. The server joins every token a read sends.
+Serial writes therefore hold up to 4 tokens for 15 s each, and so do overlapping writes
+answered in either order. The rule needs no parsing and no order among tokens. A
+cache-only read (§13 "Cache Policy and Reactive
+Reads") captures nothing: its answer came from a store, never from the origin.
+
+**Expiry.** An entry is live for 15 s after `receivedAt` (`FRESH_AFTER_TTL`); an expired
+entry is never sent and is dropped. Nothing drops one early: no server tells a client a token
+is unusable (a read whose tokens it could use none of carries no `Freshness`, the same as an
+error while it checked), and a dropped token could never confirm its write.
+
+**Attach.** On every GET and HEAD the SDK hands the executor, when the jar holds a live
+entry, the SDK sets `Fresh-After` to the live tokens, and `Cache-Control: no-cache` unless
+the request already carries a `Cache-Control` of the SDK's own. That covers every page of a
+walk, a download's hop 1 (§14), and the read a composite makes before its write (§18). The
+`no-cache` is what keeps any cache beneath (the SDK store, a transport's URLCache or OkHttp
+cache, an app executor's) from answering a read that asks for its writes from a copy stored
+before them: it revalidates, as RFC 9111 §5.2.1.4 says, and the server judges the token on
+the way. Both are set after the SDK's own headers and before the caller's (§13 "Order on
+each request"), so a caller's `Fresh-After` or `Cache-Control` replaces the SDK's. With no
+live entry nothing is set, and the request is byte for byte what it was before this
+section. Neither is set:
+
+- on a POST, PUT, PATCH or DELETE (the server ignores it on a write);
+- on a cache-only read;
+- on a call whose freshness mode is `omit` (below);
+- on any request off the API origin: a redirect hop that leaves the origin loses it where it
+  loses `Authorization` (Redirect Handling above), and download hop 2 never carries it.
+
+**Not a caller header.** The SDK's own `Fresh-After` is not a caller header: it does not
+make the ETag store step aside (§17 step 2), and it is not part of the cache key. Otherwise
+every read within 15 s of a write would bypass the store.
+
+**The store.** A 2xx carrying `Freshness: stale` is returned to the caller but never stored:
+the entry already held stays (§17 step 3). A 304 carrying `Freshness: stale` still answers
+from the entry it validated, and stores nothing back (§17 step 2). The server sends
+`Cache-Control: no-store` on a stale answer too, but the §17 store reads no `Cache-Control`,
+so this rule is what keeps it out.
+
+**Through the executor seam.** The jar sits above the executor (§13 "Request Executor"):
+tokens go out in `ExecutorRequest.headers` and come back in `ExecutorResponse.headers`, so
+an app executor needs nothing new and the records gain no member. An app executor owes
+what it already owes every header: it sends `Fresh-After` and `Cache-Control` as given,
+and returns the response's `Fresh-After` and `Freshness` unchanged (for a 304 it resolves
+from its store, the 304's `Freshness`, which says whether the copy it confirmed is fresh).
+One that keeps a store also never stores a 2xx carrying `Freshness: stale`, and leaves the
+entry it held; the server marks such an answer `Cache-Control: private, no-store`, so a
+store that honours `no-store` already complies. The executor conformance case
+`read-your-writes` checks the round trip and the stale answer.
+
+**Freshness mode.** A per-call request option the SDK reads, under its own key (§13
+"Per-Call Request Options"):
+
+| Mode | Meaning |
+|------|---------|
+| `automatic` | The default. Tokens are attached; `Freshness` changes nothing about the call. |
+| `require` | Tokens are attached, and a GET or HEAD whose response maps to success (a 2xx, or a 304 the store resolved) fails unless that response carries `Freshness: fresh`: `stale` and unknown fail alike, with the typed error below. A response from off the API origin (a read redirected elsewhere) is never judged, so its `Freshness` counts as unknown. The SDK never resends it. For a walk, every page must be fresh; the first page that is not ends the walk with the error. A response that maps to an error surfaces that error as before. A cache-only read under `require` always fails (a store cannot confirm anything). Ignored on any other method. |
+| `omit` | No tokens are attached; capture still runs. For a background poller that doesn't need its reads confirmed and shouldn't spend the server's wait on them. |
+
+`require` is how a writer confirms a write: read with it, and on the error keep the pending
+state. While a token is live, a later `require` read can still confirm; once none is (15 s
+after the write), nothing can, and the writer falls back to what it
+did before this section (a hold, then a plain read). Unknown fails because
+nothing confirmed the write: a server from before this section, a token the server could
+not read, an error while it checked, or a jar with no live token. So `require` against a
+server that sends no tokens always fails; it is opt-in for that reason.
+
+The error is not one of §6's status-mapped errors, and never retryable. It carries
+`freshness` (`stale` or `unknown`) and the response's HTTP status. Where an SDK's
+errors carry an exit code, its exit code is 7, `api_error`'s: a CLI reports a read it could not
+confirm as it reports any other answer it could not use. In Swift and Kotlin,
+whose `BasecampError` is closed, it is a separate type, so an exhaustive `switch` or `when`
+over `BasecampError` still compiles.
+
+| SDK | Set the mode | Values | Error |
+|-----|--------------|--------|-------|
+| Go | `WithRequestOptions(ctx, RequestOptions{Freshness: FreshnessRequire})` | `FreshnessAutomatic` (the zero value), `FreshnessRequire`, `FreshnessOmit` | `*basecamp.NotConfirmedError` (`errors.As`); `Freshness`, `HTTPStatus` |
+| TypeScript | `{ values: { [FRESHNESS_MODE]: "require" } }` | `"automatic"`, `"require"`, `"omit"` | `NotConfirmedError` (`freshness`, `httpStatus`) |
+| Ruby | `RequestOptions.new(freshness: :require)` | `:automatic`, `:require`, `:omit` | `Basecamp::NotConfirmedError` (`freshness`, `http_status`) |
+| Python | `RequestOptions(freshness="require")` | `"automatic"`, `"require"`, `"omit"` | `basecamp.NotConfirmedError` (`freshness`, `http_status`) |
+| Swift | `.init().with(FreshnessMode.Key.self, .require)` | `.automatic`, `.require`, `.omit` | `NotConfirmedError` (`freshness`, `httpStatus`) |
+| Kotlin | `RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require)` | `Automatic`, `Require`, `Omit` | `NotConfirmedException` (`freshness`, `httpStatus`) |
+| Rust | `RequestOptions::new().freshness(FreshnessMode::Require)` | `Automatic`, `Require`, `Omit` | `Error` with `ErrorCode::NotConfirmed` (`not_confirmed`; `ErrorCode` is `#[non_exhaustive]`) |
+
+A value that is not one of these (a caller's own type under the key in a dynamically typed
+language) is treated as `automatic`.
+
+**The jar's handle.** Each client exposes its jar, for traffic the SDK does not send (an
+app's own networking for some screens, a WebView it hands a token to, a CLI that carries one
+across processes):
+
+- `tokens()`: the live tokens, oldest first;
+- `absorb(token)`: adds a token received elsewhere, as if it arrived now; a value outside
+  the token grammar is refused with `usage`;
+- `clear()`: drops every entry.
+
+| SDK | Handle |
+|-----|--------|
+| Go | `client.FreshAfter()` → `*FreshAfterJar` with `Tokens()`, `Absorb(token) error`, `Clear()` |
+| TypeScript | `client.freshAfter`: `tokens()`, `absorb(token)`, `clear()` |
+| Ruby | `client.fresh_after`: `tokens`, `absorb(token)`, `clear` |
+| Python | `client.fresh_after`: `tokens()`, `absorb(token)`, `clear()` |
+| Swift | `client.freshAfter`: `tokens()`, `absorb(_:)`, `clear()` |
+| Kotlin | `client.freshAfter`: `tokens()`, `absorb(token)`, `clear()` |
+| Rust | `client.fresh_after()`: `tokens()`, `absorb(token)`, `clear()` |
+
+**Browsers.** A browser shows a cross-origin script only the response headers the server
+exposes, and preflights a request carrying `Fresh-After`. Until a server exposes
+`Fresh-After` and `Freshness` and allows `Fresh-After`, a browser client captures nothing
+and sends nothing: it stays exactly as it was.
+
+**What a result does not carry yet.** The design this section implements also puts a
+read's `freshness` on its result: `observe` emissions, §12's request results and Go's
+response meta. That is additive and comes later; today a caller learns it through
+`require`, or from the response headers its executor or transport sees.
+
+**Conformance.** `conformance/tests/read_your_writes.json` runs a write and the calls after
+it on one client (`priorCalls`, §19): capture on a write and on a 204, the echo (with its
+`no-cache`) on the next read and on every page of a walk, serial writes keeping each token,
+no echo on a write, the `omit` mode, the 15 s expiry (two reads the mock holds 8 s each),
+an unrecognised `Freshness` and a missing one that drop nothing, a stale read
+not stored beside a fresh one that is, and `require` against `fresh`, `stale`, an
+unrecognised value and no answer. The harness runs one call at a time, so two overlapping writes answered in
+reverse order are each SDK's own test, with concurrent calls.
+
+### Idempotency Keys `[conformance]`
+
+A create whose response is lost cannot be resent safely: the server may have committed it,
+and a resend makes a second. `Idempotency-Key` (IETF draft-ietf-httpapi-idempotency-key-header)
+fixes that on a server that honours it: the client names the create before its first send,
+and the server answers a resend under that name with what the first attempt created, never
+a second one. A resend to a server that ignores the key is the duplicate the key exists to
+prevent, so the SDK resends a create only to an origin that has said it honours keys.
+
+**Which requests carry a key.** Every POST of a generated operation that §7 Gate 2 does not
+already make retryable (the operation is not `idempotent`). Not an idempotent POST, any
+other method, OAuth traffic (§16), or download hop 2.
+
+**The key.** A caller's `Idempotency-Key` header (§13 caller headers, matched
+case-insensitively) is sent exactly as given, on every attempt: that is how an app that
+resends a create after a restart passes the key it persisted with the pending record, and
+callers have been passing such headers through per-call options all along (the
+`request_options.json` case sends a bare `key-4` and must still see `key-4` on the wire).
+The SDK neither quotes nor unquotes it. It refuses, with `usage` before sending on any
+request, only a value no header can carry as a key: an empty one, one over 257 characters
+(255 between a pair of quotes), or one holding any character outside `0x20`–`0x7E`.
+
+Without one, the SDK mints a key at the call's first send: a lowercase version 7 UUID (RFC
+9562), whose first 48 bits are the Unix time in milliseconds it was minted, as a
+structured-field string, between double quotes (`"0190f3c2-7b1e-7…"`). It is minted once per
+call, immediately before the first attempt and outside the retry (§7) and 401 replay (§4)
+loops, so every attempt of that call carries the same value. A UUIDv7 carries its own age,
+and that is what makes a resend safe for good: a server refuses a key older than its window
+without running it, so a key it has forgotten can never create again. An app that queues a
+write and sends it later (an outbox) mints its own UUIDv7 at the write's first send,
+persists it with the pending record, and passes it as the caller header on every send. Any
+other caller key is honoured for the window and then forgotten. Each call has its own key; a
+composite (§18) forwards a caller's key to its constituent calls as it forwards any caller
+header, and each constituent POST otherwise mints its own. Under an app executor the key is
+in `ExecutorRequest.headers` like any header.
+
+The window is the server's configuration, not the SDK's: the SDK holds no number for it and
+reads none. It learns the window's end only from the server's refusal (below).
+
+**Support, per origin.** Each client (its account clients share it) knows one of three
+things about its API origin: unknown (where it starts), honoured, or not honoured. A
+response on the API origin carrying `Idempotency-Key-Honored: ?1`, to any request, whatever
+the status, makes it honoured. A 2xx on the API origin without that header makes it not
+honoured: a server rolled back past its key handling stops advertising, and the client
+stops resending on its next 2xx. Nothing else changes it: not an echoed key, not a response
+from another origin, not an error status without the header. It lives in memory for the
+client's lifetime and is never persisted or shared between clients.
+
+**Retry.** §7 Gate 2 reads: a POST is retry-eligible when its operation is `idempotent`, or
+when it carries a key and the origin is honoured. That is read at each retry decision, not
+once per call. Such a create retries under the `retry` block `behavior-model.json` declares
+for it (until now inert metadata, §7): its `retry_on` statuses, its `max` and backoff, and
+network errors where the SDK retries those, with the same key on every attempt. One answer
+joins `retry_on` for a keyed POST: a 409 whose error body (§6) has `code`
+`idempotency_in_progress` is the first attempt still running, and is retried like a 503,
+its `Retry-After` honoured. Any other 409 stays final, as does a 422 with `code`
+`idempotency_key_reused` (the key was sent with a different request), which maps as any 422.
+Under an app executor, `ExecutorRequest.idempotent` is true for a keyed POST when the
+request is built while the origin is honoured, and `retryPolicy` carries that block; an
+executor that resends must resend the same key.
+
+**Probe on ambiguity.** A keyed POST whose response is lost (a network error or timeout
+once the request may have been sent) while the origin is unknown sends one probe: a
+`GetMyProfile` call on the same account, through the same stack, carrying no caller headers,
+no key and no `Fresh-After`, and capturing nothing but support. Only its headers count; its
+body, its status and any failure are discarded. If the probe left the origin honoured, the
+create is resent under the same key, counting the failed attempt; otherwise the create's own
+failure surfaces, unchanged. A status is never ambiguous here: a 5xx is an answer, and a
+create on an honoured origin retries only the statuses its `retry` block names. A client
+probes only when the resend could follow: at most once per call; never while the origin is
+known; never under an app executor (whose retries are its own); not when the SDK would not
+resend that failure on an honoured origin (it makes one attempt, its retries are off, the
+body can't be sent again, or it never resends that kind of failure); and not when the call's
+own time is spent. A per-attempt timeout leaves it time (Go's `http.Client.Timeout`); a
+deadline over the whole call, the caller's cancellation, or a failure to connect at all (the
+request never left) does not, and those surface at once. A connection that failed after the
+request may have been written (a reset, a browser's opaque `Failed to fetch`) counts as
+sent.
+
+**Refusals.** A server that honours keys may refuse one without running the request. The
+SDK reads the error body's `code`:
+
+| Status, `code` | Meaning | The SDK |
+|----------------|---------|---------|
+| 409 `idempotency_in_progress` | the first attempt is still running | retries (above) |
+| 409 `idempotency_outcome_unknown` | an earlier attempt failed after it may have committed | fails with the outcome-unknown error |
+| 409 `idempotency_unreplayable` | an earlier attempt succeeded, and its answer can't be replayed | fails with the outcome-unknown error |
+| 410 `idempotency_key_expired` | the key is older than the server's window, or predates its key handling | fails with the outcome-unknown error |
+| 400 `idempotency_unsupported` | this operation does not take a key | resends once without the key, if the SDK minted it; a caller's key fails as any 400 |
+
+The keyless resend is a new request, not a retry: it is never retried itself. Under an app
+executor the SDK hands the executor that second request.
+
+**The outcome-unknown error.** It says the create may or may not have happened, and names
+the key, so that a person, an agent or an outbox can check, or resend under the same key.
+It is never retryable, carries `idempotencyKey` (the value the request sent) and the HTTP
+status, and exits 7 (`api_error`'s) where an SDK's errors carry an exit code. Where an SDK's
+errors form a class hierarchy, it is a subclass of its API error, so a handler for API errors
+still catches it. Its code is `outcome_unknown` where an SDK's codes are an open set (Go's
+string constants, Rust's `#[non_exhaustive]` enum, Ruby); where they are a closed type a
+caller may match exhaustively (TypeScript's `ErrorCode` union, Python's `ErrorCode`
+`StrEnum`), a new member would break that match, so the error keeps code `api_error`, as these
+statuses always mapped, and is told apart by its class. A conformance runner reads
+`errorCode` `outcome_unknown` as that class there. It is raised only for the
+refusals above, which no server sent before it honoured keys.
+
+| SDK | Outcome-unknown error | `idempotencyKey` on other errors |
+|-----|-----------------------|----------------------------------|
+| Go | `*basecamp.Error` with `Code` `outcome_unknown` (`basecamp.CodeOutcomeUnknown`; not a §6 status mapping) | `Error.IdempotencyKey` |
+| TypeScript | `OutcomeUnknownError` (`idempotencyKey`, `httpStatus`; code `api_error`) | `BasecampError.idempotencyKey` |
+| Ruby | `Basecamp::OutcomeUnknownError` (`idempotency_key`, `http_status`) | `Basecamp::Error#idempotency_key` |
+| Python | `basecamp.OutcomeUnknownError` (`idempotency_key`, `http_status`; code `api_error`) | `BasecampError.idempotency_key` |
+| Swift | `OutcomeUnknownError` (`idempotencyKey`, `httpStatus`), outside the closed `BasecampError` | none: a caller that needs the key passes its own |
+| Kotlin | `OutcomeUnknownException` (`idempotencyKey`, `httpStatus`), outside the sealed `BasecampException` | `BasecampException.idempotencyKey` |
+| Rust | `Error` with `ErrorCode::OutcomeUnknown` (`outcome_unknown`) | `Error::idempotency_key()` |
+
+**The key on an ambiguous failure.** Every other error a keyed POST fails with (a network
+error, a 5xx, retries exhausted) keeps its §6 type and code, and carries the key it sent as
+an added member, nil or absent on every other request. A keyed create's network error is not retryable
+(`retryable` false), since a blind resend duplicates on a server that doesn't honour keys;
+Swift's `BasecampError.network` derives `isRetryable` from its case and stays true. A person or agent retrying by hand
+within the window resends under it (the CLI prints it; an MCP tool returns it and takes it
+back as an argument). Swift's `BasecampError` is a closed enum whose cases cannot gain a
+member without breaking every exhaustive `switch`, so a Swift caller that needs the key
+mints and passes its own.
+
+**Inert until a server opts in.** A server that does not know the header ignores it, and
+sends no `Idempotency-Key-Honored`, so against today's servers: the header goes out on those
+POSTs, no create is ever resent, the errors are the ones they were, and a client that has
+not yet seen a 2xx sends one `GetMyProfile` after a create's ambiguous failure.
+
+**Conformance.** `conformance/tests/idempotency_key.json`: a create sent once with a key
+while support is unknown; a probe after a lost response and none after a 500 or a 503; a
+probe that advertises leading to a resend under the same key, and one that doesn't leading
+to the create's own error; an honoured origin retrying a 503, a lost response and a 409
+`idempotency_in_progress` with one key; a 2xx without the header withdrawing support; a
+plain 409 final; each outcome-unknown refusal, with its key; a refused minted key resent
+once without one, and a refused caller key not; a lost response's error carrying the key
+it sent; a caller's key sent as given on every attempt, a bare one unquoted, and one no
+header can carry refused; no key on an idempotent POST or a PUT. The UUIDv7 layout and its
+mint time are each SDK's own unit test, against an injected clock.
+
+| SDK | Retry of a keyed POST on an honoured origin |
+|-----|---------------------------------------------|
+| Go, TypeScript, Python, Swift, Kotlin, Rust | as any retry-eligible operation: declared statuses and network errors |
+| Ruby | declared statuses and network errors: a keyed create is the one non-GET Ruby's transport retries |
 
 ---
 
@@ -4352,6 +4675,8 @@ FUNCTION cacheMiddleware(request, cache) → Response
     1. If method ≠ GET → pass through.
     2. If the call carries `configure` or any caller header, conditional headers
        included → step aside: no lookup, no validator, nothing stored (§13).
+       The SDK's own `Fresh-After` is not a caller header and is not part of
+       the key (§13 "Read-Your-Writes Tokens").
     3. Compute cache key (see Cache Key above — format varies by SDK).
     4. If cache has entry for key → set If-None-Match: entry.etag on request
        (a cacheOnly read answers from the entry instead, sending nothing: §13).
@@ -4374,7 +4699,12 @@ FUNCTION cacheMiddleware(request, cache) → Response
        another ETag, the 304 still answers its own request from the entry it
        validated, but stores and holds nothing: it never brings back what was
        removed, and never writes an older body over a newer one.
-    3. If status is 2xx (Swift and Go: 200) and response has ETag header:
+       A 304 carrying `Freshness: stale` answers from the entry it validated
+       and stores nothing back (§13 "Read-Your-Writes Tokens").
+    3. If status is 2xx (Swift and Go: 200), response has ETag header, and the
+       response does not carry `Freshness: stale` (§13 "Read-Your-Writes
+       Tokens": a stale answer is returned, never stored, and the entry held
+       stays):
        a. Clone response body.
        b. Store {etag, body, Link, X-Total-Count, final URL} in cache at key,
           as one entry.
@@ -4432,7 +4762,7 @@ When serializing request bodies to JSON, strip keys with null/nil values. Do not
 
 ### Idempotency Wiring
 
-The generated service method must pass its operation name to the HTTP transport layer so the retry middleware can look up the operation's idempotency flag in `behavior-model.json` for Gate 2 (§7).
+The generated service method must pass its operation name to the HTTP transport layer so the retry middleware can look up the operation's idempotency flag in `behavior-model.json` for Gate 2 (§7). The same name decides which POSTs carry an `Idempotency-Key` (§13 "Idempotency Keys").
 
 ### Hand-Written Composite Methods `[manual]`
 
@@ -4512,7 +4842,7 @@ There is no server-side type or size refusal to map, and the SDK invents none. b
 
 The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
-**Publishing.** `CreateUpload` (`uploads.create`) makes a staged attachment an upload in a vault. It is a POST with no idempotency flag, so §7's Gate 2 never resends it on a lost answer or a 5xx (§4's one replay after a refreshed 401 still applies: bc3 refused that request before saving anything). A lost answer surfaces as the SDK's network failure (in Go, the transport's own error) and a 5xx as itself, and after either the caller doesn't know whether the upload was saved. The caller may send it again with the same `attachable_sgid`, because since basecamp/bc3#14934 (`6699d5c`) publishing the same staged attachment again never creates a second upload, even when the two requests overlap; a server from before it can save both when they do. The guarantee covers one staged attachment, not one file staged twice. What the retry's answer says about the first request:
+**Publishing.** `CreateUpload` (`uploads.create`) makes a staged attachment an upload in a vault. It is a POST with no idempotency flag, so §7's Gate 2 never resends it on a lost answer or a 5xx unless its origin honours `Idempotency-Key` (§13 "Idempotency Keys"; a client that doesn't know yet probes first) (§4's one replay after a refreshed 401 still applies: bc3 refused that request before saving anything). A lost answer surfaces as the SDK's network failure (in Go, a `*basecamp.Error` with code `network` that unwraps to the transport's own error and carries the key) and a 5xx as itself, and after either the caller doesn't know whether the upload was saved. The caller may send it again with the same `attachable_sgid`, because since basecamp/bc3#14934 (`6699d5c`) publishing the same staged attachment again never creates a second upload, even when the two requests overlap; a server from before it can save both when they do. The guarantee covers one staged attachment, not one file staged twice. What the retry's answer says about the first request:
 
 | Retry | Code | The first request |
 |---|---|---|
@@ -4570,6 +4900,7 @@ Test cases conform to `conformance/schema.json`. Each test specifies:
 - `path` — URL path pattern
 - `mockResponses` — sequence of mock responses the test server returns
 - `assertions` — behavioral assertions to verify
+- `priorCalls` — optional: calls made first, in order, on the same client, each answered from the front of `mockResponses`. They exist for what one call leaves on the client for the next (§13: the read-your-writes jar, the operations confirmed to honour `Idempotency-Key`). Their results are not asserted, and one that fails fails the case as a fixture error; per-request assertions index the whole run, prior calls' requests first, and the implicit method check reads the case's own first request.
 
 A fixture is a static JSON literal, and the harness has no clock of its own — which is enough for
 every assertion but one. §6's Retry-After Parsing Algorithm honours an HTTP-date only when
@@ -4636,11 +4967,12 @@ undocumented:
 | `requestBodyRaw` | The captured request's raw body bytes equal `expected`, read per `encoding`: `utf8` (the default) compares its UTF-8 bytes, `base64` its standard base64 decoding. Requires `expected`. A request with no body compares as zero bytes. Pins a binary body such as a direct upload's PUT, where a generator that drops the body sends an empty request the server answers 204. Takes `index` as the other per-request assertions do. |
 | `requestHeaderValue` | The captured request carries the header named by `path` (matched case-insensitively) exactly once, with exactly the value `expected`. Requires `path` and `expected`; `expected` contains no comma. A missing header fails, and so does a repeated one: a runner that sees each value fails it by count, and a runner whose HTTP stack joins repeated values into one (Fetch, Foundation) sees a comma-joined value that cannot equal a comma-free `expected`. That is why the comma is refused: it keeps the two kinds of runner giving the same verdict. Takes `index` as the other per-request assertions do. Unlike `headerInjected`, it reads what the request sent, including a header the SDK set from the body, such as `Content-Type`. |
 | `requestQueryAbsent` | The query parameter named by `path` is **not** on the request's URL. A parameter present with an empty value (`page=`) is present and fails. It pins what the SDK leaves off the wire, such as the `page` a walk given a page of 0 or less must not send (§8). |
+| `requestHeaderSame` | The header named by `path` is on both the request at `index` and the one at `otherIndex`, exactly once each, and `expected` (a boolean) says whether the two values are equal. It pins a value the SDK minted, which no fixture can spell: one `Idempotency-Key` on every attempt of a call, and a new one for the next call (§13 "Idempotency Keys"). |
 | `foreignRequestCount` | How many requests reached the runner's second mock origin, the one `{{foreignOrigin}}` names: exactly `expected`, or with no `expected`, at most `max`. It asserts that a cross-origin link or redirect was not followed past where the case allows, whichever mechanism (the transport's redirect policy or the SDK's origin check) stopped it. |
 
 <!-- @assertion-types:end -->
 
-The per-request assertions — `headerPresent`, `headerAbsent`, `headerInjected`,
+The per-request assertions — `requestHeaderSame` (both of its indexes), `headerPresent`, `headerAbsent`, `headerInjected`,
 `requestPath`, `requestQueryParam`, `requestMethod`, `requestBody`,
 `requestBodyAbsent`, `requestBodyRaw`, `requestHeaderValue`, `requestQueryAbsent` — take an
 optional `index` naming which recorded request to inspect (0-based; negative
@@ -4681,6 +5013,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | google-documents-write | `google_documents_write.json` | §5 Cloud Files and Google Documents |
 | hill-chart-versions | `hill_chart_versions.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §7 Retry (Gate 2: posting an update is attempted once), §10 Type Fidelity (a nullable id on an optional member) |
 | idempotency | `idempotency.json` | §7 Retry (Gate 2) |
+| idempotency-key | `idempotency_key.json` | §13 HTTP Transport (Idempotency Keys), §7 Retry (Gate 2: a keyed POST on an origin that honours keys) |
 | integer-precision | `integer-precision.json` | §10 Type Fidelity |
 | typed-values | `typed_values.json` | §10 Date/Time Fields, §10 Open Enums |
 | links | `links.json` | §24 Server-Provided Links, §9 Security (a link off the API origin, for another account or of another kind is refused before sending) |
@@ -4694,6 +5027,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | recordings-get | `recordings_get.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §10 Type Fidelity (an optional member omitted on a dock tool) |
 | recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — Go only so far; the six other runners skip it by name) |
 | project-logo | `project_logo.json` | §10 Type Fidelity |
+| read-your-writes | `read_your_writes.json` | §13 HTTP Transport (Read-Your-Writes Tokens), §17 ETag Caching (a stale answer is not stored) |
 | request-options | `request_options.json` | §13 HTTP Transport (Per-Call Request Options) |
 | retry | `retry.json` | §7 Retry |
 | schedule-entries-write | `schedule_entries_write.json` | §5 Write Surface (Schedule Entries), §18 Hand-Written Composite Methods, §10 Type Fidelity (explicit-empty vs. omitted wire semantics) |
@@ -4840,6 +5174,7 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
 **Ruby** (`conformance/runner/ruby/runner.rb` `RUBY_SKIPS`):
 - "PUT operation is naturally idempotent" — GET-only retry (waiver 2B.3).
@@ -4865,6 +5200,7 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
 **TypeScript** (`conformance/runner/typescript/runner.test.ts` `TS_SDK_SKIPS`):
 - "Large integer IDs preserved without precision loss" — `Number` is 53-bit (waiver 1B.6).
@@ -4881,6 +5217,7 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
 **Swift** (`conformance/runner/swift/.../Runner.swift` — `temporarySkips` holds the Go-first filing waits; the `link-header` entry comes from the tag branch):
 - "List operation returns first page with Link header" — architectural, same as Kotlin: auto-pagination plus a last-consumed-response status model.
@@ -4888,12 +5225,14 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A lost response's error carries the key it sent" — closed enum: `BasecampError.network` has no member for the key, and adding one breaks every exhaustive switch (SPEC section 13, Idempotency Keys); a Swift caller passes its own key.
 
 **Rust** (`conformance/runner/rust/src/main.rs` `RUST_SKIPS`) — the `link-header` fixture above runs; only its `requestCount` assertion is suppressed:
 - "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
 <!-- @zero-skip-roster:end -->
 
@@ -7576,7 +7915,7 @@ emitted table against `spec/resource-routes.json`.
 
 All magic numbers in one place, derived from shipping SDK code (not `rubric-audit.json`).
 
-Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 15 pre-§23 rows are hand-maintained: 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
+Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 19 pre-§23 rows are hand-maintained (the four `FRESH_AFTER_*` rows are contract-first, from §13 "Read-Your-Writes Tokens", and join this discipline as the SDKs that implement them are read against it): 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
 
 | Constant | Value | Unit | Source |
 |----------|-------|------|--------|
@@ -7596,6 +7935,10 @@ Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-const
 | `MAX_TOKEN_HASH_ENTRIES` | 100 | entries | `typescript/src/client.ts` |
 | `API_VERSION` | `2026-11-29` | — | `openapi.json` `info.version` <!-- @api-version --> |
 | `TOKEN_REFRESH_BUFFER` | 300 | seconds | Go OAuth token refresh threshold (5-minute buffer); Ruby refreshes only on expiry (no buffer); TS/Kotlin/Swift delegate expiry to caller |
+| `FRESH_AFTER_TTL` | 15 | seconds | §13 Read-Your-Writes Tokens — how long a captured token stays live in the jar (the server allows the same, from the token's issue time) |
+| `FRESH_AFTER_MAX_TOKENS` | 4 | tokens | §13 Read-Your-Writes Tokens — the jar's capacity, and the most a read's `Fresh-After` carries |
+| `FRESH_AFTER_MAX_TOKEN_LENGTH` | 512 | characters | §13 Read-Your-Writes Tokens — the longest token the SDK captures or absorbs |
+| `FRESH_AFTER_MAX_HEADER_BYTES` | 2,048 | bytes | §13 Read-Your-Writes Tokens — the longest request `Fresh-After` the SDK sends; the oldest tokens are left off until it fits |
 | `EVENT_FEED_HANDSHAKE_DEADLINE` | 10 | seconds | §23 timers — dial-to-`welcome` deadline |
 | `EVENT_FEED_CONFIRMATION_DEADLINE` | 10 | seconds | §23 (configurable; default) |
 | `EVENT_FEED_REPAIR_INTERVAL` | 60, ± 20% jitter per cycle | seconds | §23 (configurable; default) |
@@ -7733,6 +8076,8 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `idempotency.json` | PUT retries on 503 | §7 (Gate 1) |
 | `idempotency.json` | DELETE retries on 503 | §7 (Gate 1) |
 | `idempotency.json` | POST does NOT retry | §7 (Gate 2) |
+| `idempotency_key.json` | A create carries a key and is attempted once while support is unknown; a probe after an ambiguous failure; an origin that honours keys retries a create with one key; the refusals and the outcome-unknown error | §13 (Idempotency Keys), §7 (Gate 2) |
+| `read_your_writes.json` | A write's Fresh-After token rides on the next read; a stale read is never stored; require fails a read not confirmed fresh | §13 (Read-Your-Writes Tokens), §17 |
 | `retry.json` | GET retries on 503 | §7 |
 | `retry.json` | GET retries on 429 with Retry-After | §7 |
 | `retry.json` | POST does NOT retry (503) | §7 (Gate 2) |

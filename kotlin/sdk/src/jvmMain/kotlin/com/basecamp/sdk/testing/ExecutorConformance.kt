@@ -153,6 +153,11 @@ import kotlin.time.toKotlinDuration
  *   their begins, the later-begun one's entry stands. An executor that
  *   removes an entry on a 404 must not bring it back when a walk that stored
  *   it before the 404 commits.
+ * - **read-your-writes**: through a client, an update the server answers with
+ *   `Fresh-After`, then a read that must reach the server carrying that token
+ *   exactly once, answered 200 with an ETag, `Freshness: stale` and
+ *   `Cache-Control: private, no-store`; then a cache-only read of it must miss,
+ *   since a store never keeps a stale answer (SPEC §13 "Read-Your-Writes Tokens").
  * - **late-304** (SPEC §13 "Page walks", §17 step 2): a 304 refreshes only
  *   the entry its own request validated. A plain GET stores version 1; a
  *   network-only GET (A) goes out carrying its ETag as If-None-Match, and the
@@ -197,6 +202,7 @@ object ExecutorConformance {
         "cancellation",
         "page-walk-tag",
         "page-walk-staging",
+        "read-your-writes",
         "late-304",
         "errors-pass-through",
     )
@@ -227,6 +233,19 @@ object ExecutorConformance {
     /** The account (and project id) of write-redirect-not-followed's client call, a project update answered 302. */
     private const val WRITE_REDIRECT_ACCOUNT = 302L
     private val REDIRECTED_UPDATE_PATH = Regex("/302/projects/302(\\.json)?")
+
+    /**
+     * read-your-writes' project, read by no other case: a PUT answered 200
+     * with [RYW_TOKEN] as Fresh-After, a GET answered 200 stale and no-store.
+     */
+    private const val RYW_PROJECT_ID = 11L
+    private val RYW_PATH = Regex("/1/projects/11(\\.json)?")
+    private const val RYW_TOKEN = "v1.conformance-ryw"
+    private const val RYW_NAME = "Read your writes"
+    private const val RYW_PROJECT = """{"id": 11, "status": "active", "created_at": "2025-01-01T00:00:00Z", """ +
+        """"updated_at": "2025-01-01T00:00:00Z", "name": "Read your writes", """ +
+        """"url": "https://3.basecampapi.com/1/projects/11.json", """ +
+        """"app_url": "https://3.basecamp.com/1/projects/11"}"""
 
     /** The resource error-keeps-stored reads: 200 with an ETag until the suite turns its failure on. */
     private const val STORED_PROJECT_ID = 9L
@@ -339,6 +358,7 @@ object ExecutorConformance {
                 "cancellation" to { cancellation(executorFor(server.stallUrl), server) },
                 "page-walk-tag" to { pageWalkTag(executor, server) },
                 "page-walk-staging" to { pageWalkStaging(executor, server) },
+                "read-your-writes" to { readYourWrites(executor, server) },
                 "late-304" to { late304(executor, server) },
                 "errors-pass-through" to { errorsPassThrough(server) },
             )
@@ -1388,6 +1408,64 @@ object ExecutorConformance {
         return "the executor's own error surfaced as the instance it threw"
     }
 
+    /**
+     * SPEC §13 "Read-Your-Writes Tokens", through a client: an update the
+     * server answers with `Fresh-After`, then a read, which must reach the
+     * server carrying that token exactly once (the executor returned the
+     * update's header and sent the read's as given), answered 200 with an
+     * ETag, `Freshness: stale` and `Cache-Control: private, no-store`; the
+     * read returns that body. Then a cache-only read of the same project must
+     * miss: an executor that stored the stale answer fails. One with no store,
+     * or one that honours no-store, passes.
+     */
+    private suspend fun readYourWrites(executor: RequestExecutor, server: Loopback): String {
+        val client = clientOn(executor, server)
+        try {
+            val projects = client.forAccount("1").projects
+            try {
+                projects.update(RYW_PROJECT_ID, UpdateProjectBody(name = RYW_NAME))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw Failure("the update failed: ${e::class.simpleName}: ${e.message}")
+            }
+            val mark = server.arrivals()
+            val project = try {
+                projects.get(RYW_PROJECT_ID)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw Failure("the read after the update failed: ${e::class.simpleName}: ${e.message}")
+            }
+            expect(project.name == RYW_NAME) { "the read after the update came back as ${project.name}" }
+            val reads = server.arrivalsSince(mark).filter { (path, seen) -> RYW_PATH.matches(path) && seen.method == "GET" }
+            expect(reads.size == 1) { "the read after the update reached the server ${reads.size} times, not once" }
+            val sent = reads.single().second
+            expect(sent.count("Fresh-After") == 1 && sent.header("Fresh-After") == RYW_TOKEN) {
+                val values = sent.headers.entries.filter { it.key.equals("Fresh-After", ignoreCase = true) }.flatMap { it.value }
+                "the read after the update carried Fresh-After $values, not $RYW_TOKEN once: " +
+                    "the executor must return the update's Fresh-After and send the read's as given"
+            }
+            val read = try {
+                projects.get(RYW_PROJECT_ID, RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly))
+                "came back with the project"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BasecampException) {
+                if (e.code == BasecampException.CODE_CACHE_MISS) null else "surfaced ${e.code} (HTTP ${e.httpStatus ?: "none"})"
+            } catch (e: Exception) {
+                "threw ${e::class.simpleName} (${e.message})"
+            }
+            expect(read == null) {
+                "the cache-only read after a read answered Freshness: stale $read, not cache_miss: " +
+                    "an executor's store must never keep a 2xx carrying Freshness: stale"
+            }
+        } finally {
+            client.close()
+        }
+        return "the read carried the update's token and returned the stale answer, which nothing stored"
+    }
+
     /** What the server saw of one request. */
     private class Seen(
         val method: String,
@@ -1551,6 +1629,17 @@ object ExecutorConformance {
                             revalidate(exchange, STORED_ETAG, STORED_PROJECT)
                         }
                         else -> statusReply(exchange, status)
+                    }
+                    // read-your-writes: the update earns a token; the read is stale and no-store.
+                    RYW_PATH.matches(path) && request.method != "GET" -> {
+                        exchange.responseHeaders.add("Fresh-After", RYW_TOKEN)
+                        reply(exchange, 200, RYW_PROJECT)
+                    }
+                    RYW_PATH.matches(path) -> {
+                        exchange.responseHeaders.add("ETag", "\"v11\"")
+                        exchange.responseHeaders.add("Freshness", "stale")
+                        exchange.responseHeaders.add("Cache-Control", "private, no-store")
+                        reply(exchange, 200, RYW_PROJECT)
                     }
                     REVALIDATED_PATH.matches(path) -> revalidate(exchange, REVALIDATED_ETAG, REVALIDATED_PROJECT)
                     path == PROBED_PATH -> revalidate(exchange, PROBED_ETAG, PROBED_PROJECT)

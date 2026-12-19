@@ -51,6 +51,10 @@ const RUST_SKIPS: &[(&str, &str)] = &[
         "RecordingsCopyAndWait never resends a copy whose start answered 503",
         "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
     ),
+    (
+        "A fresh tokened read is stored and revalidated",
+        "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.",
+    ),
 ];
 
 #[tokio::main]
@@ -206,13 +210,14 @@ async fn run_case(case: &TestCase) -> Result<(), String> {
     }
     let transport =
         transport::ScriptedTransport::new(case.mock_responses.clone(), case.auto_paginates());
-    let outcome = operations::execute_case(case, transport.clone())
+    let executed = operations::execute_case(case, transport.clone())
         .await
         .map_err(|operations::Harness(message)| message)?;
     let recorded = transport.recorded();
     assertions::check_all(&assertions::Run {
         case,
-        outcome: &outcome,
+        outcome: &executed.outcome,
         recorded: &recorded,
+        own_start: executed.own_start,
     })
 }

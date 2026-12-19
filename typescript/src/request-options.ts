@@ -18,6 +18,7 @@ import { BasecampError } from "./errors.js";
 import { applyCachePolicyHeader } from "./cache.js";
 import type { OperationInfo } from "./hooks.js";
 import { PAGE_WALK, walkIn, type PageWalk } from "./page-walk.js";
+import { isCarriableIdempotencyKey, requireFresh } from "./fresh-after.js";
 
 /**
  * Options attached to one SDK call and carried to the transport on every
@@ -274,6 +275,14 @@ function validatedSnapshot(options: RequestOptions): Readonly<Record<string, str
     if (UNSAFE_VALUE.test(value)) {
       throw new BasecampError("usage", `Request option header ${name} has a value containing CR, LF or NUL`);
     }
+    // A caller's Idempotency-Key is sent exactly as given, bare or quoted;
+    // only a value no header can carry as a key is refused (SPEC §13
+    // "Idempotency Keys").
+    if (lower === "idempotency-key" && !isCarriableIdempotencyKey(value)) {
+      throw new BasecampError("usage", `Request option header ${name} cannot carry a key: it must be 1 to 257 printable ASCII characters`, {
+        hint: "Pass the key you persisted, bare or quoted, with no control or non-ASCII characters.",
+      });
+    }
     // Anything else the platform's Headers refuses (a character above U+00FF,
     // say) is refused here too, as usage, rather than as a TypeError from
     // inside the first attempt.
@@ -370,7 +379,11 @@ export function requestCallInit(
       if (operation) operations.set(request, operation);
       const decide = deferred.get(request);
       deferred.delete(request);
-      return decide ? decide(options) : undefined;
+      const answer = decide ? decide(options) : undefined;
+      // The store's own answer skips every onResponse, so the freshness
+      // check that runs there runs here (SPEC §13 "Freshness mode").
+      if (answer) requireFresh(request.method, options, answer);
+      return answer;
     },
   };
   return options?.signal ? { middleware: [binder], signal: options.signal } : { middleware: [binder] };

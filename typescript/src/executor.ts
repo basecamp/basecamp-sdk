@@ -19,6 +19,7 @@ import { BasecampError, Errors, noteCacheDirective, renderThrown } from "./error
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials } from "./redirect.js";
+import { isInProgressRefusal } from "./fresh-after.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import type { PageWalkStaging } from "./page-walk.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost, normalizeDevelopmentHttpHosts } from "./security.js";
@@ -29,6 +30,7 @@ import {
   TerminalRetryError,
   executeWithRetry,
   type RetryConfig,
+  type RetryGate,
 } from "./retry.js";
 
 // =============================================================================
@@ -85,7 +87,11 @@ export interface ExecutorRequest {
   /** User-Agent, Accept, Content-Type and the caller's validated headers; never Authorization. */
   headers: Headers;
   body: ExecutorRequestBody | null;
-  /** Whether resending it after a lost answer is safe. */
+  /**
+   * Whether resending it after a lost answer is safe: an idempotent request,
+   * or a create carrying an `Idempotency-Key` built while the client's API
+   * origin honours keys (SPEC §13; resend it only with the same key).
+   */
   idempotent: boolean;
   /**
    * The operation's own retry policy (SPEC §7), read-only: what the default
@@ -102,8 +108,11 @@ export interface ExecutorRequest {
 /**
  * An operation's retry policy (SPEC §7), from the same per-operation metadata
  * the SDK's own stack uses. `maxAttempts` is 1 when the request is not
- * retry-eligible (not idempotent). A `Retry-After` at a retried status
- * replaces the computed delay.
+ * retry-eligible (not idempotent, and not a keyed create built while the API
+ * origin honours `Idempotency-Key`). A `Retry-After` at a retried status
+ * replaces the computed delay. For such a keyed create, a 409 whose error
+ * body's `code` is `idempotency_in_progress` is retried too, though `retryOn`
+ * does not list it.
  */
 export interface RetryPolicy {
   readonly maxAttempts: number;
@@ -577,9 +586,19 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       return response;
     };
 
+    // A keyed create built while its origin honours keys (SPEC §13
+    // "Idempotency Keys") also retries a 409 whose error body's code is
+    // idempotency_in_progress: the first attempt is still running. Any other
+    // 409 stays final. Its eligibility was decided when the request was
+    // built, and every attempt resends its headers, the key among them.
+    const keyed = request.method === "POST" && request.idempotent && request.headers.has("Idempotency-Key");
+    const inProgress: RetryGate | undefined = keyed
+      ? { eligible: () => true, retryAlso: (response) => isInProgressRefusal(response) }
+      : undefined;
+
     const noop = () => {};
     try {
-      return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal);
+      return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal, inProgress);
     } catch (error) {
       // What the app's own code threw while preparing an attempt (its auth
       // strategy, its `configure`) is the app's, not a failure to send, and

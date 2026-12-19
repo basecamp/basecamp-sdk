@@ -654,6 +654,16 @@ _ERROR_VARIANTS: dict[str, list[tuple[str, tuple[object, ...], dict[str, object]
     "NetworkError": [("default", (), {}), ("custom message", (), {"message": "no route"})],
     "LimitExceededError": [("default", (), {}), ("custom message", (), {"message": "out of storage"})],
     "CacheMissError": [("default", (), {}), ("custom message", (), {"message": "nothing stored"})],
+    "NotConfirmedError": [
+        ("default", (), {}),
+        ("stale", (), {"freshness": "stale", "http_status": 200}),
+        ("custom message", (), {"message": "not yet", "freshness": "stale"}),
+    ],
+    "OutcomeUnknownError": [
+        ("default", (), {}),
+        ("refused", (), {"idempotency_key": '"k"', "http_status": 410}),
+        ("custom message", (), {"message": "expired", "http_status": 409}),
+    ],
     "CampfireIndexLoadAbortedError": [("default", (), {}), ("custom message", (), {"message": "abandoned"})],
     "NoRecordingTypeError": [("", (), {"routing_key": "boost.created"})],
     "UnknownRecordingTypeError": [("", (), {"routing_key": "x.y"})],
@@ -700,6 +710,9 @@ _FIXED_RETRYABILITY: dict[str, bool | dict[str, bool]] = {
     "LimitExceededError": False,
     # SPEC section 6: a cache-only miss; a resend cannot change the answer.
     "CacheMissError": False,
+    "NotConfirmedError": False,
+    # SPEC section 13: the create may or may not have happened; a resend is the caller's call.
+    "OutcomeUnknownError": False,
     "CampfireDiscoveryIncompleteError": False,
     "CampfireIndexLoadAbortedError": True,
     # SPEC section 16: only a transport failure is retryable.
@@ -732,8 +745,10 @@ _EXPECTED_ERROR_SUBCLASSES = {
     "LimitExceededError",
     "NetworkError",
     "NoRecordingTypeError",
+    "NotConfirmedError",
     "NotFoundError",
     "OAuthError",
+    "OutcomeUnknownError",
     "PeopleConfirmationRequiredError",
     "RateLimitError",
     "RecordingRoutingError",

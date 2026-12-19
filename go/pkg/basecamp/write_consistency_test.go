@@ -1,0 +1,312 @@
+package basecamp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// SPEC §13 "Read-Your-Writes Tokens" and "Idempotency Keys": what the
+// conformance fixtures cannot reach (a clock, overlapping calls, a 401 replay,
+// several account clients, a walk).
+
+const rywProjectBody = `{"id": 7, "status": "active", "created_at": "2025-01-01T00:00:00Z", ` +
+	`"updated_at": "2025-01-01T00:00:00Z", "name": "P"}`
+
+func rywClient(t *testing.T, h http.HandlerFunc) (*Client, *httptest.Server) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"},
+		WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond)), srv
+}
+
+func isUsage(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Code == CodeUsage
+}
+
+func TestFreshAfterJar_ExpiresFifteenSecondsAfterArrival(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	jar := newFreshAfterJar()
+	jar.now = func() time.Time { return now }
+	if err := jar.Absorb("v1.a"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(10 * time.Second)
+	if err := jar.Absorb("v1.b"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(4*time.Second + 999*time.Millisecond)
+	if got := jar.Tokens(); strings.Join(got, ",") != "v1.a,v1.b" {
+		t.Fatalf("at 14.999 s: %q, want both", got)
+	}
+	now = now.Add(time.Millisecond)
+	if got := jar.Tokens(); strings.Join(got, ",") != "v1.b" {
+		t.Fatalf("at 15 s: %q, want only the newer", got)
+	}
+	if got := jar.header(); got != "v1.b" {
+		t.Fatalf("header %q, want v1.b", got)
+	}
+	now = now.Add(10 * time.Second)
+	if got := jar.Tokens(); len(got) != 0 {
+		t.Fatalf("at 25 s: %q, want none", got)
+	}
+}
+
+func TestFreshAfterJar_KeepsTheNewestFour(t *testing.T) {
+	jar := newFreshAfterJar()
+	for i := 1; i <= 5; i++ {
+		if err := jar.Absorb(fmt.Sprintf("v1.t%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(jar.Tokens(), ","); got != "v1.t2,v1.t3,v1.t4,v1.t5" {
+		t.Fatalf("tokens %q, want the newest four oldest first", got)
+	}
+}
+
+func TestFreshAfterJar_HeaderDropsTheOldestPast2048Bytes(t *testing.T) {
+	tokens := make([]string, 0, 4)
+	for _, c := range "abcd" {
+		tokens = append(tokens, strings.Repeat(string(c), freshAfterMaxTokenLength))
+	}
+	var sent []string
+	client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+		sent = r.Header.Values("Fresh-After")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, rywProjectBody)
+	})
+	for _, tok := range tokens {
+		if err := client.FreshAfter().Absorb(tok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Four 512-byte tokens joined are 2,054 bytes: the oldest is left off.
+	if _, err := client.ForAccount("1").Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join(tokens[1:], ", ")
+	if len(sent) != 1 || sent[0] != want {
+		t.Fatalf("Fresh-After %d values, want the newest three joined (%d bytes)", len(sent), len(want))
+	}
+	if len(client.FreshAfter().Tokens()) != 4 {
+		t.Fatalf("the jar dropped a token the header left off")
+	}
+}
+
+func TestFreshAfterJar_AbsorbTokensClear(t *testing.T) {
+	client := NewClient(&Config{BaseURL: "https://3.basecampapi.com"}, &StaticTokenProvider{Token: "t"})
+	jar := client.FreshAfter()
+	if jar == nil || client.ForAccount("1").FreshAfter() != jar || client.ForAccount("2").FreshAfter() != jar {
+		t.Fatal("account clients do not share the client's jar")
+	}
+	for _, bad := range []string{"", "has space", "comma,separated", "quoted\"", strings.Repeat("a", 513), "v1.é"} {
+		if err := jar.Absorb(bad); !isUsage(err) {
+			t.Errorf("Absorb(%q) = %v, want a usage error", bad, err)
+		}
+	}
+	if len(jar.Tokens()) != 0 {
+		t.Fatalf("a refused token was kept: %q", jar.Tokens())
+	}
+	for _, good := range []string{"v1.a", "v1.b", "v1.a", strings.Repeat("Z", 512)} {
+		if err := jar.Absorb(good); err != nil {
+			t.Fatalf("Absorb(%q) = %v", good[:min(len(good), 8)], err)
+		}
+	}
+	if got := jar.Tokens(); len(got) != 3 || got[0] != "v1.b" || got[1] != "v1.a" {
+		t.Fatalf("tokens %q: an absorbed duplicate replaces its older copy", got)
+	}
+	jar.Clear()
+	if got := jar.Tokens(); len(got) != 0 {
+		t.Fatalf("after Clear: %q", got)
+	}
+}
+
+func TestFreshAfter_OverlappingWritesAnsweredInReverseKeepBoth(t *testing.T) {
+	release := make(chan struct{})
+	firstArrived := make(chan struct{})
+	client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/1/projects/1.json":
+			close(firstArrived)
+			<-release
+			w.Header().Set("Fresh-After", "v1.first")
+		case "/1/projects/2.json":
+			w.Header().Set("Fresh-After", "v1.second")
+		}
+		_, _ = io.WriteString(w, rywProjectBody)
+	})
+	projects := client.ForAccount("1").Projects()
+	errs := make(chan error, 1)
+	go func() {
+		_, err := projects.Update(context.Background(), 1, &UpdateProjectRequest{Name: "P"})
+		errs <- err
+	}()
+	<-firstArrived
+	if _, err := projects.Update(context.Background(), 2, &UpdateProjectRequest{Name: "P"}); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-errs; err != nil {
+		t.Fatal(err)
+	}
+	// The first write's answer arrived last; a newer token replaces nothing.
+	if got := strings.Join(client.FreshAfter().Tokens(), ","); got != "v1.second,v1.first" {
+		t.Fatalf("tokens %q, want both, in arrival order", got)
+	}
+
+	// A write sent after both arrived replaces neither: a token names only the
+	// writes its minting primary had made, so it need not cover theirs.
+	client2, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Fresh-After", "v1.third")
+		_, _ = io.WriteString(w, rywProjectBody)
+	})
+	_ = client2.FreshAfter().Absorb("v1.first")
+	_ = client2.FreshAfter().Absorb("v1.second")
+	if _, err := client2.ForAccount("1").Projects().Update(context.Background(), 3, &UpdateProjectRequest{Name: "P"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(client2.FreshAfter().Tokens(), ","); got != "v1.first,v1.second,v1.third" {
+		t.Fatalf("tokens %q, want all three, oldest first", got)
+	}
+}
+
+func TestFreshAfter_CacheOnlyReadIsNeverCaptured(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") != "" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("ETag", `"p7"`)
+		w.Header().Set("Fresh-After", "v1.stored")
+		w.Header().Set("Freshness", "fresh")
+		_, _ = io.WriteString(w, rywProjectBody)
+	}))
+	defer srv.Close()
+	client := NewClient(&Config{BaseURL: srv.URL, CacheEnabled: true, CacheDir: t.TempDir()}, &StaticTokenProvider{Token: "t"})
+	projects := client.ForAccount("1").Projects()
+	if _, err := projects.Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.FreshAfter().Tokens(); len(got) != 1 {
+		t.Fatalf("the networked read's token was not captured: %q", got)
+	}
+	client.FreshAfter().Clear()
+	ctx := WithRequestOptions(context.Background(), RequestOptions{CachePolicy: CachePolicyCacheOnly})
+	if _, err := projects.Get(ctx, 7); err != nil {
+		t.Fatalf("cache-only read: %v", err)
+	}
+	if got := client.FreshAfter().Tokens(); len(got) != 0 {
+		t.Fatalf("a cache-only read's stored Fresh-After was captured: %q", got)
+	}
+}
+
+func TestIdempotencyKey_CallerKeySentAsGivenUnlessNoHeaderCanCarryIt(t *testing.T) {
+	var sent []string
+	client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.Header.Get("Idempotency-Key"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, rywProjectBody)
+	})
+	withKey := func(v string) context.Context {
+		return WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"idempotency-key": {v}}})
+	}
+	for _, bad := range []string{"", strings.Repeat("a", 258), "tab\there", "nul\x00", "del\x7f", "caf\u00e9"} {
+		if _, err := client.ForAccount("1").Projects().Get(withKey(bad), 7); !isUsage(err) {
+			t.Errorf("key %q: %v, want usage", bad, err)
+		}
+	}
+	if len(sent) != 0 {
+		t.Fatalf("%d refused requests were sent", len(sent))
+	}
+	good := []string{"key-4", `"quoted"`, `"a\\b"`, `"`, strings.Repeat("a", 257), "00000000-0000-4000-8000-000000000002"}
+	for _, v := range good {
+		if _, err := client.ForAccount("1").Projects().Get(withKey(v), 7); err != nil {
+			t.Fatalf("key %q: %v", v, err)
+		}
+	}
+	if strings.Join(sent, "|") != strings.Join(good, "|") {
+		t.Fatalf("keys sent %q, want each exactly as given", sent)
+	}
+}
+
+func TestFreshnessRequire_WalkFailsOnTheFirstNonFreshPage(t *testing.T) {
+	for _, staleAt := range []int{1, 2} {
+		t.Run(fmt.Sprintf("page %d", staleAt), func(t *testing.T) {
+			var srvURL string
+			pages := 0
+			client, srv := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+				pages++
+				page := 1
+				_, _ = fmt.Sscan(r.URL.Query().Get("page"), &page)
+				if page < 3 {
+					w.Header().Set("Link", fmt.Sprintf(`<%s/1/projects.json?page=%d>; rel="next"`, srvURL, page+1))
+				}
+				if page == staleAt {
+					w.Header().Set("Freshness", "stale")
+				} else {
+					w.Header().Set("Freshness", "fresh")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprintf(w, "[%s]", strings.Replace(rywProjectBody, `"id": 7`, fmt.Sprintf(`"id": %d`, page), 1))
+			})
+			srvURL = srv.URL
+			ctx := WithRequestOptions(context.Background(), RequestOptions{Freshness: FreshnessRequire})
+			_, err := client.ForAccount("1").Projects().List(ctx, nil)
+			var nc *NotConfirmedError
+			if !errors.As(err, &nc) {
+				t.Fatalf("err %v, want *NotConfirmedError", err)
+			}
+			if nc.Freshness != "stale" || nc.HTTPStatus != http.StatusOK {
+				t.Fatalf("NotConfirmedError{%q, %d}, want stale 200", nc.Freshness, nc.HTTPStatus)
+			}
+			if pages != staleAt {
+				t.Fatalf("%d pages fetched, want the walk to stop at page %d", pages, staleAt)
+			}
+		})
+	}
+}
+
+// A require read redirected off the API origin is judged unknown whatever
+// the other origin says, and nothing it sends is captured (SPEC §13).
+func TestFreshnessRequire_OffOriginAnswerIsUnknown(t *testing.T) {
+	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Freshness", "fresh")
+		w.Header().Set("Fresh-After", "v1.foreign")
+		_, _ = io.WriteString(w, rywProjectBody)
+	}))
+	defer foreign.Close()
+	client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, foreign.URL+"/elsewhere.json", http.StatusFound)
+	})
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Freshness: FreshnessRequire})
+	for name, call := range map[string]func() error{
+		"generated": func() error { _, err := client.ForAccount("1").Projects().Get(ctx, 7); return err },
+		"raw":       func() error { _, err := client.Get(ctx, "/1/projects/7.json"); return err },
+	} {
+		err := call()
+		var nc *NotConfirmedError
+		if !errors.As(err, &nc) || nc.Freshness != "unknown" || nc.HTTPStatus != http.StatusOK {
+			t.Errorf("%s: err %v, want NotConfirmedError{unknown, 200}", name, err)
+		}
+	}
+	if got := client.FreshAfter().Tokens(); len(got) != 0 {
+		t.Fatalf("an off-origin token was captured: %q", got)
+	}
+	// Without require the same read succeeds: only the judgement changed.
+	if _, err := client.ForAccount("1").Projects().Get(context.Background(), 7); err != nil {
+		t.Fatalf("automatic read: %v", err)
+	}
+}
