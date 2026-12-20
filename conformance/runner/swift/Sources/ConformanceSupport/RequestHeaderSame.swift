@@ -9,9 +9,10 @@
 /// per-request index does (`resolveRequestIndex`: negatives wrap, out of range
 /// fails). A missing header on either side fails whatever `expected` says, so
 /// two absent headers never compare equal, and an absent one never counts as
-/// different. Foundation joins a repeated header into one comma-separated
-/// value, so a repeat on either side reads as a value the other cannot equal;
-/// the minted values this pins contain no comma.
+/// different. The header must be on each request exactly once: Foundation
+/// joins a repeated header into one comma-separated value, so a value holding
+/// a comma fails as a repeat, whatever `expected` says; the minted values
+/// this pins contain no comma.
 ///
 /// Returns nil when the assertion holds, else the failure message.
 public func requestHeaderSameFailure(
@@ -34,6 +35,9 @@ public func requestHeaderSameFailure(
     }
     guard let b = values[second], !b.isEmpty else {
         return "requestHeaderSame: request \(second) carries no \(name)"
+    }
+    for (i, value) in [(first, a), (second, b)] where value.contains(",") {
+        return "requestHeaderSame: \(name) on request \(i) is repeated (\"\(value)\")"
     }
     if (a == b) != expected {
         return expected
