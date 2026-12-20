@@ -592,3 +592,92 @@ class TestOnlyTheApiOriginCounts:
         assert hop1.calls.last.request.headers["fresh-after"] == "v1.live"
         assert "fresh-after" not in hop2.calls.last.request.headers
         assert c.fresh_after.tokens() == ["v1.live"]
+
+
+# -- a configure hook that makes a read cache-only ---------------------------------
+
+# Python's default stack has no HTTP cache: a respx route stands in for the
+# store, answering the request whose configure hook added only-if-cached with
+# a stored response that claims everything a live one could.
+STORED = {"Fresh-After": "v1.from-a-store", "Freshness": "fresh", "Idempotency-Key-Honored": "?1"}
+CACHE_ONLY_BY_CONFIGURE = RequestOptions(
+    freshness="require", configure=lambda r: r.headers.__setitem__("Cache-Control", "only-if-cached")
+)
+
+
+class TestConfigureMakesItCacheOnly:
+    """SPEC section 13: a read is cache-only by the request as configured, not by the options."""
+
+    @respx.mock
+    def test_it_captures_nothing_changes_no_support_and_fails_require(self):
+        c = client()
+        c.fresh_after.absorb("v1.live")
+        reads = respx.get(PROJECT).mock(return_value=ok(headers=STORED))
+        with pytest.raises(NotConfirmedError) as raised:
+            c.for_account(999).projects.get(project_id=12345, request_options=CACHE_ONLY_BY_CONFIGURE)
+        assert reads.calls.last.request.headers.get_list("cache-control") == ["only-if-cached"]
+        assert raised.value.freshness == "unknown"
+        assert c.fresh_after.tokens() == ["v1.live"]
+        assert c.http._consistency.support == "unknown"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_it_captures_nothing_changes_no_support_and_fails_require(self):
+        c = AsyncClient(access_token="t", config=config())
+        c.fresh_after.absorb("v1.live")
+        reads = respx.get(PROJECT).mock(return_value=ok(headers=STORED))
+        with pytest.raises(NotConfirmedError) as raised:
+            await c.for_account(999).projects.get(project_id=12345, request_options=CACHE_ONLY_BY_CONFIGURE)
+        assert reads.calls.last.request.headers.get_list("cache-control") == ["only-if-cached"]
+        assert raised.value.freshness == "unknown"
+        assert c.fresh_after.tokens() == ["v1.live"]
+        assert c.http._consistency.support == "unknown"
+
+
+class TestDownloadHopOne:
+    """SPEC section 13 "Support, per origin": hop 1 is an API-origin response like any other."""
+
+    HOP1 = f"{BASE}/999/blobs/abcd/download/logo.png"
+    HOP2 = f"{FOREIGN}/signed/logo.png"
+
+    @respx.mock
+    def test_hop_one_captures_its_token_and_tells_key_support(self):
+        c = client()
+        respx.get(self.HOP1).mock(
+            return_value=httpx.Response(
+                302, headers={"Location": self.HOP2, "Fresh-After": "v1.hop1", "Idempotency-Key-Honored": "?1"}
+            )
+        )
+        respx.get(self.HOP2).mock(return_value=httpx.Response(200, content=b"pixels"))
+        c.for_account(999).download_url(self.HOP1)
+        assert c.fresh_after.tokens() == ["v1.hop1"]
+        assert c.http._consistency.support == "honoured"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_hop_one_captures_its_token_and_tells_key_support(self):
+        c = AsyncClient(access_token="t", config=config())
+        respx.get(self.HOP1).mock(
+            return_value=httpx.Response(
+                302, headers={"Location": self.HOP2, "Fresh-After": "v1.hop1", "Idempotency-Key-Honored": "?1"}
+            )
+        )
+        respx.get(self.HOP2).mock(return_value=httpx.Response(200, content=b"pixels"))
+        await c.for_account(999).download_url(self.HOP1)
+        assert c.fresh_after.tokens() == ["v1.hop1"]
+        assert c.http._consistency.support == "honoured"
+
+    def test_hop_one_through_an_app_executor_captures_and_tells_key_support(self):
+        def answer(request):
+            return ExecutorResponse(
+                status=302,
+                headers={"Location": self.HOP2, "Fresh-After": "v1.hop1", "Idempotency-Key-Honored": "?1"},
+                body=b"",
+            )
+
+        c = Client(executor=Recording(answer), config=config())
+        with respx.mock:
+            respx.get(self.HOP2).mock(return_value=httpx.Response(200, content=b"pixels"))
+            c.for_account(999).download_url(self.HOP1)
+        assert c.fresh_after.tokens() == ["v1.hop1"]
+        assert c.http._consistency.support == "honoured"

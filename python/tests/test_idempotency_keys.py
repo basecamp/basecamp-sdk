@@ -743,6 +743,161 @@ class TestConfigureChangesTheKey:
             )
         assert route.call_count == 2 and len(set(keys(route))) == 1
 
+    # A hook that keeps the key on attempt 1 and changes it on the retry: the
+    # changed retry is never sent. The call ends with attempt 1's error, which
+    # carries attempt 1's key.
+
+    @pytest.mark.parametrize("change", [_without_key, _other_key], ids=["removed", "replaced"])
+    def test_a_retry_whose_key_configure_changed_is_never_sent(self, change):
+        c = client()
+        honour(c)
+        attempts: list[int] = []
+
+        def configure(request: httpx.Request) -> None:
+            attempts.append(1)
+            if len(attempts) > 1:
+                change(request)
+
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created(), created()])
+            with pytest.raises(ApiError) as raised:
+                c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1
+        first = keys(route)[0]
+        assert V7.fullmatch(first or "")
+        assert raised.value.http_status == 503
+        assert raised.value.idempotency_key == first
+
+    @pytest.mark.parametrize("change", [_without_key, _other_key], ids=["removed", "replaced"])
+    def test_a_lost_response_whose_retry_configure_changed_is_never_resent(self, change):
+        c = client()
+        honour(c)
+        attempts: list[int] = []
+
+        def configure(request: httpx.Request) -> None:
+            attempts.append(1)
+            if len(attempts) > 1:
+                change(request)
+
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[lost(), created(), created()])
+            with pytest.raises(NetworkError) as raised:
+                c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1
+        assert raised.value.idempotency_key == keys(route)[0]
+
+    @respx.mock
+    def test_a_refusal_of_the_key_configure_chose_is_not_resent_keyless(self):
+        # The server refused the hook's key, not the one the SDK minted.
+        route = respx.post(TODOS).mock(side_effect=[refusal(400, "idempotency_unsupported"), created()])
+        with pytest.raises(BasecampError) as raised:
+            client().for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(configure=_other_key)
+            )
+        assert route.call_count == 1
+        assert raised.value.http_status == 400
+        assert raised.value.idempotency_key == OTHER_KEY
+
+    @pytest.mark.parametrize(("configure", "sent"), [(_without_key, None), (_other_key, OTHER_KEY)])
+    def test_a_401_is_not_replayed_when_configure_changed_the_key(self, configure, sent):
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config())
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
+            with pytest.raises(BasecampError) as raised:
+                c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1 and provider.refreshes == 0
+        assert raised.value.http_status == 401
+        assert raised.value.idempotency_key == sent
+
+    @pytest.mark.parametrize("change", [_without_key, _other_key], ids=["removed", "replaced"])
+    def test_a_401_replay_whose_key_configure_changed_is_never_sent(self, change):
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config())
+        attempts: list[int] = []
+
+        def configure(request: httpx.Request) -> None:
+            attempts.append(1)
+            if len(attempts) > 1:
+                change(request)
+
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
+            with pytest.raises(BasecampError) as raised:
+                c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1
+        assert raised.value.http_status == 401
+        assert raised.value.idempotency_key == keys(route)[0]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("change", [_without_key, _other_key], ids=["removed", "replaced"])
+    async def test_async_a_retry_whose_key_configure_changed_is_never_sent(self, change):
+        c = aclient()
+        await ahonour(c)
+        attempts: list[int] = []
+
+        def configure(request: httpx.Request) -> None:
+            attempts.append(1)
+            if len(attempts) > 1:
+                change(request)
+
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created(), created()])
+            with pytest.raises(ApiError) as raised:
+                await c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1
+        first = keys(route)[0]
+        assert V7.fullmatch(first or "")
+        assert raised.value.http_status == 503
+        assert raised.value.idempotency_key == first
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("change", [_without_key, _other_key], ids=["removed", "replaced"])
+    async def test_async_a_401_replay_whose_key_configure_changed_is_never_sent(self, change):
+        provider = _AsyncRefreshableProvider()
+        c = AsyncClient(token_provider=provider, config=config())
+        attempts: list[int] = []
+
+        def configure(request: httpx.Request) -> None:
+            attempts.append(1)
+            if len(attempts) > 1:
+                change(request)
+
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
+            with pytest.raises(BasecampError) as raised:
+                await c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1
+        assert raised.value.http_status == 401
+        assert raised.value.idempotency_key == keys(route)[0]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("configure", "sent"), [(_without_key, None), (_other_key, OTHER_KEY)])
+    async def test_async_a_401_is_not_replayed_when_configure_changed_the_key(self, configure, sent):
+        provider = _AsyncRefreshableProvider()
+        c = AsyncClient(token_provider=provider, config=config())
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
+            with pytest.raises(BasecampError) as raised:
+                await c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1 and provider.refreshes == 0
+        assert raised.value.http_status == 401
+        assert raised.value.idempotency_key == sent
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("configure", "sent"), [(_without_key, None), (_other_key, OTHER_KEY)])
     async def test_async_an_honoured_origin_does_not_retry_it_and_the_error_names_what_was_sent(self, configure, sent):

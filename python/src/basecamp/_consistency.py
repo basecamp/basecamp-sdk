@@ -128,16 +128,26 @@ def cache_only(options: Any) -> bool:
     return bool(headers) and only_if_cached(header(headers, "cache-control"))
 
 
-def require_fresh(method: str, response: Any, options: Any, *, on_origin: bool = True) -> None:
+def sent_cache_only(request: httpx.Request) -> bool:
+    """Whether the request as sent is cache-only: its ``Cache-Control`` after ``configure`` ran.
+
+    The one verdict every consumer reads (token capture, key support, the
+    ``require`` check), whether the caller's headers or a ``configure`` hook
+    put ``only-if-cached`` there. ``cache_only(options)`` only decides what the
+    jar attaches before the hook runs.
+    """
+    return only_if_cached(request.headers.get("cache-control"))
+
+
+def require_fresh(method: str, response: Any, options: Any, *, cache_only: bool, on_origin: bool = True) -> None:
     """SPEC section 13 ``require``: a read that mapped to success must carry ``Freshness: fresh``.
 
     Called once per response that is the call's (each page of a walk), after
     the retry loop: the SDK never resends a read that was not confirmed.
+    ``cache_only``: the request as sent was cache-only (``sent_cache_only``).
     """
     if freshness_mode(options) == FRESHNESS_REQUIRE and is_read(method):
-        error = not_confirmed(
-            response.headers, response.status_code, cache_only=cache_only(options), on_origin=on_origin
-        )
+        error = not_confirmed(response.headers, response.status_code, cache_only=cache_only, on_origin=on_origin)
         if error is not None:
             raise error
 
@@ -359,7 +369,7 @@ class KeyedCall:
 
         A caller's key fails as any 400.
         """
-        if not self.minted or self.resent or error.http_status != 400:
+        if not self.minted or self.resent or error.http_status != 400 or key_altered(error):
             return False
         return response_code(error) == IDEMPOTENCY_UNSUPPORTED
 
@@ -470,6 +480,30 @@ def report_sent_key(error: BasecampError, call_key: str | None, sent: str | None
 
 def key_altered(error: BasecampError) -> bool:
     return bool(getattr(error, KEY_ALTERED_ATTR, False))
+
+
+class ResendKeyChanged(Exception):  # noqa: N818 - a signal inside the retry loop, never surfaced
+    """A resend whose ``configure`` hook changed the key the previous attempt sent: it is never sent.
+
+    Raised after ``configure`` and before the transport, and turned by the
+    retry loop into ``previous``, the error the call ends with (SPEC section 13).
+    """
+
+    def __init__(self, previous: BasecampError) -> None:
+        super().__init__("configure changed the Idempotency-Key on a resend")
+        self.previous = previous
+
+
+def check_resend_key(resend_of: BasecampError | None, before: str | None, request: httpx.Request) -> None:
+    """Refuses a resend whose ``Idempotency-Key`` changed under ``configure``.
+
+    ``before`` is the key the SDK put on this attempt (the one the previous
+    attempt sent, since a create whose key ``configure`` altered is never
+    resent); ``request`` is the attempt as configured. None: not a resend, or
+    no key to keep (the keyless resend of a refused minted key).
+    """
+    if resend_of is not None and before is not None and request.headers.get("idempotency-key") != before:
+        raise ResendKeyChanged(resend_of)
 
 
 def account_of(url: str, base_url: str) -> str | None:

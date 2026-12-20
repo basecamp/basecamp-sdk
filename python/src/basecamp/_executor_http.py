@@ -483,14 +483,14 @@ class _ExecutorHttpBase:
         # and is unknown under require.
         answered_on_origin = _security.same_origin(str(response.request.url), self._config.base_url)
         consistency = self._consistency
-        if consistency is not None and answered_on_origin:
+        # A cache-only answer came from a store, not the origin: an old
+        # response's headers capture no token and say nothing about key
+        # support now. Judged by the request the executor was handed.
+        if consistency is not None and answered_on_origin and not prepared.only_if_cached:
             consistency.received(prepared.outgoing, response.headers)
-            # A cache-only answer came from a store, not the origin: an old
-            # response's headers say nothing about key support now.
-            if not prepared.only_if_cached:
-                consistency.observe(
-                    response.status_code, response.headers, revalidated=_revalidated(prepared, response, result)
-                )
+            consistency.observe(
+                response.status_code, response.headers, revalidated=_revalidated(prepared, response, result)
+            )
         error = self._error_for(prepared, response)
         self._end(
             info,
@@ -508,7 +508,11 @@ class _ExecutorHttpBase:
             raise error
         if not prepared.download:
             _consistency.require_fresh(
-                prepared.request.method, response, prepared.options, on_origin=answered_on_origin
+                prepared.request.method,
+                response,
+                prepared.options,
+                cache_only=prepared.only_if_cached,
+                on_origin=answered_on_origin,
             )
         return response
 
