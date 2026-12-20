@@ -3600,7 +3600,11 @@ A `configure` hook (§13 "Per-Call Request Options") runs after the key is set, 
 drop or replace it. The key that counts is the one the request carried after `configure`:
 a create whose hook dropped or replaced the SDK's key is sent once, neither probed for nor
 resent, and its error carries the key it actually sent, or none; a hook that changes the key
-only on a retry ends the call there, with the previous attempt's error. A client on an app executor
+only on a retry ends the call there, with the previous attempt's error: the SDK reads the key
+from the request `configure` prepared, before the transport, so the changed retry is never sent.
+Likewise a read is cache-only (§13 "Cache Policy and Reactive Reads") by the request as
+`configure` left it: a hook that adds `Cache-Control: only-if-cached` makes the answer capture
+no token, change no support and confirm no `require`. A client on an app executor
 refuses `configure`, so this arises only on the SDK's own stack.
 
 **The outcome-unknown error.** It says the create may or may not have happened, and names
