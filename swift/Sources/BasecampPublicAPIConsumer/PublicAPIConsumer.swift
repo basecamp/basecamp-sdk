@@ -461,7 +461,7 @@ extension PublicAPIConsumer {
             case .stale, .unknown: break
             }
             client.freshAfter.clear()
-            return "\(carried) \(freshness.rawValue) \(error.httpStatus) \(error.isRetryable) \(error.localizedDescription)"
+            return "\(carried) \(freshness.rawValue) \(error.httpStatus) \(error.isRetryable) \(error.exitCode) \(error.localizedDescription)"
         } catch {
             let mode: FreshnessMode = .omit
             _ = (mode == .automatic, FreshnessMode.require)

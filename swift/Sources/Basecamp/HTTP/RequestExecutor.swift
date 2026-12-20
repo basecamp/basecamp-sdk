@@ -158,6 +158,21 @@ public struct ExecutorRequest: Sendable {
         return base
     }
 
+    /// This request with its `Idempotency-Key` as it was actually sent
+    /// (`configure` may have replaced or removed it), so an error reports
+    /// the key the server holds.
+    package func sending(idempotencyKey key: String?) -> ExecutorRequest {
+        var headers = self.headers.filter { $0.key.caseInsensitiveCompare(IdempotencyKey.headerName) != .orderedSame }
+        if let key { headers[IdempotencyKey.headerName] = key }
+        var copy = ExecutorRequest(
+            operation: operation, method: method, url: url, headers: headers, body: body,
+            idempotent: idempotent, requestOptions: requestOptions, kind: kind)
+        copy.retryPolicy = retryPolicy
+        copy.keyedCreate = keyedCreate
+        copy.mintedKey = mintedKey
+        return copy
+    }
+
     /// The value of a header, its name compared case-insensitively.
     public func header(_ name: String) -> String? {
         headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value

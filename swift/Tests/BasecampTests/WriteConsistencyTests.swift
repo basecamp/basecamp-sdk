@@ -232,6 +232,7 @@ final class ReadYourWritesTests: XCTestCase {
             } catch let error as NotConfirmedError {
                 XCTAssertEqual(error, NotConfirmedError(freshness: expected, httpStatus: 200))
                 XCTAssertFalse(error.isRetryable)
+                XCTAssertEqual(error.exitCode, 7, "api_error's, as SPEC §13 says where errors carry one")
             }
         }
         let fresh = makeTestClient(transport: scripted([(200, ["Freshness": "fresh"], project())]))
@@ -924,4 +925,189 @@ final class NotModifiedConsistencyTests: XCTestCase {
         }) { sources.append(emission.source) }
         XCTAssertEqual(sources, [.network])
     }
+}
+
+/// Holds a client a transport closure reaches before the client exists.
+private final class ClientBox: @unchecked Sendable {
+    var client: BasecampClient?
+}
+
+/// Round-3 review threads on PR #1308: each test fails without its fix.
+final class WriteConsistencyRoundThreeTests: XCTestCase {
+    private let refusal = { (code: String) in #"{"error": "Idempotency refusal", "code": "\#(code)"}"# }
+    private let onlyIfCached = RequestOptions(headers: ["Cache-Control": "only-if-cached"])
+
+    private func status(_ client: BasecampClient) -> IdempotencySupport.State {
+        client.httpClient.idempotencySupport.state
+    }
+
+    // T6/T25: a keyed create reads support at each retry, not as built.
+    func testAKeyedCreateStopsRetryingOnceSupportIsWithdrawnInFlight() async throws {
+        let box = ClientBox()
+        let transport = MockTransport { request in
+            if request.httpMethod == "POST" {
+                // Another response, mid-call, withdraws support.
+                box.client?.httpClient.idempotencySupport.observe(status: 200, honoredHeader: nil)
+                throw URLError(.networkConnectionLost)
+            }
+            return (Data(project().utf8), HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json", "Idempotency-Key-Honored": "?1"])!)
+        }
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        box.client = client
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        XCTAssertEqual(status(client), .honoured)
+        _ = try? await projects.create(req: CreateProjectRequest(name: "a"))
+        XCTAssertEqual(status(client), .notHonoured)
+        XCTAssertEqual(transport.requests.map { $0.request.httpMethod }, ["GET", "POST"],
+                       "the lost create is not resent once support is withdrawn")
+    }
+
+    // T15: a wrapped DefaultExecutor retries an honoured create's in-progress 409.
+    func testAWrappedDefaultExecutorRetriesAnInProgress409() async throws {
+        let transport = scripted([
+            (200, ["Idempotency-Key-Honored": "?1"], project()),
+            (409, ["Idempotency-Key-Honored": "?1", "Retry-After": "0"], refusal("idempotency_in_progress")),
+            (201, ["Idempotency-Key-Honored": "?1"], project()),
+        ])
+        let inner = DefaultExecutor(accessToken: "t", userAgent: "t", config: BasecampConfig(enableRetry: true), transport: transport)
+        let client = try BasecampClient(
+            executor: inner, userAgent: "t", config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: true))
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        _ = try await projects.create(req: CreateProjectRequest(name: "a"))
+        XCTAssertEqual(transport.requests.count, 3, "the in-progress 409 was retried")
+        XCTAssertNotNil(header(transport.requests[1], "Idempotency-Key"))
+        XCTAssertEqual(header(transport.requests[1], "Idempotency-Key"), header(transport.requests[2], "Idempotency-Key"))
+    }
+
+    // T14: a token a failed attempt earned survives a retry whose answer carries none.
+    func testEachAttemptsTokenIsCaptured() async throws {
+        let transport = scripted([(503, ["Fresh-After": "v1.attempt", "Retry-After": "0"], "{}"), (200, [:], project())])
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        _ = try await client.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "c"))
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.attempt"])
+    }
+
+    func testAFailedAttemptsTokenOffTheAPIOriginIsNotCaptured() async throws {
+        let transport = MockTransport { _ in
+            (Data("{}".utf8), HTTPURLResponse(
+                url: URL(string: "https://storage.example.com/x")!, statusCode: 503, httpVersion: "HTTP/1.1",
+                headerFields: ["Fresh-After": "v1.foreign", "Retry-After": "0"])!)
+        }
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        _ = try? await client.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "c"))
+        XCTAssertGreaterThan(transport.requests.count, 1)
+        XCTAssertEqual(client.freshAfter.tokens(), [])
+    }
+
+    // T27: the caller's own only-if-cached is cache-only for require; configure's is not read.
+    func testACallersOnlyIfCachedIsCacheOnly() async throws {
+        let transport = scripted([(200, ["Freshness": "fresh", "Fresh-After": "v1.cached"], project())])
+        let client = makeTestClient(transport: transport)
+        let projects = client.forAccount(account).projects
+        do {
+            _ = try await projects.get(projectId: 1, requestOptions: onlyIfCached.with(FreshnessMode.Key.self, .require))
+            XCTFail("a cache-only read confirmed a write")
+        } catch let error as NotConfirmedError {
+            XCTAssertEqual(error.freshness, .unknown)
+        }
+        XCTAssertEqual(client.freshAfter.tokens(), [], "a cache-only answer captures nothing")
+
+        let configured = RequestOptions(configure: { $0.setValue("only-if-cached", forHTTPHeaderField: "Cache-Control") })
+            .with(FreshnessMode.Key.self, .require)
+        _ = try await projects.get(projectId: 1, requestOptions: configured)
+    }
+
+    // T30: a cache-only answer neither sets nor withdraws key support.
+    func testACacheOnlyAnswerSaysNothingOfKeySupport() async throws {
+        let advertising = makeTestClient(transport: scripted([(200, ["Idempotency-Key-Honored": "?1"], project())]))
+        _ = try await advertising.forAccount(account).projects.get(projectId: 1, requestOptions: onlyIfCached)
+        XCTAssertEqual(status(advertising), .unknown, "a stored ?1 does not set support")
+
+        let silent = makeTestClient(transport: scripted([
+            (200, ["Idempotency-Key-Honored": "?1"], project()), (200, [:], project()),
+        ]))
+        _ = try await silent.forAccount(account).projects.get(projectId: 1)
+        XCTAssertEqual(status(silent), .honoured)
+        _ = try await silent.forAccount(account).projects.get(projectId: 1, requestOptions: onlyIfCached)
+        XCTAssertEqual(status(silent), .honoured, "a stored 2xx without the header does not withdraw it")
+
+        let configured = makeTestClient(transport: scripted([(200, ["Idempotency-Key-Honored": "?1"], project())]))
+        _ = try await configured.forAccount(account).projects.get(
+            projectId: 1, requestOptions: RequestOptions(configure: { $0.setValue("only-if-cached", forHTTPHeaderField: "Cache-Control") }))
+        XCTAssertEqual(status(configured), .unknown, "configure's only-if-cached is answered by a cache beneath too")
+    }
+
+    func testAnAppExecutorsCacheOnlyAnswerSaysNothingOfKeySupport() async throws {
+        let seen = Recorder()
+        let client = try BasecampClient(
+            executor: RecordingExecutor(seen: seen), userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        _ = try? await client.forAccount(account).projects.get(
+            projectId: 1, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+        _ = try? await client.forAccount(account).projects.get(projectId: 1, requestOptions: onlyIfCached)
+        XCTAssertEqual(seen.all.count, 2)
+        XCTAssertEqual(status(client), .unknown)
+    }
+
+    // T26: the key a create retries and reports is the one it actually sent.
+    func testAKeyConfigureReplacedEarnsNoRetryAndIsTheOneReported() async throws {
+        let transport = MockTransport { request in
+            if request.httpMethod == "POST" { throw URLError(.networkConnectionLost) }
+            return (Data(project().utf8), HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json", "Idempotency-Key-Honored": "?1"])!)
+        }
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        let replacing = RequestOptions(configure: { $0.setValue("other", forHTTPHeaderField: "Idempotency-Key") })
+        _ = try? await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: replacing)
+        XCTAssertEqual(transport.requests.map { $0.request.httpMethod }, ["GET", "POST"],
+                       "a create sent under a key the SDK did not build is not resent")
+        let removing = RequestOptions(configure: { $0.setValue(nil, forHTTPHeaderField: "Idempotency-Key") })
+        _ = try? await projects.create(req: CreateProjectRequest(name: "b"), requestOptions: removing)
+        XCTAssertEqual(transport.requests.count, 3, "nor one sent under no key")
+
+        let refusing = scripted([(409, ["Idempotency-Key-Honored": "?1"], refusal("idempotency_outcome_unknown"))])
+        let reporting = makeTestClient(transport: refusing, enableRetry: true)
+        do {
+            _ = try await reporting.forAccount(account).projects.create(req: CreateProjectRequest(name: "c"), requestOptions: replacing)
+            XCTFail("the refusal succeeded")
+        } catch let error as OutcomeUnknownError {
+            XCTAssertEqual(error.idempotencyKey, "other", "the key the server holds")
+        }
+    }
+
+    func testARetryWhoseConfigureChangesTheKeyIsNotSent() async throws {
+        let transport = scripted([
+            (200, ["Idempotency-Key-Honored": "?1"], project()),
+            (503, ["Retry-After": "0"], "{}"),
+            (201, [:], project()),
+        ])
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        let counter = AttemptCounter()
+        let changing = RequestOptions(configure: { request in
+            if counter.next() > 1 { request.setValue("changed", forHTTPHeaderField: "Idempotency-Key") }
+        })
+        do {
+            _ = try await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: changing)
+            XCTFail("the retry went out under another key")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 503, "the call fails with the attempt that was sent")
+        }
+        XCTAssertEqual(transport.requests.count, 2, "the changed retry was never sent")
+    }
+}
+
+private final class AttemptCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func next() -> Int { lock.withLock { count += 1; return count } }
 }

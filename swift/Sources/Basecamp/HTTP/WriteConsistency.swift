@@ -67,6 +67,10 @@ public struct NotConfirmedError: Error, Sendable, Equatable, LocalizedError, Cus
     /// Never: a resend can only be read again, and the caller decides that.
     public var isRetryable: Bool { false }
 
+    /// Exit code for CLI applications: 7, `api_error`'s, as on every SDK
+    /// with exit codes (SPEC §13 "Read-Your-Writes Tokens").
+    public var exitCode: Int { 7 }
+
     public var description: String {
         "The read was not confirmed fresh (Freshness: \(freshness.rawValue), HTTP \(httpStatus))"
     }
@@ -273,6 +277,32 @@ package final class IdempotencySupport: @unchecked Sendable {
     }
 }
 
+/// The `Idempotency-Key` a keyed create's last attempt actually sent, after
+/// `configure`, recorded by the client's own stack for the call that reads
+/// it: a refusal reports the key the server holds, not the one the SDK built.
+final class SentIdempotencyKey: @unchecked Sendable {
+    @TaskLocal static var current: SentIdempotencyKey?
+
+    private let lock = NSLock()
+    private var recorded = false
+    private var value: String?
+
+    static func record(_ key: String?) {
+        current?.set(key)
+    }
+
+    private func set(_ key: String?) {
+        lock.withLock {
+            recorded = true
+            value = key
+        }
+    }
+
+    /// The key sent, nil when none was; nil for the outer optional when no
+    /// attempt recorded one.
+    var sent: String?? { lock.withLock { recorded ? .some(value) : .none } }
+}
+
 /// Marks the probe's request options: the ETag store steps aside for it, so
 /// the probe neither answers from nor writes to it.
 enum IdempotencyProbeMark: RequestOptionKey {
@@ -415,8 +445,10 @@ extension HTTPClient {
         let method = request.method.uppercased()
         let isRead = method == "GET" || method == "HEAD"
         // A cache-only answer came from a store, never from the origin: it
-        // captures nothing, and it confirms nothing.
-        let cacheOnly = method == "GET" && request.requestOptions[CachePolicy.Key.self] == .cacheOnly
+        // captures nothing, and it confirms nothing. A caller's own
+        // only-if-cached keeps the read off the origin as surely as the
+        // policy does; one set in configure is not read here.
+        let cacheOnly = Self.isCacheOnly(request)
         // Only the API origin's answers count: the origin tokens are sent to.
         // Judged by the URL that answered (a redirect followed off the
         // origin answers from there), not by the call's.
@@ -439,10 +471,32 @@ extension HTTPClient {
         }
     }
 
+    /// Whether a request is a cache-only read: a GET under the cacheOnly
+    /// policy, or a read carrying the caller's `Cache-Control:
+    /// only-if-cached`. Its answer comes from a store, so it is neither
+    /// captured, confirmed, nor read for key support.
+    static func isCacheOnly(_ request: ExecutorRequest) -> Bool {
+        let method = request.method.uppercased()
+        guard method == "GET" || method == "HEAD" else { return false }
+        return method == "GET" && request.requestOptions[CachePolicy.Key.self] == .cacheOnly
+            || BasecampError.carriesOnlyIfCached(request.headers)
+    }
+
     /// Whether a response is one the ETag store must not keep: a 2xx (or a
     /// 304's merge) the server marked `Freshness: stale`.
     static func isStale(_ response: HTTPURLResponse) -> Bool {
         response.value(forHTTPHeaderField: freshnessHeader) == "stale"
+    }
+
+    /// Captures one attempt's `Fresh-After` on the client's own stack, when
+    /// the API origin answered it (SPEC §13 "Capture": every response
+    /// received, whatever its status), so a retried write keeps a token its
+    /// failed attempt earned. Never the probe's, nor a cache-only answer's;
+    /// `require` is still judged once, on the final response.
+    func captureAttempt(_ response: HTTPURLResponse, requestURL: URL, requestOptions: RequestOptions) {
+        guard requestOptions[IdempotencyProbeMark.self] != true,
+              isSameOrigin((response.url ?? requestURL).absoluteString, apiBaseURL) else { return }
+        freshAfter.capture(response.value(forHTTPHeaderField: Self.freshAfterHeader))
     }
 
     /// Reads one response's word on `Idempotency-Key` support, when it came
