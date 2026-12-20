@@ -16,7 +16,7 @@
  * seen no 2xx yet.
  */
 
-import { BasecampError, EXIT_CODES, carriesOnlyIfCached } from "./errors.js";
+import { BasecampError, EXIT_CODES, answeredOnlyIfCached, carriesOnlyIfCached } from "./errors.js";
 import { policyOf } from "./cache.js";
 import metadata from "./generated/metadata.js";
 import type { RequestOptions } from "./request-options.js";
@@ -131,8 +131,9 @@ function originOf(url: string): string | undefined {
  * Whether a call's answer can only come from a store: the cache-only policy,
  * or a caller's own `Cache-Control: only-if-cached` header, which keeps the
  * request off the origin as surely. A `configure` that sets it is not read
- * here: it runs after the call's tokens are chosen, and is the caller's own
- * rewrite of the request.
+ * here, before the request is prepared: the send boundary marks the answer to
+ * a request that carried it as sent ({@link answeredOnlyIfCached}), and
+ * {@link requireFresh} and {@link Consistency.end} read that mark.
  */
 export function cacheOnlyCall(options: RequestOptions | undefined): boolean {
   if (policyOf(options) === "cache-only") return true;
@@ -166,7 +167,8 @@ export function requireFresh(method: string, options: RequestOptions | undefined
   // the request where it was sent.
   const origin = baseUrl ? originOf(baseUrl) : undefined;
   const offOrigin = origin !== undefined && response.url !== "" && originOf(response.url) !== origin;
-  const freshness = cacheOnlyCall(options) || offOrigin ? "unknown" : freshnessOf(response.headers);
+  const cacheOnly = cacheOnlyCall(options) || answeredOnlyIfCached(response);
+  const freshness = cacheOnly || offOrigin ? "unknown" : freshnessOf(response.headers);
   if (freshness === "fresh") return;
   void response.body?.cancel().catch(() => {});
   throw new NotConfirmedError(freshness, response.status);
@@ -207,6 +209,8 @@ interface Entry {
  */
 export interface FreshTicket {
   readonly capture: boolean;
+  /** A GET or HEAD: its answer to a request sent with only-if-cached is a store's. */
+  readonly read: boolean;
 }
 
 /** The jar's state. In memory only; JavaScript runs one call's step at a time, so no lock. */
@@ -449,7 +453,7 @@ export class Consistency {
   begin(headers: Headers, method: string, options: RequestOptions | undefined, url: string, probe = false): FreshTicket | undefined {
     const read = isRead(method);
     if (read && cacheOnlyCall(options)) return undefined;
-    const ticket = { capture: !probe };
+    const ticket = { capture: !probe, read };
     const outgoing = read && freshnessModeOf(options) !== "omit" && this.#onOrigin(url) ? this.jar.outgoing() : undefined;
     if (!outgoing) return ticket;
     headers.set("Fresh-After", outgoing);
@@ -473,6 +477,10 @@ export class Consistency {
    */
   end(ticket: FreshTicket | undefined, response: Response, requestUrl: string, revalidated = false): void {
     if (!ticket || !this.#onOrigin(response.url || requestUrl)) return;
+    // A read sent with only-if-cached, however the directive got there (a
+    // configure sets it after the ticket was issued), was answered by a store:
+    // read for nothing, like a cache-only call's.
+    if (ticket.read && answeredOnlyIfCached(response)) return;
     this.observe(response, requestUrl, revalidated);
     if (!ticket.capture) return;
     const token = response.headers.get("Fresh-After");

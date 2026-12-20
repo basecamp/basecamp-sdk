@@ -28,6 +28,7 @@ import {
   DOWNLOAD_RETRY_CONFIG,
   NO_RETRY_CONFIG,
   TerminalRetryError,
+  WithheldRetry,
   executeWithRetry,
   type RetryConfig,
   type RetryGate,
@@ -554,7 +555,14 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     const timeout = AbortSignal.timeout(requestTimeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
 
-    const makeAttempt = async (): Promise<Response> => {
+    // A keyed create (SPEC §13 "Idempotency Keys"): a POST built carrying a
+    // key while its origin honours keys. The key that counts is the one each
+    // attempt carries after configure; `sentKey` is the last one sent.
+    const requestKey = request.method.toUpperCase() === "POST" ? request.headers.get("Idempotency-Key") : null;
+    const keyed = request.method === "POST" && request.idempotent && requestKey !== null;
+    let sentKey: string | null = null;
+
+    const makeAttempt = async (attempt: number): Promise<Response> => {
       const headers = new Headers(request.headers);
       if (body && !headers.has("Content-Type")) headers.set("Content-Type", body.contentType);
       try {
@@ -581,6 +589,15 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       } catch (error) {
         throw new TerminalRetryError(error);
       }
+      // A resend of a keyed create under a key other than the one the attempt
+      // before it sent (configure changed or removed it) is withheld before
+      // the transport: the call ends with that attempt's outcome.
+      const key = requestKey !== null ? built.headers.get("Idempotency-Key") : null;
+      if (attempt > 1 && keyed && key !== sentKey) {
+        void built.body?.cancel().catch(() => {});
+        throw new WithheldRetry();
+      }
+      sentKey = key;
       const response = noteCacheDirective(built.headers, await transport(built));
       reportWholeBodySent(body ?? undefined);
       return response;
@@ -590,10 +607,11 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     // "Idempotency Keys") also retries a 409 whose error body's code is
     // idempotency_in_progress: the first attempt is still running. Any other
     // 409 stays final. Its eligibility was decided when the request was
-    // built, and every attempt resends its headers, the key among them.
-    const keyed = request.method === "POST" && request.idempotent && request.headers.has("Idempotency-Key");
+    // built, but only an attempt that sent the request's key, as configure
+    // left it, is resent: one whose configure removed or replaced the key is
+    // sent once.
     const inProgress: RetryGate | undefined = keyed
-      ? { eligible: () => true, retryAlso: (response) => isInProgressRefusal(response) }
+      ? { eligible: () => sentKey === requestKey, retryAlso: (response) => isInProgressRefusal(response) }
       : undefined;
 
     const noop = () => {};
@@ -635,7 +653,9 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // retryable, as on the client's own stack, since a blind resend
       // duplicates on an origin that does not honour keys. A create built
       // while the origin honours keys was already resent under its key above.
-      const key = request.method.toUpperCase() === "POST" ? request.headers.get("Idempotency-Key") : null;
+      // The key it carries is the one the request was sent under, after
+      // configure, or none.
+      const key = requestKey !== null ? sentKey : null;
       if (!key) throw Errors.network(message, cause);
       throw new BasecampError("network", message, {
         retryable: false,

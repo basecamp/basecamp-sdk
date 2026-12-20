@@ -8,7 +8,7 @@
  */
 
 // errors.ts imports nothing, so this edge introduces no cycle.
-import { BasecampError, errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter, renderThrown } from "./errors.js";
+import { BasecampError, errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter, renderThrown, retainResponse } from "./errors.js";
 
 /**
  * Retry configuration matching x-basecamp-retry extension schema.
@@ -124,6 +124,20 @@ export class TerminalRetryError extends Error {
 }
 
 /**
+ * Thrown by `makeAttempt` for a resend it prepared but may not send: a keyed
+ * create whose `configure` changed or removed the key on this attempt (SPEC
+ * §13 "Idempotency Keys"). Nothing was sent; the loop ends the call with the
+ * previous attempt's outcome, as it would have surfaced without a retry.
+ * Only a loop given a {@link RetryGate} keeps that outcome to return.
+ */
+export class WithheldRetry extends Error {
+  constructor() {
+    super("a resend whose idempotency key changed is not sent");
+    this.name = "WithheldRetry";
+  }
+}
+
+/**
  * What makes a keyed create's attempts retry-eligible (SPEC §13 "Idempotency
  * Keys", §7 Gate 2), consulted only once a failure would otherwise be retried
  * under `config` (or is a probe's occasion).
@@ -176,6 +190,9 @@ export async function executeWithRetry(
 ): Promise<Response> {
   let attempt = 1;
   emit.begin(attempt);
+  // A gated (keyed) loop's last failed attempt, kept for a resend the
+  // attempt withholds (WithheldRetry): its error, or its response retained.
+  let previous: { error: unknown } | { response: Response } | undefined;
 
   for (;;) {
     let response: Response;
@@ -186,6 +203,12 @@ export async function executeWithRetry(
       // the marker itself; the caller unwraps it at its own boundary.
       if (error instanceof TerminalRetryError) {
         throw error;
+      }
+      // A resend withheld before it was sent ends the call with the attempt
+      // before it.
+      if (error instanceof WithheldRetry && previous) {
+        if ("error" in previous) throw previous.error;
+        return previous.response;
       }
 
       const isAbort =
@@ -210,6 +233,7 @@ export async function executeWithRetry(
       const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
       const delay = calculateBackoffDelay(config, attempt - 1);
 
+      if (gate) previous = { error };
       emit.finalize({ statusCode: 0, error: cause });
       emit.retrying(attempt, cause, delay);
 
@@ -274,8 +298,11 @@ export async function executeWithRetry(
     // rather than leaving it open across the backoff — otherwise a throttled
     // client holds a connection per in-flight retry and cannot reuse any of
     // them. The multipart transport in services/base.ts already does this.
-    // Errors are ignored: the body may already be consumed or closed.
-    void response.body?.cancel().catch(() => {});
+    // Errors are ignored: the body may already be consumed or closed. A
+    // gated loop reads it into memory instead, which releases the stream as
+    // surely, so a withheld resend can return this response.
+    if (gate) previous = { response: await retainResponse(response) };
+    else void response.body?.cancel().catch(() => {});
 
     await sleep(delay, signal ?? undefined);
 

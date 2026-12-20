@@ -76,6 +76,7 @@ import {
   DEFAULT_RETRY_CONFIG,
   NO_RETRY_CONFIG,
   TerminalRetryError,
+  WithheldRetry,
   executeWithRetry,
   type RetryConfig,
   type RetryEmit,
@@ -2168,7 +2169,17 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      sentKey = keyed && !keyless ? prepared.headers.get("Idempotency-Key") : null;
+      // The key this attempt carries as prepared. A resend under a key other
+      // than the one the attempt before it sent (configure changed or removed
+      // it) is withheld before the transport: the call ends with that
+      // attempt's outcome, its key kept (SPEC §13 "Idempotency Keys"). The
+      // keyless resend drops the key on purpose and is not a retry.
+      const key = keyed && !keyless ? prepared.headers.get("Idempotency-Key") : null;
+      if (attempt > 1 && keyed && !keyless && key !== sentKey) {
+        void prepared.body?.cancel().catch(() => {});
+        throw new WithheldRetry();
+      }
+      sentKey = key;
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
       // Every answer from the wire, beneath the store and before anything
