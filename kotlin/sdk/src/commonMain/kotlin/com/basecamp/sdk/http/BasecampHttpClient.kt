@@ -1522,10 +1522,6 @@ private sealed interface AttemptOutcome {
 }
 
 /**
- * Marks the probe's coroutine (SPEC §13 "Probe on ambiguity"): its request is
- * sent once and its response read for its origin's key support alone.
- */
-/**
  * One attempt of [BasecampHttpClient]'s retry loop: how it reads what a
  * response tells the client ([observe], null when the client above an executor
  * already reads it), and whether the send already did, off the wire, before
@@ -1548,6 +1544,10 @@ internal class WireObservation(
     companion object Key : kotlin.coroutines.CoroutineContext.Key<WireObservation>
 }
 
+/**
+ * Marks the probe's coroutine (SPEC §13 "Probe on ambiguity"): its request is
+ * sent once and its response read for its origin's key support alone.
+ */
 internal class ProbeMarker : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ProbeMarker>
 }
