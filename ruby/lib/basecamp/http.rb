@@ -298,7 +298,7 @@ module Basecamp
     # - minted: the SDK minted that key (a refused one is resent without it);
     # - sent_key: the Idempotency-Key the last attempt carried once the
     #   caller's configure hook ran, which may drop or replace it; a lost
-    #   create is resent only when it is key, and its error names it;
+    #   create is resent only while it is still key, and its error names it;
     # - probed: the call has sent its one probe. Nothing reaches a second
     #   today (support never returns to unknown, and a create retries only
     #   while honoured), so it states SPEC §13's "at most once per call"
