@@ -382,10 +382,24 @@ package final class HTTPClient: Sendable {
         // origin honours keys, read at each decision below, under the
         // operation's declared block. While the origin's support is unknown,
         // a lost response (never a status) sends one probe.
+        //
+        // `idempotent` is the operation's declared idempotency alone: a keyed
+        // create's learned support is never folded into it (`perform`), so a
+        // response that withdraws support mid-call stops the next retry.
+        //
+        // The key a keyed create retries under is the one the SDK built.
+        // `configure` may change or remove it (SPEC §13 "Order on each
+        // request"); an attempt that went out under any other key earns no
+        // retry and no probe, and a retry whose configure changed the key
+        // after an attempt was sent under the SDK's is not sent: the call
+        // fails with the last attempt's error, as when retries run out.
         let retryable = Self.retryableMethods.contains(method.uppercased()) || idempotent
         let maxAttempts = max((config.enableRetry && (retryable || keyedCreate)) ? effectiveConfig.maxAttempts : 1, 1)
         let supportsKeys = idempotencySupport
-        func eligible() -> Bool { retryable || (keyedCreate && supportsKeys.isHonoured) }
+        let builtKey = keyedCreate ? IdempotencyKey.callerKey(additionalHeaders) : nil
+        var keyIntact = false
+        var lastRetryError: (any Error)?
+        func eligible() -> Bool { retryable || (keyedCreate && keyIntact && supportsKeys.isHonoured) }
         var probed = false
         // SPEC §13 "Probe on ambiguity": only after a lost response, and only
         // while the call could still resend. The client retries at all and an
@@ -395,7 +409,7 @@ package final class HTTPClient: Sendable {
         // `timeoutInterval` bounds each attempt, not the call, so a timed-out
         // attempt leaves time; the caller's cancellation does not.
         func probes() -> Bool {
-            keyedCreate && !probed && appExecutor == nil && config.enableRetry && !Task.isCancelled
+            keyedCreate && keyIntact && !probed && appExecutor == nil && config.enableRetry && !Task.isCancelled
                 && supportsKeys.isUnknown
         }
 
@@ -424,6 +438,18 @@ package final class HTTPClient: Sendable {
             // the origin is a usage error, not a transport failure to retry,
             // and no attempt was started.
             let outgoing = try requestOptions.configured(request)
+            // An only-if-cached request (configure's included) is answered by
+            // a cache beneath, never the origin: it captures no token and
+            // says nothing of key support.
+            let cacheOnlyAttempt = BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control"))
+            if keyedCreate {
+                let sentKey = outgoing.value(forHTTPHeaderField: IdempotencyKey.headerName)
+                if attempt > 1, !retryable, keyIntact, sentKey != builtKey {
+                    throw lastRetryError ?? BasecampError.network(message: "Request failed", cause: nil)
+                }
+                keyIntact = sentKey != nil && sentKey == builtKey
+                SentIdempotencyKey.record(sentKey)
+            }
 
             // Notify hooks
             safeInvokeHooks { $0.onRequestStart(info) }
@@ -442,8 +468,12 @@ package final class HTTPClient: Sendable {
                     throw InvalidResponseTypeError()
                 }
                 // Before the store turns a 304 into a 200: what this attempt
-                // said is what the next retry decision reads.
-                observeSupport(httpResponse, requestURL: requestURL)
+                // said is what the next retry decision reads, and a token it
+                // earned is kept though a retry's answer carries none.
+                if !cacheOnlyAttempt {
+                    observeSupport(httpResponse, requestURL: requestURL)
+                    captureAttempt(httpResponse, requestURL: requestURL, requestOptions: requestOptions)
+                }
 
                 let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
 
@@ -493,8 +523,11 @@ package final class HTTPClient: Sendable {
                         // the server saying its first attempt is still
                         // running: retried like a 503, Retry-After honoured
                         // (SPEC §13 "Idempotency Keys"). Any other 409 is final.
+                        // A keyed POST handed over retry-eligible (a wrapped
+                        // DefaultExecutor gets an honoured create unkeyed, as
+                        // idempotent) retries it too, as an unwrapped client does.
                         let retryWanted = effectiveConfig.retryOn.contains(statusCode)
-                            || (keyedCreate && Self.isInProgress(httpResponse, data: data, to: outgoing))
+                            || ((keyedCreate || retryable) && Self.isInProgress(httpResponse, data: data, to: outgoing))
                         var retry: AttemptDirective?
                         if retryWanted, attempt < maxAttempts {
                             // Parsed once: the same value governs the sleep and
@@ -614,6 +647,7 @@ package final class HTTPClient: Sendable {
                 if case .fail(let error) = otherwise { throw error }
                 throw BasecampError.network(message: "Request failed", cause: nil)
             case .retry(let error, let delaySeconds):
+                lastRetryError = error
                 safeInvokeHooks { $0.onRetry(info, attempt: attempt + 1, error: error, delaySeconds: delaySeconds) }
 
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
@@ -692,7 +726,9 @@ package final class HTTPClient: Sendable {
             // constant so the message stays defined in exactly one place.
             throw Self.invalidResponseType
         }
-        observeSupport(httpResponse, requestURL: requestURL)
+        if !BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control")) {
+            observeSupport(httpResponse, requestURL: requestURL)
+        }
 
         if httpResponse.statusCode == 504,
            BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control")) {
@@ -884,7 +920,10 @@ package final class HTTPClient: Sendable {
                 guard let httpResponse = response as? HTTPURLResponse else {
                     throw InvalidResponseTypeError()
                 }
-                observeSupport(httpResponse, requestURL: requestURL)
+                if !onlyIfCached {
+                    observeSupport(httpResponse, requestURL: requestURL)
+                    captureAttempt(httpResponse, requestURL: requestURL, requestOptions: RequestOptions())
+                }
 
                 let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
                 safeInvokeHooks {
@@ -1367,12 +1406,15 @@ extension HTTPClient {
             // operation's whole declared block, gated at each decision by its
             // origin's support (SPEC §7 Gate 2), not by the one-attempt policy
             // it reported when built while support was not yet known.
+            // Its `idempotent` is the declared one (false: a keyed create is
+            // a POST of an operation that is not idempotent), never the
+            // support it was built under, which the loop reads live.
             let keyed = request.keyedCreate && appExecutor == nil
             var retryConfig = request.retryPolicy
             if keyed, case .operation(let declared) = request.kind { retryConfig = declared ?? .default }
             return try await performRequest(
                 method: request.method, url: url, body: bodyData, contentType: request.body?.contentType,
-                retryConfig: retryConfig, idempotent: request.idempotent,
+                retryConfig: retryConfig, idempotent: keyed ? false : request.idempotent,
                 requestOptions: request.requestOptions, additionalHeaders: request.headers,
                 requestBody: streamBody, keyedCreate: keyed)
         }
@@ -1449,7 +1491,11 @@ extension HTTPClient {
         }
         // A 200 the executor's store made of a 304 replays old headers, so it
         // withdraws no support (SPEC §13 "Support, per origin").
-        observeSupport(httpResponse, requestURL: request.url, revalidated: revalidated)
+        // A cache-only answer came from the executor's store, never the
+        // origin: it says nothing of key support, either way.
+        if !Self.isCacheOnly(request) {
+            observeSupport(httpResponse, requestURL: request.url, revalidated: revalidated)
+        }
         return (response.body, httpResponse)
     }
 

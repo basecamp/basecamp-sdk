@@ -28,6 +28,20 @@ final class RequestHeaderSameTests: XCTestCase {
             name: key, values: ["\"a\"", "\"a\""], index: 0, otherIndex: 1, expected: false))
     }
 
+    func testARepeatedHeaderFailsEitherWay() {
+        // Foundation joins a repeat with ", ": the same duplicate on both
+        // requests must not pass as "the same key", nor a duplicate on one
+        // side as "a new key".
+        for expected in [true, false] {
+            XCTAssertNotNil(requestHeaderSameFailure(
+                name: key, values: ["\"a\", \"a\"", "\"a\", \"a\""], index: 0, otherIndex: 1, expected: expected))
+            XCTAssertNotNil(requestHeaderSameFailure(
+                name: key, values: ["\"a\", \"b\"", "\"c\""], index: 0, otherIndex: 1, expected: expected))
+            XCTAssertNotNil(requestHeaderSameFailure(
+                name: key, values: ["\"c\"", "\"a\", \"b\""], index: 0, otherIndex: 1, expected: expected))
+        }
+    }
+
     func testAMissingHeaderFailsEitherWay() {
         // Two absent headers are not "the same key", and an absent one is not
         // "a new key": a call that sent none must not pass either pin.

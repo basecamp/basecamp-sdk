@@ -39,6 +39,7 @@ public enum ExecutorConformance {
         "page-walk-tag",
         "page-walk-staging",
         "read-your-writes",
+        "fresh-after-store",
         "late-304",
         "errors-pass-through",
     ]
@@ -75,6 +76,7 @@ public enum ExecutorConformance {
         cases.append(.init(name: "page-walk-tag", failures: await suite.pageWalkTag()))
         cases.append(.init(name: "page-walk-staging", failures: await suite.pageWalkStaging()))
         cases.append(.init(name: "read-your-writes", failures: await suite.readYourWrites()))
+        cases.append(.init(name: "fresh-after-store", failures: await suite.freshAfterStore()))
         cases.append(.init(name: "late-304", failures: await suite.late304()))
         cases.append(.init(name: "errors-pass-through", failures: await suite.errorsPassThrough()))
         return ExecutorConformanceReport(cases: cases)
@@ -105,6 +107,25 @@ public enum ExecutorConformance {
         if let cacheControl = request.combined("Cache-Control"),
            cacheControl.lowercased().contains("only-if-cached") {
             return .respond(status: 504, headers: [], body: Data())
+        }
+        // fresh-after-store: 200 with the current version, its ETag and an
+        // hour's freshness, carrying Freshness and Fresh-After only while the
+        // suite says so (step 4); a bare 304 to a request carrying the
+        // current ETag.
+        if request.path == freshAfterStorePath {
+            let version = state.freshAfterStoreVersion
+            if request.header("Fresh-After") != nil { state.recordFreshAfterStoreValidator(request.header("If-None-Match")) }
+            if request.header("If-None-Match") == freshAfterStoreETag(version) {
+                return .respond(status: 304, headers: [("ETag", freshAfterStoreETag(version))], body: Data())
+            }
+            var headers = [
+                ("Content-Type", "application/json"), ("ETag", freshAfterStoreETag(version)),
+                ("Cache-Control", "private, max-age=3600"),
+            ]
+            if state.takeFreshAfterStoreClaims() {
+                headers += [("Freshness", "fresh"), ("Fresh-After", freshAfterStoreToken)]
+            }
+            return .respond(status: 200, headers: headers, body: Data(#"{"version":\#(version)}"#.utf8))
         }
         // late-304: 200 with the current version and its ETag, 304 to a
         // request carrying that ETag, and, once armed, the request carrying
@@ -249,6 +270,12 @@ public enum ExecutorConformance {
     static let late304Wait: Double = 5
 
     static func late304ETag(_ version: Int) -> String { "\"late-304-\(version)\"" }
+
+    /// The URL fresh-after-store reads: no other case reads it.
+    static let freshAfterStorePath = "/fresh-after-store/resource.json"
+    /// The token fresh-after-store's reads carry, and its step-4 200 answers with.
+    static let freshAfterStoreToken = "v1.conformance-fas"
+    static func freshAfterStoreETag(_ version: Int) -> String { "\"fresh-after-store-\(version)\"" }
     static let revalidationProjectId = 7
     static let revalidationETag = #""v1""#
     static let revalidationName = "Revalidated"
@@ -369,6 +396,9 @@ final class ServerState: @unchecked Sendable {
     private var lateArmed: String?
     private var lateHeld: [String] = []
     private var lateReached: [String] = []
+    private var fasVersion = 1
+    private var fasClaims = false
+    private var fasValidators: [String?] = []
 
     /// The next version of a page-walk resource, or nil once it is gone.
     func nextPageWalkVersion(_ path: String) -> Int? {
@@ -419,6 +449,34 @@ final class ServerState: @unchecked Sendable {
 
     func recordLate304Reached(_ path: String) {
         lock.withLock { lateReached.append(path) }
+    }
+
+    /// The version fresh-after-store's resource answers with.
+    var freshAfterStoreVersion: Int {
+        get { lock.withLock { fasVersion } }
+        set { lock.withLock { fasVersion = newValue } }
+    }
+
+    /// The `If-None-Match` (or nil) each fresh-after-store read carrying
+    /// `Fresh-After` reached the server with, in order.
+    var freshAfterStoreValidators: [String?] { lock.withLock { fasValidators } }
+
+    func recordFreshAfterStoreValidator(_ value: String?) {
+        lock.withLock { fasValidators.append(value) }
+    }
+
+    /// Makes the next 200 fresh-after-store's resource answers carry
+    /// `Freshness: fresh` and a `Fresh-After` token.
+    func armFreshAfterStoreClaims() {
+        lock.withLock { fasClaims = true }
+    }
+
+    /// Whether this 200 carries the claims: true once per arming.
+    func takeFreshAfterStoreClaims() -> Bool {
+        lock.withLock {
+            defer { fasClaims = false }
+            return fasClaims
+        }
     }
 
     /// The status every read of error-keeps-stored's resource is answered
@@ -935,6 +993,166 @@ private struct Suite {
         await staging.finishWalk("conformance-refused-\(run)", commit: true)
         if removed, await cached(gone) != .miss {
             failures.append("a walk that stored an entry before a 404 removed it brought it back when it committed: a removal is never held, and drops that URL from every held walk")
+        }
+        return failures
+    }
+
+    // fresh-after-store
+
+    /// What one of fresh-after-store's executes got: an answer (its status,
+    /// the version its body names, and the freshness claims it carried), a
+    /// miss, or a failure described.
+    private enum FreshAfterStoreRead {
+        case answered(status: Int, version: Int?, freshness: String?, freshAfter: String?)
+        case miss
+        case other(String)
+
+        var describe: String {
+            switch self {
+            case .answered(let status, let version, _, _):
+                "came back HTTP \(status) with version \(version.map(String.init) ?? "unknown")"
+            case .miss: "missed"
+            case .other(let what): what
+            }
+        }
+
+        /// The freshness claims an answer carried, described, or nil.
+        var claims: String? {
+            guard case .answered(_, _, let freshness, let freshAfter) = self else { return nil }
+            let carried = [freshness.map { "Freshness: \($0)" }, freshAfter.map { "Fresh-After: \($0)" }].compactMap { $0 }
+            return carried.isEmpty ? nil : carried.joined(separator: ", ")
+        }
+    }
+
+    /// One execute of fresh-after-store's URL under `policy`, carrying
+    /// `Fresh-After` and the `Cache-Control` given; with the request the
+    /// server received during it, if any.
+    private func freshAfterStoreRead(
+        _ policy: CachePolicy, freshAfter: Bool, cacheControl: String?
+    ) async -> (FreshAfterStoreRead, LoopbackServer.Request?) {
+        let path = ExecutorConformance.freshAfterStorePath
+        var headers = ["User-Agent": Self.userAgent, "Accept": "application/json"]
+        if let cacheControl { headers["Cache-Control"] = cacheControl }
+        if freshAfter { headers["Fresh-After"] = ExecutorConformance.freshAfterStoreToken }
+        let request = ExecutorRequest(
+            operation: operation("FreshAfterStore"), method: "GET", url: server.url(path), headers: headers,
+            idempotent: true, requestOptions: RequestOptions().with(CachePolicy.Key.self, policy))
+        let before = server.requests.count
+        let read: FreshAfterStoreRead
+        do {
+            let response = try await executor.execute(request)
+            if response.status == 504 {
+                read = .miss
+            } else {
+                let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any]
+                read = .answered(
+                    status: response.status, version: object?["version"] as? Int,
+                    freshness: header(response, "Freshness"), freshAfter: header(response, "Fresh-After"))
+            }
+        } catch ExecutorError.cacheMiss {
+            read = .miss
+        } catch {
+            read = .other("threw \(error)")
+        }
+        let seen = server.requests.dropFirst(before).last { $0.path == path }
+        return (read, seen)
+    }
+
+    /// SPEC §13 "Cache Policy and Reactive Reads", "Reads that carry
+    /// `Fresh-After`": a GET carrying `Fresh-After` goes to the origin
+    /// whatever its policy, still revalidates and is stored, and no store
+    /// keeps `Freshness` or `Fresh-After` or carries a stored one into a
+    /// 304's answer. Six direct executes of a URL no other case reads:
+    /// (1) a plain GET stores version 1, fresh for an hour; (2) a networkOnly
+    /// GET shows whether the executor sends validators; (3) a cacheOnly GET
+    /// whether it has a store; (4) a default-policy GET carrying
+    /// `Fresh-After` must reach the server, revalidating version 1, and its
+    /// 200 (version 2, `Freshness: fresh` and a token) be returned, both
+    /// headers included; (5) a
+    /// cacheOnly GET must answer version 2 with neither claim; (6) a GET
+    /// carrying `Fresh-After` and `no-cache`, as the SDK sends it, must
+    /// reach the server revalidating version 2, and its answer carry neither
+    /// claim. An executor with no store passes by missing in (3) and (5).
+    func freshAfterStore() async -> [String] {
+        state.freshAfterStoreVersion = 1
+        var failures: [String] = []
+        func etag(_ version: Int) -> String { ExecutorConformance.freshAfterStoreETag(version) }
+
+        // (1) Version 1, fresh for an hour.
+        let (first, _) = await freshAfterStoreRead(.default, freshAfter: false, cacheControl: nil)
+        guard case .answered(200...299, 1?, _, _) = first else {
+            return ["step 1: a plain GET \(first.describe), not version 1"]
+        }
+        // (2) Whether the executor sends validators.
+        let (second, secondSeen) = await freshAfterStoreRead(.networkOnly, freshAfter: false, cacheControl: "no-cache")
+        guard case .answered(200...299, 1?, _, _) = second else {
+            return ["step 2: a networkOnly GET \(second.describe), not version 1"]
+        }
+        let sendsValidators = secondSeen?.header("If-None-Match") == etag(1)
+        // (3) Whether it has a store.
+        let (third, _) = await freshAfterStoreRead(.cacheOnly, freshAfter: false, cacheControl: "only-if-cached")
+        let hasStore: Bool
+        switch third {
+        case .miss: hasStore = false
+        case .answered(200...299, 1?, _, _): hasStore = true
+        default: return ["step 3: a cacheOnly GET \(third.describe), not version 1 or a miss"]
+        }
+
+        // (4) A default-policy GET carrying Fresh-After: to the origin,
+        // revalidated, and its 200 returned.
+        state.freshAfterStoreVersion = 2
+        state.armFreshAfterStoreClaims()
+        let (fourth, fourthSeen) = await freshAfterStoreRead(.default, freshAfter: true, cacheControl: nil)
+        _ = state.takeFreshAfterStoreClaims()
+        if let seen = fourthSeen {
+            if sendsValidators, seen.header("If-None-Match") != etag(1) {
+                failures.append("step 4: a GET carrying Fresh-After reached the server with If-None-Match \(seen.header("If-None-Match") ?? "none"), not version 1's ETag: the store stepped aside for it rather than revalidating")
+            }
+            if case .answered(200...299, 2?, let freshness, let freshAfter) = fourth {
+                // The answer is that 200, both headers included: the client
+                // captures the token and judges require from it.
+                if freshness != "fresh" || freshAfter != ExecutorConformance.freshAfterStoreToken {
+                    failures.append("step 4: the answer to a GET carrying Fresh-After carried \(fourth.claims ?? "no claims"), not the server's Freshness: fresh, Fresh-After: \(ExecutorConformance.freshAfterStoreToken): the executor returned the stored copy's headers, not the response's")
+                }
+            } else {
+                failures.append("step 4: a GET carrying Fresh-After \(fourth.describe), not the server's 200 with version 2")
+            }
+        } else {
+            failures.append("step 4: a GET carrying Fresh-After \(fourth.describe) without reaching the server: a store answered it from a copy that predates the write")
+        }
+
+        // (5) The store holds version 2, and no claim.
+        if hasStore {
+            let (fifth, _) = await freshAfterStoreRead(.cacheOnly, freshAfter: false, cacheControl: "only-if-cached")
+            switch fifth {
+            case .answered(200...299, 2?, _, _):
+                if let claims = fifth.claims {
+                    failures.append("step 5: the cache-only answer carried \(claims): a store keeps neither Freshness nor Fresh-After")
+                }
+            case .answered(200...299, 1?, _, _):
+                failures.append("step 5: the cache-only read answered version 1: the store did not store the 200 to the GET carrying Fresh-After, and shows the state from before the write")
+            default:
+                failures.append("step 5: the cache-only read \(fifth.describe), not version 2")
+            }
+        }
+
+        // (6) As the SDK sends it: Fresh-After and no-cache. A bare 304
+        // answers a matching validator; the answer carries no claim.
+        let (sixth, sixthSeen) = await freshAfterStoreRead(.default, freshAfter: true, cacheControl: "no-cache")
+        if let seen = sixthSeen {
+            if sendsValidators, seen.header("If-None-Match") != etag(2) {
+                failures.append("step 6: a GET carrying Fresh-After and no-cache reached the server with If-None-Match \(seen.header("If-None-Match") ?? "none"), not version 2's ETag")
+            }
+        } else {
+            failures.append("step 6: a GET carrying Fresh-After and no-cache \(sixth.describe) without reaching the server")
+        }
+        switch sixth {
+        case .answered(200...299, 2?, _, _):
+            if let claims = sixth.claims {
+                failures.append("step 6: the answer to a bare 304 carried \(claims): a stored claim was carried into it")
+            }
+        default:
+            failures.append("step 6: a GET carrying Fresh-After and no-cache \(sixth.describe), not version 2")
         }
         return failures
     }
