@@ -485,9 +485,12 @@ class _ExecutorHttpBase:
         consistency = self._consistency
         if consistency is not None and answered_on_origin:
             consistency.received(prepared.outgoing, response.headers)
-            consistency.observe(
-                response.status_code, response.headers, revalidated=_revalidated(prepared, response, result)
-            )
+            # A cache-only answer came from a store, not the origin: an old
+            # response's headers say nothing about key support now.
+            if not prepared.only_if_cached:
+                consistency.observe(
+                    response.status_code, response.headers, revalidated=_revalidated(prepared, response, result)
+                )
         error = self._error_for(prepared, response)
         self._end(
             info,
