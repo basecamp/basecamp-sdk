@@ -158,6 +158,18 @@ import kotlin.time.toKotlinDuration
  *   exactly once, answered 200 with an ETag, `Freshness: stale` and
  *   `Cache-Control: private, no-store`; then a cache-only read of it must miss,
  *   since a store never keeps a stale answer (SPEC §13 "Read-Your-Writes Tokens").
+ * - **fresh-after-store** (SPEC §13 "Cache Policy and Reactive Reads",
+ *   "Reads that carry `Fresh-After`"): six direct executes of one URL. A
+ *   plain GET stores version 1 (fresh for an hour); a networkOnly GET shows
+ *   whether the executor sends validators; a cacheOnly GET whether it has a
+ *   store. Then a default-policy GET carrying `Fresh-After` must reach the
+ *   server (with version 1's ETag when it sends validators) and come back as
+ *   its 200 with version 2, `Freshness: fresh` and its token both included; a cacheOnly GET
+ *   must answer version 2 carrying neither `Freshness` nor `Fresh-After`;
+ *   and a GET carrying `Fresh-After` and `Cache-Control: no-cache` must reach
+ *   the server (with version 2's ETag when it sends validators), its bare
+ *   304's answer carrying neither. An executor with no store passes by
+ *   missing both cache-only reads.
  * - **late-304** (SPEC §13 "Page walks", §17 step 2): a 304 refreshes only
  *   the entry its own request validated. A plain GET stores version 1; a
  *   network-only GET (A) goes out carrying its ETag as If-None-Match, and the
@@ -203,6 +215,7 @@ object ExecutorConformance {
         "page-walk-tag",
         "page-walk-staging",
         "read-your-writes",
+        "fresh-after-store",
         "late-304",
         "errors-pass-through",
     )
@@ -359,6 +372,7 @@ object ExecutorConformance {
                 "page-walk-tag" to { pageWalkTag(executor, server) },
                 "page-walk-staging" to { pageWalkStaging(executor, server) },
                 "read-your-writes" to { readYourWrites(executor, server) },
+                "fresh-after-store" to { freshAfterStore(executor, server) },
                 "late-304" to { late304(executor, server) },
                 "errors-pass-through" to { errorsPassThrough(server) },
             )
@@ -373,6 +387,18 @@ object ExecutorConformance {
 
     /** page-walk-staging's resource: a new body and ETag on every fetch that reaches the server. */
     private const val WALK_STAGED_PATH = "/walk/staged"
+
+    /** fresh-after-store's resource, read by no other case. */
+    private const val FA_PATH = "/fresh-after-store/resource.json"
+
+    /** The token fresh-after-store's reads carry, and the one its step-4 200 answers with. */
+    private const val FA_SENT_TOKEN = "v1.conformance-fresh-after-store-read"
+    private const val FA_TOKEN = "v1.conformance-fresh-after-store"
+
+    /** fresh-after-store's ETag for [version]. */
+    private fun faEtag(version: Int): String = "\"fresh-after-store-$version\""
+
+    private val FA_VERSION = Regex(""""version"\s*:\s*(\d+)""")
 
     /** late-304's resources: one read outside any walk, one as a begun walk's page. */
     private const val LATE_PLAIN_PATH = "/late-304/plain.json"
@@ -1030,7 +1056,7 @@ object ExecutorConformance {
 
     /** A cache-only read of a page-walk case's resource: a hit, with its body and tag, or a miss. */
     private sealed class WalkRead {
-        class Hit(val body: String, val tag: String?) : WalkRead()
+        class Hit(val body: String, val tag: String?, val headers: Headers = Headers.Empty) : WalkRead()
         object Miss : WalkRead()
     }
 
@@ -1056,7 +1082,7 @@ object ExecutorConformance {
         }
         return when (response.status) {
             504 -> WalkRead.Miss
-            in 200..299 -> WalkRead.Hit(response.body.decodeToString(), response.walkTag?.takeIf { it.isNotEmpty() })
+            in 200..299 -> WalkRead.Hit(response.body.decodeToString(), response.walkTag?.takeIf { it.isNotEmpty() }, response.headers)
             else -> throw Failure("$label: the cache-only read returned ${response.status}, not a stored answer or a miss")
         }
     }
@@ -1203,6 +1229,137 @@ object ExecutorConformance {
         }
         return "held a begun walk unseen, dropped an abandoned one, kept the later-begun of two" +
             if (removes) ", and kept a 404's removal through a commit" else " (the 404 removed nothing; not checked)"
+    }
+
+    /**
+     * A GET carrying `Fresh-After` goes to the origin, revalidates and is
+     * stored, and no freshness claim is stored (SPEC §13 "Cache Policy and
+     * Reactive Reads", "Reads that carry `Fresh-After`"). Six direct executes
+     * of [FA_PATH]; see the case list for each one's rule. An executor with no
+     * store passes by missing in (3) and (5).
+     */
+    private suspend fun freshAfterStore(executor: RequestExecutor, server: Loopback): String {
+        server.faVersion.set(1)
+        server.faClaims = false
+        val label3 = "(3) a cache-only read"
+        val label5 = "(5) a cache-only read after (4)"
+        fun claims(headers: Headers): List<String> = listOf("Freshness", "Fresh-After").filter { headers[it] != null }
+        fun versionOf(body: String): Int? = FA_VERSION.find(body)?.groupValues?.get(1)?.toIntOrNull()
+        fun describe(read: WalkRead): String = when (read) {
+            WalkRead.Miss -> "missed"
+            is WalkRead.Hit -> "answered " + (versionOf(read.body)?.let { "version $it" } ?: read.body)
+        }
+        suspend fun get(label: String, options: RequestOptions, vararg headers: Pair<String, String>): ExecutorResponse {
+            val sent = Headers.build {
+                append("Accept", "application/json")
+                headers.forEach { (name, value) -> append(name, value) }
+            }
+            return try {
+                executor.execute(request(server, HttpMethod.Get, FA_PATH, sent, options = options))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw Failure("$label: the read threw ${e::class.simpleName} (${e.message})")
+            }
+        }
+        /** The requests for [FA_PATH] that reached the server since [mark]. */
+        fun reached(mark: Int): List<Seen> = server.arrivalsSince(mark).filter { it.first == FA_PATH }.map { it.second }
+        fun validated(seen: List<Seen>, version: Int): Boolean = seen.any { faEtag(version) in (it.header("If-None-Match") ?: "") }
+
+        // (1) Version 1, fresh for an hour.
+        val first = get("(1) a plain read", RequestOptions.Default)
+        if (first.status != 200 || versionOf(first.body.decodeToString()) != 1) {
+            throw Failure("(1) a plain read: returned ${first.status}, not the server's 200 with version 1")
+        }
+        // (2) Whether it sends validators: a store revalidates a networkOnly read.
+        val mark2 = server.arrivals()
+        get("(2) a networkOnly read", RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly), "Cache-Control" to "no-cache")
+        val validates = reached(mark2).any { it.header("If-None-Match") != null }
+        // (3) Whether it has a store.
+        val stored = walkRead(executor, server, FA_PATH, label3)
+        if (stored is WalkRead.Hit && versionOf(stored.body) != 1) {
+            throw Failure("$label3 ${describe(stored)}, not version 1")
+        }
+        val hasStore = stored is WalkRead.Hit
+
+        val failures = mutableListOf<String>()
+        // (4) A read carrying Fresh-After, under the default policy and with no
+        // Cache-Control: a store's copy is fresh, and must not answer it.
+        server.faVersion.set(2)
+        server.faClaims = true
+        val mark4 = server.arrivals()
+        val fourth = try {
+            get("(4) a read carrying Fresh-After", RequestOptions.Default, "Fresh-After" to FA_SENT_TOKEN)
+        } finally {
+            server.faClaims = false
+        }
+        val reached4 = reached(mark4)
+        when {
+            reached4.isEmpty() -> failures += "(4) a read carrying Fresh-After never reached the server: it was answered from storage"
+            validates && hasStore && !validated(reached4, 1) ->
+                failures += "(4) a read carrying Fresh-After reached the server without version 1's ETag as If-None-Match: the store stepped aside for it"
+        }
+        // Both headers come back: capture and require read this answer.
+        val missing = listOfNotNull(
+            "Freshness: fresh".takeUnless { fourth.headers["Freshness"].equals("fresh", ignoreCase = true) },
+            "the server's Fresh-After".takeUnless { fourth.headers.getAll("Fresh-After").orEmpty().any { FA_TOKEN in it } },
+        )
+        if (fourth.status == 200 && missing.isNotEmpty()) {
+            failures += "(4) a read carrying Fresh-After came back without ${missing.joinToString(" or ")}: " +
+                "the answer must carry both, though the store keeps neither"
+        }
+        if (fourth.status != 200 || versionOf(fourth.body.decodeToString()) != 2) {
+            failures += "(4) a read carrying Fresh-After came back ${fourth.status} " +
+                (versionOf(fourth.body.decodeToString())?.let { "with version $it" } ?: "without a version") +
+                ", not as the server's 200 with version 2"
+        }
+
+        // (5) The store kept version 2, without its freshness claims.
+        val fifth = walkRead(executor, server, FA_PATH, label5)
+        when (fifth) {
+            WalkRead.Miss -> if (hasStore) {
+                failures += "$label5 missed, not version 2: a GET carrying Fresh-After was not stored"
+            }
+            is WalkRead.Hit -> {
+                if (versionOf(fifth.body) != 2) {
+                    failures += "$label5 ${describe(fifth)}, not version 2: a GET carrying Fresh-After was not stored"
+                }
+                val kept = claims(fifth.headers)
+                if (kept.isNotEmpty()) failures += "$label5 carried ${kept.joinToString(" and ")}: the store kept a freshness claim"
+            }
+        }
+
+        // (6) Fresh-After and no-cache, as the SDK sends them: revalidated, and
+        // the stored 200 that answers the 304 carries no claim.
+        val mark6 = server.arrivals()
+        val sixth = get(
+            "(6) a read carrying Fresh-After and no-cache", RequestOptions.Default,
+            "Fresh-After" to FA_SENT_TOKEN, "Cache-Control" to "no-cache",
+        )
+        val reached6 = reached(mark6)
+        when {
+            reached6.isEmpty() -> failures += "(6) a read carrying Fresh-After and no-cache never reached the server: it was answered from storage"
+            validates && fifth is WalkRead.Hit && !validated(reached6, 2) ->
+                failures += "(6) a read carrying Fresh-After and no-cache reached the server without version 2's ETag as If-None-Match"
+        }
+        val sixthVersion = versionOf(sixth.body.decodeToString())
+        if (sixth.status !in 200..299 || sixthVersion != 2) {
+            failures += "(6) a read carrying Fresh-After and no-cache came back ${sixth.status} " +
+                (sixthVersion?.let { "with version $it" } ?: "without a version") + ", not version 2"
+        }
+        val answered = claims(sixth.headers)
+        if (answered.isNotEmpty()) {
+            failures += "(6) a read carrying Fresh-After and no-cache came back carrying ${answered.joinToString(" and ")}, " +
+                "which the server's answer did not: a stored freshness claim"
+        }
+
+        expect(failures.isEmpty()) { failures.joinToString("; ") }
+        return when {
+            fifth is WalkRead.Hit && validates ->
+                "stored a read carrying Fresh-After without its freshness claims, and revalidated it"
+            fifth is WalkRead.Hit -> "stored a read carrying Fresh-After without its freshness claims (sends no validators)"
+            else -> "stores nothing: both cache-only reads missed, and both reads carrying Fresh-After reached the server"
+        }
     }
 
     /** How late-304's read A came back: its status, or what it threw. */
@@ -1526,6 +1683,13 @@ object ExecutorConformance {
         @Volatile
         var walkStagedGone = false
 
+        /** fresh-after-store's resource version: its body and ETag. */
+        val faVersion = AtomicInteger(1)
+
+        /** Whether fresh-after-store's 200s carry `Freshness: fresh` and a `Fresh-After` token: step 4's only. */
+        @Volatile
+        var faClaims = false
+
         /** late-304's resource version: its body and ETag. */
         val lateVersion = AtomicInteger(1)
 
@@ -1648,6 +1812,7 @@ object ExecutorConformance {
                         exchange.responseHeaders.add("Cache-Control", "max-age=3600")
                         revalidate(exchange, "\"t$version\"", """{"v":$version}""")
                     }
+                    path == FA_PATH -> freshAfterStoreReply(exchange)
                     path == LATE_PLAIN_PATH || path == LATE_WALK_PATH -> lateReply(exchange)
                     path == WALK_STAGED_PATH && walkStagedGone -> reply(exchange, 404, "")
                     path == WALK_STAGED_PATH -> {
@@ -1746,6 +1911,28 @@ object ExecutorConformance {
             // only-if-cached from what it stored.
             exchange.responseHeaders.add("Cache-Control", "max-age=3600")
             revalidate(exchange, lateEtag(version), """{"fetched":$version}""")
+        }
+
+        /**
+         * fresh-after-store's resource: a bare 304 to a GET whose If-None-Match
+         * is the current version's ETag; otherwise 200 with that version, fresh
+         * for an hour, carrying `Freshness: fresh` and a `Fresh-After` token
+         * only while [faClaims] is set. A cache-only request never gets here.
+         */
+        private fun freshAfterStoreReply(exchange: HttpExchange) {
+            val version = faVersion.get()
+            val etag = faEtag(version)
+            exchange.responseHeaders.add("ETag", etag)
+            if (exchange.requestHeaders["If-None-Match"].orEmpty().any { etag in it }) {
+                exchange.sendResponseHeaders(304, -1)
+                return
+            }
+            exchange.responseHeaders.add("Cache-Control", "private, max-age=3600")
+            if (faClaims) {
+                exchange.responseHeaders.add("Freshness", "fresh")
+                exchange.responseHeaders.add("Fresh-After", FA_TOKEN)
+            }
+            reply(exchange, 200, """{"version":$version}""")
         }
 
         /** [code] with its status as body (none for a 304), the status header, and Retry-After on a 429. */
