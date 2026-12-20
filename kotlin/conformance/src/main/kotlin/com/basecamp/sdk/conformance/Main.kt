@@ -1431,10 +1431,9 @@ private fun runTest(tc: TestCase): TestResult {
                 val label = "requestHeaderSame ${assertion.path}"
                 val expected = (assertion.expected as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
                     ?: return TestResult(false, "$label: expected must be a JSON boolean, got ${assertion.expected}")
-                val index = assertion.index ?: return TestResult(false, "$label: missing index")
                 val otherIndex = assertion.otherIndex ?: return TestResult(false, "$label: missing otherIndex")
                 checkRequestHeaderSame(
-                    requestHeadersList.map { it.getAll(assertion.path).orEmpty() }, assertion.path, index, otherIndex, expected,
+                    requestHeadersList.map { it.getAll(assertion.path).orEmpty() }, assertion.path, assertion.index, otherIndex, expected,
                 )?.let { return TestResult(false, it) }
             }
 

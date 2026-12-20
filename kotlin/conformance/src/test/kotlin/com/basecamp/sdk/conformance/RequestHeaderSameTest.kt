@@ -51,4 +51,11 @@ class RequestHeaderSameTest {
     fun anIndexPastTheRunFails() {
         assertNotNull(checkRequestHeaderSame(runs, "Idempotency-Key", 0, 9, expected = false))
     }
+
+    @Test
+    fun anOmittedIndexIsRequestZero() {
+        // The schema makes `index` optional with a default of 0, as every other runner reads it.
+        assertNull(checkRequestHeaderSame(runs, "Idempotency-Key", null, 1, expected = false))
+        assertNotNull(checkRequestHeaderSame(runs, "Idempotency-Key", null, 1, expected = true))
+    }
 }
