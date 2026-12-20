@@ -803,13 +803,14 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(Self.failingBesidesURLCache(report), ["sends-as-given"], report.description)
     }
 
-    /// The failing cases, less what these fixtures' shared `URLSession`
+    /// The failing cases, less the one these fixtures' shared `URLSession`
     /// (`.default`, so `URLCache.shared`) fails for reasons of its own:
-    /// fresh-after-store's step 6 can see it revalidate with the ETag of the
-    /// copy it held before step 4's 200 (observed with Xcode 27.3). Whether
-    /// that is URLCache's asynchronous write or its policy is not settled
-    /// here, so only that one failure is set aside, and only when it is the
-    /// case's sole failure.
+    /// fresh-after-store's step 6 sees it revalidate with version 1's ETag,
+    /// though step 4's 200 with version 2 went through it (observed on
+    /// every run with Xcode 27.3). Whether that is URLCache writing the
+    /// entry asynchronously or declining to replace it is not settled
+    /// here, so only that one failure is set aside, and only when it is
+    /// the case's sole failure.
     static func failingBesidesURLCache(_ report: ExecutorConformanceReport) -> [String] {
         report.cases.filter { result in
             guard !result.passed else { return false }
@@ -1311,9 +1312,6 @@ private struct ReplacingUserAgent: RequestExecutor {
         urlRequest.httpMethod = request.method
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
         urlRequest.setValue("BC3 iOS/5.0 \(request.header("User-Agent") ?? "")", forHTTPHeaderField: "User-Agent")
-        // URLCache answers a GET from an entry still fresh by max-age; a read
-        // carrying Fresh-After must reach the server, so it asks to revalidate.
-        if request.header("Fresh-After") != nil { urlRequest.setValue("no-cache", forHTTPHeaderField: "Cache-Control") }
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
         let data: Data, response: URLResponse
         do {
@@ -1351,9 +1349,6 @@ private struct AppendingUserAgent: RequestExecutor {
         urlRequest.httpMethod = request.method
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
         urlRequest.addValue("AppInterceptor/1.0", forHTTPHeaderField: "User-Agent")
-        // URLCache answers a GET from an entry still fresh by max-age; a read
-        // carrying Fresh-After must reach the server, so it asks to revalidate.
-        if request.header("Fresh-After") != nil { urlRequest.setValue("no-cache", forHTTPHeaderField: "Cache-Control") }
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
         let data: Data, response: URLResponse
         do {

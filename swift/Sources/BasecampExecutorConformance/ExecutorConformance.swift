@@ -1060,15 +1060,15 @@ private struct Suite {
 
     /// SPEC §13 "Cache Policy and Reactive Reads", "Reads that carry
     /// `Fresh-After`": a GET carrying `Fresh-After` goes to the origin
-    /// whatever its policy, still revalidates and is stored, and no store
+    /// whatever the policy in its options says, still revalidates and is stored, and no store
     /// keeps `Freshness` or `Fresh-After` or carries a stored one into a
     /// 304's answer. Six direct executes of a URL no other case reads:
     /// (1) a plain GET stores version 1, fresh for an hour; (2) a networkOnly
     /// GET shows whether the executor sends validators; (3) a cacheOnly GET
     /// whether it has a store; (4) a default-policy GET carrying
-    /// `Fresh-After` must reach the server, revalidating version 1, and its
-    /// 200 (version 2, `Freshness: fresh` and a token) be returned, both
-    /// headers included; (5) a
+    /// `Fresh-After` and `no-cache`, as the SDK sends it, must reach the
+    /// server, revalidating version 1, and its 200 (version 2, `Freshness:
+    /// fresh` and a token) be returned, both headers included; (5) a
     /// cacheOnly GET must answer version 2 with neither claim; (6) a GET
     /// carrying `Fresh-After` and `no-cache`, as the SDK sends it, must
     /// reach the server revalidating version 2, and its answer carry neither
@@ -1098,11 +1098,11 @@ private struct Suite {
         default: return ["step 3: a cacheOnly GET \(third.describe), not version 1 or a miss"]
         }
 
-        // (4) A default-policy GET carrying Fresh-After: to the origin,
+        // (4) A default-policy GET carrying Fresh-After and no-cache: to the origin,
         // revalidated, and its 200 returned.
         state.freshAfterStoreVersion = 2
         state.armFreshAfterStoreClaims()
-        let (fourth, fourthSeen) = await freshAfterStoreRead(.default, freshAfter: true, cacheControl: nil)
+        let (fourth, fourthSeen) = await freshAfterStoreRead(.default, freshAfter: true, cacheControl: "no-cache")
         _ = state.takeFreshAfterStoreClaims()
         if let seen = fourthSeen {
             if sendsValidators, seen.header("If-None-Match") != etag(1) {
