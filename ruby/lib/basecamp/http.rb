@@ -1342,7 +1342,11 @@ module Basecamp
       # followed) is neither captured nor read for support.
       if !error && reply.respond_to?(:headers) && reply.headers.is_a?(Hash) && reply.respond_to?(:status) && \
           reply.status.is_a?(Integer) && on_api_origin?(reply)
-        settle(call, reply.headers, reply.status, revalidated: ExecutorResponse.not_modified?(reply))
+        # not_modified counts on a GET answered 2xx only, as for the hooks
+        # (revalidated?): a write's 2xx withdraws support whatever it says.
+        settle(call, reply.headers, reply.status,
+          revalidated: request.method == "GET" && reply.status.between?(200, 299) && \
+            ExecutorResponse.not_modified?(reply))
       end
       response, error = executor_reply(reply, url, request, download: download) unless error
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time

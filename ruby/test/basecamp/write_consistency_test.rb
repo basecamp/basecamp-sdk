@@ -762,6 +762,21 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal :not_honoured, account.http.idempotency.state, "the control: a 2xx from the origin withdraws"
   end
 
+  def test_an_app_executors_write_flagged_not_modified_still_withdraws_support
+    # not_modified counts on a GET answered 2xx only: on a create's 201 the
+    # flag is the executor's mistake, and the 2xx without the header withdraws.
+    flagged = Basecamp::ExecutorResponse.new(status: 201, headers: { "Content-Type" => "application/json" },
+      body: TODO.to_json, not_modified: true)
+    executor = ScriptedExecutor.new(executor_reply(headers: HONOURED), flagged)
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+    account.projects.get(project_id: 1)
+
+    assert_predicate account.http.idempotency, :honoured?
+    account.todos.create(todolist_id: 9, content: "x")
+
+    assert_equal :not_honoured, account.http.idempotency.state
+  end
+
   # An app executor's answer it reports from another origin (a redirect it
   # followed) is neither captured, read for support, nor judged fresh.
   def test_an_app_executors_answer_from_another_origin_is_not_read_or_judged
