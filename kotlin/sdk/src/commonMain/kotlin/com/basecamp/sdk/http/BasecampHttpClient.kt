@@ -3,6 +3,7 @@ package com.basecamp.sdk.http
 import com.basecamp.sdk.*
 import com.basecamp.sdk.generated.Metadata
 import io.ktor.client.*
+import io.ktor.client.call.save
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -91,7 +92,7 @@ internal class BasecampHttpClient(
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
-            httpClient.request(url) {
+            httpClient.prepareRequest(url) {
                 this.method = method
                 authenticateClassified(this)
                 header(HttpHeaders.UserAgent, config.userAgent)
@@ -108,7 +109,8 @@ internal class BasecampHttpClient(
                 attachFreshAfter(method, requestOptions) { name, value -> headers[name] = value }
                 setIdempotencyKey(this, keyed)
                 applyRequestOptionsClassified(this, requestOptions)
-            }
+                noteSentKey(this, keyed?.sentKey)
+            }.execute(::observedThenRead)
         } catch (e: ResponseException) {
             // External HttpClient with expectSuccess=true throws on non-2xx.
             // Return the response so the SDK's error classification runs.
@@ -252,6 +254,22 @@ internal class BasecampHttpClient(
         hooks.safeOnRequestStart(info)
         // The probe is sent once and reads nothing but its origin's key support (SPEC §13).
         val probing = currentCoroutineContext()[ProbeMarker] != null
+        // This attempt's send reports through it: what the wire response tells
+        // the client, read off the wire before its body is read, and whether a
+        // configure hook changed the Idempotency-Key the SDK set.
+        val wire = WireObservation(
+            if (!observe) {
+                null
+            } else {
+                { response ->
+                    observeResponse(
+                        response.request.headers, response.request.url.toString(), response.status.value, response.headers,
+                        cacheOnly = response.request.attributes.getOrNull(RequestOptions.Key)?.get(CachePolicy.Key) == CachePolicy.CacheOnly,
+                        supportOnly = probing,
+                    )
+                }
+            },
+        )
 
         // Retry eligibility (SPEC §7 Gates 1+2), shared by the HTTP-status and
         // network-error paths: safe HTTP methods (GET, PUT, DELETE, HEAD) are
@@ -260,9 +278,12 @@ internal class BasecampHttpClient(
         // attempt's own answer or a probe can change: read at each decision.
         val opConfig = operationName?.let { Metadata.operations[it] }
         val opRetry = opConfig?.retry
-        fun isRetryable(): Boolean = idempotentOverride
+        // A request whose Idempotency-Key a configure hook changed or removed
+        // is not the keyed request any of that judged: sent again, it can
+        // create twice (SPEC §13 "Idempotency Keys").
+        fun isRetryable(): Boolean = !wire.keyAltered && (idempotentOverride
             ?: (method in IDEMPOTENT_METHODS || opConfig?.idempotent == true ||
-                (keyed != null && !keyed.resent && idempotency.honoured))
+                (keyed != null && !keyed.resent && idempotency.honoured)))
         // The operation's declared max is a ceiling on the caller's configured
         // attempt count, never a replacement for it (SPEC.md §2): a caller who
         // lowered maxRetries is honored, and a raised cap is still clamped to
@@ -279,7 +300,7 @@ internal class BasecampHttpClient(
         // CancellationException from the sleep propagates raw and no phantom
         // request events fire for an attempt that already ended.
         val outcome: AttemptOutcome = try {
-            AttemptOutcome.Completed(send())
+            AttemptOutcome.Completed(withContext(wire) { send() })
         } catch (e: CancellationException) {
             // A cancelled attempt still ends: start and end pair once per attempt.
             hooks.safeOnRequestEnd(info, RequestResult(
@@ -345,7 +366,7 @@ internal class BasecampHttpClient(
                 // A create's request that may have reached the server, with no
                 // answer, on an origin whose support is unknown: one probe,
                 // which can make the create retry-eligible (SPEC §13).
-                if (keyed != null && outcome.sent && !isRetryable()) {
+                if (keyed != null && !wire.keyAltered && outcome.sent && !isRetryable()) {
                     probeSupport(url, keyed, canResend = retryableFailure && attempt < maxAttempts)
                 }
                 if (config.enableRetry && isRetryable() && retryableFailure && attempt < maxAttempts) {
@@ -355,8 +376,9 @@ internal class BasecampHttpClient(
                     return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
                 }
                 // A create's lost answer carries the key it sent, and is not
-                // retryable: resent blind, it can create twice (SPEC §13).
-                val key = keyed?.sentKey
+                // retryable: resent blind, it can create twice (SPEC §13). The
+                // key on the wire, which configure may have changed.
+                val key = if (wire.keyAltered) wire.alteredKey else keyed?.sentKey
                 if (key != null) {
                     throw BasecampException.Network(wrapped.message ?: "Network error", wrapped.hint, outcome.cause, retryable = false)
                         .also { it.idempotencyKey = key }
@@ -371,13 +393,9 @@ internal class BasecampHttpClient(
             duration = duration.millisToDuration(),
         ))
 
-        if (observe) {
-            observeResponse(
-                response.request.headers, response.request.url.toString(), response.status.value, response.headers,
-                cacheOnly = response.request.attributes.getOrNull(RequestOptions.Key)?.get(CachePolicy.Key) == CachePolicy.CacheOnly,
-                supportOnly = probing,
-            )
-        }
+        // Observed above, off the wire, unless the send handed back a response
+        // its client threw (expectSuccess), which never reached the hook.
+        if (!wire.observed) wire.observe?.invoke(response)
 
         val status = response.status.value
         // A 504 answering only-if-cached is RFC 9111's "nothing stored": the
@@ -443,7 +461,7 @@ internal class BasecampHttpClient(
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
-            httpClient.request(url) {
+            httpClient.prepareRequest(url) {
                 this.method = method
                 authenticateClassified(this)
                 header(HttpHeaders.UserAgent, config.userAgent)
@@ -452,7 +470,8 @@ internal class BasecampHttpClient(
                 setBody(data)
                 setIdempotencyKey(this, keyed)
                 applyRequestOptionsClassified(this, requestOptions)
-            }
+                noteSentKey(this, keyed?.sentKey)
+            }.execute(::observedThenRead)
         } catch (e: ResponseException) {
             e.response
         }
@@ -724,19 +743,20 @@ internal class BasecampHttpClient(
             throw outcome
         }
         val response = outcome as ExecutorResponse
-        // Read before anything maps the response (SPEC §13 "Through the executor seam").
-        // A 2xx the executor revalidated is a 304 answered with a stored
-        // response's headers: it withdraws no key support.
-        observeResponse(
-            request.headers,
-            response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.status, response.headers,
-            cacheOnly = request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly,
-            revalidated = response.notModified,
-        )
         // SPEC §13 "Revalidated responses": the executor's notModified counts
         // on a GET answered 2xx only; a 304 returned as the status is still
         // api_error, whatever the flag says.
         val revalidated = request.method == HttpMethod.Get && response.status in 200..299 && response.notModified
+        // Read before anything maps the response (SPEC §13 "Through the executor seam").
+        // A 2xx the executor revalidated is a 304 answered with a stored
+        // response's headers: it withdraws no key support. The flag counts as
+        // above, so a write's 2xx withdraws support whatever the executor set.
+        observeResponse(
+            request.headers,
+            response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.status, response.headers,
+            cacheOnly = request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly,
+            revalidated = revalidated,
+        )
         recorder?.record(revalidated)
         // SPEC §13 "Page walks": the stored tag, read on a GET answered 2xx only.
         tags?.record(response.walkTag.takeIf { response.status in 200..299 })
@@ -916,7 +936,7 @@ internal class BasecampHttpClient(
     private suspend fun sendOnStack(request: ExecutorRequest, client: HttpClient, sentKey: String? = null): HttpResponse {
         requireSameOrigin(request.url)
         return try {
-            client.request(request.url) {
+            client.prepareRequest(request.url) {
                 this.method = request.method
                 sentKey?.let { attributes.put(SENT_IDEMPOTENCY_KEY, it) }
                 authenticateClassified(this)
@@ -938,7 +958,8 @@ internal class BasecampHttpClient(
                 // executor (or a wrapper of it) left them: applying them again
                 // would undo a wrapper's replacement. Values and configure only.
                 applyRequestOptionsClassified(this, request.requestOptions, applyHeaders = false)
-            }
+                noteSentKey(this, request.headers[IdempotencyKeys.HEADER])
+            }.execute(::observedThenRead)
         } catch (e: ResponseException) {
             e.response
         }
@@ -1039,6 +1060,25 @@ internal class BasecampHttpClient(
         if (keyed == null || keyed.resent) return
         keyed.mintedKey?.let { builder.header(IdempotencyKeys.HEADER, it) }
         keyed.sentKey?.let { builder.attributes.put(SENT_IDEMPOTENCY_KEY, it) }
+    }
+
+    /**
+     * After `configure` ran on [builder]: when the request no longer carries
+     * [intended], the Idempotency-Key the SDK set (minted, or the caller's own
+     * header), exactly once, the attempt is told (its [WireObservation]: no
+     * retry, and errors name the key actually sent), and so is the error its
+     * answer maps to. A request the SDK set no key on is left alone.
+     */
+    private suspend fun noteSentKey(builder: HttpRequestBuilder, intended: String?) {
+        if (intended == null) return
+        val carried = builder.headers.getAll(IdempotencyKeys.HEADER).orEmpty()
+        if (carried.size == 1 && carried[0] == intended) return
+        val sent = carried.singleOrNull()
+        currentCoroutineContext()[WireObservation]?.let {
+            it.keyAltered = true
+            it.alteredKey = sent
+        }
+        if (sent != null) builder.attributes.put(SENT_IDEMPOTENCY_KEY, sent) else builder.attributes.remove(SENT_IDEMPOTENCY_KEY)
     }
 
     /**
@@ -1198,6 +1238,19 @@ internal class BasecampHttpClient(
     }
 
     /**
+     * A streamed [response], its status and headers in and its body not yet
+     * read: observed now, for the attempt [requestRetrying] is running (its
+     * [WireObservation]), then buffered as `HttpClient.request` buffers it.
+     */
+    private suspend fun observedThenRead(response: HttpResponse): HttpResponse {
+        currentCoroutineContext()[WireObservation]?.let { wire ->
+            wire.observe?.invoke(response)
+            wire.observed = true
+        }
+        return response.call.save().response
+    }
+
+    /**
      * [FreshnessMode.Require] (SPEC §13): a GET or HEAD whose response maps to
      * success fails unless the server answered `Freshness: fresh`; a
      * cache-only read always does. Never resent. An error status passes, to
@@ -1210,8 +1263,11 @@ internal class BasecampHttpClient(
         ) {
             // A cache-only read, or an answer from off the API origin (a read
             // redirected elsewhere; materialize requests an executor's answered
-            // URL), is unknown whatever it says (SPEC §13).
+            // URL), is unknown whatever it says (SPEC §13). Cache-only is the
+            // policy or the caller's own `Cache-Control: only-if-cached`, as the
+            // call's options say: a store's answer to it confirms nothing.
             val freshness = if (requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly ||
+                callerAsksOnlyIfCached(requestOptions) ||
                 !isSameOrigin(response.request.url.toString(), config.baseUrl)
             ) {
                 null
@@ -1221,6 +1277,17 @@ internal class BasecampHttpClient(
             if (freshness != "fresh") throw NotConfirmedException(freshness ?: "unknown", response.status.value)
         }
     }
+
+    /**
+     * Whether the caller's own headers in [requestOptions] carry
+     * `Cache-Control: only-if-cached`. Read from the options, not the sent
+     * request, so a directive a `configure` hook sets is the hook's business,
+     * as it is on every stack.
+     */
+    private fun callerAsksOnlyIfCached(requestOptions: RequestOptions): Boolean =
+        requestOptions.headers.any { (name, value) ->
+            name.equals(HttpHeaders.CacheControl, ignoreCase = true) && carriesOnlyIfCached(headersOf(name, value))
+        }
 
     /**
      * Attach-point backstop: refuse to attach credentials to a foreign origin.
@@ -1458,6 +1525,29 @@ private sealed interface AttemptOutcome {
  * Marks the probe's coroutine (SPEC §13 "Probe on ambiguity"): its request is
  * sent once and its response read for its origin's key support alone.
  */
+/**
+ * One attempt of [BasecampHttpClient]'s retry loop: how it reads what a
+ * response tells the client ([observe], null when the client above an executor
+ * already reads it), and whether the send already did, off the wire, before
+ * the body was read (SPEC §13 "Capture": whatever the body then does).
+ */
+internal class WireObservation(
+    val observe: ((HttpResponse) -> Unit)?,
+) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    var observed: Boolean = false
+
+    /**
+     * Whether a configure hook changed or removed the Idempotency-Key the SDK
+     * set on the attempt's request: then it is never resent.
+     */
+    var keyAltered: Boolean = false
+
+    /** The key the request actually carried when [keyAltered]; null when none (or more than one). */
+    var alteredKey: String? = null
+
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<WireObservation>
+}
+
 internal class ProbeMarker : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ProbeMarker>
 }

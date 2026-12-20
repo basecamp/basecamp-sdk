@@ -5,7 +5,8 @@ package com.basecamp.sdk.conformance
  * it holds and a failure message otherwise.
  *
  * [headers] is each recorded request's values for the header named [name], in
- * arrival order. The header must be on the request at [index] and on the one at
+ * arrival order. The header must be on the request at [index] (0 when the
+ * assertion omits it, as the schema defaults it) and on the one at
  * [otherIndex] (both 0-based, negative counting from the end), exactly once
  * each, and [expected] says whether the two values are equal. It pins a value
  * the SDK minted, which no fixture can spell: one `Idempotency-Key` on every
@@ -14,12 +15,13 @@ package com.basecamp.sdk.conformance
 fun checkRequestHeaderSame(
     headers: List<List<String>>,
     name: String,
-    index: Int,
+    index: Int?,
     otherIndex: Int,
     expected: Boolean,
 ): String? {
-    val label = "requestHeaderSame $name[$index, $otherIndex]"
-    val values = listOf(index, otherIndex).map { i ->
+    val first = index ?: 0
+    val label = "requestHeaderSame $name[$first, $otherIndex]"
+    val values = listOf(first, otherIndex).map { i ->
         val idx = resolveRequestIndex(i, headers.size)
             ?: return "$label: no request recorded at index $i (${headers.size} requests)"
         val sent = headers[idx]
