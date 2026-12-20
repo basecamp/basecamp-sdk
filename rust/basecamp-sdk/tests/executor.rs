@@ -2308,7 +2308,10 @@ mod conformance {
         NetworkOnly,
         /// Wrong, the bc3-ios bug: passed by the store, with no validator, and not stored.
         StepsAside,
-        /// Wrong: as any other read, so a default-policy one is answered from the store.
+        /// Wrong: it takes a read's policy from a value of its own on the call, never from
+        /// the request's headers, so `Fresh-After` and `Cache-Control: no-cache` are lost on
+        /// it and a read the suite sends with no such value is answered from a fresh entry.
+        /// It still answers `only-if-cached` from the store or misses.
         FromStore,
     }
 
@@ -2482,8 +2485,9 @@ mod conformance {
                 return self.inner.execute(request).await;
             }
             let cache_only = carries(&request, "only-if-cached");
-            let network_only = carries(&request, "no-cache")
-                || (fresh_after && self.fresh_after == FreshAfterReads::NetworkOnly);
+            let network_only = self.fresh_after != FreshAfterReads::FromStore
+                && (carries(&request, "no-cache")
+                    || (fresh_after && self.fresh_after == FreshAfterReads::NetworkOnly));
             let key = request.url.to_string();
             let path = request.url.path().to_string();
             let mut prior = None;
@@ -2797,11 +2801,18 @@ mod conformance {
             FreshAfterReads::FromStore,
         );
         let report = executor_conformance::run(executor).await;
-        assert_eq!(failing(&report), ["fresh-after-store"], "{report}");
+        // This SDK has no cache-policy value: a request's policy is its Cache-Control. A
+        // store that ignores it answers error-keeps-stored's network-only reads from storage
+        // too, so it fails that case as well.
+        assert_eq!(
+            failing(&report),
+            ["error-keeps-stored", "fresh-after-store"],
+            "{report}"
+        );
         assert_eq!(
             report.case("fresh-after-store").unwrap().failures,
             [
-                "step 4: a GET carrying Fresh-After answered version 1 without reaching the server: a store answered it from a copy that predates the write; it must go to the origin"
+                "step 4: a GET carrying Fresh-After and Cache-Control: no-cache answered version 1 without reaching the server: a store answered it from a copy that predates the write; it must go to the origin"
             ],
             "{report}"
         );

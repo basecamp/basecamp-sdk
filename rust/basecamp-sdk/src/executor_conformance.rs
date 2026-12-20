@@ -1748,9 +1748,9 @@ fn fas_validates(seen: &Received, etag: &str) -> bool {
 /// freshness claim is stored (SPEC §13 "Cache Policy and Reactive Reads", "Reads that carry
 /// `Fresh-After`"). Six direct `execute`s on a URL no other case reads: a plain read stores
 /// version 1, fresh for an hour; a network-only read shows whether the executor sends
-/// validators; a cache-only read whether it has a store. Then a default-policy read
-/// carrying `Fresh-After` must reach the server (validating version 1, when the executor
-/// validates) and comes back as its 200 for version 2, carrying the `Freshness: fresh` and
+/// validators; a cache-only read whether it has a store. Then a read under the default
+/// policy carrying `Fresh-After` and `Cache-Control: no-cache`, as the SDK sends it, must
+/// reach the server (validating version 1, when the executor validates) and comes back as its 200 for version 2, carrying the `Freshness: fresh` and
 /// token it was answered with; a cache-only read must answer version 2 carrying neither; and a read carrying
 /// `Fresh-After` and `Cache-Control: no-cache` must reach the server too, validating version
 /// 2, and come back carrying neither from the bare 304 it is answered with. An executor
@@ -1797,8 +1797,8 @@ async fn fresh_after_store_steps(
         }
     };
 
-    // (4) A default-policy read carrying Fresh-After: never answered from the store, still
-    // revalidated, its 200 stored.
+    // (4) A read carrying Fresh-After and no-cache, as the SDK sends it: never answered from
+    // the store, still revalidated, its 200 stored.
     server.script(
         FAS_PATH,
         fas_version(2)
@@ -1806,11 +1806,11 @@ async fn fresh_after_store_steps(
             .header("Fresh-After", FAS_EARNED_TOKEN),
     );
     let before = fas_network_reads(server).len();
-    let answered = fas_read(server, executor, None, true).await;
+    let answered = fas_read(server, executor, Some("no-cache"), true).await;
     let reads = fas_network_reads(server);
     if reads.len() == before {
         return vec![format!(
-            "step 4: a GET carrying Fresh-After {answered} without reaching the server: a store answered it from a copy that predates the write; it must go to the origin"
+            "step 4: a GET carrying Fresh-After and Cache-Control: no-cache {answered} without reaching the server: a store answered it from a copy that predates the write; it must go to the origin"
         )];
     }
     if validates
