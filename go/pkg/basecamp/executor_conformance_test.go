@@ -214,9 +214,12 @@ type etagCachingExecutor struct {
 	// keepsFreshnessClaims (wrong) stores a 200's headers whole, Freshness
 	// and Fresh-After included, and answers a 304 with them.
 	keepsFreshnessClaims bool
-	mu                   sync.Mutex
-	stored               map[string]stored200
-	sentINM              int
+	// stripsClaimsFromAnswer (wrong) hands back a 200 it stored without the
+	// Freshness and Fresh-After the server answered it with.
+	stripsClaimsFromAnswer bool
+	mu                     sync.Mutex
+	stored                 map[string]stored200
+	sentINM                int
 	// revalidated counts the 304s resolved to a stored 200, by path.
 	revalidated map[string]int
 }
@@ -302,6 +305,9 @@ func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.Executo
 		}
 		x.stored[key] = stored200{kept, body}
 		x.mu.Unlock()
+		if x.stripsClaimsFromAnswer {
+			withoutFreshnessClaims(resp.Header)
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	return resp, nil
@@ -608,6 +614,14 @@ func TestExecutorConformance_FreshAfterStore(t *testing.T) {
 		failsAlone(t, c, report, conforming, []string{
 			`step 5: the cache-only read answered carrying Freshness ["fresh"] and Fresh-After ["v1.conformance-fresh-after-store"]: a store never keeps either header, which describes one exchange`,
 			`step 6: the answer to a bare 304 carried Freshness ["fresh"] and Fresh-After ["v1.conformance-fresh-after-store"]: a 304 answered from the store carries the 304's own Freshness and Fresh-After, never the stored response's`,
+		})
+	})
+
+	t.Run("a store that strips Freshness and Fresh-After from the answer it returns fails", func(t *testing.T) {
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true, stripsClaimsFromAnswer: true}
+		c, report := freshAfterStoreCase(t, store)
+		failsAlone(t, c, report, conforming, []string{
+			`step 4: the read carrying Fresh-After came back with Freshness [] and Fresh-After [], want "fresh" and "v1.conformance-fresh-after-store": the answer is the server's 200, both headers included, which the SDK captures and require reads`,
 		})
 	})
 

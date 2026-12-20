@@ -1170,6 +1170,8 @@ func (s *suite) freshAfterStore() {
 	}
 	if fourth.err != nil || fourth.miss || fourth.status != http.StatusOK || fourth.version != 2 {
 		s.failf("step 4: the read carrying Fresh-After %s, want the server's 200 with version 2", describe(fourth))
+	} else if f, t := fourth.header.Values("Freshness"), fourth.header.Values("Fresh-After"); len(f) != 1 || f[0] != "fresh" || len(t) != 1 || t[0] != fasAnsweredToken {
+		s.failf("step 4: the read carrying Fresh-After came back with Freshness %q and Fresh-After %q, want %q and %q: the answer is the server's 200, both headers included, which the SDK captures and require reads", f, t, "fresh", fasAnsweredToken)
 	}
 
 	// (5) A cacheOnly read: the store holds version 2, with no claim.
