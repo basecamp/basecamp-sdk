@@ -277,15 +277,18 @@ package final class IdempotencySupport: @unchecked Sendable {
     }
 }
 
-/// The `Idempotency-Key` a keyed create's last attempt actually sent, after
-/// `configure`, recorded by the client's own stack for the call that reads
-/// it: a refusal reports the key the server holds, not the one the SDK built.
-final class SentIdempotencyKey: @unchecked Sendable {
-    @TaskLocal static var current: SentIdempotencyKey?
+/// What a call's last attempt actually sent, after `configure`, recorded by
+/// the client's own stack for the call that reads it: the `Idempotency-Key` a
+/// keyed create carried (a refusal reports the key the server holds, not the
+/// one the SDK built), and whether the request was cache-only (settlement
+/// judges the request as sent, not as built).
+final class SentRequest: @unchecked Sendable {
+    @TaskLocal static var current: SentRequest?
 
     private let lock = NSLock()
     private var recorded = false
     private var value: String?
+    private var onlyIfCached = false
 
     static func record(_ key: String?) {
         current?.set(key)
@@ -301,6 +304,18 @@ final class SentIdempotencyKey: @unchecked Sendable {
     /// The key sent, nil when none was; nil for the outer optional when no
     /// attempt recorded one.
     var sent: String?? { lock.withLock { recorded ? .some(value) : .none } }
+
+    /// Whether `request`, as prepared after `configure`, carries
+    /// `Cache-Control: only-if-cached`, recorded as the call's last attempt.
+    /// The one place an attempt's cache-only is judged: its token capture,
+    /// support observation and the call's settlement all read this answer.
+    static func cacheOnly(_ request: URLRequest) -> Bool {
+        let cacheOnly = BasecampError.directivesIncludeOnlyIfCached(request.value(forHTTPHeaderField: "Cache-Control"))
+        if let current { current.lock.withLock { current.onlyIfCached = cacheOnly } }
+        return cacheOnly
+    }
+
+    var wasCacheOnly: Bool { lock.withLock { onlyIfCached } }
 }
 
 /// Marks the probe's request options: the ETag store steps aside for it, so
@@ -441,14 +456,15 @@ extension HTTPClient {
     /// capture reads only a response from the API origin (SPEC §13
     /// "Capture"); download hop 2 never comes through here at all. Support
     /// for `Idempotency-Key` is read per attempt, beneath (`observeSupport`).
-    func settleConsistency(_ request: ExecutorRequest, _ response: HTTPURLResponse) throws {
+    func settleConsistency(_ request: ExecutorRequest, _ response: HTTPURLResponse, sentCacheOnly: Bool = false) throws {
         let method = request.method.uppercased()
         let isRead = method == "GET" || method == "HEAD"
         // A cache-only answer came from a store, never from the origin: it
         // captures nothing, and it confirms nothing. A caller's own
         // only-if-cached keeps the read off the origin as surely as the
-        // policy does; one set in configure is not read here.
-        let cacheOnly = Self.isCacheOnly(request)
+        // policy does, and so does one configure added (`sentCacheOnly`,
+        // the request as the last attempt sent it).
+        let cacheOnly = isRead && sentCacheOnly || Self.isCacheOnly(request)
         // Only the API origin's answers count: the origin tokens are sent to.
         // Judged by the URL that answered (a redirect followed off the
         // origin answers from there), not by the call's.
@@ -471,10 +487,11 @@ extension HTTPClient {
         }
     }
 
-    /// Whether a request is a cache-only read: a GET under the cacheOnly
-    /// policy, or a read carrying the caller's `Cache-Control:
+    /// Whether a request, as built, is a cache-only read: a GET under the
+    /// cacheOnly policy, or a read carrying the caller's `Cache-Control:
     /// only-if-cached`. Its answer comes from a store, so it is neither
-    /// captured, confirmed, nor read for key support.
+    /// captured, confirmed, nor read for key support. One configure adds is
+    /// read off the request as sent (`SentRequest.cacheOnly`).
     static func isCacheOnly(_ request: ExecutorRequest) -> Bool {
         let method = request.method.uppercased()
         guard method == "GET" || method == "HEAD" else { return false }
