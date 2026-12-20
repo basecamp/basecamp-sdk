@@ -830,7 +830,7 @@ replica behind the API has not caught up.
 
 To insist on it, read with `FreshnessMode.Require`. The read then fails with
 `NotConfirmedException` (`code` `not_confirmed`, its `freshness` `stale` or `unknown`,
-and the `httpStatus`) unless the server answered `Freshness: fresh`. It is never resent, and on a walk
+the `httpStatus`, `exitCode` 7 and `retryable` false) unless the server answered `Freshness: fresh`. It is never resent, and on a walk
 every page must be fresh. A server that sends no tokens fails every such read, so use it only where a
 write must be confirmed, and keep the write's pending state when it fails. `FreshnessMode.Omit` sends
 no tokens, for a background poller that must not bypass caches.
@@ -884,6 +884,10 @@ A server that honours keys can refuse one without running the request:
 Every other error a create fails with keeps its type and code and carries the key it sent as
 `BasecampException.idempotencyKey` (null on every other request). A create's network error is not
 `retryable`: resent blind, it can create twice, so resend it only under that key.
+
+A `configure` hook that removes or replaces the key the SDK set makes the create an ordinary POST:
+it is sent once, neither probed for nor resent, and its error carries the key it actually sent, or
+none. (An app executor refuses `configure` outright.)
 
 To keep one key across processes, for a create you may send again after a crash, pass it yourself.
 The SDK sends it exactly as given, neither quoting nor unquoting it, and the server compares it as
@@ -1258,7 +1262,10 @@ or the file on every read (never the 302's empty body stored as a 200), a stream
 page walks (a `walkTag` returned is the last storing request's; a `PageWalkStaging` executor holds,
 drops and commits walks by begin order, and keeps a 404's removal; one that does neither passes),
 read-your-writes (an update's `Fresh-After` must come back to the SDK and its token reach the next
-read's request once, and a read answered `Freshness: stale` must not be stored), a late 304 (a revalidation's 304 that arrives after a newer 200 was stored must not write the older
+read's request once, and a read answered `Freshness: stale` must not be stored), reads that carry
+`Fresh-After` (a GET carrying it must reach the server, revalidating a stored copy, and be stored;
+neither a stored copy nor a 304 answered from one may carry `Freshness` or `Fresh-After`; one with no
+store passes), a late 304 (a revalidation's 304 that arrives after a newer 200 was stored must not write the older
 entry back, outside a walk and, for a `PageWalkStaging` executor, through a walk's commit; one that
 stores nothing or sends no validator on a network-only read passes),
 and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's

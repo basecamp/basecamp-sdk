@@ -168,6 +168,18 @@ class FreshAfterTest {
     // -- Capture --
 
     @Test
+    fun aTokenIsCapturedEvenWhenTheBodyFailsToArrive() = runTest {
+        val client = client {
+            val cut = io.ktor.utils.io.ByteChannel()
+            cut.cancel(kotlinx.io.IOException("connection reset mid-body"))
+            respond(cut, HttpStatusCode.OK, headers("Fresh-After" to "v1.written"))
+        }
+        assertFailsWith<BasecampException> { client.forAccount("12345").projects.update(1, UpdateProjectBody(name = "P")) }
+        assertEquals(listOf("v1.written"), client.freshAfter.tokens(), "the headers arrived: the write's token is kept")
+        client.close()
+    }
+
+    @Test
     fun serialWritesKeepEachToken() = runTest {
         var n = 0
         val client = client { respond(projectJson(), HttpStatusCode.OK, headers("Fresh-After" to "v1.w${++n}")) }
@@ -297,6 +309,27 @@ class FreshAfterTest {
     }
 
     @Test
+    fun requireCountsACallersOnlyIfCachedAsUnknown() = runTest {
+        val client = client { respond(projectJson(), HttpStatusCode.OK, headers("Freshness" to "fresh", "Fresh-After" to "v1.cached")) }
+        val e = assertFailsWith<NotConfirmedException> {
+            client.forAccount("12345").projects.get(1, require.withHeader("Cache-Control", "only-if-cached"))
+        }
+        assertEquals("unknown", e.freshness, "a cache's answer confirms nothing, whatever it says")
+        assertEquals(emptyList(), client.freshAfter.tokens(), "nor is its token a new write")
+        client.close()
+    }
+
+    @Test
+    fun requireJudgesAReadWhoseOnlyIfCachedComesFromConfigure() = runTest {
+        // What the SDK decided from the call's options stands: configure is the
+        // caller's escape hatch, and its Cache-Control is not the cacheOnly policy.
+        val client = client { respond(projectJson(), HttpStatusCode.OK, headers("Freshness" to "fresh")) }
+        val options = require.withConfigure { headers[HttpHeaders.CacheControl] = "only-if-cached" }
+        assertEquals(1L, client.forAccount("12345").projects.get(1, options).id)
+        client.close()
+    }
+
+    @Test
     fun requireFailsAStaleOrUnmarkedReadOnce() = runTest {
         for ((freshness, expected) in listOf("stale" to "stale", "invalid" to "unknown", null to "unknown", "Fresh" to "unknown")) {
             var requests = 0
@@ -308,6 +341,8 @@ class FreshAfterTest {
             assertEquals(expected, e.freshness)
             assertEquals(200, e.httpStatus)
             assertEquals("not_confirmed", e.code)
+            assertEquals(7, e.exitCode, "api_error's exit code")
+            assertEquals(false, e.retryable)
             assertEquals(1, requests, "a not-confirmed read is never resent")
             client.close()
         }
@@ -580,6 +615,111 @@ class IdempotencyKeyTest {
         assertTrue(seen[3].retryPolicy.maxAttempts > 1, "the operation's declared retry block")
         assertEquals(setOf(429, 503), seen[3].retryPolicy.retryOn)
         assertTrue(v7Key.matches(seen[3].headers["Idempotency-Key"]!!))
+        client.close()
+    }
+
+    // -- A configure hook that touches the key --
+
+    @Test
+    fun aCreateWhoseKeyConfigureRemovedIsNeverRetried() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var n = 0
+        val client = client { request ->
+            sent += request
+            when (++n) {
+                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
+                2 -> respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured))
+                else -> created()
+            }
+        }
+        client.forAccount("1").projects.get(3)
+        val options = RequestOptions.Default.withConfigure { headers.remove("Idempotency-Key") }
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body, requestOptions = options) }
+        assertEquals(2, sent.size, "the keyless create was sent once, though its origin honours keys")
+        assertNull(keyOf(sent[1]))
+        assertNull(e.idempotencyKey, "it sent no key, so it names none")
+        client.close()
+    }
+
+    @Test
+    fun aCreateWhoseKeyConfigureReplacedNamesTheKeyItSentAndIsNeverResent() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var n = 0
+        val client = client { request ->
+            sent += request
+            when (++n) {
+                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
+                2 -> throw kotlinx.io.IOException("connection reset")
+                else -> created()
+            }
+        }
+        client.forAccount("1").projects.get(3)
+        val options = RequestOptions.Default.withConfigure { headers["Idempotency-Key"] = "\"theirs\"" }
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body, requestOptions = options) }
+        assertEquals(2, sent.size, "a lost answer to a key the SDK did not set is not resent")
+        assertEquals("\"theirs\"", e.idempotencyKey, "the key actually sent")
+        assertEquals(false, e.retryable)
+        client.close()
+    }
+
+    @Test
+    fun theDefaultExecutorNeverResendsAKeyedRequestWhoseKeyConfigureRemoved() = runTest {
+        // A client refuses configure under an app executor, so this is a
+        // hand-built request handed to the default executor itself: idempotent
+        // by its key, which its configure then drops.
+        val sent = mutableListOf<HttpRequestData>()
+        val stack = DefaultExecutor {
+            accessToken("test-token")
+            timeout = kotlin.time.Duration.INFINITE
+            engine = MockEngine { request ->
+                sent += request
+                if (sent.size == 1) respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured)) else created()
+            }
+        }
+        val request = ExecutorRequest(
+            OperationInfo(service = "Todos", operation = "CreateTodo", resourceType = "todo", isMutation = true),
+            HttpMethod.Post,
+            "https://3.basecampapi.com/1/buckets/1/todolists/2/todos.json",
+            Headers.build {
+                append(HttpHeaders.Accept, "application/json")
+                append("Idempotency-Key", "\"minted\"")
+            },
+            RequestBody.bytes("{}".encodeToByteArray(), "application/json"),
+            true,
+            RequestOptions(configure = { headers.remove("Idempotency-Key") }),
+            RetryPolicy(3, setOf(503), 1, RetryPolicy.Backoff.Constant),
+        )
+        val response = stack.execute(request)
+        assertEquals(503, response.status)
+        assertEquals(1, sent.size, "sent once: the key that made it idempotent never went out")
+        assertNull(keyOf(sent[0]))
+        stack.close()
+    }
+
+    @Test
+    fun underAnAppExecutorAWriteFlaggedNotModifiedStillWithdrawsSupport() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        var n = 0
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                when (++n) {
+                    1 -> ExecutorResponse(200, h(honoured), projectJson.encodeToByteArray())
+                    // notModified counts on a GET answered 2xx only: on a
+                    // create's 201 it is the executor's mistake, and the 2xx
+                    // without the header withdraws support.
+                    2 -> ExecutorResponse(201, h(), todoJson().encodeToByteArray(), notModified = true)
+                    else -> ExecutorResponse(201, h(), todoJson().encodeToByteArray())
+                }
+            }
+        }
+        val account = client.forAccount("1")
+        account.projects.get(3)
+        account.todos.create(2, body)
+        account.todos.create(2, body)
+        assertEquals(true, seen[1].idempotent, "honoured by the read")
+        assertEquals(false, seen[2].idempotent, "withdrawn by the flagged 201")
         client.close()
     }
 

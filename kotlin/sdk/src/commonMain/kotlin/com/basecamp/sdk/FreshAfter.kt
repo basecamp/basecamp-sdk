@@ -56,6 +56,15 @@ class NotConfirmedException(
     /** The error code other SDKs report for this failure. */
     val code: String get() = CODE
 
+    /**
+     * The CLI exit code: 7, `api_error`'s, so a CLI reports a read it could
+     * not confirm as it reports any other answer it could not use.
+     */
+    val exitCode: Int get() = BasecampException.exitCodeFor(BasecampException.CODE_API)
+
+    /** Always false: the SDK never resends the read, and nor should a caller blindly. */
+    val retryable: Boolean get() = false
+
     companion object {
         const val CODE = "not_confirmed"
     }
