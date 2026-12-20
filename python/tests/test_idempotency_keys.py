@@ -745,9 +745,7 @@ class TestConfigureChangesTheKey:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("configure", "sent"), [(_without_key, None), (_other_key, OTHER_KEY)])
-    async def test_async_an_honoured_origin_does_not_retry_it_and_the_error_names_what_was_sent(
-        self, configure, sent
-    ):
+    async def test_async_an_honoured_origin_does_not_retry_it_and_the_error_names_what_was_sent(self, configure, sent):
         c = aclient()
         await ahonour(c)
         with respx.mock:
@@ -766,8 +764,10 @@ class TestConfigureChangesTheKey:
         create = respx.post(TODOS).mock(side_effect=[lost(), created()])
         probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
         with pytest.raises(NetworkError) as raised:
-            await aclient().for_account(999).todos.create(
-                todolist_id=67890, content="a", request_options=RequestOptions(configure=_without_key)
+            await (
+                aclient()
+                .for_account(999)
+                .todos.create(todolist_id=67890, content="a", request_options=RequestOptions(configure=_without_key))
             )
         assert probe.call_count == 0 and create.call_count == 1
         assert raised.value.idempotency_key is None

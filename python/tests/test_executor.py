@@ -35,6 +35,7 @@ from basecamp.hooks import BasecampHooks
 from basecamp.testing import (
     _CACHE_PATH,
     _DOWNLOAD_PATH,
+    _FAS_PATH,
     _HOLD_PROJECT,
     _LATE_PATH,
     _PROBE_PATH,
@@ -829,6 +830,7 @@ class TestExecutorConformance:
             "late-304": PASSED,
             "errors-pass-through": PASSED,
             "read-your-writes": PASSED,
+            "fresh-after-store": PASSED,
         }
         assert tuple(c.name for c in report.cases) == CASES
 
@@ -977,7 +979,8 @@ class TestExecutorConformance:
                     return dataclasses.replace(stored, not_modified=True) if flag else stored
                 etagged = any(k.lower() == "etag" for k, _ in response.headers)
                 if request.method == "GET" and response.status == 200 and etagged:
-                    self.stored[request.url] = response
+                    # Freshness and Fresh-After describe one exchange: never stored.
+                    self.stored[request.url] = _without_claims(response)
                 return response
 
         return EtagCache()
@@ -1466,6 +1469,115 @@ class TestWriteRedirectsAndStoredAnswers:
         ), str(report)
 
 
+# -- fresh-after-store ----------------------------------------------------------
+
+_FAS = "keeps_what_the_origin_sent"
+
+
+def _failed(report):
+    return [c.name for c in report.cases if c.status == FAILED]
+
+
+class TestFreshAfterStore:
+    def test_runs_after_read_your_writes_before_late_304(self):
+        assert CASES.index("fresh-after-store") == CASES.index("read-your-writes") + 1
+        assert CASES.index("late-304") == CASES.index("fresh-after-store") + 1
+
+    def test_the_default_executor_passes_it_stores_nothing(self):
+        report = run_executor_conformance(DefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.case("fresh-after-store").status == PASSED, str(report)
+
+    @pytest.mark.asyncio
+    async def test_the_async_default_executor_passes_it_stores_nothing(self):
+        report = await run_executor_conformance_async(AsyncDefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.case("fresh-after-store").status == PASSED, str(report)
+
+    def test_a_conforming_validating_store_passes_every_case(self):
+        executor = _Storing(_FAS, validates=True)
+        report = run_executor_conformance(executor)
+        assert _failed(report) == [], str(report)
+        # It stored, and revalidated steps 2, 4 and 6: the case judged a store.
+        assert executor.store_answers(_FAS_PATH) == 2, "steps 3 and 5 came from the store"
+        assert executor.revalidated.count(_FAS_PATH) == 2, "steps 2 and 6 were 304s"
+
+    @pytest.mark.asyncio
+    async def test_async_a_conforming_validating_store_passes_every_case(self):
+        executor = _AsyncStoring(_FAS, validates=True)
+        report = await run_executor_conformance_async(executor)
+        assert _failed(report) == [], str(report)
+        assert executor.store_answers(_FAS_PATH) == 2
+        assert executor.revalidated.count(_FAS_PATH) == 2
+
+    def test_a_conforming_store_that_sends_no_validators_passes_every_case(self):
+        executor = _Storing(_FAS)
+        report = run_executor_conformance(executor)
+        assert _failed(report) == [], str(report)
+        assert executor.store_answers(_FAS_PATH) == 2
+
+    def test_a_store_that_steps_aside_for_fresh_after_fails(self):
+        # bc3-ios: an allowlisting store sends a tokened GET with no
+        # validators and stores nothing, so the store keeps version 1.
+        report = run_executor_conformance(_Storing(_FAS, validates=True, steps_aside_for_fresh_after=True))
+        assert _failed(report) == ["fresh-after-store"], str(report)
+        detail = report.case("fresh-after-store").detail
+        assert "step 4, a GET carrying Fresh-After, reached the server without If-None-Match" in detail
+        assert "step 5, a cache-only GET after step 4's 200, answered version 1, not version 2" in detail
+
+    @pytest.mark.asyncio
+    async def test_async_a_store_that_steps_aside_for_fresh_after_fails(self):
+        report = await run_executor_conformance_async(
+            _AsyncStoring(_FAS, validates=True, steps_aside_for_fresh_after=True)
+        )
+        assert _failed(report) == ["fresh-after-store"], str(report)
+        assert "answered version 1, not version 2" in report.case("fresh-after-store").detail
+
+    def test_a_store_that_keeps_freshness_claims_fails(self):
+        report = run_executor_conformance(_Storing(_FAS, validates=True, keeps_freshness_claims=True))
+        assert _failed(report) == ["fresh-after-store"], str(report)
+        assert report.case("fresh-after-store").detail == (
+            "step 5, a cache-only GET, answered with a stored Freshness and Fresh-After; "
+            "step 6, answered by a bare 304, came back carrying Freshness and Fresh-After the 304 did not have"
+        )
+
+    def test_a_store_that_answers_fresh_after_from_a_fresh_entry_fails(self):
+        report = run_executor_conformance(_Storing(_FAS, answers_fresh_after_from_store=True))
+        assert _failed(report) == ["fresh-after-store"], str(report)
+        assert report.case("fresh-after-store").detail.startswith(
+            "step 4, a GET carrying Fresh-After, never reached the server: it was answered from the store"
+        )
+
+    def test_an_etag_cache_that_answers_a_304_with_a_stored_claim_fails(self):
+        # No cache-only reads of its own (they miss at the origin), but its
+        # 304 answer replays the stored 200's Freshness and Fresh-After.
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class WholeHeaders:
+            def __init__(self):
+                self.stored = {}
+
+            def execute(self, request):
+                stored = self.stored.get(request.url) if request.method == "GET" else None
+                if stored is not None and not _carries_only_if_cached(request):
+                    headers = {**request.headers, "If-None-Match": _etag(stored)}
+                    request = dataclasses.replace(request, headers=headers)
+                response = inner.execute(request)
+                if response.status == 304 and stored is not None:
+                    return stored
+                if request.method == "GET" and response.status == 200 and _etag(response):
+                    self.stored[request.url] = response
+                return response
+
+        report = run_executor_conformance(WholeHeaders())
+        assert _failed(report) == ["fresh-after-store"], str(report)
+        assert report.case("fresh-after-store").detail == (
+            "step 6, answered by a bare 304, came back carrying Freshness and Fresh-After the 304 did not have"
+        )
+
+
+def _carries_only_if_cached(request):
+    return any(k.lower() == "cache-control" and "only-if-cached" in v.lower() for k, v in request.headers.items())
+
+
 # -- late-304 -------------------------------------------------------------------
 
 _LATE_FAILURE = (
@@ -1475,7 +1587,13 @@ _LATE_FAILURE = (
 
 class TestLate304:
     def test_runs_after_cancellation_before_errors_pass_through(self):
-        assert CASES[-4:] == ("cancellation", "read-your-writes", "late-304", "errors-pass-through")
+        assert CASES[-5:] == (
+            "cancellation",
+            "read-your-writes",
+            "fresh-after-store",
+            "late-304",
+            "errors-pass-through",
+        )
 
     def test_a_store_that_refreshes_only_the_entry_its_304_validated_passes(self):
         executor = _Storing("keeps_what_the_origin_sent", validates=True)
@@ -1598,8 +1716,10 @@ class _Storing:
     """An app executor with a store of its own, keyed by URL, over an httpx
     client that follows no redirect. A GET carrying only-if-cached (cacheOnly)
     is answered from the store or misses; one carrying no-cache (networkOnly)
-    goes to the origin; any other is answered from the store when it holds the
-    URL. What it stores is its mode's:
+    or Fresh-After goes to the origin; any other is answered from the store
+    when it holds the URL. It never stores Freshness or Fresh-After, nor a 2xx
+    marked no-store (SPEC section 13 "Reads that carry Fresh-After",
+    "Read-Your-Writes Tokens"). What it stores is its mode's:
 
     - keeps_what_the_origin_sent: a 2xx or 3xx as it came; a 5xx leaves the entry.
     - stores_every_status (wrong): whatever came back, a 5xx included.
@@ -1612,10 +1732,27 @@ class _Storing:
     stored (SPEC section 17 step 2); `late_304_unconditional` (wrong) refreshes
     it regardless, writing an older entry back over a newer one. Each 304 is
     counted in `revalidated`, by path, and in `late_304s` too when it arrived
-    once the entry stored was no longer the one it validated.
+    once the entry stored was no longer the one it validated. A 304 answer
+    carries the 304's own Freshness and Fresh-After, never a stored one.
+
+    Three wrong stores for fresh-after-store: `steps_aside_for_fresh_after`
+    sends a GET carrying Fresh-After with no validators and stores nothing
+    for it (bc3-ios's allowlisting store); `keeps_freshness_claims` stores
+    whole headers and answers a 304 with them; `answers_fresh_after_from_store`
+    answers a default-policy GET carrying Fresh-After from a fresh entry.
     """
 
-    def __init__(self, mode, client=None, *, validates=False, late_304_unconditional=False):
+    def __init__(
+        self,
+        mode,
+        client=None,
+        *,
+        validates=False,
+        late_304_unconditional=False,
+        steps_aside_for_fresh_after=False,
+        keeps_freshness_claims=False,
+        answers_fresh_after_from_store=False,
+    ):
         self.mode = mode
         self.store = {}
         self.answered = []
@@ -1623,19 +1760,26 @@ class _Storing:
         self.late_304s = []
         self.validates = validates
         self.late_304_unconditional = late_304_unconditional
+        self.steps_aside_for_fresh_after = steps_aside_for_fresh_after
+        self.keeps_freshness_claims = keeps_freshness_claims
+        self.answers_fresh_after_from_store = answers_fresh_after_from_store
         self.client = client or httpx.Client(follow_redirects=False)
 
     def store_answers(self, path):
         return self.answered.count(path)
 
-    @staticmethod
-    def _policy(request):
+    def _policy(self, request):
         directives = ",".join(v for k, v in request.headers.items() if k.lower() == "cache-control").lower()
         if "only-if-cached" in directives:
             return "cache_only"
         if "no-cache" in directives:
             return "network_only"
+        if _carries_fresh_after(request) and not self.answers_fresh_after_from_store:
+            return "network_only"
         return "default"
+
+    def _steps_aside(self, request):
+        return self.steps_aside_for_fresh_after and request.method == "GET" and _carries_fresh_after(request)
 
     def _stored(self, request):
         """The stored answer, or None to go to the origin; a cache-only miss raises."""
@@ -1652,6 +1796,8 @@ class _Storing:
     def _prior(self, request):
         """With validates, the ETagged entry a default-policy or network-only GET revalidates, or None."""
         if not self.validates or request.method != "GET" or self._policy(request) == "cache_only":
+            return None
+        if self._steps_aside(request):
             return None
         entry = self.store.get(request.url)
         return entry if entry is not None and _etag(entry) else None
@@ -1671,11 +1817,18 @@ class _Storing:
             self.late_304s.append(httpx.URL(request.url).path)
         if self.late_304_unconditional or (live is not None and _etag(live) == _etag(prior)):
             self.store[request.url] = prior
-        return prior
+        if self.keeps_freshness_claims:
+            return prior
+        own = [(k, v) for k, v in _pairs(response.headers) if k.lower() in _CLAIMS]
+        return dataclasses.replace(prior, headers=list(_pairs(prior.headers)) + own)
 
     def _kept(self, request, response):
-        if request.method != "GET":
+        if request.method != "GET" or self._steps_aside(request):
             return response
+        if 200 <= response.status <= 299 and "no-store" in (_header_of(response, "cache-control") or ""):
+            return response
+        if not self.keeps_freshness_claims:
+            response = _without_claims(response)
         kept = 200 <= response.status <= 399
         if self.mode == "keeps_what_the_origin_sent":
             if kept:
@@ -1728,7 +1881,25 @@ class _AsyncStoring(_Storing):
 
 
 def _etag(response):
-    return next((v for k, v in _pairs(response.headers) if k.lower() == "etag"), None)
+    return _header_of(response, "etag")
+
+
+def _header_of(response, name):
+    return next((v for k, v in _pairs(response.headers) if k.lower() == name), None)
+
+
+#: The freshness claims a store never keeps (SPEC section 13 "Reads that carry Fresh-After").
+_CLAIMS = ("freshness", "fresh-after")
+
+
+def _without_claims(response):
+    return dataclasses.replace(
+        response, headers=[(k, v) for k, v in _pairs(response.headers) if k.lower() not in _CLAIMS]
+    )
+
+
+def _carries_fresh_after(request):
+    return any(k.lower() == "fresh-after" for k in request.headers)
 
 
 class _OneAtATime:

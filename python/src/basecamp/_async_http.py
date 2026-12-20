@@ -623,11 +623,7 @@ class AsyncHttpClient:
             # so it says nothing about key support now.
             if outgoing is not None:
                 self._consistency.received(outgoing, response.headers)  # type: ignore[union-attr]
-            if (
-                self._consistency is not None
-                and on_origin
-                and not only_if_cached(request.headers.get("cache-control"))
-            ):
+            if self._consistency is not None and on_origin and not only_if_cached(request.headers.get("cache-control")):
                 self._consistency.observe(response.status_code, response.headers)
 
             # A 3xx is an error too, except on download hop 1, whose redirect the
