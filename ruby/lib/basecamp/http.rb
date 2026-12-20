@@ -296,6 +296,9 @@ module Basecamp
     #   caller's (Fresh-After and its Cache-Control, a minted Idempotency-Key);
     # - key: the Idempotency-Key a keyed create sends, the caller's or minted;
     # - minted: the SDK minted that key (a refused one is resent without it);
+    # - sent_key: the Idempotency-Key the last attempt carried once the
+    #   caller's configure hook ran, which may drop or replace it; a lost
+    #   create is resent only when it is key, and its error names it;
     # - probed: the call has sent its one probe. Nothing reaches a second
     #   today (support never returns to unknown, and a create retries only
     #   while honoured), so it states SPEC §13's "at most once per call"
@@ -309,7 +312,7 @@ module Basecamp
     # - require: the freshness mode is :require on a read;
     # - cache_only: the caller asked for only-if-cached.
     # @api private
-    Call = Struct.new(:headers, :operation, :key, :minted, :probed, :probe, :capture, :observe,
+    Call = Struct.new(:headers, :operation, :key, :minted, :sent_key, :probed, :probe, :capture, :observe,
       :require, :cache_only, keyword_init: true) do
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
@@ -318,6 +321,7 @@ module Basecamp
           call.headers = headers.reject { |name, _| name.casecmp?("Idempotency-Key") }.freeze
           call.key = nil
           call.minted = false
+          call.sent_key = nil
         end
       end
     end
@@ -1214,7 +1218,7 @@ module Basecamp
       key = headers["Idempotency-Key"] = Idempotency.mint(now: @idempotency_clock.call) if minted
 
       Call.new(headers: headers.freeze, operation: operation, key: key,
-        minted: minted, probed: false, probe: probe, capture: !cache_only && on_origin && !probe,
+        minted: minted, sent_key: key, probed: false, probe: probe, capture: !cache_only && on_origin && !probe,
         observe: !cache_only && on_origin, require: read && !probe && options.freshness == :require,
         cache_only: cache_only)
     end
@@ -1585,10 +1589,11 @@ module Basecamp
         if error
           eligible = if call&.key.nil?
             retry_eligible?(error, op_retry, retry_on) || in_progress?(error, key)
-          elsif stale_auth.nil?
+          elsif stale_auth.nil? && call.sent_key == call.key
             # The create's own failure, not its token refresh's: probe once
             # when it is ambiguous and support unknown, then judge it by
-            # what the client knows now.
+            # what the client knows now. One whose configure hook dropped or
+            # replaced its key went out without it, and is never resent.
             probe_support(call, url) if probe?(call, error, resendable: attempt < max_attempts)
             keyed_retry?(error, call.key, op_retry, retry_on)
           else
@@ -1683,7 +1688,7 @@ module Basecamp
       elsif resendable && unsupported_refusal?(error, call)
         yield call.keyless
       else
-        raise keyed_error(error, call.key)
+        raise keyed_error(error, call.sent_key)
       end
     end
 
@@ -1776,6 +1781,7 @@ module Basecamp
         response = @faraday.run_request(method, url, body, headers) do |req|
           req.params.merge!(params) if params.any?
           apply_request_options(req, request_options, merge_headers: base_headers.nil?)
+          call.sent_key = req.headers["Idempotency-Key"] if call&.key
         end
 
         settle(call, response.headers, response.status)
@@ -1980,6 +1986,7 @@ module Basecamp
         payload, stream = streamed_payload(body, headers) if body.is_a?(RequestBody)
         response = @faraday.run_request(method, url, payload, headers) do |req|
           apply_request_options(req, request_options, merge_headers: base_headers.nil?)
+          call.sent_key = req.headers["Idempotency-Key"] if call&.key
         end
 
         settle(call, response.headers, response.status)

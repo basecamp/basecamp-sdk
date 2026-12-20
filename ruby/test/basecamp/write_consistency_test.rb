@@ -573,6 +573,48 @@ class WriteConsistencyTest < Minitest::Test
     assert_predicate account.http.idempotency, :unknown?
   end
 
+  # A configure hook that drops or replaces the key: the create was not sent
+  # under the key the SDK holds, so a lost response is not resent (a resend
+  # without it, or under another, could create twice) and the error names
+  # the key the request carried.
+  def test_a_create_whose_configure_changed_its_key_is_not_resent_and_reports_the_key_sent
+    { "dropped" => ->(req) { req.headers.delete("Idempotency-Key") },
+      "replaced" => ->(req) { req.headers["Idempotency-Key"] = %("mine") } }.each do |label, hook|
+      WebMock.reset!
+      sent = []
+      stub_request(:post, todos_url).to_return do |request|
+        sent << request.headers["Idempotency-Key"]
+        raise Errno::ECONNRESET
+      end
+      account = honoured_client.for_account(ACCOUNT_ID)
+      options = Basecamp::RequestOptions.new(configure: hook)
+
+      error = assert_raises(Basecamp::NetworkError, label) do
+        account.todos.create(todolist_id: 9, content: "x", request_options: options)
+      end
+      expected = { "dropped" => nil, "replaced" => %("mine") }.fetch(label)
+      assert_equal [ expected ], sent, "#{label}: sent once, carrying what configure left"
+      assert_equal expected.inspect, error.idempotency_key.inspect, "#{label}: the key the request carried"
+      assert_not error.retryable?, label
+    end
+  end
+
+  def test_a_create_whose_configure_kept_its_key_is_resent_under_it
+    sent = []
+    stub_request(:post, todos_url).to_return do |request|
+      sent << request.headers["Idempotency-Key"]
+      raise Errno::ECONNRESET if sent.size == 1
+
+      { status: 201, body: TODO.to_json, headers: { "Content-Type" => "application/json" } }
+    end
+    options = Basecamp::RequestOptions.new(configure: ->(req) { req.headers["X-Mine"] = "1" })
+    honoured_client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x", request_options: options)
+
+    assert_equal 2, sent.size, "the control: a configure that leaves the key alone keeps the retry"
+    assert_match KEY_FORM, sent.first
+    assert_equal sent.first, sent.last
+  end
+
   def test_an_honoured_origin_retries_a_409_in_progress_and_not_a_plain_409
     account = honoured_client.for_account(ACCOUNT_ID)
     stub_replies(:post, todos_url, { status: 409, body: outcome_unknown_body("idempotency_in_progress"), headers: HONOURED },
