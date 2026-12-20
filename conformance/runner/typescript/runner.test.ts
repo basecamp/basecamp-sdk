@@ -90,6 +90,7 @@ interface PriorCall {
   method?: string;
   path?: string;
   pathParams?: Record<string, number | string>;
+  queryParams?: Record<string, unknown>;
   requestBody?: Record<string, unknown>;
   requestOptions?: CaseRequestOptions;
 }
@@ -192,14 +193,11 @@ function requestOptionsOf(tc: TestCase): RequestOptions | undefined {
  * case's client configuration, and nothing it carries is asserted.
  */
 function priorCase(tc: TestCase, prior: PriorCall, position: number): TestCase {
+  // Every field the prior call carries, as given (the schema's set is the
+  // case's own operation fields), so none can be dropped on the way.
   return {
+    ...prior,
     name: `${tc.name} (prior call ${position + 1}, ${prior.operation})`,
-    operation: prior.operation,
-    ...(prior.method !== undefined ? { method: prior.method } : {}),
-    ...(prior.path !== undefined ? { path: prior.path } : {}),
-    ...(prior.pathParams !== undefined ? { pathParams: prior.pathParams } : {}),
-    ...(prior.requestBody !== undefined ? { requestBody: prior.requestBody } : {}),
-    ...(prior.requestOptions !== undefined ? { requestOptions: prior.requestOptions } : {}),
     ...(tc.configOverrides !== undefined ? { configOverrides: tc.configOverrides } : {}),
     mockResponses: [],
     assertions: [],
@@ -3381,6 +3379,24 @@ describe("foreign mock origin", () => {
     expect(() =>
       checkAssertions(wiringCase([], [{ type: "noSuchAssertion" }]), tracker, {}),
     ).toThrow(/unknown assertion type: noSuchAssertion/);
+  });
+});
+
+describe("prior calls", () => {
+  it("carry every field the prior call names, its queryParams among them, and the case's config", () => {
+    const prior: PriorCall = {
+      operation: "ListProjects",
+      method: "GET",
+      path: "/{accountId}/projects.json",
+      pathParams: { accountId: 1 },
+      queryParams: { status: "archived" },
+      requestBody: { name: "x" },
+      requestOptions: { headers: { "X-Trace": "1" } },
+    };
+    const tc: TestCase = { name: "a case", operation: "GetProject", mockResponses: [], assertions: [], configOverrides: { maxPages: 2 } };
+    const sub = priorCase(tc, prior, 0);
+    expect(sub).toMatchObject({ ...prior, configOverrides: { maxPages: 2 }, mockResponses: [], assertions: [] });
+    expect(sub.name).toBe(`${tc.name} (prior call 1, ListProjects)`);
   });
 });
 

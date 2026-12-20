@@ -88,7 +88,7 @@ export interface BasecampErrorOptions {
  * Exit codes for CLI applications, mapped from error codes.
  * Follows common Unix conventions where possible.
  */
-const EXIT_CODES: Record<ErrorCode, number> = {
+export const EXIT_CODES: Record<ErrorCode, number> = {
   usage: 1, // Usage error (invalid arguments, config)
   not_found: 2, // Not found
   auth_required: 3, // Authentication error

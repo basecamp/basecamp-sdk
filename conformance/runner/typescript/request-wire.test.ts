@@ -96,8 +96,11 @@ describe("requestHeaderSameFailure", () => {
     expect(requestHeaderSameFailure(key('"a"'), key('"a"'), "IDEMPOTENCY-KEY", true)).toBeUndefined();
   });
 
-  it("compares a repeated header's joined value whole", () => {
-    expect(requestHeaderSameFailure(key('"a", "a"'), key('"a"'), "Idempotency-Key", true)).toBeDefined();
+  it("refuses a repeated header on either request, whatever expected says", () => {
+    for (const expected of [true, false]) {
+      expect(requestHeaderSameFailure(key('"a", "a"'), key('"a", "a"'), "Idempotency-Key", expected)).toMatch(/once on the first request, but it was repeated/);
+      expect(requestHeaderSameFailure(key('"a"'), key('"a", "b"'), "Idempotency-Key", expected)).toMatch(/once on the other request, but it was repeated/);
+    }
   });
 
   it("refuses a non-boolean expected", () => {
