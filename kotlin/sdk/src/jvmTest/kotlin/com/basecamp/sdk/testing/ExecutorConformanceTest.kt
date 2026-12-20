@@ -1099,6 +1099,8 @@ class ExecutorConformanceTest {
             "stored a read carrying Fresh-After without its freshness claims (sends no validators)",
             detail(conforming, "fresh-after-store"),
         )
+        // It keys on the policy option alone and ignores the request's headers,
+        // so step 4's no-cache does not stop it answering from a fresh entry.
         val report = run { StoringExecutor(Mode.KeepsWhatTheOriginSent, answersFreshAfter = true) }
         assertEquals(failed(conforming) + "fresh-after-store", failed(report), report.toString())
         assertTrue(

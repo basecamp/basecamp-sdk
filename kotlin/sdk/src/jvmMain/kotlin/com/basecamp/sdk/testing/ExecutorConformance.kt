@@ -162,8 +162,9 @@ import kotlin.time.toKotlinDuration
  *   "Reads that carry `Fresh-After`"): six direct executes of one URL. A
  *   plain GET stores version 1 (fresh for an hour); a networkOnly GET shows
  *   whether the executor sends validators; a cacheOnly GET whether it has a
- *   store. Then a default-policy GET carrying `Fresh-After` must reach the
- *   server (with version 1's ETag when it sends validators) and come back as
+ *   store. Then a default-policy GET carrying `Fresh-After` and
+ *   `Cache-Control: no-cache`, as the SDK sends it, must reach the server
+ *   whatever the policy in its options says (with version 1's ETag when it sends validators) and come back as
  *   its 200 with version 2, `Freshness: fresh` and its token both included; a cacheOnly GET
  *   must answer version 2 carrying neither `Freshness` nor `Fresh-After`;
  *   and a GET carrying `Fresh-After` and `Cache-Control: no-cache` must reach
@@ -1283,13 +1284,17 @@ object ExecutorConformance {
         val hasStore = stored is WalkRead.Hit
 
         val failures = mutableListOf<String>()
-        // (4) A read carrying Fresh-After, under the default policy and with no
-        // Cache-Control: a store's copy is fresh, and must not answer it.
+        // (4) A read carrying Fresh-After and no-cache, as the SDK sends it,
+        // under the default policy: a store's copy is fresh, and whatever the
+        // policy in its options says, it must not answer this read.
         server.faVersion.set(2)
         server.faClaims = true
         val mark4 = server.arrivals()
         val fourth = try {
-            get("(4) a read carrying Fresh-After", RequestOptions.Default, "Fresh-After" to FA_SENT_TOKEN)
+            get(
+                "(4) a read carrying Fresh-After", RequestOptions.Default,
+                "Fresh-After" to FA_SENT_TOKEN, "Cache-Control" to "no-cache",
+            )
         } finally {
             server.faClaims = false
         }
