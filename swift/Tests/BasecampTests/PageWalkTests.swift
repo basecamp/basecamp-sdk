@@ -643,8 +643,10 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
         /// Wrong: keeps a response's headers whole, `Freshness` and
         /// `Fresh-After` among them, and answers a 304 with them.
         case keepsFreshnessClaims
-        /// Wrong: answers a default-policy GET from an entry still fresh by
-        /// its `max-age`, whether or not it carries `Fresh-After`.
+        /// Wrong: answers a GET whose options say the default policy from an
+        /// entry still fresh by its `max-age`, keying on that option and
+        /// ignoring the request's headers, `Fresh-After` and `no-cache`
+        /// among them.
         case answersFreshEntries
         /// Wrong: stores correctly, but returns a 200's answer with the
         /// stored (claim-free) headers, dropping `Freshness` and
@@ -711,8 +713,8 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
             return answer(stored.response, tag: mode == .stagesUntagged ? nil : stored.tag)
         }
         let carriesFreshAfter = request.headers.keys.contains { $0.caseInsensitiveCompare("Fresh-After") == .orderedSame }
-        let carriesCacheControl = request.headers.keys.contains { $0.caseInsensitiveCompare("Cache-Control") == .orderedSame }
-        if mode == .answersFreshEntries, request.method == "GET", !carriesCacheControl, let stored,
+        if mode == .answersFreshEntries, request.method == "GET",
+           (request.requestOptions[CachePolicy.Key.self] ?? .default) == .default, let stored,
            stored.response.headers.contains(where: { $0.key.caseInsensitiveCompare("Cache-Control") == .orderedSame && $0.value.contains("max-age=") }) {
             return answer(stored.response, tag: nil)
         }

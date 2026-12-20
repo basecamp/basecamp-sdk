@@ -1156,16 +1156,14 @@ tag and staging, and read-your-writes (an update's `Fresh-After` returned
 through the executor, the next read sending it once as given, and that read's
 `Freshness: stale` answer never stored: an executor whose store honours
 `no-store`, or that has none, passes), and `fresh-after-store` (a read
-carrying `Fresh-After` goes to the server, revalidating any stored copy with
-its ETag rather than stepping aside or answering from a fresh entry (a
-`URLSession` with a `URLCache` answers fresh entries itself, so set
-`Cache-Control: no-cache` on a request carrying `Fresh-After`, as the SDK's
-own reads do), and comes back as the server's 200 with its `Freshness` and
-`Fresh-After`; a store keeps that 200, so a later cache-only read sees the
-write; and a stored copy keeps
-neither `Freshness` nor `Fresh-After`, so a 304 merged with it carries no
-claim the server did not make: keep only the headers you need, never the
-response's whole set). Point your
+carrying `Fresh-After` and `no-cache`, as the SDK sends it, goes to the
+server whatever the policy in its options says, revalidating any stored copy
+with its ETag rather than stepping aside or answering from a fresh entry,
+and comes back as the server's 200 with its `Freshness` and `Fresh-After`; a
+store keeps that 200, so a later cache-only read sees the write; and a
+stored copy keeps neither `Freshness` nor `Fresh-After`, so a 304 merged
+with it carries no claim the server did not make: keep only the headers you
+need, never the response's whole set). Point your
 executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling
