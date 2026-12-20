@@ -531,7 +531,7 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	revalidated := isRevalidated(resp)
 	resp.Request = final
 	if revalidated {
-		markRevalidated(resp)
+		markRevalidated(resp) //nolint:contextcheck // the mark derives from the request's own context
 	}
 	// SPEC §13: what the response tells the client is read before anything
 	// decodes or maps it, whatever its status.

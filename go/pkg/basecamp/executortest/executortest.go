@@ -1007,8 +1007,8 @@ func (s *suite) readYourWrites() {
 // server answers step 4 with.
 const (
 	fasPath          = "/fresh-after-store/plain.json"
-	fasSentToken     = "v1.conformance-write"
-	fasAnsweredToken = "v1.conformance-fresh-after-store"
+	fasSentToken     = "v1.conformance-write"             // #nosec G101 -- a Fresh-After token, not a credential
+	fasAnsweredToken = "v1.conformance-fresh-after-store" // #nosec G101 -- a Fresh-After token, not a credential
 )
 
 // fasETag is the ETag of fresh-after-store's version v.
