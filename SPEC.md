@@ -3023,6 +3023,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `page-walk-tag` | Swift, Kotlin and TypeScript ("Page walks"). Networked GETs carrying a `PageWalk` the executor was never told to begin, then cache-only reads of the same URL: an executor that answers them with no `walkTag` passes (it keeps no tags). One that returns a tag must return the tag of the request that last stored or refreshed the entry: a 200 under walk A's tag, a bare 304 under walk B's (retagged though nothing else changed), and none after a 200 from a request carrying no walk. |
 | `page-walk-staging` | Swift, Kotlin and TypeScript, for an executor that implements `PageWalkStaging` (one that doesn't passes). Through `beginWalk`, `finishWalk` and cache-only reads of one URL the server changes on every fetch: a begun walk's 200 is not seen until it commits; an abandoned walk leaves the entry stored before it; a committed one is answered with its body and tag; of two overlapping walks committed in the opposite order to their begins, the later-begun one's entry stands. An executor that removes an entry on a 404 must not bring it back when a walk that stored it before the 404 commits. |
 | `read-your-writes` | Through a client, on a project the suite has not read before (§13 "Read-Your-Writes Tokens"): an update the server answers 200 with `Fresh-After: v1.conformance-ryw`, then a read, which must reach the server carrying `Fresh-After: v1.conformance-ryw` exactly once (so the executor returned the update's header and sent the read's as given) and which the server answers 200 with an `ETag`, `Freshness: stale` and `Cache-Control: private, no-store`; the read returns that body. Then a cacheOnly read of the same project must miss: an executor that stored the stale answer fails. An executor with no store, or one that honours `no-store`, passes. |
+| `fresh-after-store` | A GET carrying `Fresh-After` goes to the origin, revalidates and is stored, and no freshness claim is stored (§13 "Cache Policy and Reactive Reads", "Reads that carry `Fresh-After`"). Each step is one `execute`, directly, on a URL no other case reads. (1) A plain GET is answered 200 with `ETag` 1, `Cache-Control: private, max-age=3600` and version 1. (2) A networkOnly GET (`Cache-Control: no-cache`): the executor sends validators when this request carries `If-None-Match`. (3) A cacheOnly GET: the executor has a store when it answers version 1. (4) A GET under the default policy carrying `Fresh-After` and no `Cache-Control`, which must reach the server (a store's copy is fresh for an hour, so one that answers it from storage fails), carrying `ETag` 1 as `If-None-Match` when the executor sends validators; it is answered 200 with `ETag` 2, version 2, the same `Cache-Control`, `Freshness: fresh` and a `Fresh-After` token, and comes back as that 200. (5) A cacheOnly GET: an executor with a store must answer version 2 (one that skipped the read in step 4 still holds version 1, and fails), carrying neither `Freshness` nor `Fresh-After`; one without misses. (6) A GET carrying `Fresh-After` and `Cache-Control: no-cache`, as the SDK sends it, must reach the server, carrying `ETag` 2 when the executor sends validators; a matching validator is answered by a bare 304 with no `Freshness` or `Fresh-After`, and the answer (the stored 200, or the server's 200 to an executor that sent none) must carry neither. An executor with no store passes by missing in (3) and (5). |
 | `late-304` | A 304 refreshes only the entry its own request validated ("Page walks", §17 step 2). A plain GET stores version 1 under one `ETag`; a networkOnly GET (A) goes out carrying `If-None-Match` for it (networkOnly, so a store with a fresh entry still revalidates rather than answering A itself), and the server holds its reply; meanwhile another networkOnly GET (B) is answered 200 with version 2 under another `ETag`; then A is answered with a bare 304. A must come back 2xx, and a cache-only read must answer version 2: an executor that stores the 304's refresh of version 1 regardless writes the older page back over the newer one, and fails. Swift, Kotlin and TypeScript run it again for an executor that implements `PageWalkStaging`, with A as a begun walk's page, and read version 2 again after that walk commits. An executor that stores nothing, sends no validator, or doesn't let B reach the server while A is held passes. |
 | `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
@@ -3120,6 +3121,28 @@ retryable, and the default stack never retries it.
 Under an app executor the policy reaches `execute` in the request options, and the
 SDK also sets the matching `Cache-Control` header as above, so an executor that keys on
 either sees it.
+
+**Reads that carry `Fresh-After`.** For 15 s after a write, every GET the SDK sends
+carries `Fresh-After` (§13 "Read-Your-Writes Tokens"), under the default policy. A
+store, the SDK's or an app executor's, treats such a GET as networkOnly, whatever the
+policy in its options and whatever its `Cache-Control` says:
+
+- **Not answered from the store.** It goes to the origin; the token is what the server
+  judges, and a stored copy predates the write.
+- **Still revalidated and stored.** It is not a reason to step aside: it sends the
+  validators the store would send for that URL, a 304 is answered from the entry it
+  validated, and a 2xx is stored as any other would be (`Freshness: stale` aside). A
+  store that skips these reads keeps the body from before the write, and the next
+  cache-only read, the cache pass of `observe` among them, shows the old state.
+- **No freshness claim is stored.** `Fresh-After` and `Freshness` describe one
+  exchange: the write a token came from, the replica a read was answered by. A store
+  never keeps either response header, so a cache-only answer carries neither. A 304
+  answered from the store carries the 304's own `Freshness` and `Fresh-After`, or none
+  where the 304 has none, never the stored response's: an old `fresh` would confirm a
+  `require` read the server never confirmed, and an old token would be captured again
+  as if it were new.
+
+The executor conformance case `fresh-after-store` checks all three.
 
 #### Reactive reads
 
@@ -3396,8 +3419,12 @@ and returns the response's `Fresh-After` and `Freshness` unchanged (for a 304 it
 from its store, the 304's `Freshness`, which says whether the copy it confirmed is fresh).
 One that keeps a store also never stores a 2xx carrying `Freshness: stale`, and leaves the
 entry it held; the server marks such an answer `Cache-Control: private, no-store`, so a
-store that honours `no-store` already complies. The executor conformance case
-`read-your-writes` checks the round trip and the stale answer.
+store that honours `no-store` already complies. One that keeps a store also treats a GET
+carrying `Fresh-After` as networkOnly, revalidating and storing it, and never stores
+`Fresh-After` or `Freshness` or carries a stored one into a 304's answer (§13 "Cache
+Policy and Reactive Reads", "Reads that carry `Fresh-After`"). The executor conformance
+cases `read-your-writes` and `fresh-after-store` check the round trip, the stale answer
+and the store.
 
 **Freshness mode.** A per-call request option the SDK reads, under its own key (§13
 "Per-Call Request Options"):
@@ -4680,6 +4707,11 @@ FUNCTION cacheMiddleware(request, cache) → Response
     3. Compute cache key (see Cache Key above — format varies by SDK).
     4. If cache has entry for key → set If-None-Match: entry.etag on request
        (a cacheOnly read answers from the entry instead, sending nothing: §13).
+       A GET carrying `Fresh-After` is never answered from the entry; it is
+       revalidated, and its 2xx stored, like any other (§13 "Reads that carry
+       `Fresh-After`"). An entry keeps no response header beyond those in
+       step 3b, so no answer from it carries a stored `Freshness` or
+       `Fresh-After`.
 
   ON RESPONSE:
     1. If method ≠ GET, or the store stepped aside → pass through.
