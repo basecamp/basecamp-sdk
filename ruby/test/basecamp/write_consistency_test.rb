@@ -258,6 +258,23 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal :honoured, http.idempotency.state, "the control: the same answer on the API origin advertises"
   end
 
+  # SPEC §13 "Capture", §14: download hop 1 is an API-origin answer, so its
+  # token is captured and it says what the origin does with keys; hop 2,
+  # storage's, is never read.
+  def test_download_hop_one_captures_and_observes_and_hop_two_does_not
+    account = create_account_client
+    stub_request(:get, "#{BASE_URL}/#{ACCOUNT_ID}/attachments/abc/download/report.pdf")
+      .to_return(status: 302, headers: { "Location" => "https://storage.example/signed?sig=x",
+        "Fresh-After" => "v1.hop-one" }.merge(HONOURED))
+    stub_request(:get, "https://storage.example/signed?sig=x")
+      .to_return(status: 200, body: "pdf", headers: { "Content-Type" => "application/pdf",
+        "Fresh-After" => "v1.storage", "Idempotency-Key-Honored" => "?0" })
+
+    assert_equal "pdf", account.download_url("#{BASE_URL}/#{ACCOUNT_ID}/attachments/abc/download/report.pdf").body
+    assert_equal [ "v1.hop-one" ], account.fresh_after.tokens
+    assert_predicate account.http.idempotency, :honoured?
+  end
+
   def test_an_error_response_is_captured_too
     account = create_account_client
     stub_replies(:put, project_url, { status: 422, body: { "error" => "bad" }, headers: { "Fresh-After" => "v1.err" } })
@@ -320,6 +337,37 @@ class WriteConsistencyTest < Minitest::Test
     error = assert_raises(Basecamp::NotConfirmedError) { account.projects.get(project_id: 1, request_options: options) }
 
     assert_equal "unknown", error.freshness
+  end
+
+  # Cache-only is judged from the request as configure left it: a hook that
+  # adds only-if-cached makes the read cache-only though the caller's options
+  # never said so. No cache sits on this stack, so the stub stands in for
+  # one, answering only a request carrying only-if-cached with a stored
+  # response that names a token, Freshness: fresh and support.
+  def test_a_read_configure_made_cache_only_captures_nothing_and_never_confirms_require
+    account = create_account_client
+    account.fresh_after.absorb("v1.held")
+    stub_request(:get, project_url).to_return do |request|
+      @sent << request.headers
+      if Basecamp::Http.only_if_cached?(request.headers["Cache-Control"])
+        { status: 200, body: PROJECT.to_json,
+          headers: { "Content-Type" => "application/json", "Fresh-After" => "v1.from-cache", "Freshness" => "fresh" }
+            .merge(HONOURED) }
+      else
+        { status: 500, body: "{}" }
+      end
+    end
+    hook = ->(req) { req.headers["Cache-Control"] = "only-if-cached" }
+
+    account.projects.get(project_id: 1, request_options: Basecamp::RequestOptions.new(configure: hook))
+    error = assert_raises(Basecamp::NotConfirmedError) do
+      account.projects.get(project_id: 1, request_options: Basecamp::RequestOptions.new(configure: hook, freshness: :require))
+    end
+
+    assert_equal 2, @sent.size, "both reads were answered as cache-only"
+    assert_equal "unknown", error.freshness
+    assert_equal [ "v1.held" ], account.fresh_after.tokens, "the jar is unchanged"
+    assert_predicate account.http.idempotency, :unknown?, "support is unchanged"
   end
 
   def test_require_counts_an_answer_from_another_origin_as_unknown
@@ -613,6 +661,65 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal 2, sent.size, "the control: a configure that leaves the key alone keeps the retry"
     assert_match KEY_FORM, sent.first
     assert_equal sent.first, sent.last
+  end
+
+  # A hook that keeps the key on the first attempt and drops or replaces it
+  # on the resend: the resend is never sent, and the call ends with the
+  # first attempt's error, carrying the key that attempt sent.
+  def test_a_resend_whose_configure_changed_its_key_is_not_sent
+    { "replaced" => ->(req) { req.headers["Idempotency-Key"] = %("mine") },
+      "dropped" => ->(req) { req.headers.delete("Idempotency-Key") } }.each do |label, change|
+      [ { status: 503, body: {} }, :reset ].each do |failure|
+        WebMock.reset!
+        sent = []
+        stub_request(:post, todos_url).to_return do |request|
+          sent << request.headers["Idempotency-Key"]
+          raise Errno::ECONNRESET if failure == :reset
+
+          { status: 503, body: "{}", headers: { "Content-Type" => "application/json" } }
+        end
+        attempts = 0
+        hook = lambda do |req|
+          attempts += 1
+          change.call(req) if attempts > 1
+        end
+        account = honoured_client.for_account(ACCOUNT_ID)
+        expected = failure == :reset ? Basecamp::NetworkError : Basecamp::ApiError
+
+        error = assert_raises(expected, "#{label} after #{failure}") do
+          account.todos.create(todolist_id: 9, content: "x", request_options: Basecamp::RequestOptions.new(configure: hook))
+        end
+        assert_equal 2, attempts, "#{label} after #{failure}: configure ran for the resend"
+        assert_equal 1, sent.size, "#{label} after #{failure}: exactly one POST reached the transport"
+        assert_match KEY_FORM, sent.first
+        assert_equal sent.first, error.idempotency_key, "#{label} after #{failure}: attempt 1's key"
+        assert_equal 503, error.http_status, label unless failure == :reset
+      end
+    end
+  end
+
+  # The 401 replay is a resend too: one whose configure changed the key ends
+  # the call with the 401 it replays.
+  def test_a_401_replay_whose_configure_changed_its_key_is_not_sent
+    sent = []
+    stub_request(:post, todos_url).to_return do |request|
+      sent << request.headers["Idempotency-Key"]
+      { status: 401, body: "{}", headers: { "Content-Type" => "application/json" } }
+    end
+    attempts = 0
+    hook = lambda do |req|
+      attempts += 1
+      req.headers.delete("Idempotency-Key") if attempts > 1
+    end
+    account = honoured_client(token_provider: RefreshingProvider.new).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::AuthError) do
+      account.todos.create(todolist_id: 9, content: "x", request_options: Basecamp::RequestOptions.new(configure: hook))
+    end
+    assert_equal 2, attempts
+    assert_equal 1, sent.size
+    assert_equal 401, error.http_status
+    assert_equal sent.first, error.idempotency_key
   end
 
   def test_an_honoured_origin_retries_a_409_in_progress_and_not_a_plain_409
