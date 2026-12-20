@@ -1332,16 +1332,18 @@ class ExecutorTest < Minitest::Test
   # bc3-ios allowlist) sends such a GET bare and stores nothing for it;
   # :answers_from_store (wrong) treats it as any other GET. keeps_claims
   # (wrong) keeps the response headers whole and answers a 304 with them.
+  # strips_answer (wrong) strips the claims from the 200 it returns too.
   class StoringExecutor
     CLAIMS = %w[freshness fresh-after].freeze
 
     def initialize(mode, validates: false, late_304_unconditional: false, fresh_after: :network_only,
-      keeps_claims: false, wire: NetHttpExecutor.new)
+      keeps_claims: false, strips_answer: false, wire: NetHttpExecutor.new)
       @mode = mode
       @validates = validates
       @late_304_unconditional = late_304_unconditional
       @fresh_after = fresh_after
       @keeps_claims = keeps_claims
+      @strips_answer = strips_answer
       @wire = wire
       @store = {}
       @answered = []
@@ -1388,7 +1390,9 @@ class ExecutorTest < Minitest::Test
           @mutex.synchronize { refresh(request.url, prior, etag) }
           @keeps_claims ? prior : prior.with(headers: (prior.headers || {}).merge(claims(response.headers)))
         else
-          response.tap { @mutex.synchronize { keep(request.url, stored(response)) } if get }
+          kept = stored(response)
+          @mutex.synchronize { keep(request.url, kept) } if get
+          @strips_answer && get ? kept : response
         end
       end
     end
@@ -2543,6 +2547,20 @@ class ExecutorTest < Minitest::Test
       "answered from the store carries the 304's own, never the stored response's"
     ].join("; "), reports.first["fresh-after-store"].message
     assert_equal FAS_STEP5_CLAIMS, reports.last["fresh-after-store"].message
+  end
+
+  def test_a_store_that_strips_the_claims_from_the_answer_it_returns_fails_fresh_after_store
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent, validates: true, strips_answer: true)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[fresh-after-store]) }
+
+    assert_equal [ "fresh-after-store" ], report.failures.map(&:name)
+    assert_equal "step 4: the server's 200 came back carrying neither claim, not Freshness: fresh and Fresh-After: " \
+      "v1.conformance-fas-read: a store keeps neither, but returns the 200 as received", report["fresh-after-store"].message
+  end
+
+  def test_a_conforming_store_passes_every_case_but_the_stale_read_it_stores
+    assert_equal %w[read-your-writes], full_suite_failures(StoringExecutor.new(:keeps_what_the_origin_sent)),
+      "the conforming store fails read-your-writes alone: it stores the stale, no-store read by design"
   end
 
   def test_a_store_that_answers_a_fresh_after_read_from_a_fresh_entry_fails_fresh_after_store

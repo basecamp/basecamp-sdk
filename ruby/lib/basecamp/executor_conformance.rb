@@ -133,7 +133,7 @@ module Basecamp
     FAS_TOKEN = "v1.conformance-fas"
     FAS_MINTED = "v1.conformance-fas-read"
     # The response headers that describe one exchange, which no store keeps.
-    CLAIMS = %w[Freshness Fresh-After].freeze
+    FAS_CLAIMS = %w[Freshness Fresh-After].freeze
     # The URL late-304 reads, and the ETag of each version of it.
     LATE_PATH = "/late-304/plain.json"
     LATE_ETAGS = { 1 => %("late-304-1"), 2 => %("late-304-2") }.freeze
@@ -555,9 +555,12 @@ module Basecamp
         @server.fas_claims = false
         fas_reached(4, sent, validates ? FAS_ETAGS.fetch(1) : nil, failures,
           "a store's copy predates the write; a GET carrying Fresh-After is not answered from storage")
-        unless status_of(fourth) == 200 && fas_version_of(fourth) == 2
+        if !(status_of(fourth) == 200 && fas_version_of(fourth) == 2)
           failures << "step 4: the GET carrying Fresh-After gave #{describe_versioned(fourth)}, not the server's 200 " \
             "with version 2"
+        elsif fas_claims(fourth) != "Freshness: fresh and Fresh-After: #{FAS_MINTED}"
+          failures << "step 4: the server's 200 came back carrying #{fas_claims(fourth).then { |c| c.empty? ? "neither claim" : c }}, " \
+            "not Freshness: fresh and Fresh-After: #{FAS_MINTED}: a store keeps neither, but returns the 200 as received"
         end
 
         fifth = cached_version(FAS_PATH)
@@ -817,7 +820,7 @@ module Basecamp
       # "Freshness: fresh and Fresh-After: …" for the claims a response
       # carries, or "" when it carries neither.
       def fas_claims(response)
-        CLAIMS.filter_map { |name| (value = header_of(response, name)) && "#{name}: #{value}" }.join(" and ")
+        FAS_CLAIMS.filter_map { |name| (value = header_of(response, name)) && "#{name}: #{value}" }.join(" and ")
       end
 
       def describe_late(read)
