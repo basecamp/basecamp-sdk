@@ -3597,7 +3597,8 @@ executor the SDK hands the executor that second request.
 A `configure` hook (§13 "Per-Call Request Options") runs after the key is set, so it can
 drop or replace it. The key that counts is the one the request carried after `configure`:
 a create whose hook dropped or replaced the SDK's key is sent once, neither probed for nor
-resent, and its error carries the key it actually sent, or none. A client on an app executor
+resent, and its error carries the key it actually sent, or none; a hook that changes the key
+only on a retry ends the call there, with the previous attempt's error. A client on an app executor
 refuses `configure`, so this arises only on the SDK's own stack.
 
 **The outcome-unknown error.** It says the create may or may not have happened, and names
