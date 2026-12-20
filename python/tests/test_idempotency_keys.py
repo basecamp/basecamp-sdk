@@ -67,6 +67,9 @@ TODO_BODY = {"id": 111, "content": "New todo"}
 V7 = re.compile(r'"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"')
 HONOURED = {"Idempotency-Key-Honored": "?1"}
 CALLER_KEY = '"00000000-0000-7000-8000-000000000001"'
+OTHER_KEY = '"00000000-0000-7000-8000-0000000000ff"'
+CACHE_ONLY = RequestOptions(headers={"Cache-Control": "only-if-cached"})
+CACHE_ONLY_BY_CONFIGURE = RequestOptions(configure=lambda r: r.headers.__setitem__("Cache-Control", "only-if-cached"))
 
 
 def config(**overrides) -> Config:
@@ -378,6 +381,74 @@ class TestSupport:
                 c.for_account(999).todos.create(todolist_id=67890, content="a")
         assert route.call_count == 1
 
+    # A cache-only answer (the request as sent carries only-if-cached) came
+    # from a store, not the origin: an old response's headers there neither
+    # grant nor withdraw support.
+
+    @pytest.mark.parametrize("cache_only", [CACHE_ONLY, CACHE_ONLY_BY_CONFIGURE], ids=["header", "configure"])
+    def test_a_cache_only_answer_says_nothing_about_support(self, cache_only):
+        c = client()
+        with respx.mock:
+            respx.get(PROJECT).mock(return_value=project(HONOURED))
+            c.for_account(999).projects.get(project_id=12345, request_options=cache_only)
+        assert c.http._consistency.support == "unknown"
+        honour(c)
+        with respx.mock:
+            respx.get(PROJECT).mock(return_value=project())
+            c.for_account(999).projects.get(project_id=12345, request_options=cache_only)
+        assert c.http._consistency.support == "honoured"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("cache_only", [CACHE_ONLY, CACHE_ONLY_BY_CONFIGURE], ids=["header", "configure"])
+    async def test_async_a_cache_only_answer_says_nothing_about_support(self, cache_only):
+        c = aclient()
+        with respx.mock:
+            respx.get(PROJECT).mock(return_value=project(HONOURED))
+            await c.for_account(999).projects.get(project_id=12345, request_options=cache_only)
+        assert c.http._consistency.support == "unknown"
+        await ahonour(c)
+        with respx.mock:
+            respx.get(PROJECT).mock(return_value=project())
+            await c.for_account(999).projects.get(project_id=12345, request_options=cache_only)
+        assert c.http._consistency.support == "honoured"
+
+    def test_an_executors_cache_only_answer_says_nothing_about_support(self):
+        ex = Recording(reply(PROJECT_BODY, headers=HONOURED))
+        c = Client(executor=ex, config=config())
+        c.for_account(999).projects.get(project_id=12345, request_options=CACHE_ONLY)
+        assert c.http._consistency.support == "unknown"
+        c.http._consistency.observe(200, HONOURED)
+        ex.answers = [reply(PROJECT_BODY)]
+        c.for_account(999).projects.get(project_id=12345, request_options=CACHE_ONLY)
+        assert c.http._consistency.support == "honoured"
+
+    @pytest.mark.asyncio
+    async def test_async_an_executors_cache_only_answer_says_nothing_about_support(self):
+        ex = AsyncRecording(reply(PROJECT_BODY, headers=HONOURED))
+        c = AsyncClient(executor=ex, config=config())
+        await c.for_account(999).projects.get(project_id=12345, request_options=CACHE_ONLY)
+        assert c.http._consistency.support == "unknown"
+        c.http._consistency.observe(200, HONOURED)
+        ex.answers = [reply(PROJECT_BODY)]
+        await c.for_account(999).projects.get(project_id=12345, request_options=CACHE_ONLY)
+        assert c.http._consistency.support == "honoured"
+
+    def test_not_modified_on_a_write_is_ignored_and_its_2xx_withdraws(self):
+        # The executor's notModified is read only on a GET answered 2xx: a
+        # create's 2xx claiming it is still a live answer without the header.
+        def answer(request):
+            return ExecutorResponse(
+                status=201,
+                headers={"Content-Type": "application/json"},
+                body=json.dumps(TODO_BODY).encode(),
+                not_modified=True,
+            )
+
+        c = Client(executor=Recording(answer), config=config())
+        c.http._consistency.observe(200, HONOURED)
+        c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert c.http._consistency.support == "not_honoured"
+
 
 # -- the probe ----------------------------------------------------------------------
 
@@ -619,6 +690,87 @@ class TestKeyOnErrors:
             client().for_account(999).projects.get(project_id=12345)
         assert raised.value.idempotency_key is None
         assert NetworkError().idempotency_key is None
+
+
+# -- a configure hook that changes the key -----------------------------------------
+
+
+def _without_key(request: httpx.Request) -> None:
+    del request.headers["Idempotency-Key"]
+
+
+def _other_key(request: httpx.Request) -> None:
+    request.headers["Idempotency-Key"] = OTHER_KEY
+
+
+class TestConfigureChangesTheKey:
+    """A create is retried as keyed only when it sent the key the SDK chose for
+    it, and its error reports the key actually sent (SPEC section 13)."""
+
+    @pytest.mark.parametrize(("configure", "sent"), [(_without_key, None), (_other_key, OTHER_KEY)])
+    def test_an_honoured_origin_does_not_retry_it_and_the_error_names_what_was_sent(self, configure, sent):
+        c = client()
+        honour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created()])
+            with pytest.raises(ApiError) as raised:
+                c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1
+        assert keys(route) == [sent]
+        assert raised.value.idempotency_key == sent
+        assert raised.value.retryable is False
+
+    @respx.mock
+    def test_a_lost_response_without_the_key_neither_probes_nor_resends(self):
+        create = respx.post(TODOS).mock(side_effect=[lost(), created()])
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(NetworkError) as raised:
+            client().for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(configure=_without_key)
+            )
+        assert probe.call_count == 0 and create.call_count == 1
+        assert raised.value.idempotency_key is None
+
+    def test_a_configure_that_keeps_the_key_still_retries(self):
+        c = client()
+        honour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created()])
+            c.for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(configure=lambda r: None)
+            )
+        assert route.call_count == 2 and len(set(keys(route))) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("configure", "sent"), [(_without_key, None), (_other_key, OTHER_KEY)])
+    async def test_async_an_honoured_origin_does_not_retry_it_and_the_error_names_what_was_sent(
+        self, configure, sent
+    ):
+        c = aclient()
+        await ahonour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created()])
+            with pytest.raises(ApiError) as raised:
+                await c.for_account(999).todos.create(
+                    todolist_id=67890, content="a", request_options=RequestOptions(configure=configure)
+                )
+        assert route.call_count == 1
+        assert keys(route) == [sent]
+        assert raised.value.idempotency_key == sent
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_a_lost_response_without_the_key_neither_probes_nor_resends(self):
+        create = respx.post(TODOS).mock(side_effect=[lost(), created()])
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(NetworkError) as raised:
+            await aclient().for_account(999).todos.create(
+                todolist_id=67890, content="a", request_options=RequestOptions(configure=_without_key)
+            )
+        assert probe.call_count == 0 and create.call_count == 1
+        assert raised.value.idempotency_key is None
 
 
 # -- an app executor ------------------------------------------------------------------

@@ -323,7 +323,10 @@ class HttpClient:
         try:
             return self._request_with_retry(method, url, keyed=keyed, **kwargs)
         except BasecampError as e:
-            if e.idempotency_key is None and keyed.sending is not None:
+            # An error its request reported carries the key that request
+            # sent (none, when configure removed it); any other, the call's.
+            reported = getattr(e, _consistency.KEY_REPORTED_ATTR, False)
+            if not reported and e.idempotency_key is None and keyed.sending is not None:
                 e.idempotency_key = keyed.sending
             raise
 
@@ -349,6 +352,10 @@ class HttpClient:
         cancellation (async) is a ``CancelledError`` that never reaches this
         decision.
         """
+        if _consistency.key_altered(error):
+            # configure removed or replaced the call's key: a resend would not
+            # carry the key that makes it safe, so nothing resends or probes.
+            return False
         consistency = self._consistency
         if (
             can_resend
@@ -562,6 +569,7 @@ class HttpClient:
         start = time.monotonic()
 
         severed: NetworkError
+        sending = idempotency_key
         transport_cause: BaseException | None
         try:
             if prepared_headers is not None:
@@ -624,13 +632,23 @@ class HttpClient:
             # in request.extensions. None (the empty default) touches nothing.
             if request_options is not None:
                 _request_options.apply(request, request_options, set_headers=prepared_headers is None)
+            # A keyed create reports, and retries under, the key its request
+            # actually carries: configure may have removed or replaced it.
+            sending = _consistency.sent_key(request, idempotency_key)
             response = self._client.send(request)
             # SPEC section 13: read before anything is decoded or mapped, so a
             # 204 and an error response capture alike, and every API-origin
-            # response, to any request, tells the client its key support.
+            # response, to any request, tells the client its key support. A
+            # cache-only answer (the request as sent carries only-if-cached)
+            # never reached the origin: it replays an old response's headers,
+            # so it says nothing about key support now.
             if outgoing is not None:
                 self._consistency.received(outgoing, response.headers)  # type: ignore[union-attr]
-            if self._consistency is not None and on_origin:
+            if (
+                self._consistency is not None
+                and on_origin
+                and not only_if_cached(request.headers.get("cache-control"))
+            ):
                 self._consistency.observe(response.status_code, response.headers)
 
             # A 3xx is an error too, except on download hop 1, whose redirect the
@@ -640,7 +658,8 @@ class HttpClient:
             # mapped (SPEC section 13 "Redirect Handling", section 6), never
             # handed to a decoder as if it were the answer.
             if response.status_code >= 400 or (response.status_code >= 300 and not download):
-                error = self._handle_error(response, idempotency_key)
+                error = self._handle_error(response, sending)
+                _consistency.report_sent_key(error, idempotency_key, sending)
                 # DefaultExecutor.execute returns the final response for any
                 # status rather than raising; the loop's last word carries it.
                 error._basecamp_response = _security.detached_response(response)  # type: ignore[attr-defined]
@@ -695,7 +714,8 @@ class HttpClient:
             # (SPEC section 9), where the error is fixed and unchained. Every
             # other request keeps the diagnostic, scrubbed.
             error = NetworkError("Network error") if download else NetworkError(f"Connection failed: {e}")
-            _consistency.keyed_network_error(error, e, idempotency_key)
+            _consistency.keyed_network_error(error, e, sending)
+            _consistency.report_sent_key(error, idempotency_key, sending)
             safe_hook(self._hooks.on_request_end, info, RequestResult(duration=duration, error=error))
             # Raised below, outside this handler, so __context__ keeps
             # nothing; __cause__ is the httpx error's scrubbed stand-in

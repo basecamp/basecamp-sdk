@@ -434,6 +434,44 @@ def keyed_network_error(error: NetworkError, cause: BaseException, idempotency_k
     setattr(error, UNSENT_ATTR, isinstance(cause, _UNSENT))
 
 
+#: Set on a keyed create's error once it carries the key its request actually
+#: sent (None when ``configure`` removed it), so nothing above fills in the
+#: call's own key instead.
+KEY_REPORTED_ATTR = "_basecamp_key_reported"
+#: Set on a keyed create's error whose request went out without the call's key:
+#: ``configure`` removed or replaced it. Such a create is never retried or
+#: probed for: only the key the SDK chose for the call makes a resend safe.
+KEY_ALTERED_ATTR = "_basecamp_key_altered"
+
+
+def sent_key(request: httpx.Request, call_key: str | None) -> str | None:
+    """The ``Idempotency-Key`` a keyed create's request carries once ``configure`` ran.
+
+    ``call_key`` None: not a keyed create (or its keyless resend), nothing to report.
+    """
+    return request.headers.get("idempotency-key") if call_key is not None else None
+
+
+def report_sent_key(error: BasecampError, call_key: str | None, sent: str | None) -> None:
+    """A keyed create's error carries the key its request sent, not the call's (SPEC section 13).
+
+    A ``configure`` hook may remove or replace the header after the SDK set
+    it; the error then names what went out, and the create is not retried as
+    keyed, since a resend would not carry the key that makes it safe.
+    """
+    if call_key is None:
+        return
+    error.idempotency_key = sent
+    setattr(error, KEY_REPORTED_ATTR, True)
+    if sent != call_key:
+        setattr(error, KEY_ALTERED_ATTR, True)
+        error.retryable = False
+
+
+def key_altered(error: BasecampError) -> bool:
+    return bool(getattr(error, KEY_ALTERED_ATTR, False))
+
+
 def account_of(url: str, base_url: str) -> str | None:
     """The account a generated request addresses: the first path segment under the API origin's own path."""
     try:
