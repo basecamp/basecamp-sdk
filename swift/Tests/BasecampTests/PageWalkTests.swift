@@ -637,7 +637,24 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
         case storesLate304s
         /// Correct: sends no validators, so no 304 comes back to it.
         case sendsNoValidators
+        /// Wrong (bc3-ios's store): steps aside for any GET carrying
+        /// `Fresh-After`, sending no validators and storing nothing.
+        case stepsAsideForFreshAfter
+        /// Wrong: keeps a response's headers whole, `Freshness` and
+        /// `Fresh-After` among them, and answers a 304 with them.
+        case keepsFreshnessClaims
+        /// Wrong: answers a default-policy GET from an entry still fresh by
+        /// its `max-age`, whether or not it carries `Fresh-After`.
+        case answersFreshEntries
+        /// Wrong: stores correctly, but returns a 200's answer with the
+        /// stored (claim-free) headers, dropping `Freshness` and
+        /// `Fresh-After` from the response the client reads.
+        case stripsAnswerClaims
     }
+
+    /// The response headers a store never keeps (SPEC §13 "Reads that carry
+    /// `Fresh-After`"): each describes one exchange.
+    static let claimHeaders: Set<String> = ["freshness", "fresh-after"]
 
     struct Stored {
         let response: ExecutorResponse
@@ -693,10 +710,17 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
             guard let stored else { throw ExecutorError.cacheMiss }
             return answer(stored.response, tag: mode == .stagesUntagged ? nil : stored.tag)
         }
+        let carriesFreshAfter = request.headers.keys.contains { $0.caseInsensitiveCompare("Fresh-After") == .orderedSame }
+        let carriesCacheControl = request.headers.keys.contains { $0.caseInsensitiveCompare("Cache-Control") == .orderedSame }
+        if mode == .answersFreshEntries, request.method == "GET", !carriesCacheControl, let stored,
+           stored.response.headers.contains(where: { $0.key.caseInsensitiveCompare("Cache-Control") == .orderedSame && $0.value.contains("max-age=") }) {
+            return answer(stored.response, tag: nil)
+        }
+        let stepsAside = mode == .stepsAsideForFreshAfter && carriesFreshAfter
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
-        if mode != .sendsNoValidators, let etag = stored?.etag {
+        if mode != .sendsNoValidators, !stepsAside, let etag = stored?.etag {
             urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
@@ -705,7 +729,7 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields { headers["\(name)"] = "\(value)" }
         let response = ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
-        guard request.method == "GET" else { return response }
+        guard request.method == "GET", !stepsAside else { return response }
         let walk = request.requestOptions[PageWalk.Key.self]
         if http.statusCode == 304, let stored {
             // A bare 304 refreshes the entry it validated, and only while that
@@ -722,8 +746,18 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
             }
             return answer(stored.response, tag: nil)
         }
+        // Every mode honours no-store: read-your-writes' stale answer carries
+        // it, and a store that kept it fails that case, not this one.
+        let noStore = (http.value(forHTTPHeaderField: "Cache-Control") ?? "").lowercased().contains("no-store")
+        if http.statusCode == 200, noStore {
+            return response
+        }
         if http.statusCode == 200 {
-            write(request.url, Stored(response: response, etag: http.value(forHTTPHeaderField: "ETag"), tag: walk?.tag), walk)
+            let kept = mode == .keepsFreshnessClaims ? response : ExecutorResponse(
+                status: response.status, headers: headers.filter { !Self.claimHeaders.contains($0.key.lowercased()) },
+                body: data, url: http.url)
+            write(request.url, Stored(response: kept, etag: http.value(forHTTPHeaderField: "ETag"), tag: walk?.tag), walk)
+            if mode == .stripsAnswerClaims { return kept }
         } else if [401, 403, 404, 410].contains(http.statusCode) {
             lock.withLock {
                 live[request.url] = nil
@@ -828,7 +862,8 @@ final class Late304ConformanceTests: XCTestCase {
 
     func testRunsSecondToLastBeforeErrorsPassThrough() {
         XCTAssertEqual(
-            ExecutorConformance.caseNames.suffix(4), ["page-walk-staging", "read-your-writes", "late-304", "errors-pass-through"])
+            ExecutorConformance.caseNames.suffix(5),
+            ["page-walk-staging", "read-your-writes", "fresh-after-store", "late-304", "errors-pass-through"])
     }
 
     func testAStoreThatRefreshesOnlyTheEntryIts304ValidatedPassesOutsideAWalkAndInAStagedOne() async {
@@ -927,6 +962,88 @@ final class Late304ConformanceTests: XCTestCase {
         // Only A is answered 304 on these paths: the store answered each from
         // the entry it validated, and said so.
         XCTAssertEqual(executor.notModified(pathPrefix: "/late-304/"), 2)
+    }
+}
+
+/// The conformance suite's `fresh-after-store` case: what passes, and what
+/// it catches.
+final class FreshAfterStoreConformanceTests: XCTestCase {
+    private static let prefix = "/fresh-after-store/"
+    private static let etag1 = ExecutorConformance.freshAfterStoreETag(1)
+    private static let etag2 = ExecutorConformance.freshAfterStoreETag(2)
+
+    private func run(_ executor: any RequestExecutor) async -> (ExecutorConformanceReport, ServerState) {
+        let state = ServerState()
+        return (await ExecutorConformance.run(executor, state: state), state)
+    }
+
+    func testRunsAfterReadYourWritesAndBeforeLate304() {
+        let names = ExecutorConformance.caseNames
+        XCTAssertEqual(names.firstIndex(of: "fresh-after-store"), names.firstIndex(of: "read-your-writes").map { $0 + 1 })
+        XCTAssertEqual(names.firstIndex(of: "late-304"), names.firstIndex(of: "fresh-after-store").map { $0 + 1 })
+    }
+
+    func testAStoreThatRevalidatesAndStoresAFreshAfterReadAndKeepsNoClaimPasses() async {
+        let store = WalkStore(.stages)
+        let (report, state) = await run(store)
+        XCTAssertEqual(report["fresh-after-store"]?.passed, true, report.description)
+        // Both reads carrying Fresh-After reached the server revalidating
+        // the entry then stored; steps 2 and 6 were answered 304.
+        XCTAssertEqual(state.freshAfterStoreValidators, [Self.etag1, Self.etag2])
+        XCTAssertEqual(store.revalidated(under: Self.prefix), 2)
+    }
+
+    func testTheDefaultExecutorWithTheSDKStorePasses() async {
+        let executor = NotModifiedCounter(DefaultExecutor(
+            auth: BearerAuth(tokenProvider: StaticTokenProvider("conformance-token")), userAgent: "conformance",
+            config: BasecampConfig(enableCache: true)))
+        let (report, state) = await run(executor)
+        XCTAssertEqual(report["fresh-after-store"]?.passed, true, report.description)
+        XCTAssertEqual(state.freshAfterStoreValidators, [Self.etag1, Self.etag2], "the store revalidated both reads carrying Fresh-After")
+        XCTAssertEqual(executor.notModified(pathPrefix: Self.prefix), 2, "steps 2 and 6 were the store's 304s")
+    }
+
+    func testTheDefaultExecutorWithoutAStorePasses() async {
+        let (report, state) = await run(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance"))
+        XCTAssertEqual(report["fresh-after-store"]?.passed, true, report.description)
+        XCTAssertEqual(state.freshAfterStoreValidators, [nil, nil])
+    }
+
+    /// Fails fresh-after-store and nothing a conforming store passes.
+    private func failsAlone(_ mode: WalkStore.Mode, line: UInt = #line) async -> [String] {
+        let (report, _) = await run(WalkStore(mode))
+        let (correct, _) = await run(WalkStore(.stages))
+        XCTAssertEqual(
+            report.cases.filter { !$0.passed }.map(\.name),
+            correct.cases.filter { !$0.passed }.map(\.name) + ["fresh-after-store"], report.description, line: line)
+        return report["fresh-after-store"]?.failures ?? []
+    }
+
+    func testAStoreThatStepsAsideForAFreshAfterReadIsCaught() async {
+        // bc3-ios: no validators, nothing stored, so step 5 answers version 1.
+        let failures = await failsAlone(.stepsAsideForFreshAfter)
+        XCTAssertTrue(failures.contains { $0.hasPrefix("step 4: a GET carrying Fresh-After reached the server with If-None-Match none") }, "\(failures)")
+        XCTAssertTrue(failures.contains { $0.hasPrefix("step 5: the cache-only read answered version 1") }, "\(failures)")
+    }
+
+    func testAStoreThatStripsTheClaimsFromItsAnswerIsCaught() async {
+        let failures = await failsAlone(.stripsAnswerClaims)
+        XCTAssertEqual(failures, [
+            "step 4: the answer to a GET carrying Fresh-After carried no claims, not the server's Freshness: fresh, Fresh-After: \(ExecutorConformance.freshAfterStoreToken): the executor returned the stored copy's headers, not the response's",
+        ])
+    }
+
+    func testAStoreThatKeepsTheClaimsIsCaught() async {
+        let failures = await failsAlone(.keepsFreshnessClaims)
+        XCTAssertEqual(failures, [
+            "step 5: the cache-only answer carried Freshness: fresh, Fresh-After: \(ExecutorConformance.freshAfterStoreToken): a store keeps neither Freshness nor Fresh-After",
+            "step 6: the answer to a bare 304 carried Freshness: fresh, Fresh-After: \(ExecutorConformance.freshAfterStoreToken): a stored claim was carried into it",
+        ])
+    }
+
+    func testAStoreThatAnswersAFreshAfterReadFromAFreshEntryIsCaught() async {
+        let failures = await failsAlone(.answersFreshEntries)
+        XCTAssertTrue(failures.contains { $0.hasPrefix("step 4: a GET carrying Fresh-After came back HTTP 200 with version 1 without reaching the server") }, "\(failures)")
     }
 }
 

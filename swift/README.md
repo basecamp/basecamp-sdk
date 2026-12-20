@@ -1130,7 +1130,7 @@ let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: 
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks fifteen cases: requests sent as given, every status passed through
+It checks sixteen cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a write's
 redirect returned rather than followed (a PUT's 302, a POST's 307, and a
 client's update answered 302 must each reach the server once, with nothing
@@ -1155,7 +1155,17 @@ that executor: this case checks the SDK version you link), a page walk's
 tag and staging, and read-your-writes (an update's `Fresh-After` returned
 through the executor, the next read sending it once as given, and that read's
 `Freshness: stale` answer never stored: an executor whose store honours
-`no-store`, or that has none, passes). Point your
+`no-store`, or that has none, passes), and `fresh-after-store` (a read
+carrying `Fresh-After` goes to the server, revalidating any stored copy with
+its ETag rather than stepping aside or answering from a fresh entry (a
+`URLSession` with a `URLCache` answers fresh entries itself, so set
+`Cache-Control: no-cache` on a request carrying `Fresh-After`, as the SDK's
+own reads do), and comes back as the server's 200 with its `Freshness` and
+`Fresh-After`; a store keeps that 200, so a later cache-only read sees the
+write; and a stored copy keeps
+neither `Freshness` nor `Fresh-After`, so a 304 merged with it carries no
+claim the server did not make: keep only the headers you need, never the
+response's whole set). Point your
 executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling
