@@ -126,6 +126,7 @@ pub async fn run(executor: impl RequestExecutor + 'static) -> Report {
         streaming_body(&server, &executor).await,
         cancellation(&server, &executor, &account).await,
         read_your_writes(&server, &executor).await,
+        fresh_after_store(&server, &executor).await,
         late_304(&server, &executor).await,
         errors_pass_through(&server).await,
     ];
@@ -1642,6 +1643,254 @@ async fn read_your_writes_calls(server: &Server, account: &crate::AccountClient)
             "the cache-only read surfaced {} (HTTP {}), not cache_miss",
             error.code(),
             http_status(&error)
+        )),
+    }
+    failures
+}
+
+/// The URL fresh-after-store reads: one no other case reads.
+const FAS_PATH: &str = "/fresh-after-store/plain.json";
+/// The entity tags and bodies of the two versions fresh-after-store's server answers with.
+const FAS_ETAGS: [&str; 2] = ["\"fresh-after-store-1\"", "\"fresh-after-store-2\""];
+const FAS_BODIES: [&str; 2] = [r#"{"fetched":1}"#, r#"{"fetched":2}"#];
+/// Fresh for an hour: a store's copy is fresh whenever the case reads it.
+const FAS_CACHE_CONTROL: &str = "private, max-age=3600";
+/// The token fresh-after-store's reads carry, and the one its version 2 is answered with.
+const FAS_SENT_TOKEN: &str = "v1.conformance-fresh-after-store";
+const FAS_EARNED_TOKEN: &str = "v1.conformance-fresh-after-store-earned";
+/// The response headers no store keeps: each describes one exchange.
+const FAS_CLAIMS: [&str; 2] = ["Freshness", "Fresh-After"];
+
+/// What fresh-after-store's server answers a read with at a version, 1 or 2.
+fn fas_version(version: usize) -> Reply {
+    Reply::new(200)
+        .header("Content-Type", "application/json")
+        .header("Cache-Control", FAS_CACHE_CONTROL)
+        .etag(FAS_ETAGS[version - 1])
+        .body(FAS_BODIES[version - 1])
+}
+
+/// What one of fresh-after-store's reads came back with.
+enum FasRead {
+    /// A 2xx: the version its body names, if it names one, and the freshness claims it
+    /// carries.
+    Hit(Option<u64>, Vec<&'static str>),
+    Miss,
+    Other(String),
+}
+
+impl fmt::Display for FasRead {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FasRead::Hit(Some(version), _) => write!(f, "answered version {version}"),
+            FasRead::Hit(None, _) => write!(f, "answered version unknown"),
+            FasRead::Miss => write!(f, "missed"),
+            FasRead::Other(what) => write!(f, "{what}"),
+        }
+    }
+}
+
+/// One `execute` of fresh-after-store's URL, carrying `cache_control` and `Fresh-After` when
+/// given. A miss is `CacheMiss` or the origin's 504 to `only-if-cached`, as cache-miss takes it.
+async fn fas_read(
+    server: &Server,
+    executor: &Arc<dyn RequestExecutor>,
+    cache_control: Option<&'static str>,
+    fresh_after: bool,
+) -> FasRead {
+    let Some(mut sent) = request(server, "FreshAfterStore", Method::GET, FAS_PATH, true) else {
+        return FasRead::Other("could not be built".into());
+    };
+    if let Some(directive) = cache_control {
+        sent.headers.insert(
+            crate::http::header::CACHE_CONTROL,
+            HeaderValue::from_static(directive),
+        );
+    }
+    if fresh_after {
+        sent.headers
+            .insert("fresh-after", HeaderValue::from_static(FAS_SENT_TOKEN));
+    }
+    let cache_only = cache_control == Some("only-if-cached");
+    match executor.execute(sent).await {
+        Err(ExecutorError::CacheMiss) => FasRead::Miss,
+        Ok(answer) if cache_only && answer.status == StatusCode::GATEWAY_TIMEOUT => FasRead::Miss,
+        Ok(answer) if answer.status.is_success() => FasRead::Hit(
+            serde_json::from_slice::<serde_json::Value>(&answer.body)
+                .ok()
+                .and_then(|body| body.get("fetched").and_then(serde_json::Value::as_u64)),
+            FAS_CLAIMS
+                .into_iter()
+                .filter(|claim| answer.headers.contains_key(*claim))
+                .collect(),
+        ),
+        Ok(answer) => FasRead::Other(format!("came back {}", answer.status.as_u16())),
+        Err(error) => FasRead::Other(format!("failed: {error}")),
+    }
+}
+
+/// The reads of fresh-after-store's URL that reached the server, cache-only ones aside.
+fn fas_network_reads(server: &Server) -> Vec<Received> {
+    server
+        .received(FAS_PATH)
+        .into_iter()
+        .filter(|seen| seen.method == "GET" && !carries_only_if_cached(&seen.headers))
+        .collect()
+}
+
+/// Whether a request that reached the server named `etag` in its `If-None-Match`.
+fn fas_validates(seen: &Received, etag: &str) -> bool {
+    seen.header("if-none-match")
+        .is_some_and(|sent| sent.split(',').any(|tag| tag.trim() == etag))
+}
+
+/// A GET carrying `Fresh-After` goes to the origin, revalidates and is stored, and no
+/// freshness claim is stored (SPEC §13 "Cache Policy and Reactive Reads", "Reads that carry
+/// `Fresh-After`"). Six direct `execute`s on a URL no other case reads: a plain read stores
+/// version 1, fresh for an hour; a network-only read shows whether the executor sends
+/// validators; a cache-only read whether it has a store. Then a default-policy read
+/// carrying `Fresh-After` must reach the server (validating version 1, when the executor
+/// validates) and comes back as its 200 for version 2, carrying the `Freshness: fresh` and
+/// token it was answered with; a cache-only read must answer version 2 carrying neither; and a read carrying
+/// `Fresh-After` and `Cache-Control: no-cache` must reach the server too, validating version
+/// 2, and come back carrying neither from the bare 304 it is answered with. An executor
+/// with no store passes by missing both cache-only reads.
+async fn fresh_after_store(server: &Server, executor: &Arc<dyn RequestExecutor>) -> CaseReport {
+    report(
+        "fresh-after-store",
+        fresh_after_store_steps(server, executor).await,
+    )
+}
+
+#[allow(clippy::too_many_lines)]
+async fn fresh_after_store_steps(
+    server: &Server,
+    executor: &Arc<dyn RequestExecutor>,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    // (1) Version 1, fresh for an hour, stored by a plain read.
+    server.script(FAS_PATH, fas_version(1));
+    match fas_read(server, executor, None, false).await {
+        FasRead::Hit(Some(1), _) => {}
+        other => return vec![format!("step 1: the plain read {other}, not version 1")],
+    }
+    // (2) Network-only: whether the executor sends validators.
+    match fas_read(server, executor, Some("no-cache"), false).await {
+        FasRead::Hit(Some(1), _) => {}
+        other => {
+            return vec![format!(
+                "step 2: the network-only read {other}, not version 1"
+            )];
+        }
+    }
+    let validates = fas_network_reads(server)
+        .last()
+        .is_some_and(|seen| fas_validates(seen, FAS_ETAGS[0]));
+    // (3) Cache-only: whether it has a store.
+    let stores = match fas_read(server, executor, Some("only-if-cached"), false).await {
+        FasRead::Hit(Some(1), _) => true,
+        FasRead::Miss => false,
+        other => {
+            return vec![format!(
+                "step 3: the cache-only read after the first read {other}, not version 1 or a miss"
+            )];
+        }
+    };
+
+    // (4) A default-policy read carrying Fresh-After: never answered from the store, still
+    // revalidated, its 200 stored.
+    server.script(
+        FAS_PATH,
+        fas_version(2)
+            .header("Freshness", "fresh")
+            .header("Fresh-After", FAS_EARNED_TOKEN),
+    );
+    let before = fas_network_reads(server).len();
+    let answered = fas_read(server, executor, None, true).await;
+    let reads = fas_network_reads(server);
+    if reads.len() == before {
+        return vec![format!(
+            "step 4: a GET carrying Fresh-After {answered} without reaching the server: a store answered it from a copy that predates the write; it must go to the origin"
+        )];
+    }
+    if validates
+        && !reads
+            .last()
+            .is_some_and(|seen| fas_validates(seen, FAS_ETAGS[0]))
+    {
+        failures.push(
+            "step 4: a GET carrying Fresh-After reached the server without If-None-Match for ETag 1, though the network-only read sent it: a store must still revalidate such a read, not step aside".into(),
+        );
+    }
+    match &answered {
+        FasRead::Hit(Some(2), claims) if claims.len() == FAS_CLAIMS.len() => {}
+        FasRead::Hit(Some(2), claims) => {
+            let dropped: Vec<&str> = FAS_CLAIMS
+                .into_iter()
+                .filter(|claim| !claims.contains(claim))
+                .collect();
+            failures.push(format!(
+                "step 4: a GET carrying Fresh-After, answered 200 with {}, came back without {}: the executor returns the server's 200 with both headers, which the SDK captures and confirms from",
+                FAS_CLAIMS.join(" and "),
+                dropped.join(" and ")
+            ));
+        }
+        other => failures.push(format!(
+            "step 4: a GET carrying Fresh-After, answered 200 with version 2, {other}"
+        )),
+    }
+
+    // (5) Cache-only: version 2, carrying no freshness claim.
+    match fas_read(server, executor, Some("only-if-cached"), false).await {
+        FasRead::Miss if !stores => {}
+        FasRead::Hit(version, claims) => {
+            if stores && version != Some(2) {
+                failures.push(format!(
+                    "step 5: the cache-only read after a GET carrying Fresh-After was answered version 2 answered version {}: a store must store that read's 2xx, not step aside for it",
+                    version.map_or_else(|| "unknown".to_string(), |version| version.to_string())
+                ));
+            }
+            if !claims.is_empty() {
+                failures.push(format!(
+                    "step 5: the cache-only read carried {}: a store must keep neither Freshness nor Fresh-After",
+                    claims.join(" and ")
+                ));
+            }
+        }
+        other => failures.push(format!(
+            "step 5: the cache-only read after a GET carrying Fresh-After {other}, not version 2"
+        )),
+    }
+
+    // (6) Fresh-After and no-cache, as the SDK sends them: to the origin, validating version 2,
+    // and answered by a bare 304 that carries no claim, so the answer carries none.
+    server.script(FAS_PATH, fas_version(2));
+    let before = fas_network_reads(server).len();
+    let answered = fas_read(server, executor, Some("no-cache"), true).await;
+    let reads = fas_network_reads(server);
+    if reads.len() == before {
+        failures.push(format!(
+            "step 6: a GET carrying Fresh-After and Cache-Control: no-cache {answered} without reaching the server"
+        ));
+        return failures;
+    }
+    if validates
+        && !reads
+            .last()
+            .is_some_and(|seen| fas_validates(seen, FAS_ETAGS[1]))
+    {
+        failures.push(
+            "step 6: a GET carrying Fresh-After and Cache-Control: no-cache reached the server without If-None-Match for ETag 2: the store did not hold step 4's 200".into(),
+        );
+    }
+    match answered {
+        FasRead::Hit(Some(2), claims) if claims.is_empty() => {}
+        FasRead::Hit(Some(2), claims) => failures.push(format!(
+            "step 6: a GET carrying Fresh-After, answered by a 304 with no freshness claim, came back carrying {}: a store must answer a 304 with the 304's Freshness and Fresh-After, never the stored response's",
+            claims.join(" and ")
+        )),
+        other => failures.push(format!(
+            "step 6: a GET carrying Fresh-After and Cache-Control: no-cache {other}, not version 2"
         )),
     }
     failures
