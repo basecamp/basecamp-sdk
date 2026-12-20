@@ -1033,7 +1033,13 @@ and one that missed misses), a download's hop 1 answered by a 302 comes back
 as the redirect or the file on every read (never the 302's empty body stored
 as a 200), a streamed body arrives whole (with progress
 reported, if your executor declares `supports_upload_progress?`),
-cancellation propagates, a 304 that arrives after a newer response was
+a read carrying `Fresh-After` goes to the origin, is revalidated and
+stored, and no stored answer carries `Freshness` or `Fresh-After`
+(`fresh-after-store`: such a read is never answered from a store's fresh
+copy, a store that steps aside for it keeps the body from before the write,
+and an entry keeps neither header, so neither a cache-only read nor a 304
+answered from the entry carries an old one; an executor with no store
+passes), cancellation propagates, a 304 that arrives after a newer response was
 stored refreshes only the entry its own request validated (`late-304`: read
 A, network-only (`Cache-Control: no-cache`) so a fresh stored copy doesn't
 answer it, revalidates version 1 and the server holds its reply while a
