@@ -92,15 +92,24 @@ The client's jar is reachable for traffic the SDK doesn't send:
 and `absorb` a token it received.
 
 **App executors.** Nothing new to implement: the token goes out in
-`ExecutorRequest.headers` and comes back in `ExecutorResponse.headers`. Two
-things to check in yours, which the executor conformance suite's new
-`read-your-writes` case checks:
+`ExecutorRequest.headers` and comes back in `ExecutorResponse.headers`. Things
+to check in yours, which the executor conformance suite's new
+`read-your-writes` and `fresh-after-store` cases check:
 
 - Return the response's headers unchanged (a revalidated 304: the 304's
   `Freshness`), and send the request's as given.
 - Don't store a response marked `Freshness: stale`. The server also sends
   `Cache-Control: private, no-store` with it, so a cache that honours
   `no-store` already complies.
+- For 15 s after a write every GET carries `Fresh-After`. If your store
+  decides what to cache by the request's headers, don't let `Fresh-After`
+  turn it off: send that GET to the origin (never answer it from storage),
+  with the validators you would send anyway, and store the 200 it brings back.
+  A store that steps aside for it keeps the body from before the write, and
+  the next cache-first read shows the old state.
+- Never store the `Fresh-After` or `Freshness` response headers, and answer a
+  304 with the 304's own, not the stored response's. A stored `fresh` would
+  confirm a `require` read the server never confirmed.
 
 **Idempotency keys.** Every non-idempotent POST of a generated operation
 carries a key: a UUIDv7, minted at the call's first send and the same on every
@@ -134,6 +143,17 @@ server's window and then forgotten, so only a UUIDv7 is safe to resend late.
 Under an app executor, a create built while the origin honours keys arrives
 with `idempotent: true` and its declared `retryPolicy`; resend it only with
 the same key.
+
+### The executor conformance suite checks reads that carry `Fresh-After` (every SDK)
+
+The executor conformance suite in every SDK has a new case,
+`fresh-after-store` (SPEC §13 "Cache Policy and Reactive Reads"), after
+`read-your-writes`. An app executor with its own store that passed before can
+fail it: one that skips its store for a GET carrying `Fresh-After` (sending no
+validators and storing nothing), one that answers such a GET from a fresh
+entry, or one that keeps `Freshness` or `Fresh-After` from a stored response.
+The checklist under "App executors" above says what to do. An executor that
+stores nothing passes.
 
 ### The executor conformance suite checks a late 304 (every SDK)
 
