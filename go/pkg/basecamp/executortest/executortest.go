@@ -1099,7 +1099,12 @@ func (s *suite) freshAfterStore() {
 		case basecamp.CachePolicyDefault:
 		}
 		if freshAfter {
+			// As the SDK sends a read carrying tokens: with no-cache, unless
+			// the call set its own Cache-Control.
 			req.Header.Set("Fresh-After", fasSentToken)
+			if req.Header.Get("Cache-Control") == "" {
+				req.Header.Set("Cache-Control", "no-cache")
+			}
 		}
 		req.RequestOptions = basecamp.RequestOptions{CachePolicy: policy}
 		resp, body, err := s.execute(context.Background(), req)
@@ -1156,8 +1161,10 @@ func (s *suite) freshAfterStore() {
 		return
 	}
 
-	// (4) A default-policy read carrying Fresh-After, after the write that
-	// made version 2.
+	// (4) A default-policy read carrying Fresh-After and Cache-Control:
+	// no-cache, as the SDK sends it, after the write that made version 2.
+	// A store that keys on the policy in its options alone, ignoring the
+	// request's directives, must still send it.
 	mu.Lock()
 	version = 2
 	mu.Unlock()

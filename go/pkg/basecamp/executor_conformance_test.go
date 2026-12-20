@@ -1049,8 +1049,10 @@ func (a storedAnswer) response() *http.Response {
 type storingExecutor struct {
 	mode storeMode
 	// answersFreshAfterFromStore (wrong) answers a default-policy GET
-	// carrying Fresh-After from the store, as any other; a conforming store
-	// sends it to the origin as networkOnly.
+	// carrying Fresh-After from the store, as any other: it keys on the
+	// policy in its options and ignores the request's Cache-Control, so the
+	// SDK's no-cache doesn't reach it. A conforming store sends it to the
+	// origin as networkOnly.
 	answersFreshAfterFromStore bool
 	mu                         sync.Mutex
 	store                      map[string]storedAnswer
