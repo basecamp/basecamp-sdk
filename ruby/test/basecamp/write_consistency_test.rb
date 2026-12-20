@@ -189,6 +189,20 @@ class WriteConsistencyTest < Minitest::Test
     assert_empty jar.tokens
   end
 
+  def test_the_jar_keeps_frozen_copies_of_its_tokens
+    jar = Basecamp::FreshAfterJar.new
+    given = +"v1.mine"
+    jar.absorb(given)
+    given << "!bad"
+    captured = +"v1.captured"
+    jar.capture(captured)
+    captured << "!bad"
+
+    assert_equal %w[v1.mine v1.captured], jar.tokens, "a String changed after absorb or capture changes no entry"
+    assert(jar.tokens.all?(&:frozen?), "a returned token cannot be changed in place")
+    assert_equal "v1.mine, v1.captured", jar.outgoing
+  end
+
   def test_absorb_refuses_a_value_outside_the_token_grammar
     jar = Basecamp::FreshAfterJar.new
     [ "", "a b", "v1.a, v1.b", "a;q=1", "x" * 513, nil, 42 ].each do |value|
