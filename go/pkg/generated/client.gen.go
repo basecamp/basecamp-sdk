@@ -9821,8 +9821,10 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 			}
 			// Network errors are retryable for idempotent operations, and
 			// for a gated call while it is eligible, which a probe may make
-			// it.
-			if gated && !resent && !eligible() {
+			// it. A call with no attempt left (sent once by WithSingleAttempt
+			// or its operation's ceiling, or its body unreplayable) can't be
+			// resent whatever the probe learns, so it sends none.
+			if gated && !resent && !eligible() && attempt < maxAttempts {
 				c.RetryGate.Probe(ctx, req, nil, err)
 			}
 			if eligible() && attempt < maxAttempts {
@@ -9856,7 +9858,7 @@ func (c *Client) doWithRetryGated(ctx context.Context, buildRequest func() (*htt
 				maxAttempts = attempt + 1
 				continue
 			}
-			if !eligible() {
+			if !eligible() && attempt < maxAttempts {
 				c.RetryGate.Probe(ctx, req, resp, nil)
 			}
 		}

@@ -168,7 +168,21 @@ func sentIdempotencyKey(req *http.Request) string {
 	if req == nil || req.Method != http.MethodPost || keyedCallOf(req.Context()) == nil {
 		return ""
 	}
-	return req.Header.Get("Idempotency-Key")
+	return idempotencyKeyIn(req.Header)
+}
+
+// idempotencyKeyIn is the Idempotency-Key h carries, under its canonical name
+// or the lowercase one guardTransportReplay moves a bodiless create's key to.
+// A request net/http sent is the one resp.Request holds, so a response's
+// request reads the key here, never with Header.Get alone.
+func idempotencyKeyIn(h http.Header) string {
+	if v := h.Get("Idempotency-Key"); v != "" {
+		return v
+	}
+	if v := h["idempotency-key"]; len(v) > 0 { //nolint:staticcheck // SA1008: the non-canonical name is the point (guardTransportReplay)
+		return v[0]
+	}
+	return ""
 }
 
 // errorBodyCode is the top-level "code" string of an error body (SPEC §6),
@@ -216,7 +230,7 @@ const (
 // 503 (its Retry-After honoured). Any other 409 is final.
 func retriesInProgress(req *http.Request, resp *http.Response) bool {
 	return resp != nil && resp.StatusCode == http.StatusConflict && req != nil && req.Method == http.MethodPost &&
-		req.Header.Get("Idempotency-Key") != "" && peekErrorBodyCode(resp) == refusalInProgress
+		idempotencyKeyIn(req.Header) != "" && peekErrorBodyCode(resp) == refusalInProgress
 }
 
 // outcomeUnknownError is the error a keyed POST's refusal maps to when the
@@ -245,6 +259,18 @@ func withIdempotencyKey(err error, key string) error {
 	var sdkErr *Error
 	if key != "" && errors.As(err, &sdkErr) && sdkErr.IdempotencyKey == "" {
 		sdkErr.IdempotencyKey = key
+	}
+	return err
+}
+
+// keyedLostResponse is err, the SDK's own network error for an attempt whose
+// response never came, as a keyed POST's: carrying key and not retryable. err
+// passes as it is when key is "" or err is not the SDK's.
+func keyedLostResponse(err error, key string) error {
+	var sdkErr *Error
+	if key != "" && errors.As(err, &sdkErr) && sdkErr.Code == CodeNetwork {
+		sdkErr.IdempotencyKey = key
+		sdkErr.Retryable = false
 	}
 	return err
 }
@@ -352,7 +378,8 @@ func (g idempotencyGate) Probe(ctx context.Context, req *http.Request, resp *htt
 	call := keyedCallOf(ctx)
 	// A probe that can't lead to a resend only delays the error: none when
 	// the client makes one attempt (WithMaxRetries(0) or 1), or the call's
-	// context is already done.
+	// context is already done. The generated loop asks only while the call
+	// has an attempt left, which covers a call sent once by its own limit.
 	if call == nil || call.probed || g.c.executor != nil || !g.c.idempotency.unknown() ||
 		g.c.httpOpts.MaxRetries <= 1 || ctx.Err() != nil || !ambiguousFailure(err) {
 		return
@@ -375,7 +402,7 @@ func (g idempotencyGate) Probe(ctx context.Context, req *http.Request, resp *htt
 func (g idempotencyGate) Resend(ctx context.Context, req *http.Request, resp *http.Response) (context.Context, bool) {
 	call := keyedCallOf(ctx)
 	if call == nil || call.key == "" || resp.StatusCode != http.StatusBadRequest ||
-		req.Header.Get("Idempotency-Key") != call.key || peekErrorBodyCode(resp) != refusalUnsupported {
+		idempotencyKeyIn(req.Header) != call.key || peekErrorBodyCode(resp) != refusalUnsupported {
 		return ctx, false
 	}
 	return withoutKeyedCall(ctx), true
@@ -388,22 +415,12 @@ func (g idempotencyGate) Resend(ctx context.Context, req *http.Request, resp *ht
 // to prevent (SPEC §13). A keyed attempt built while its origin honours keys
 // is idempotent by its context (RetryGate.Eligible), and goes as it is.
 //
-// With a body, dropping GetBody is enough: a request with a body and no
-// GetBody is not replayable. The SDK never follows a write's redirect, the
-// other reader of GetBody, and its own retry loops rebuild each attempt.
-//
-// Without one (JoinProject, PinMessage, EnableTool), net/http counts a nil
-// body as replayable whatever GetBody is, and only the key header makes a POST
-// replayable at all. So the request handed on is a clone carrying the key
-// under the non-canonical name "idempotency-key": net/http's replay check
-// looks the header up by its exact canonical name and misses it, while the
-// same bytes go on the wire (header names are case-insensitive, and HTTP/2
-// lowercases them anyway). The caller keeps the original, whose canonical
-// header the SDK reads afterwards. Neither req.Close nor an empty body
-// helps: Close does not keep the request off an idle reused connection, and an
-// empty non-NoBody body on a POST is sent chunked.
+// The request handed on is a clone when it has to change (hideKeyFromReplay):
+// the caller keeps the original. net/http hands the clone back as
+// resp.Request, so whatever reads the key off a response's request reads it
+// with idempotencyKeyIn.
 func guardTransportReplay(req *http.Request) *http.Request {
-	if req.Header.Get("Idempotency-Key") == "" && req.Header.Get("X-Idempotency-Key") == "" {
+	if !carriesKey(req.Header) {
 		return req
 	}
 	idempotent := naturallyIdempotent(req.Method)
@@ -418,11 +435,41 @@ func guardTransportReplay(req *http.Request) *http.Request {
 		return req
 	}
 	hidden := req.Clone(req.Context())
+	hideKeyFromReplay(hidden)
+	return hidden
+}
+
+// carriesKey reports whether h carries an Idempotency-Key or
+// X-Idempotency-Key, the two names net/http's replay check reads.
+func carriesKey(h http.Header) bool {
+	return h.Get("Idempotency-Key") != "" || h.Get("X-Idempotency-Key") != ""
+}
+
+// hideKeyFromReplay keeps net/http from resending req, a request that is not
+// idempotent and carries a key, on its own.
+//
+// With a body, dropping GetBody is enough: a request with a body and no
+// GetBody is not replayable. The SDK never follows a write's redirect, the
+// other reader of GetBody, and its own retry loops rebuild each attempt.
+//
+// Without one (JoinProject, PinMessage, EnableTool), net/http counts a nil
+// body as replayable whatever GetBody is, and only the key header makes a POST
+// replayable at all. So the key moves to the non-canonical name
+// "idempotency-key": net/http's replay check looks the header up by its exact
+// canonical name and misses it, while the same bytes go on the wire (header
+// names are case-insensitive, and HTTP/2 lowercases them anyway). Neither
+// req.Close nor an empty body helps: Close does not keep the request off an
+// idle reused connection, and an empty non-NoBody body on a POST is sent
+// chunked.
+func hideKeyFromReplay(req *http.Request) {
+	req.GetBody = nil
+	if req.Body != nil && req.Body != http.NoBody {
+		return
+	}
 	for _, name := range []string{"Idempotency-Key", "X-Idempotency-Key"} {
-		if values, ok := hidden.Header[name]; ok {
-			delete(hidden.Header, name)
-			hidden.Header[strings.ToLower(name)] = values
+		if values, ok := req.Header[name]; ok {
+			delete(req.Header, name)
+			req.Header[strings.ToLower(name)] = values
 		}
 	}
-	return hidden
 }

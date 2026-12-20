@@ -69,6 +69,10 @@ func (e *NotConfirmedError) Error() string {
 	return "basecamp: read not confirmed fresh (freshness " + e.Freshness + ")"
 }
 
+// ExitCode is ExitAPI (7), api_error's: a CLI reports a read it could not
+// confirm as it reports any other answer it could not use (SPEC §13).
+func (e *NotConfirmedError) ExitCode() int { return ExitAPI }
+
 // FreshAfterJar holds the read-your-writes tokens a client's writes earned
 // (SPEC §13 "Read-Your-Writes Tokens"): at most four, each live for 15
 // seconds after it arrived. The client sends its live tokens on every read

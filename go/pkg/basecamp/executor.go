@@ -248,9 +248,12 @@ func (req *ExecutorRequest) isDownloadHop() bool {
 // NewHTTPRequest builds an *http.Request for req on ctx, with the body opened
 // from its start (reporting progress when the body's OnProgress is set) and a
 // GetBody that reopens it, for an executor that sends through net/http. A
-// request that is not Idempotent but carries an Idempotency-Key gets no
-// GetBody: net/http would otherwise resend it on its own after a reused
-// connection fails, to an origin not known to honour the key.
+// request that is not Idempotent but carries an Idempotency-Key is kept from
+// net/http's own resend after a reused connection fails, to an origin not
+// known to honour the key: it gets no GetBody, and a bodiless one carries its
+// key under the lowercase name "idempotency-key", which net/http's replay
+// check does not read (the wire is the same); req.Header still has it under
+// the canonical name.
 func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, error) {
 	if req.URL == nil {
 		return nil, errors.New("basecamp: ExecutorRequest has no URL")
@@ -287,9 +290,14 @@ func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, 
 		}
 		b := req.Body
 		hr.GetBody = func() (io.ReadCloser, error) { return b.Reader() }
-		if !req.Idempotent && (hr.Header.Get("Idempotency-Key") != "" || hr.Header.Get("X-Idempotency-Key") != "") {
-			hr.GetBody = nil
-		}
+	}
+	// A request that is not Idempotent but carries an Idempotency-Key must
+	// not be resent by net/http on its own after a reused connection fails,
+	// to an origin not known to honour the key: with a body it gets no
+	// GetBody, and without one its key goes under the lowercase name net/http
+	// does not count (hideKeyFromReplay), the same bytes on the wire.
+	if !req.Idempotent && carriesKey(hr.Header) {
+		hideKeyFromReplay(hr)
 	}
 	return hr, nil
 }
@@ -481,14 +489,16 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		}
 		mapped := c.executorError(ctx, err, download)
 		if errors.Is(err, ErrExecutorTimeout) && !download {
-			// The SDK's own network error: a keyed POST's carries its key.
-			mapped = withIdempotencyKey(mapped, sentIdempotencyKey(req))
+			// The SDK's own network error: a keyed POST's is its lost
+			// response, carrying its key and not retryable, as on the
+			// default stack (keyedTransportError).
+			mapped = keyedLostResponse(mapped, sentIdempotencyKey(req))
 		}
 		result.Error = mapped
 		return nil, mapped
 	}
 	if resp == nil {
-		mapped := withIdempotencyKey(ErrNetwork(errors.New("executor returned no response and no error")), sentIdempotencyKey(req))
+		mapped := keyedLostResponse(ErrNetwork(errors.New("executor returned no response and no error")), sentIdempotencyKey(req))
 		result.Error = mapped
 		return nil, mapped
 	}
@@ -515,7 +525,14 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		moved.URL = resp.Request.URL
 		final = &moved
 	}
+	// A wrapped DefaultExecutor's 200 made of a 304 keeps its mark, so
+	// observeResponse reads it as the 304 it was rather than as a 2xx
+	// withdrawing key support.
+	revalidated := isRevalidated(resp)
 	resp.Request = final
+	if revalidated {
+		markRevalidated(resp)
+	}
 	// SPEC §13: what the response tells the client is read before anything
 	// decodes or maps it, whatever its status.
 	c.observeResponse(req, resp)

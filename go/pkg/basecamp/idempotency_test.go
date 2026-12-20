@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
 // SPEC §13 "Idempotency Keys": what conformance/tests/idempotency_key.json
@@ -828,4 +830,224 @@ func errorKeyOf(err error) string {
 		return e.IdempotencyKey
 	}
 	return ""
+}
+
+// --- Round-3 review fixes ---
+
+// A bodiless keyed create's refusal and status error carry its key though
+// net/http hands back, as resp.Request, the clone that carries it under the
+// lowercase name (guardTransportReplay).
+func TestIdempotencyBodilessCreateErrorsCarryTheKeySent(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		code   string
+	}{
+		{"outcome unknown", http.StatusConflict, `{"error": "x", "code": "idempotency_outcome_unknown"}`, CodeOutcomeUnknown},
+		{"a plain 422", http.StatusUnprocessableEntity, `{"error": "nope"}`, CodeValidation},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := &idemServer{}
+			client, _ := rywClient(t, srv.handler(func(_ int, w http.ResponseWriter, _ *http.Request) {
+				status(w, tc.status, tc.body)
+			}))
+			err := client.ForAccount("1").Messages().Pin(context.Background(), 9)
+			e := sdkErrorOf(t, err)
+			reqs := srv.requests()
+			if len(reqs) != 1 {
+				t.Fatalf("%d requests, want 1", len(reqs))
+			}
+			sent := reqs[0].header.Get("Idempotency-Key")
+			if e.Code != tc.code || sent == "" || e.IdempotencyKey != sent {
+				t.Fatalf("err %#v, want %s carrying the key sent, %q", e, tc.code, sent)
+			}
+		})
+	}
+}
+
+// An app executor sending through ExecutorRequest.NewHTTPRequest gets the
+// replay guard on a bodiless request too: one not Idempotent carries its key
+// under the lowercase name net/http does not count, the same value; an
+// Idempotent one keeps the canonical name.
+func TestNewHTTPRequest_GuardsABodilessKeyedPost(t *testing.T) {
+	u, _ := url.Parse("https://3.basecampapi.com/1/recordings/9/pin.json")
+	for _, idempotent := range []bool{false, true} {
+		req := &ExecutorRequest{Method: http.MethodPost, URL: u, Header: http.Header{"Idempotency-Key": {`"k"`}}, Idempotent: idempotent}
+		hr, err := req.NewHTTPRequest(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, canonical := hr.Header["Idempotency-Key"]
+		lower := hr.Header["idempotency-key"] //nolint:staticcheck // SA1008: the non-canonical name is the point
+		if canonical != idempotent || (!idempotent && (len(lower) != 1 || lower[0] != `"k"`)) {
+			t.Fatalf("idempotent %v: header %v", idempotent, hr.Header)
+		}
+		if req.Header.Get("Idempotency-Key") != `"k"` {
+			t.Fatalf("idempotent %v: the ExecutorRequest's own header changed: %v", idempotent, req.Header)
+		}
+	}
+}
+
+// A client on an app executor wrapping the DefaultExecutor sends a bodiless
+// keyed create once on a reused connection that drops, as the default stack
+// does (TestIdempotencyBodilessCreateIsNotReplayedByTheTransport), and its
+// error carries the key the wire carried.
+func TestIdempotencyBodilessCreateUnderTheDefaultExecutorIsNotReplayed(t *testing.T) {
+	var mu sync.Mutex
+	var posts, conns int
+	var sentKey string
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			status(w, http.StatusOK, `{"id": 7, "name": "p"}`) // a 2xx without the header: not honoured
+			return
+		}
+		mu.Lock()
+		posts++
+		sentKey = r.Header.Get("Idempotency-Key")
+		mu.Unlock()
+		dropConnection(w)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			mu.Lock()
+			conns++
+			mu.Unlock()
+		}
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+	exec := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"},
+		WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	client := NewClient(&Config{BaseURL: srv.URL}, nil, WithExecutor(exec))
+	account := client.ForAccount("1")
+	if _, err := account.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	err := account.Messages().Pin(context.Background(), 9)
+	if e := sdkErrorOf(t, err); e.Code != CodeNetwork || e.Retryable || e.IdempotencyKey == "" {
+		t.Fatalf("err %#v, want the pin's non-retryable network error carrying its key", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if posts != 1 {
+		t.Fatalf("the pin was sent %d times, want once: net/http replayed it", posts)
+	}
+	if conns != 1 {
+		t.Fatalf("%d connections, want 1: the pin must ride the GET's kept-alive connection for the test to mean anything", conns)
+	}
+	if sentKey == "" || sentKey != errorKeyOf(err) {
+		t.Fatalf("the wire carried key %q, want the error's %q", sentKey, errorKeyOf(err))
+	}
+}
+
+// A create with no attempt left sends no probe after losing its response:
+// whatever the probe learned, nothing could be resent.
+func TestIdempotencyProbe_NotWhenTheCallHasNoAttemptLeft(t *testing.T) {
+	srv := &idemServer{}
+	client, _ := rywClient(t, srv.handler(func(n int, w http.ResponseWriter, _ *http.Request) {
+		if n == 1 {
+			dropConnection(w)
+			return
+		}
+		status(w, http.StatusOK, `{"id": 1}`, "Idempotency-Key-Honored", "?1")
+	}))
+	_, err := createTodoCtx(generated.WithSingleAttempt(context.Background()), client)
+	if e := sdkErrorOf(t, err); e.Code != CodeNetwork {
+		t.Fatalf("err %v, want the create's own network error", err)
+	}
+	if n := len(srv.requests()); n != 1 {
+		t.Fatalf("%d requests, want the create alone: it had no attempt left to resend", n)
+	}
+	// The same create with attempts left probes, learns, and resends.
+	srv2 := &idemServer{}
+	client2, _ := rywClient(t, srv2.handler(func(n int, w http.ResponseWriter, r *http.Request) {
+		switch {
+		case n == 1:
+			dropConnection(w)
+		case r.Method == http.MethodGet:
+			status(w, http.StatusOK, `{"id": 1}`, "Idempotency-Key-Honored", "?1")
+		default:
+			status(w, http.StatusCreated, idemTodoBody, "Idempotency-Key-Honored", "?1")
+		}
+	}))
+	if _, err := createTodoCtx(context.Background(), client2); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(srv2.requests()); n != 3 {
+		t.Fatalf("%d requests, want the create, the probe and the resend", n)
+	}
+}
+
+// A wrapped DefaultExecutor's 200 made of a 304 withdraws no key support:
+// the revalidated mark survives the client replacing the response's request.
+func TestIdempotencyExecutor_RevalidatedAnswerKeepsSupport(t *testing.T) {
+	var gets int
+	var mu sync.Mutex
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gets++
+		n := gets
+		mu.Unlock()
+		if n == 1 {
+			// Advertises, so the origin is honoured.
+			status(w, http.StatusOK, `{"id": 7, "name": "p"}`, "ETag", `"p1"`, "Idempotency-Key-Honored", "?1")
+			return
+		}
+		if r.Header.Get("If-None-Match") != `"p1"` {
+			t.Errorf("read %d carried If-None-Match %q, want the stored ETag", n, r.Header.Get("If-None-Match"))
+		}
+		w.Header().Set("ETag", `"p1"`)
+		w.WriteHeader(http.StatusNotModified)
+	}))
+	t.Cleanup(ts.Close)
+	exec := NewDefaultExecutor(&Config{BaseURL: ts.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
+	client := NewClient(&Config{BaseURL: ts.URL}, nil, WithExecutor(exec))
+	account := client.ForAccount("1")
+	for i := 0; i < 2; i++ {
+		if _, err := account.Projects().Get(context.Background(), 7); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gets != 2 {
+		t.Fatalf("%d reads reached the origin, want 2", gets)
+	}
+	if !client.idempotency.honoured() {
+		t.Fatal("a revalidated 200 withdrew key support")
+	}
+}
+
+// An executor's timeout on a keyed create, or an answer with neither a
+// response nor an error, is the create's lost response: a network error
+// carrying the key, not retryable. A read's timeout stays retryable.
+func TestIdempotencyExecutor_LostResponseOnAKeyedCreateIsNotRetryable(t *testing.T) {
+	for name, outcome := range map[string]error{"timeout": ErrExecutorTimeout, "nothing": nil} {
+		t.Run(name, func(t *testing.T) {
+			var key string
+			exec := ExecutorFunc(func(_ context.Context, req *ExecutorRequest) (*http.Response, error) {
+				key = req.Header.Get("Idempotency-Key")
+				return nil, outcome
+			})
+			client := NewClient(&Config{BaseURL: "https://3.basecampapi.com"}, nil, WithExecutor(exec))
+			_, err := createTodo(client, "1")
+			e := sdkErrorOf(t, err)
+			if e.Code != CodeNetwork || e.Retryable || key == "" || e.IdempotencyKey != key {
+				t.Fatalf("got %#v, want a non-retryable network error carrying the key %q", e, key)
+			}
+			_, err = client.ForAccount("1").Projects().Get(context.Background(), 7)
+			if e := sdkErrorOf(t, err); !e.Retryable || e.IdempotencyKey != "" {
+				t.Fatalf("a read's lost response: %#v, want retryable and keyless", e)
+			}
+		})
+	}
+}
+
+// NotConfirmedError exits 7, api_error's, as the SDK's other errors expose
+// their exit code (SPEC §13).
+func TestNotConfirmedError_ExitCode(t *testing.T) {
+	var err error = &NotConfirmedError{Freshness: "stale", HTTPStatus: 200}
+	var coded interface{ ExitCode() int }
+	if !errors.As(err, &coded) || coded.ExitCode() != ExitAPI || ExitAPI != 7 {
+		t.Fatalf("NotConfirmedError exit code: %v", coded)
+	}
 }
