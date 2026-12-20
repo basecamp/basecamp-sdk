@@ -1330,7 +1330,9 @@ class ExecutorTest < Minitest::Test
   # stored. No entry keeps Freshness or Fresh-After, and a 304 answered from
   # an entry carries the 304's own. fresh_after: :steps_aside (wrong, the
   # bc3-ios allowlist) sends such a GET bare and stores nothing for it;
-  # :answers_from_store (wrong) treats it as any other GET. keeps_claims
+  # :answers_from_store (wrong) keys on a cache policy of its own, which
+  # these direct requests leave at the default, and ignores every request
+  # header: it answers any GET from an entry it holds. keeps_claims
   # (wrong) keeps the response headers whole and answers a 304 with them.
   # strips_answer (wrong) strips the claims from the 200 it returns too.
   class StoringExecutor
@@ -1362,7 +1364,8 @@ class ExecutorTest < Minitest::Test
     end
 
     def call(request)
-      directives = request.header("Cache-Control").to_s.split(",").map { |directive| directive.strip.downcase }
+      directives = @fresh_after == :answers_from_store ? [] : \
+        request.header("Cache-Control").to_s.split(",").map { |directive| directive.strip.downcase }
       get = request.method == "GET"
       fresh_after = get && !request.header("Fresh-After").nil?
       if fresh_after && @fresh_after == :steps_aside
@@ -2492,7 +2495,7 @@ class ExecutorTest < Minitest::Test
 
     assert report.passed?, report.to_s
     token = Basecamp::ExecutorConformance::FAS_TOKEN
-    assert_equal [ [ nil, nil ], [ "no-cache", nil ], [ "only-if-cached", nil ], [ nil, token ],
+    assert_equal [ [ nil, nil ], [ "no-cache", nil ], [ "only-if-cached", nil ], [ "no-cache", token ],
       [ "only-if-cached", nil ], [ "no-cache", token ] ], sent
   end
 
@@ -2572,7 +2575,9 @@ class ExecutorTest < Minitest::Test
       "step 4: the GET carrying Fresh-After never reached the server (a store's copy predates the write; a GET " \
       "carrying Fresh-After is not answered from storage)",
       "step 4: the GET carrying Fresh-After gave a 200 response with version 1, not the server's 200 with version 2",
-      FAS_STEP5_STALE
+      FAS_STEP5_STALE,
+      "step 6: the GET carrying Fresh-After never reached the server (a GET carrying no-cache goes to the origin)",
+      "step 6: the GET carrying Fresh-After and no-cache gave a 200 response with version 1, not version 2"
     ].join("; "), report["fresh-after-store"].message
   end
 

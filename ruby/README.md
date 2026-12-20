@@ -1038,8 +1038,9 @@ as a 200), a streamed body arrives whole (with progress
 reported, if your executor declares `supports_upload_progress?`),
 a read carrying `Fresh-After` goes to the origin, is revalidated and
 stored, and no stored answer carries `Freshness` or `Fresh-After`
-(`fresh-after-store`: such a read is never answered from a store's fresh
-copy, a store that steps aside for it keeps the body from before the write,
+(`fresh-after-store`: such a read, sent with `Cache-Control: no-cache` as
+the SDK sends it, is never answered from a store's fresh copy, whatever
+cache policy your store keys on, a store that steps aside for it keeps the body from before the write,
 and an entry keeps neither header, so neither a cache-only read nor a 304
 answered from the entry carries an old one; an executor with no store
 passes), cancellation propagates, a 304 that arrives after a newer response was

@@ -528,7 +528,9 @@ module Basecamp
       # reads: (1) a plain GET stores version 1, fresh for an hour; (2) a
       # networkOnly GET shows whether the executor sends validators; (3) a
       # cacheOnly GET shows whether it has a store; (4) a default-policy GET
-      # carrying Fresh-After must reach the server (with If-None-Match for
+      # carrying Fresh-After and no-cache, as the SDK sends it, must reach
+      # the server (a store that keys on a policy of its own and answers it
+      # from storage fails), with If-None-Match for
       # version 1 from an executor that validates) and come back as its 200
       # for version 2, which carries Freshness: fresh and a token; (5) a
       # cacheOnly GET must answer version 2 from a store, carrying neither
@@ -551,7 +553,12 @@ module Basecamp
         @server.fas_version = 2
         @server.fas_claims = true
         fourth = nil
-        sent = fas_sent { fourth = capture { @executor.call(request("GET", FAS_PATH, headers: fas_headers("Fresh-After" => FAS_TOKEN))) } }
+        sent = fas_sent do
+          fourth = capture do
+            @executor.call(request("GET", FAS_PATH,
+              headers: fas_headers("Fresh-After" => FAS_TOKEN, "Cache-Control" => "no-cache")))
+          end
+        end
         @server.fas_claims = false
         fas_reached(4, sent, validates ? FAS_ETAGS.fetch(1) : nil, failures,
           "a store's copy predates the write; a GET carrying Fresh-After is not answered from storage")
