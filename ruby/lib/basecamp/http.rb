@@ -318,10 +318,22 @@ module Basecamp
     #   support, and never confirms require ({#captures?}, {#observes?});
     # - failed: the error the last attempt ended in, once one has: the
     #   error a resend that configure took off the call's key ends the call
-    #   with, unsent.
+    #   with, unsent;
+    # - keyed: every resend must carry the key the first attempt sent: a
+    #   keyed create's call, or DefaultExecutor's guard for one it retries
+    #   ({.resend_guard}).
     # @api private
     Call = Struct.new(:headers, :operation, :key, :minted, :sent_key, :probed, :probe, :capture, :observe,
-      :require, :cache_only, :failed, keyword_init: true) do
+      :require, :cache_only, :failed, :keyed, keyword_init: true) do
+      # DefaultExecutor's call for a create it retries under the key its
+      # request carries: no key of its own, so the retry loop judges it by
+      # the request's policy as before, nothing read from its answers (the
+      # client above settles them), only its resends held to their key.
+      def self.resend_guard(key)
+        new(headers: {}.freeze, sent_key: key, probed: false, probe: false, capture: false, observe: false,
+          require: false, cache_only: false, keyed: true)
+      end
+
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
       def keyless
@@ -331,6 +343,7 @@ module Basecamp
           call.minted = false
           call.sent_key = nil
           call.failed = nil
+          call.keyed = false
         end
       end
 
@@ -344,9 +357,9 @@ module Basecamp
       # @param headers [Faraday::Utils::Headers] the prepared request's
       def prepared(headers)
         configured = headers["Idempotency-Key"]
-        raise KeyChanged.new(failed) if key && failed && configured != sent_key
+        raise KeyChanged.new(failed) if keyed && failed && configured != sent_key
 
-        self.sent_key = configured if key
+        self.sent_key = configured if keyed
         self.cache_only = Http.only_if_cached?(headers["Cache-Control"])
       end
 
@@ -672,7 +685,8 @@ module Basecamp
           json = request.body.nil? || (json_bytes?(request) && !request.body.on_progress)
           request_with_retry(method, request.url, operation: request.operation_id, request_options: options, \
             body: json ? request.body&.read_all : request.body, base_headers: request.headers, \
-            policy: executor_retry_policy(request), key: request.header("Idempotency-Key"))
+            policy: executor_retry_policy(request), key: request.header("Idempotency-Key"), \
+            call: Call.resend_guard(request.header("Idempotency-Key")))
         # A body with progress goes the streamed way even when it is JSON
         # bytes: progress is reported as the bytes go out, after the
         # request's guards, never up front by read_all.
@@ -1270,7 +1284,7 @@ module Basecamp
       Call.new(headers: headers.freeze, operation: operation, key: key,
         minted: minted, sent_key: key, probed: false, probe: probe, capture: on_origin && !probe,
         observe: on_origin, require: read && !probe && options.freshness == :require,
-        cache_only: cache_only)
+        cache_only: cache_only, keyed: !key.nil?)
     end
 
     # A caller header's value, its name matched case-insensitively.

@@ -805,6 +805,26 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal sent_header(0, "Idempotency-Key"), sent_header(1, "Idempotency-Key")
   end
 
+  def test_a_raw_create_resend_whose_configure_dropped_its_key_is_not_sent
+    account = honoured_client.for_account(ACCOUNT_ID)
+    url = "#{BASE_URL}/#{ACCOUNT_ID}/attachments.json?name=a.txt"
+    stub_replies(:post, url, { status: 503, body: {} }, { status: 200, body: { "attachable_sgid" => "sgid" } })
+    attempts = 0
+    hook = lambda do |req|
+      attempts += 1
+      req.headers.delete("Idempotency-Key") if attempts > 1
+    end
+
+    error = assert_raises(Basecamp::ApiError) do
+      account.attachments.create(data: "two", content_type: "text/plain", name: "a.txt", \
+        request_options: Basecamp::RequestOptions.new(configure: hook))
+    end
+    assert_equal 2, attempts
+    assert_equal 1, @sent.size, "exactly one POST reached the transport"
+    assert_equal 503, error.http_status
+    assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
+  end
+
   # --- Through an app executor ---------------------------------------------
 
   # An executor answering from a script, recording each request it was handed.
@@ -973,6 +993,27 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal 3, @sent.size
     assert_equal sent_header(1, "Idempotency-Key"), sent_header(2, "Idempotency-Key")
     assert_nil sent_header(1, "Fresh-After"), "the wrapped executor adds nothing of its own"
+  end
+
+  # A wrapper may hand the default executor a configure the client could not
+  # take: its resend that changed the key is not sent either.
+  def test_a_wrapped_default_executors_resend_whose_configure_changed_its_key_is_not_sent
+    attempts = 0
+    hook = lambda do |req|
+      attempts += 1
+      req.headers["Idempotency-Key"] = %("mine") if attempts > 1
+    end
+    default = Basecamp::DefaultExecutor.new(config: fast_config, token_provider: token_provider)
+    wrapper = ->(request) { default.call(request.with(request_options: Basecamp::RequestOptions.new(configure: hook))) }
+    client = Basecamp::Client.new(config: fast_config, executor: wrapper)
+    client.http.idempotency.observe(200, Faraday::Utils::Headers.new.update(HONOURED))
+    stub_replies(:post, todos_url, { status: 503, body: {} }, { status: 201, body: TODO })
+
+    error = assert_raises(Basecamp::ApiError) { client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x") }
+    assert_equal 2, attempts
+    assert_equal 1, @sent.size, "exactly one POST reached the transport"
+    assert_equal 503, error.http_status
+    assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
   end
 
   def test_a_wrapped_default_executor_keeps_an_idempotent_post_single_attempt
