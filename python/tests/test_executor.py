@@ -1546,6 +1546,22 @@ class TestFreshAfterStore:
             "step 4, a GET carrying Fresh-After, never reached the server: it was answered from the store"
         )
 
+    def test_a_store_that_strips_the_claims_from_the_answer_it_returns_fails(self):
+        report = run_executor_conformance(_Storing(_FAS, validates=True, strips_claims_from_answer=True))
+        assert _failed(report) == ["fresh-after-store"], str(report)
+        assert report.case("fresh-after-store").detail == (
+            "step 4, answered 200 with Freshness: fresh and a Fresh-After token, came back without "
+            "Freshness and Fresh-After as the server sent it"
+        )
+
+    @pytest.mark.asyncio
+    async def test_async_a_store_that_strips_the_claims_from_the_answer_it_returns_fails(self):
+        report = await run_executor_conformance_async(
+            _AsyncStoring(_FAS, validates=True, strips_claims_from_answer=True)
+        )
+        assert _failed(report) == ["fresh-after-store"], str(report)
+        assert "came back without Freshness and Fresh-After" in report.case("fresh-after-store").detail
+
     def test_an_etag_cache_that_answers_a_304_with_a_stored_claim_fails(self):
         # No cache-only reads of its own (they miss at the origin), but its
         # 304 answer replays the stored 200's Freshness and Fresh-After.
@@ -1740,6 +1756,8 @@ class _Storing:
     for it (bc3-ios's allowlisting store); `keeps_freshness_claims` stores
     whole headers and answers a 304 with them; `answers_fresh_after_from_store`
     answers a default-policy GET carrying Fresh-After from a fresh entry.
+    A fourth, `strips_claims_from_answer`, also strips them from the live 2xx
+    it returns, so the SDK can neither capture the token nor judge require.
     """
 
     def __init__(
@@ -1752,6 +1770,7 @@ class _Storing:
         steps_aside_for_fresh_after=False,
         keeps_freshness_claims=False,
         answers_fresh_after_from_store=False,
+        strips_claims_from_answer=False,
     ):
         self.mode = mode
         self.store = {}
@@ -1763,6 +1782,7 @@ class _Storing:
         self.steps_aside_for_fresh_after = steps_aside_for_fresh_after
         self.keeps_freshness_claims = keeps_freshness_claims
         self.answers_fresh_after_from_store = answers_fresh_after_from_store
+        self.strips_claims_from_answer = strips_claims_from_answer
         self.client = client or httpx.Client(follow_redirects=False)
 
     def store_answers(self, path):
@@ -1823,28 +1843,31 @@ class _Storing:
         return dataclasses.replace(prior, headers=list(_pairs(prior.headers)) + own)
 
     def _kept(self, request, response):
+        """Stores what its mode keeps, never a freshness claim, and returns the
+        response as it came (claims stripped only by `strips_claims_from_answer`)."""
         if request.method != "GET" or self._steps_aside(request):
             return response
         if 200 <= response.status <= 299 and "no-store" in (_header_of(response, "cache-control") or ""):
             return response
-        if not self.keeps_freshness_claims:
-            response = _without_claims(response)
-        kept = 200 <= response.status <= 399
+        entry = response if self.keeps_freshness_claims else _without_claims(response)
+        if self.strips_claims_from_answer:
+            response = entry
+        kept = 200 <= entry.status <= 399
         if self.mode == "keeps_what_the_origin_sent":
             if kept:
-                self.store[request.url] = response
+                self.store[request.url] = entry
         elif self.mode == "stores_every_status":
-            self.store[request.url] = response
+            self.store[request.url] = entry
         elif self.mode == "drops_on_error":
             if kept:
-                self.store[request.url] = response
+                self.store[request.url] = entry
             else:
                 self.store.pop(request.url, None)
         elif self.mode == "keeps_redirects_as_200":
-            if 200 <= response.status <= 299:
-                self.store[request.url] = response
-            elif 300 <= response.status <= 399:
-                self.store[request.url] = dataclasses.replace(response, status=200)
+            if 200 <= entry.status <= 299:
+                self.store[request.url] = entry
+            elif 300 <= entry.status <= 399:
+                self.store[request.url] = dataclasses.replace(entry, status=200)
         return response
 
     @staticmethod

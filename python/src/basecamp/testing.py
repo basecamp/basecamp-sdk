@@ -1315,6 +1315,19 @@ def _fresh_after_store(base: str, state: _State) -> _Steps:  # noqa: C901 - six 
     fourth = _late_read(answer, error)
     if fourth != ("hit", "2"):
         failures.append(f"step 4, which the server answered with version 2, {_described(fourth)}")
+    else:
+        # Both headers come back with it: the SDK captures the token and judges require from them.
+        got = _headers(answer)  # type: ignore[arg-type]
+        missing = [
+            name
+            for name, value in (("Freshness", "fresh"), ("Fresh-After", _FAS_TOKEN))
+            if got.get(name.lower()) != value
+        ]
+        if missing:
+            failures.append(
+                f"step 4, answered 200 with Freshness: fresh and a Fresh-After token, came back without "
+                f"{' and '.join(missing)} as the server sent it"
+            )
 
     # (5) cacheOnly: version 2, without the claims step 4's 200 carried.
     answer, error = yield _fas_get(base, cache_control="only-if-cached")
