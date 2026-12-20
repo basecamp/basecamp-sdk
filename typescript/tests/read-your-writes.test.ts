@@ -12,6 +12,7 @@ import {
   createBasecampClient,
   type ExecutorRequest,
 } from "../src/index.js";
+import { requestCallInit } from "../src/request-options.js";
 import {
   FRESH_AFTER_MAX_HEADER_BYTES,
   FRESH_AFTER_TTL_MS,
@@ -225,6 +226,38 @@ describe("capture and attach through a client", () => {
     expect(sent[2]!.headers.get("Fresh-After")).toBe("v1.a");
     expect(sent[2]!.headers.get("If-None-Match")).toBe('"e1"');
     expect(project.name).toBe("P");
+  });
+
+  it("the store revalidates and stores a read carrying a token, and keeps no freshness claim (SPEC §17 step 4)", async () => {
+    const { client, sent } = clientOver(
+      [
+        { headers: { ETag: '"e1"' }, body: { id: 1, name: "one" } },
+        { headers: { "Fresh-After": "v1.write" } },
+        { headers: { ETag: '"e2"', Freshness: "fresh", "Fresh-After": "v1.read" }, body: { id: 1, name: "two" } },
+        { status: 304, headers: { ETag: '"e2"' } },
+      ],
+      { enableCache: true },
+    );
+    await client.projects.get(1);
+    await update(client);
+    expect((await client.projects.get(1)).name).toBe("two");
+    expect(sent[2]!.headers.get("Fresh-After")).toBe("v1.write");
+    expect(sent[2]!.headers.get("If-None-Match")).toBe('"e1"');
+    // The cache-only answer is the read's 200, with neither claim.
+    const cached = await client.GET("/projects/{projectId}.json", {
+      params: { path: { projectId: 1 } },
+      ...requestCallInit({ values: { [CACHE_POLICY]: "cache-only" } }),
+    });
+    expect(sent).toHaveLength(3);
+    expect((cached.data as { name: string }).name).toBe("two");
+    expect(cached.response.headers.has("Freshness")).toBe(false);
+    expect(cached.response.headers.has("Fresh-After")).toBe(false);
+    // A bare 304 is answered from the entry with no claim of the stored 200's.
+    const revalidated = await client.GET("/projects/{projectId}.json", { params: { path: { projectId: 1 } } });
+    expect(sent[3]!.headers.get("If-None-Match")).toBe('"e2"');
+    expect((revalidated.data as { name: string }).name).toBe("two");
+    expect(revalidated.response.headers.has("Freshness")).toBe(false);
+    expect(revalidated.response.headers.has("Fresh-After")).toBe(false);
   });
 
   it("a stale 304 answers from the entry and stores nothing back", async () => {

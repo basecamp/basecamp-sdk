@@ -16,7 +16,7 @@
  * seen no 2xx yet.
  */
 
-import { BasecampError } from "./errors.js";
+import { BasecampError, EXIT_CODES, carriesOnlyIfCached } from "./errors.js";
 import { policyOf } from "./cache.js";
 import metadata from "./generated/metadata.js";
 import type { RequestOptions } from "./request-options.js";
@@ -104,6 +104,8 @@ export class NotConfirmedError extends Error {
   readonly httpStatus: number;
   /** Always false: the SDK never resends it, and a resend has no new token to confirm with. */
   readonly retryable = false;
+  /** Exit code for CLI applications: 7, `api_error`'s, as SPEC §13 "Freshness mode" gives it. */
+  readonly exitCode: number = EXIT_CODES.api_error;
 
   constructor(freshness: Exclude<Freshness, "fresh">, httpStatus: number) {
     super(
@@ -122,6 +124,24 @@ function originOf(url: string): string | undefined {
     return new URL(url).origin;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Whether a call's answer can only come from a store: the cache-only policy,
+ * or a caller's own `Cache-Control: only-if-cached` header, which keeps the
+ * request off the origin as surely. A `configure` that sets it is not read
+ * here: it runs after the call's tokens are chosen, and is the caller's own
+ * rewrite of the request.
+ */
+export function cacheOnlyCall(options: RequestOptions | undefined): boolean {
+  if (policyOf(options) === "cache-only") return true;
+  const callerHeaders = options?.headers;
+  if (!callerHeaders) return false;
+  try {
+    return carriesOnlyIfCached(new Headers(callerHeaders));
+  } catch {
+    return false;
   }
 }
 
@@ -146,7 +166,7 @@ export function requireFresh(method: string, options: RequestOptions | undefined
   // the request where it was sent.
   const origin = baseUrl ? originOf(baseUrl) : undefined;
   const offOrigin = origin !== undefined && response.url !== "" && originOf(response.url) !== origin;
-  const freshness = policyOf(options) === "cache-only" || offOrigin ? "unknown" : freshnessOf(response.headers);
+  const freshness = cacheOnlyCall(options) || offOrigin ? "unknown" : freshnessOf(response.headers);
   if (freshness === "fresh") return;
   void response.body?.cancel().catch(() => {});
   throw new NotConfirmedError(freshness, response.status);
@@ -179,9 +199,14 @@ interface Entry {
   receivedAt: number;
 }
 
-/** A request whose answer is read for a token: every one but a cache-only read. */
+/**
+ * A request whose answers are read: every one but a cache-only read, which
+ * is read for nothing. `capture` is false for the support probe, whose
+ * answer says only what the origin does with keys (SPEC §13 "Probe on
+ * ambiguity").
+ */
 export interface FreshTicket {
-  readonly capture: true;
+  readonly capture: boolean;
 }
 
 /** The jar's state. In memory only; JavaScript runs one call's step at a time, so no lock. */
@@ -401,45 +426,55 @@ export class Consistency {
    * `requestUrl` for a response built by hand), `Idempotency-Key-Honored: ?1`
    * at any status makes it honoured, and a 2xx without it makes it not
    * honoured. Nothing else changes it: a 304 replays an old response's
-   * headers, so only its `?1` counts. Called on every attempt, beneath any
-   * store.
+   * headers, so only its `?1` counts, and so does a 2xx an executor made of
+   * one (`revalidated`: it marked it with `markNotModified`). Called on every
+   * answer from the wire, beneath any store, through {@link end}.
    */
-  observe(response: Response, requestUrl: string): void {
+  observe(response: Response, requestUrl: string, revalidated = false): void {
     if (!this.#onOrigin(response.url || requestUrl)) return;
     if (advertisesKeys(response.headers)) this.#support = "honoured";
-    else if (response.status >= 200 && response.status < 300) this.#support = "not-honoured";
+    else if (response.status >= 200 && response.status < 300 && !revalidated) this.#support = "not-honoured";
   }
 
   /**
    * Prepares one request before the caller's headers are applied: on a GET or
    * HEAD with a live token and a mode other than omit, sets `Fresh-After` and,
    * unless the SDK already set its own, `Cache-Control: no-cache`. Returns the
-   * ticket its answer is captured against, or undefined for a cache-only read,
-   * which neither sends nor captures a token.
+   * ticket its answers are read against, or undefined for a cache-only read
+   * (the cache-only policy, or a caller's own `only-if-cached`), which sends no
+   * token and whose answer, a store's, says nothing about the origin: it is
+   * neither captured nor read for key support. `probe` marks the support
+   * probe, whose answer is read for key support alone.
    */
-  begin(headers: Headers, method: string, options: RequestOptions | undefined, url: string): FreshTicket | undefined {
+  begin(headers: Headers, method: string, options: RequestOptions | undefined, url: string, probe = false): FreshTicket | undefined {
     const read = isRead(method);
-    if (read && policyOf(options) === "cache-only") return undefined;
+    if (read && cacheOnlyCall(options)) return undefined;
+    const ticket = { capture: !probe };
     const outgoing = read && freshnessModeOf(options) !== "omit" && this.#onOrigin(url) ? this.jar.outgoing() : undefined;
-    if (!outgoing) return { capture: true };
+    if (!outgoing) return ticket;
     headers.set("Fresh-After", outgoing);
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "no-cache");
-    return { capture: true };
+    return ticket;
   }
 
   /**
-   * Reads one response that came back through the executor seam, whatever its
-   * method and status, before anything decodes it: reads it for key support,
-   * and captures a `Fresh-After` in the token grammar.
+   * Reads one response received for a request (each attempt of a retried
+   * one, beneath any store, or each execute), whatever its method and
+   * status, before anything decodes it: reads it for key support, and
+   * captures a `Fresh-After` in the token grammar (SPEC §13 "Capture"), so a
+   * token on an attempt that is then retried is kept. A cache-only read's
+   * answer (no ticket) is read for nothing, and the probe's for key support
+   * alone. `revalidated` is an executor's `markNotModified` on a GET's 2xx.
    *
-   * Only a response on the API origin is read (SPEC §13 "Capture"), judged
-   * by the URL of the hop that answered (`response.url`, or `requestUrl` for
-   * a response built by hand): a redirect followed off the origin answers
-   * from elsewhere, and is neither captured nor judged.
+   * Only a response on the API origin is read, judged by the URL of the hop
+   * that answered (`response.url`, or `requestUrl` for a response built by
+   * hand): a redirect followed off the origin answers from elsewhere, and is
+   * neither captured nor judged.
    */
-  end(ticket: FreshTicket | undefined, response: Response, requestUrl: string): void {
+  end(ticket: FreshTicket | undefined, response: Response, requestUrl: string, revalidated = false): void {
     if (!ticket || !this.#onOrigin(response.url || requestUrl)) return;
-    this.observe(response, requestUrl);
+    this.observe(response, requestUrl, revalidated);
+    if (!ticket.capture) return;
     const token = response.headers.get("Fresh-After");
     if (token !== null && TOKEN.test(token)) this.jar.capture(token);
   }

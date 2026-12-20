@@ -629,7 +629,20 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // to read as §13's outcome, as it always has been.
       if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) throw error;
       const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
-      throw Errors.network(`The request executor failed to send the request: ${cause.message}`, cause);
+      const message = `The request executor failed to send the request: ${cause.message}`;
+      // A keyed POST's failure to send is its lost response (SPEC §13 "The
+      // key on an ambiguous failure"): it carries the key and is not
+      // retryable, as on the client's own stack, since a blind resend
+      // duplicates on an origin that does not honour keys. A create built
+      // while the origin honours keys was already resent under its key above.
+      const key = request.method.toUpperCase() === "POST" ? request.headers.get("Idempotency-Key") : null;
+      if (!key) throw Errors.network(message, cause);
+      throw new BasecampError("network", message, {
+        retryable: false,
+        hint: "The create may or may not have happened: check, or resend it under the same Idempotency-Key",
+        cause,
+        idempotencyKey: key,
+      });
     }
   };
   // It reports a stream body per chunk as the platform pulls it, and bytes or a

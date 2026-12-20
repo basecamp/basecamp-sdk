@@ -67,6 +67,7 @@ import {
   needsIdempotencyKey,
   requireFresh,
   type FreshAfterJar,
+  type FreshTicket,
 } from "./fresh-after.js";
 import { registerLinkContext } from "./links.js";
 import { normalizeWebOrigins, resolveUrl, type ResolvedUrl, type ResolveUrlOptions } from "./resolve-url.js";
@@ -1140,7 +1141,7 @@ async function executeOnce(
   };
 
   if (hooks !== "none") lifecycle.begin(request, method, url, 1);
-  let response = await sendToExecutor(executor, executorRequest, request, lifecycle, hooks, options, consistency, sentKey);
+  let response = await sendToExecutor(executor, executorRequest, request, lifecycle, hooks, options, consistency, ticket, sentKey);
   if (mintedKey !== undefined && sentKey === mintedKey && !sendsOnce(body) && (await isUnsupportedRefusal(response))) {
     // The operation takes no key, and the server ran nothing: the executor
     // gets the same request once more without it (SPEC §13 "Refusals"). A
@@ -1156,11 +1157,8 @@ async function executeOnce(
       retryPolicy: { ...retryPolicyFor(operation.operation, false), maxAttempts: 1 },
     };
     if (hooks !== "none") lifecycle.begin(request, method, url, 2);
-    response = await sendToExecutor(executor, keyless, request, lifecycle, hooks, options, consistency, null);
+    response = await sendToExecutor(executor, keyless, request, lifecycle, hooks, options, consistency, ticket, null);
   }
-  // The executor's answer, before anything decodes it: its token and an
-  // invalid verdict.
-  consistency.end(ticket, response, url);
   // The executor's notModified (SPEC §13 "Revalidated responses"), read on a
   // GET answered 2xx only: observe's tally counts every GET execute, and the
   // hooks report a revalidation as fromCache.
@@ -1175,8 +1173,9 @@ async function executeOnce(
 /**
  * One execute of `executorRequest`: checks what the executor resolved to,
  * maps a throw (SPEC §13 table), gives a hand-built Response its URL, marks
- * an only-if-cached 504, reads the answer for key support, and records the
- * key a keyed create sent, which its error then carries.
+ * an only-if-cached 504, reads the answer before anything decodes it (its
+ * token and key support, against `ticket`), and records the key a keyed
+ * create sent, which its error then carries.
  */
 async function sendToExecutor(
   executor: RequestExecutor,
@@ -1186,17 +1185,21 @@ async function sendToExecutor(
   hooks: "begin" | "both" | "none",
   options: RequestOptions | undefined,
   consistency: Consistency,
+  ticket: FreshTicket | undefined,
   sentKey: string | null,
 ): Promise<Response> {
   const { method, url, headers } = executorRequest;
   let response: unknown;
+  // The SDK's own refusal of what the executor resolved to, told apart from
+  // the app's own errors below.
+  let refusal: BasecampError | undefined;
   try {
     response = await executor(executorRequest);
     if (!(response instanceof Response)) {
       // The SDK's own refusal, not the executor's throw: the network error it
       // always was, so it is not passed through as the app's error below.
       const defect = new TypeError("the request executor resolved to something other than a Response");
-      throw Errors.network(`The request executor failed to send the request: ${defect.message}`, defect);
+      throw (refusal = Errors.network(`The request executor failed to send the request: ${defect.message}`, defect));
     }
     // A final status only (SPEC §13): a 1xx is an interim response the
     // executor's HTTP stack should have consumed, and anything outside 100 to
@@ -1216,7 +1219,15 @@ async function sendToExecutor(
     // instance. A thrown non-Error value reaches the caller as it is; the
     // hook's `error` is an Error, so it gets one carrying the value as cause.
     // A keyed create's error, when it is the SDK's, carries the key it sent.
-    const mapped = withIdempotencyKey(mapExecutorError(error, options?.signal), sentKey);
+    // The SDK's own network error on one (a timeout it mapped, its refusal of
+    // a non-Response) is its lost response: not retryable, as on the default
+    // stack, since a blind resend duplicates on an origin that does not
+    // honour keys. The app's own errors pass as they are.
+    const translated = mapExecutorError(error, options?.signal);
+    const mapped = sentKey && (translated !== error || translated === refusal)
+      && translated instanceof BasecampError && translated.code === "network"
+      ? lostCreate(translated, sentKey)
+      : withIdempotencyKey(translated, sentKey);
     if (method === "GET") noteRevalidation(options, false);
     if (hooks === "both") {
       lifecycle.finalize(request, method, url, { statusCode: 0, error: hookError(mapped) });
@@ -1226,8 +1237,25 @@ async function sendToExecutor(
   // A Response built by hand has no url; it came from where it was sent.
   if (!response.url) Object.defineProperty(response, "url", { value: url });
   noteCacheDirective(headers, response);
-  consistency.observe(response, url);
+  // Every execute's answer, the refused key's 400 too (SPEC §13 "Capture").
+  // A GET's 2xx the executor marked revalidated replays a stored response's
+  // headers: it withdraws no key support.
+  consistency.end(ticket, response, url, method === "GET" && response.ok && isNotModified(response));
   return noteIdempotencyKey(response, sentKey);
+}
+
+/**
+ * A keyed create's network error from the SDK itself, as its lost response:
+ * not retryable, carrying the key it sent (SPEC §13 "The key on an ambiguous
+ * failure"), its message and cause kept.
+ */
+function lostCreate(error: BasecampError, key: string): BasecampError {
+  return new BasecampError("network", error.message, {
+    retryable: false,
+    hint: "The create may or may not have happened: check, or resend it under the same Idempotency-Key",
+    ...(error.cause instanceof Error ? { cause: error.cause } : {}),
+    idempotencyKey: key,
+  });
 }
 
 // =============================================================================
@@ -2036,17 +2064,23 @@ function createRetryingFetch(
     const requestOptions = requestOptionsFor(request);
     // A link request names its operation; any other is found by its path.
     const operationName = operationFor(request)?.operation || operationIdFor(method.toUpperCase(), url);
+    // The probe's own call: one attempt, whatever its operation declares, and
+    // its answer read for key support alone.
+    const isProbe = requestOptions?.values?.[PROBE] === true;
     // Read-your-writes tokens (on a read) and a minted Idempotency-Key (on a
     // create), once per call and before the snapshot every retry rebuilds
     // from, so all attempts carry the same ones (SPEC §13).
-    const ticket = consistency.begin(request.headers, method, requestOptions, url);
+    const ticket = consistency.begin(request.headers, method, requestOptions, url, isProbe);
     // A keyed create: a POST of a generated operation that is not idempotent
     // (SPEC §13 "Which requests carry a key"). Its key is the caller's, or
     // the one minted here, immediately before the first attempt.
     const keyed = needsIdempotencyKey(method, operationName);
     const mintedKey = keyed ? mintKeyFor(request.headers, method, operationName, requestOptions) : undefined;
-    // The probe's own call: one attempt, whatever its operation declares.
-    const isProbe = requestOptions?.values?.[PROBE] === true;
+    // The key the SDK sends it under: the minted one, or the caller's own
+    // header, which replaces it. Only an attempt sent under it can be resent:
+    // a configure that removed or changed the key sent none the SDK can
+    // stand behind (SPEC §13 "Retry").
+    const sdkKey = keyed ? keyUnderCallerHeaders(request.headers, requestOptions) : null;
     // The SDK-built headers, snapshotted before attempt 1 applies the caller's
     // headers and configure, so a retry rebuilds from the SDK's request and
     // configure never sees its own previous attempt's edits.
@@ -2137,9 +2171,11 @@ function createRetryingFetch(
       sentKey = keyed && !keyless ? prepared.headers.get("Idempotency-Key") : null;
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
-      // Every answer from the wire says what the origin does with keys
-      // (SPEC §13 "Support, per origin"), beneath the store.
-      consistency.observe(response, prepared.url);
+      // Every answer from the wire, beneath the store and before anything
+      // decodes it, a retried one too: its token is captured, and it says
+      // what the origin does with keys (SPEC §13 "Capture", "Support, per
+      // origin").
+      consistency.end(ticket, response, prepared.url);
       return noteIdempotencyKey(response, sentKey);
     };
 
@@ -2152,12 +2188,14 @@ function createRetryingFetch(
     // it: support never returns to unknown, and a probe that leaves it unknown
     // ends the call (the gate stays shut), so nothing reaches a second one.
     let probed = false;
+    // Whether the attempt just sent carried the SDK's key, as sent.
+    const keySent = () => sdkKey !== null && sentKey === sdkKey;
     const gate: RetryGate | undefined = keyed && !isProbe
       ? {
-          eligible: () => consistency.honoured,
+          eligible: () => consistency.honoured && keySent(),
           retryAlso: (response) => isInProgressRefusal(response),
           probe: async (response, error) => {
-            if (probed || consistency.support !== "unknown") return;
+            if (probed || consistency.support !== "unknown" || !keySent()) return;
             // Only a lost response: a status, 5xx included, is an answer,
             // and an honoured origin resends only what retryOn names.
             if (response || !mayHaveBeenSent(error)) return;
@@ -2185,9 +2223,6 @@ function createRetryingFetch(
         emit.begin(lastAttempt + 1);
         response = await makeAttempt(lastAttempt + 1);
       }
-      // The answer the call ends on, beneath the store and before anything
-      // decodes it: its token and an invalid verdict.
-      consistency.end(ticket, response, attemptRequest.url);
       return response;
     } catch (error) {
       // Unwrap the terminal marker so the original error's identity survives
@@ -2196,6 +2231,22 @@ function createRetryingFetch(
       throw keyedTransportError(error, sentKey, requestOptions?.signal);
     }
   };
+}
+
+/**
+ * The `Idempotency-Key` a request carries once the call's own headers are
+ * set (they replace the SDK's), before `configure` runs.
+ */
+function keyUnderCallerHeaders(headers: Headers, options: RequestOptions | undefined): string | null {
+  const final = new Headers(headers);
+  try {
+    for (const [name, value] of Object.entries(options?.headers ?? {})) {
+      if (name.toLowerCase() === "idempotency-key") final.set(name, value);
+    }
+  } catch {
+    return null; // a value no request can carry: applying the call's headers refuses it before any send
+  }
+  return final.get("Idempotency-Key");
 }
 
 /** The call's probe (SPEC §13 "Probe on ambiguity"), installed once the client's services exist. */

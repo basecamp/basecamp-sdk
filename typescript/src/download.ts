@@ -295,27 +295,30 @@ export function createDownloadURL(
             redirect: "manual",
             signal,
           });
-          if (!requestOptions) return await hop1Fetch(request);
-          // Applying them is attempt preparation: a refusal (a configure that
-          // leaves the origin) is terminal, surfaced as it is, never retried.
-          let prepared: Request;
-          try {
-            prepared = applyRequestOptions(request, requestOptions);
-          } catch (error) {
-            throw new TerminalRetryError(error);
-          }
-          // A configure that returned a following Request is put back to
-          // "manual": hop 1 never follows (SPEC §13 Redirect Handling), and a
-          // followed redirect would carry the call's credentials to storage.
-          if (prepared.redirect !== "manual") {
-            prepared = new Request(prepared, { redirect: "manual" });
-            bindRequestOptions(prepared, requestOptions);
+          let prepared = request;
+          if (requestOptions) {
+            // Applying them is attempt preparation: a refusal (a configure that
+            // leaves the origin) is terminal, surfaced as it is, never retried.
+            try {
+              prepared = applyRequestOptions(request, requestOptions);
+            } catch (error) {
+              throw new TerminalRetryError(error);
+            }
+            // A configure that returned a following Request is put back to
+            // "manual": hop 1 never follows (SPEC §13 Redirect Handling), and a
+            // followed redirect would carry the call's credentials to storage.
+            if (prepared.redirect !== "manual") {
+              prepared = new Request(prepared, { redirect: "manual" });
+              bindRequestOptions(prepared, requestOptions);
+            }
           }
           // Marks a 504 answering only-if-cached: a cache miss, never retried.
           const answered = noteCacheDirective(prepared.headers, await hop1Fetch(prepared));
-          // Every answer from the API origin says what it does with keys
-          // (SPEC §13 "Support, per origin"), a retried one too.
-          deps.consistency?.observe(answered, prepared.url);
+          // Every hop-1 answer from the API origin, a retried one too, before
+          // it is dispatched: its token is captured, and it says what the
+          // origin does with keys (SPEC §13 "Capture", "Support, per origin").
+          // Hop 2, storage's, is never read.
+          deps.consistency?.end(ticket, answered, prepared.url);
           return answered;
         } finally {
           clearTimeout(timeoutId);
@@ -348,7 +351,6 @@ export function createDownloadURL(
         }
       } else try {
         response = await executeWithRetry(makeAttempt, downloadRetryConfig, emit, requestOptions?.signal);
-        deps.consistency?.end(ticket, response, rewrittenURL);
       } catch (err) {
         if (err instanceof TerminalRetryError) {
           // A retry's auth refresh failed: finalize the live attempt, then
