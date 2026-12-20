@@ -40,10 +40,11 @@ export interface WalkingStoreOptions {
    */
   late304Unconditional?: boolean;
   /**
-   * Answer a GET under the default policy (no `Cache-Control` of its own) from
-   * a stored entry, as a store answers a copy still fresh: `"conforming"`
-   * sends one carrying `Fresh-After` to the origin (SPEC §13 "Reads that carry
-   * `Fresh-After`"); `"ignoresFreshAfter"` (broken) answers it from storage too.
+   * Answer a GET under the default policy from a stored entry, as a store
+   * answers a copy still fresh, keyed on the policy option alone and blind to
+   * request headers: `"conforming"` sends one carrying `Fresh-After` to the
+   * origin (SPEC §13 "Reads that carry `Fresh-After`"); `"ignoresFreshAfter"`
+   * (broken) answers it from storage too.
    */
   answersFresh?: "conforming" | "ignoresFreshAfter";
   /**
@@ -99,7 +100,7 @@ export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) 
     }
     const carriesToken = r.headers.has("Fresh-After");
     if (r.method === "GET" && carriesToken && options.skipsFreshAfter) return origin(r);
-    if (r.method === "GET" && options.answersFresh && policy === undefined && !r.headers.has("Cache-Control")
+    if (r.method === "GET" && options.answersFresh && (policy === undefined || policy === "default")
       && (options.answersFresh === "ignoresFreshAfter" || !carriesToken)) {
       const hit = store.get(r.url);
       if (hit) return new Response(hit.body, { status: hit.status, headers: hit.headers });

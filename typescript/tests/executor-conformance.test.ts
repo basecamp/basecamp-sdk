@@ -1007,12 +1007,13 @@ describe("fresh-after-store", () => {
     ]);
   });
 
-  it("a store that answers a GET carrying Fresh-After from a fresh copy fails", async () => {
+  it("a store that answers a default-policy GET carrying Fresh-After from a fresh copy, blind to its no-cache, fails", async () => {
     const { failed, detail } = await run(store({ answersFresh: "ignoresFreshAfter" }).executor);
     expect(failed).toEqual(["fresh-after-store"]);
     expect(detail).toEqual([
       "step 4: a GET carrying Fresh-After never reached the server: it was answered from storage",
       "step 5: the cache-only GET after a GET carrying Fresh-After answered version 1, not version 2: the store did not store that GET's answer",
+      "step 6: a GET carrying Fresh-After and Cache-Control: no-cache never reached the server",
     ]);
   });
 });
