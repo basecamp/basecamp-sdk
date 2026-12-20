@@ -1743,4 +1743,202 @@ mod client_tests {
         let error = update(&account, 1).await.unwrap_err();
         assert_eq!(error.code(), ErrorCode::ApiError);
     }
+
+    /// SPEC §13 "Idempotency Keys": a `configure` hook runs after the SDK set the key, and
+    /// may change or remove it. A create is resent as keyed only while it carried the key it
+    /// was planned with, and its error names the key it actually carried.
+    #[tokio::test(start_paused = true)]
+    async fn a_create_whose_key_configure_changed_is_not_resent_and_names_what_it_sent() {
+        let clock = ManualClock::new();
+        for (configured, expected) in [(Some("\"other\""), Some("\"other\"")), (None, None)] {
+            let script = Script::new(vec![
+                (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+                (503, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+                (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            ]);
+            let account = client(script.clone(), &clock).for_account("999");
+            get(&account, 1).await.unwrap();
+            let options = RequestOptions::new().configure(move |request| match configured {
+                Some(key) => {
+                    request
+                        .headers_mut()
+                        .insert(IDEMPOTENCY_KEY, HeaderValue::from_static(key));
+                }
+                None => {
+                    request.headers_mut().remove(IDEMPOTENCY_KEY);
+                }
+            });
+            let error = create_todo(&account.with_request_options(options))
+                .await
+                .unwrap_err();
+            assert_eq!(error.http_status(), Some(503), "{configured:?}");
+            assert_eq!(error.idempotency_key(), expected, "{configured:?}");
+            let sent = script.sent();
+            assert_eq!(sent.len(), 2, "the 503 is final: {configured:?}");
+            assert_eq!(
+                sent[1].header("idempotency-key").as_deref(),
+                expected,
+                "{configured:?}"
+            );
+        }
+        // A hook that leaves the key alone keeps the create resendable.
+        let script = Script::new(vec![
+            (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (503, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+        ]);
+        let account = client(script.clone(), &clock).for_account("999");
+        get(&account, 1).await.unwrap();
+        let options = RequestOptions::new().configure(|request| {
+            request
+                .headers_mut()
+                .insert("x-tag", HeaderValue::from_static("mine"));
+        });
+        create_todo(&account.with_request_options(options))
+            .await
+            .unwrap();
+        let sent = script.sent();
+        assert_eq!(sent.len(), 3);
+        let keys = keys(&sent[1..]);
+        assert!(keys[0].is_some());
+        assert_eq!(
+            keys[0], keys[1],
+            "the retry carried the first attempt's key"
+        );
+    }
+
+    /// A create whose hook replaced the minted key, refused `idempotency_unsupported`: it is
+    /// sent once, not resent without a key, and its error names the key it carried.
+    #[tokio::test]
+    async fn a_create_whose_key_configure_replaced_is_not_resent_on_a_refusal() {
+        let script = Script::new(vec![
+            (
+                400,
+                vec![],
+                r#"{"error": "no keys here", "code": "idempotency_unsupported"}"#,
+            ),
+            (201, vec![], "{}"),
+        ]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        let options = RequestOptions::new().configure(|request| {
+            request
+                .headers_mut()
+                .insert(IDEMPOTENCY_KEY, HeaderValue::from_static("\"mine\""));
+        });
+        let error = create_todo(&account.with_request_options(options))
+            .await
+            .unwrap_err();
+        assert_eq!(error.http_status(), Some(400));
+        assert_eq!(error.idempotency_key(), Some("\"mine\""));
+        assert_eq!(script.sent().len(), 1);
+    }
+
+    /// A keyed create whose hook removed its key, its answer lost while support is unknown:
+    /// it could not be resent as keyed, so no probe goes out.
+    #[tokio::test(start_paused = true)]
+    async fn a_create_whose_key_configure_removed_sends_no_probe() {
+        let script = Script::new(vec![(0, vec![], "")]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        let options = RequestOptions::new().configure(|request| {
+            request.headers_mut().remove(IDEMPOTENCY_KEY);
+        });
+        let error = create_todo(&account.with_request_options(options))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Network);
+        assert!(!error.is_retryable());
+        assert_eq!(error.idempotency_key(), None);
+        assert_eq!(script.sent().len(), 1);
+    }
+
+    /// An app executor that answers each request with the next scripted status, headers and
+    /// revalidation mark, and records what it was handed.
+    struct Marks {
+        answers: Mutex<VecDeque<(u16, Headers, bool)>>,
+        seen: Mutex<Vec<ExecutorRequest>>,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for Marks {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            self.seen.lock().unwrap().push(request);
+            let (status, headers, not_modified) = self.answers.lock().unwrap().pop_front().unwrap();
+            let mut map = HeaderMap::new();
+            for (name, value) in headers {
+                map.append(name, HeaderValue::from_static(value));
+            }
+            let response = ExecutorResponse::new(
+                crate::http::StatusCode::from_u16(status).unwrap(),
+                map,
+                "{}",
+            );
+            Ok(if not_modified {
+                response.with_not_modified()
+            } else {
+                response
+            })
+        }
+    }
+
+    /// SPEC §13 "Support, per origin": a cache-only read's answer came from a store, so it
+    /// neither advertises nor withdraws support; a store-resolved 304 (a GET's 2xx marked
+    /// `not_modified`) replays old headers, so it can advertise but never withdraw. The mark
+    /// is read only on a GET answered 2xx: on a create's 2xx it is ignored, and that 2xx
+    /// withdraws as any other does.
+    #[tokio::test]
+    async fn a_cache_only_answer_leaves_support_and_a_resolved_304_never_withdraws_it() {
+        let honoured: Headers = vec![("Idempotency-Key-Honored", "?1")];
+        let app = Arc::new(Marks {
+            answers: Mutex::new(
+                vec![
+                    // A cache-only answer advertising: support stays unknown.
+                    (200, honoured.clone(), false),
+                    (201, vec![], false),
+                    // Advertised by a live answer.
+                    (200, honoured.clone(), false),
+                    // A cache-only plain 200, then a GET's resolved 304: neither withdraws.
+                    (200, vec![], false),
+                    (200, vec![], true),
+                    (201, vec![], true),
+                    // A create's 2xx marked not_modified is no revalidation: it withdraws.
+                    (201, vec![], false),
+                ]
+                .into(),
+            ),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(app.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        let cache_only = account
+            .with_request_options(RequestOptions::new().header("Cache-Control", "only-if-cached"));
+        get(&cache_only, 1).await.unwrap();
+        create_todo(&account).await.unwrap();
+        get(&account, 1).await.unwrap();
+        get(&cache_only, 1).await.unwrap();
+        get(&account, 1).await.unwrap();
+        create_todo(&account).await.unwrap();
+        create_todo(&account).await.unwrap();
+        let seen = app.seen.lock().unwrap();
+        assert_eq!(seen.len(), 7);
+        assert!(
+            !seen[1].idempotent,
+            "a cache-only answer's advertisement is a store's, not the origin's"
+        );
+        assert!(
+            seen[5].idempotent,
+            "neither a cache-only 200 nor a resolved 304 withdrew support"
+        );
+        assert!(
+            !seen[6].idempotent,
+            "a create's 2xx withdrew it, its not_modified mark ignored"
+        );
+    }
 }
