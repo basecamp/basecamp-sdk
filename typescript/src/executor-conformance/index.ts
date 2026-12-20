@@ -872,10 +872,12 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
    * version, fresh for an hour: (1) a plain GET stores version 1; (2) a
    * network-only GET shows whether the executor sends validators; (3) a
    * cache-only GET whether it has a store; (4) a default-policy GET carrying
-   * `Fresh-After` must reach the server (with version 1's validator, for an
-   * executor that sends them), answered 200 with version 2, `Freshness: fresh`
-   * and a token, and come back as that 200, both headers included; (5) a cache-only GET must answer version 2 carrying neither
-   * header; (6) a GET carrying `Fresh-After` and `Cache-Control: no-cache`
+   * `Fresh-After` and `Cache-Control: no-cache`, as the SDK sends it, must
+   * reach the server whatever the policy in its options says (with version
+   * 1's validator, for an executor that sends them), answered 200 with
+   * version 2, `Freshness: fresh` and a token, and come back as that 200,
+   * both headers included; (5) a cache-only GET must answer version 2
+   * carrying neither header; (6) a GET carrying `Fresh-After` and `Cache-Control: no-cache`
    * must reach the server (with version 2's validator), and its answer, the
    * stored 200 for the bare 304, must carry neither. An executor with no store
    * passes by missing in (3) and (5).
@@ -927,13 +929,15 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     if (stores && third.fetched !== 1) throw new Failure(`step 3: the cache-only GET ${describeFas(third)}, not version 1`);
 
     const failures: string[] = [];
-    // (4) A default-policy GET carrying Fresh-After, its copy fresh for an hour.
+    // (4) A default-policy GET carrying Fresh-After and no-cache, as the SDK
+    // sends a read after a write, its copy fresh for an hour: a store keyed on
+    // the policy option alone would answer it from storage.
     version = 2;
     claim = true;
     const beforeFourth = reached().length;
     let fourth: FasAnswer;
     try {
-      fourth = await fasRead(executor, loopback, { "Fresh-After": FAS_SENT_TOKEN });
+      fourth = await fasRead(executor, loopback, { "Fresh-After": FAS_SENT_TOKEN, "Cache-Control": "no-cache" });
     } finally {
       claim = false;
     }
