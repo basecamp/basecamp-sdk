@@ -189,6 +189,20 @@ class WriteConsistencyTest < Minitest::Test
     assert_empty jar.tokens
   end
 
+  def test_the_jar_keeps_frozen_copies_of_its_tokens
+    jar = Basecamp::FreshAfterJar.new
+    given = +"v1.mine"
+    jar.absorb(given)
+    given << "!bad"
+    captured = +"v1.captured"
+    jar.capture(captured)
+    captured << "!bad"
+
+    assert_equal %w[v1.mine v1.captured], jar.tokens, "a String changed after absorb or capture changes no entry"
+    assert(jar.tokens.all?(&:frozen?), "a returned token cannot be changed in place")
+    assert_equal "v1.mine, v1.captured", jar.outgoing
+  end
+
   def test_absorb_refuses_a_value_outside_the_token_grammar
     jar = Basecamp::FreshAfterJar.new
     [ "", "a b", "v1.a, v1.b", "a;q=1", "x" * 513, nil, 42 ].each do |value|
@@ -559,6 +573,48 @@ class WriteConsistencyTest < Minitest::Test
     assert_predicate account.http.idempotency, :unknown?
   end
 
+  # A configure hook that drops or replaces the key: the create was not sent
+  # under the key the SDK holds, so a lost response is not resent (a resend
+  # without it, or under another, could create twice) and the error names
+  # the key the request carried.
+  def test_a_create_whose_configure_changed_its_key_is_not_resent_and_reports_the_key_sent
+    { "dropped" => ->(req) { req.headers.delete("Idempotency-Key") },
+      "replaced" => ->(req) { req.headers["Idempotency-Key"] = %("mine") } }.each do |label, hook|
+      WebMock.reset!
+      sent = []
+      stub_request(:post, todos_url).to_return do |request|
+        sent << request.headers["Idempotency-Key"]
+        raise Errno::ECONNRESET
+      end
+      account = honoured_client.for_account(ACCOUNT_ID)
+      options = Basecamp::RequestOptions.new(configure: hook)
+
+      error = assert_raises(Basecamp::NetworkError, label) do
+        account.todos.create(todolist_id: 9, content: "x", request_options: options)
+      end
+      expected = { "dropped" => nil, "replaced" => %("mine") }.fetch(label)
+      assert_equal [ expected ], sent, "#{label}: sent once, carrying what configure left"
+      assert_equal expected.inspect, error.idempotency_key.inspect, "#{label}: the key the request carried"
+      assert_not error.retryable?, label
+    end
+  end
+
+  def test_a_create_whose_configure_kept_its_key_is_resent_under_it
+    sent = []
+    stub_request(:post, todos_url).to_return do |request|
+      sent << request.headers["Idempotency-Key"]
+      raise Errno::ECONNRESET if sent.size == 1
+
+      { status: 201, body: TODO.to_json, headers: { "Content-Type" => "application/json" } }
+    end
+    options = Basecamp::RequestOptions.new(configure: ->(req) { req.headers["X-Mine"] = "1" })
+    honoured_client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x", request_options: options)
+
+    assert_equal 2, sent.size, "the control: a configure that leaves the key alone keeps the retry"
+    assert_match KEY_FORM, sent.first
+    assert_equal sent.first, sent.last
+  end
+
   def test_an_honoured_origin_retries_a_409_in_progress_and_not_a_plain_409
     account = honoured_client.for_account(ACCOUNT_ID)
     stub_replies(:post, todos_url, { status: 409, body: outcome_unknown_body("idempotency_in_progress"), headers: HONOURED },
@@ -746,6 +802,46 @@ class WriteConsistencyTest < Minitest::Test
     account.projects.get(project_id: 1)
 
     assert_equal :not_honoured, account.http.idempotency.state, "the control: a 2xx from the origin withdraws"
+  end
+
+  def test_an_app_executors_write_flagged_not_modified_still_withdraws_support
+    # not_modified counts on a GET answered 2xx only: on a create's 201 the
+    # flag is the executor's mistake, and the 2xx without the header withdraws.
+    flagged = Basecamp::ExecutorResponse.new(status: 201, headers: { "Content-Type" => "application/json" },
+      body: TODO.to_json, not_modified: true)
+    executor = ScriptedExecutor.new(executor_reply(headers: HONOURED), flagged)
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+    account.projects.get(project_id: 1)
+
+    assert_predicate account.http.idempotency, :honoured?
+    account.todos.create(todolist_id: 9, content: "x")
+
+    assert_equal :not_honoured, account.http.idempotency.state
+  end
+
+  # An app executor's answer it reports from another origin (a redirect it
+  # followed) is neither captured, read for support, nor judged fresh.
+  def test_an_app_executors_answer_from_another_origin_is_not_read_or_judged
+    claims = { "Fresh-After" => "v1.foreign", "Freshness" => "fresh" }
+    foreign = Basecamp::ExecutorResponse.new(status: 200, body: PROJECT.to_json,
+      url: "https://elsewhere.example/1/projects/1.json",
+      headers: { "Content-Type" => "application/json" }.merge(claims).merge(HONOURED))
+    account = Basecamp::Client.new(config: fast_config, executor: ScriptedExecutor.new(foreign)).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::NotConfirmedError) do
+      account.projects.get(project_id: 1, request_options: Basecamp::RequestOptions.new(freshness: :require))
+    end
+    assert_equal "unknown", error.freshness
+    assert_empty account.fresh_after.tokens
+    assert_predicate account.http.idempotency, :unknown?
+
+    here = Basecamp::ExecutorResponse.new(status: 200, body: PROJECT.to_json, url: project_url,
+      headers: { "Content-Type" => "application/json" }.merge(claims).merge(HONOURED))
+    control = Basecamp::Client.new(config: fast_config, executor: ScriptedExecutor.new(here)).for_account(ACCOUNT_ID)
+    control.projects.get(project_id: 1, request_options: Basecamp::RequestOptions.new(freshness: :require))
+
+    assert_equal %w[v1.foreign], control.fresh_after.tokens, "the control: the API origin's answer is read"
+    assert_predicate control.http.idempotency, :honoured?
   end
 
   def test_require_under_an_app_executor
