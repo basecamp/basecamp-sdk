@@ -1298,11 +1298,12 @@ def _fresh_after_store(base: str, state: _State) -> _Steps:  # noqa: C901 - six 
     _check(not stores or third == ("hit", "1"), f"step 3, a cache-only GET, {_described(third)}, not version 1")
 
     failures: list[str] = []
-    # (4) Default policy, carrying Fresh-After: to the origin, revalidating.
+    # (4) Default policy, carrying Fresh-After and Cache-Control: no-cache, as
+    # the SDK sends it (no policy in its options): to the origin, revalidating.
     state.fas_set(2, claims=True)
     before = len(state.sent(_FAS_PATH))
     bare = state.bare_count(_FAS_PATH)
-    answer, error = yield _fas_get(base, tokened)
+    answer, error = yield _fas_get(base, {**tokened, "Cache-Control": "no-cache"})
     state.fas_set(2, claims=False)
     sent = reached(before)
     if state.bare_count(_FAS_PATH) == bare:

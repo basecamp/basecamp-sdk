@@ -1755,7 +1755,9 @@ class _Storing:
     sends a GET carrying Fresh-After with no validators and stores nothing
     for it (bc3-ios's allowlisting store); `keeps_freshness_claims` stores
     whole headers and answers a 304 with them; `answers_fresh_after_from_store`
-    answers a default-policy GET carrying Fresh-After from a fresh entry.
+    keys on the policy in the call's options and ignores request headers, so
+    it answers a default-policy GET carrying Fresh-After and no-cache from a
+    fresh entry.
     A fourth, `strips_claims_from_answer`, also strips them from the live 2xx
     it returns, so the SDK can neither capture the token nor judge require.
     """
@@ -1789,7 +1791,12 @@ class _Storing:
         return self.answered.count(path)
 
     def _policy(self, request):
-        directives = ",".join(v for k, v in request.headers.items() if k.lower() == "cache-control").lower()
+        # The store keying on the policy option reads Cache-Control from the
+        # call's options alone, ignoring the request's own headers.
+        source = (
+            request.request_options.headers.items() if self.answers_fresh_after_from_store else request.headers.items()
+        )
+        directives = ",".join(v for k, v in source if k.lower() == "cache-control").lower()
         if "only-if-cached" in directives:
             return "cache_only"
         if "no-cache" in directives:
