@@ -1257,13 +1257,20 @@ module Basecamp
     # the read is never resent.
     def require_fresh!(call, response)
       if call&.require
-        freshness = call.capture ? response.headers["Freshness"] : nil
+        freshness = call.capture && on_api_origin?(response) ? response.headers["Freshness"] : nil
         unless freshness == "fresh"
           raise NotConfirmedError.new(freshness: freshness == "stale" ? freshness : "unknown",
             http_status: response.status)
         end
       end
       response
+    end
+
+    # Whether a response answered from the API origin: one reporting no final
+    # URL answered where it was sent, which begin_call already judged.
+    def on_api_origin?(response)
+      url = reply_url(response)
+      url.nil? || Security.same_origin?(url, @config.base_url)
     end
 
     # One call (one page of a walk) through the app's executor (SPEC §13
@@ -1330,8 +1337,11 @@ module Basecamp
 
       reply, error = call_executor(request, download: download)
       # Read before the reply is mapped, whatever its status (SPEC §13
-      # "Capture"); a reply that is no response has nothing to read.
-      if !error && reply.respond_to?(:headers) && reply.headers.is_a?(Hash) && reply.respond_to?(:status)
+      # "Capture"); a reply that is no response has nothing to read. An
+      # answer the executor reports from another origin (a redirect it
+      # followed) is neither captured nor read for support.
+      if !error && reply.respond_to?(:headers) && reply.headers.is_a?(Hash) && reply.respond_to?(:status) && \
+          reply.status.is_a?(Integer) && on_api_origin?(reply)
         settle(call, reply.headers, reply.status, revalidated: ExecutorResponse.not_modified?(reply))
       end
       response, error = executor_reply(reply, url, request, download: download) unless error

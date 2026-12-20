@@ -762,6 +762,31 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal :not_honoured, account.http.idempotency.state, "the control: a 2xx from the origin withdraws"
   end
 
+  # An app executor's answer it reports from another origin (a redirect it
+  # followed) is neither captured, read for support, nor judged fresh.
+  def test_an_app_executors_answer_from_another_origin_is_not_read_or_judged
+    claims = { "Fresh-After" => "v1.foreign", "Freshness" => "fresh" }
+    foreign = Basecamp::ExecutorResponse.new(status: 200, body: PROJECT.to_json,
+      url: "https://elsewhere.example/1/projects/1.json",
+      headers: { "Content-Type" => "application/json" }.merge(claims).merge(HONOURED))
+    account = Basecamp::Client.new(config: fast_config, executor: ScriptedExecutor.new(foreign)).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::NotConfirmedError) do
+      account.projects.get(project_id: 1, request_options: Basecamp::RequestOptions.new(freshness: :require))
+    end
+    assert_equal "unknown", error.freshness
+    assert_empty account.fresh_after.tokens
+    assert_predicate account.http.idempotency, :unknown?
+
+    here = Basecamp::ExecutorResponse.new(status: 200, body: PROJECT.to_json, url: project_url,
+      headers: { "Content-Type" => "application/json" }.merge(claims).merge(HONOURED))
+    control = Basecamp::Client.new(config: fast_config, executor: ScriptedExecutor.new(here)).for_account(ACCOUNT_ID)
+    control.projects.get(project_id: 1, request_options: Basecamp::RequestOptions.new(freshness: :require))
+
+    assert_equal %w[v1.foreign], control.fresh_after.tokens, "the control: the API origin's answer is read"
+    assert_predicate control.http.idempotency, :honoured?
+  end
+
   def test_require_under_an_app_executor
     # Lowercase, as a Net::HTTP-style executor hands names back.
     executor = ScriptedExecutor.new(executor_reply(headers: { "freshness" => "fresh" }), executor_reply)
