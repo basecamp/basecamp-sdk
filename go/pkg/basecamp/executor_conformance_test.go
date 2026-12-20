@@ -41,6 +41,7 @@ func TestExecutorConformance_DefaultExecutor(t *testing.T) {
 		executortest.CaseStreamingBody,
 		executortest.CaseCancellation,
 		executortest.CaseReadYourWrites,
+		executortest.CaseFreshAfterStore,
 		executortest.CaseLate304,
 		executortest.CaseErrorsPassThrough,
 	}
@@ -207,11 +208,31 @@ type etagCachingExecutor struct {
 	// late304Unconditional (wrong) stores a resolved 304's refresh even when
 	// a newer entry was stored since its request went out.
 	late304Unconditional bool
-	mu                   sync.Mutex
-	stored               map[string]stored200
-	sentINM              int
+	// stepsAsideForFreshAfter (wrong, bc3-ios's allowlist) sends a GET
+	// carrying Fresh-After past the store: no validators, nothing stored.
+	stepsAsideForFreshAfter bool
+	// keepsFreshnessClaims (wrong) stores a 200's headers whole, Freshness
+	// and Fresh-After included, and answers a 304 with them.
+	keepsFreshnessClaims bool
+	// stripsClaimsFromAnswer (wrong) hands back a 200 it stored without the
+	// Freshness and Fresh-After the server answered it with.
+	stripsClaimsFromAnswer bool
+	mu                     sync.Mutex
+	stored                 map[string]stored200
+	sentINM                int
 	// revalidated counts the 304s resolved to a stored 200, by path.
 	revalidated map[string]int
+}
+
+// freshnessClaims are the response headers that describe one exchange, which
+// a store never keeps (SPEC §13 "Reads that carry Fresh-After").
+var freshnessClaims = []string{"Freshness", "Fresh-After"}
+
+func withoutFreshnessClaims(h http.Header) http.Header {
+	for _, name := range freshnessClaims {
+		h.Del(name)
+	}
+	return h
 }
 
 type stored200 struct {
@@ -220,7 +241,7 @@ type stored200 struct {
 }
 
 func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
-	if req.Method != http.MethodGet {
+	if req.Method != http.MethodGet || x.stepsAsideForFreshAfter && req.Header.Get("Fresh-After") != "" {
 		return x.inner.Execute(ctx, req)
 	}
 	key := req.URL.String()
@@ -259,7 +280,14 @@ func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.Executo
 			x.stored[key] = entry
 		}
 		x.mu.Unlock()
-		return &http.Response{StatusCode: http.StatusOK, Header: entry.header.Clone(), Body: io.NopCloser(bytes.NewReader(entry.body))}, nil
+		// The 304's own Freshness and Fresh-After, never a stored one.
+		header := entry.header.Clone()
+		for _, name := range freshnessClaims {
+			if values := resp.Header.Values(name); len(values) > 0 {
+				header[name] = values
+			}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(bytes.NewReader(entry.body))}, nil
 	// Never a Freshness: stale answer (SPEC §13 "Read-Your-Writes Tokens").
 	case resp.StatusCode == http.StatusOK && resp.Header.Get("ETag") != "" && resp.Header.Get("Freshness") != "stale":
 		body, err := io.ReadAll(resp.Body)
@@ -271,8 +299,15 @@ func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.Executo
 		if x.stored == nil {
 			x.stored = map[string]stored200{}
 		}
-		x.stored[key] = stored200{resp.Header.Clone(), body}
+		kept := resp.Header.Clone()
+		if !x.keepsFreshnessClaims {
+			withoutFreshnessClaims(kept)
+		}
+		x.stored[key] = stored200{kept, body}
 		x.mu.Unlock()
+		if x.stripsClaimsFromAnswer {
+			withoutFreshnessClaims(resp.Header)
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	return resp, nil
@@ -476,6 +511,128 @@ func TestExecutorConformance_Late304(t *testing.T) {
 		if got := executor.statuses(late304Path); !slices.Equal(got, []int{200, 200, 200}) {
 			t.Fatalf("cache-only reads answered %v, want the store's 200 three times", got)
 		}
+	})
+}
+
+// fasPath is the URL the fresh-after-store case reads.
+const fasPath = "/fresh-after-store/plain.json"
+
+// freshAfterStoreCase runs every case against e and returns
+// fresh-after-store's result.
+func freshAfterStoreCase(t *testing.T, e basecamp.Executor) (executortest.CaseResult, executortest.Report) {
+	t.Helper()
+	report := executortest.Check(e)
+	c, ok := report.Case(executortest.CaseFreshAfterStore)
+	if !ok {
+		t.Fatalf("no fresh-after-store case:\n%s", report.String())
+	}
+	return c, report
+}
+
+// failsAlone fails t unless fresh-after-store failed with exactly want and
+// every other case came out as it does in baseline.
+func failsAlone(t *testing.T, c executortest.CaseResult, report, baseline executortest.Report, want []string) {
+	t.Helper()
+	if c.Passed || !slices.Equal(c.Failures, want) {
+		t.Fatalf("fresh-after-store failures %q, want %q:\n%s", c.Failures, want, report.String())
+	}
+	for _, other := range report.Cases {
+		if other.Name == executortest.CaseFreshAfterStore {
+			continue
+		}
+		if was, _ := baseline.Case(other.Name); was.Passed != other.Passed {
+			t.Fatalf("%s came out %v, %v for the conforming store:\n%s", other.Name, other.Passed, was.Passed, report.String())
+		}
+	}
+}
+
+func TestExecutorConformance_FreshAfterStore(t *testing.T) {
+	t.Run("a store that revalidates and stores a read carrying Fresh-After, keeping no claim, passes", func(t *testing.T) {
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true}
+		c, report := freshAfterStoreCase(t, store)
+		if !c.Passed || !report.Passed() {
+			t.Fatalf("failed:\n%s", report.String())
+		}
+		// Steps 2 and 6 were 304s the store resolved, so the case went
+		// through its validators both times.
+		if n := store.revalidated[fasPath]; n != 2 {
+			t.Fatalf("the store resolved %d 304s for %s, want 2", n, fasPath)
+		}
+	})
+
+	t.Run("a store that answers reads from storage but sends one carrying Fresh-After to the origin passes", func(t *testing.T) {
+		store := &storingExecutor{mode: keepsWhatTheOriginSent}
+		if c, report := freshAfterStoreCase(t, store); !c.Passed {
+			t.Fatalf("failed:\n%s", report.String())
+		}
+		// Steps 3 and 5, cacheOnly, from the store; nothing else.
+		if n := store.storeAnswers(fasPath); n != 2 {
+			t.Fatalf("the store answered %d reads of %s, want 2", n, fasPath)
+		}
+	})
+
+	t.Run("the default executor with its ETag cache passes, from its store", func(t *testing.T) {
+		origin := &notModifiedCounter{path: fasPath}
+		executor := &cacheOnlyRecorder{inner: basecamp.NewDefaultExecutor(&basecamp.Config{BaseURL: "https://3.basecampapi.com"},
+			&basecamp.StaticTokenProvider{Token: "conformance"},
+			basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond),
+			basecamp.WithCache(basecamp.NewCache(t.TempDir())), basecamp.WithTransport(origin))}
+		if c, report := freshAfterStoreCase(t, executor); !c.Passed {
+			t.Fatalf("failed:\n%s", report.String())
+		}
+		if n := origin.count(); n != 2 {
+			t.Fatalf("the origin sent %d 304s for %s, want 2 (steps 2 and 6)", n, fasPath)
+		}
+		if got := executor.statuses(fasPath); !slices.Equal(got, []int{200, 200}) {
+			t.Fatalf("cache-only reads answered %v, want the store's 200 in steps 3 and 5", got)
+		}
+	})
+
+	t.Run("an executor that stores nothing passes", func(t *testing.T) {
+		for name, e := range map[string]basecamp.Executor{"default": defaultExecutor(), "pass-through": passThroughExecutor{}} {
+			if c, report := freshAfterStoreCase(t, e); !c.Passed {
+				t.Fatalf("%s: failed:\n%s", name, report.String())
+			}
+		}
+	})
+
+	conforming := executortest.Check(&etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true})
+
+	t.Run("a store that steps aside for a read carrying Fresh-After fails", func(t *testing.T) {
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true, stepsAsideForFreshAfter: true}
+		c, report := freshAfterStoreCase(t, store)
+		failsAlone(t, c, report, conforming, []string{
+			`step 4: a read carrying Fresh-After reached the server with If-None-Match "", want "\"fresh-after-store-1\"": a store sends it the validators it sends for any read of the URL`,
+			"step 5: the cache-only read answered version 1, not version 2: the store skipped the read carrying Fresh-After, and still holds the body from before the write",
+			`step 6: a read carrying Fresh-After reached the server with If-None-Match "", want "\"fresh-after-store-2\"", the ETag of the 200 stored in step 4`,
+		})
+	})
+
+	t.Run("a store that keeps Freshness and Fresh-After and answers a 304 with them fails", func(t *testing.T) {
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true, keepsFreshnessClaims: true}
+		c, report := freshAfterStoreCase(t, store)
+		failsAlone(t, c, report, conforming, []string{
+			`step 5: the cache-only read answered carrying Freshness ["fresh"] and Fresh-After ["v1.conformance-fresh-after-store"]: a store never keeps either header, which describes one exchange`,
+			`step 6: the answer to a bare 304 carried Freshness ["fresh"] and Fresh-After ["v1.conformance-fresh-after-store"]: a 304 answered from the store carries the 304's own Freshness and Fresh-After, never the stored response's`,
+		})
+	})
+
+	t.Run("a store that strips Freshness and Fresh-After from the answer it returns fails", func(t *testing.T) {
+		store := &etagCachingExecutor{inner: defaultExecutor(), resolve: true, answersCacheOnly: true, stripsClaimsFromAnswer: true}
+		c, report := freshAfterStoreCase(t, store)
+		failsAlone(t, c, report, conforming, []string{
+			`step 4: the read carrying Fresh-After came back with Freshness [] and Fresh-After [], want "fresh" and "v1.conformance-fresh-after-store": the answer is the server's 200, both headers included, which the SDK captures and require reads`,
+		})
+	})
+
+	t.Run("a store that answers a default-policy read carrying Fresh-After from storage fails", func(t *testing.T) {
+		store := &storingExecutor{mode: keepsWhatTheOriginSent, answersFreshAfterFromStore: true}
+		c, report := freshAfterStoreCase(t, store)
+		failsAlone(t, c, report, executortest.Check(&storingExecutor{mode: keepsWhatTheOriginSent}), []string{
+			"step 4: a read carrying Fresh-After never reached the server (it answered 200 with version 1): a store never answers one, since its copy predates the write",
+			"step 4: the read carrying Fresh-After answered 200 with version 1, want the server's 200 with version 2",
+			"step 5: the cache-only read answered version 1, not version 2: the store skipped the read carrying Fresh-After, and still holds the body from before the write",
+		})
 	})
 }
 
@@ -886,13 +1043,18 @@ func (a storedAnswer) response() *http.Response {
 // storingExecutor is an app executor with a store of its own, keyed by URL,
 // over an HTTP client that follows no redirect. A GET under cacheOnly is
 // answered from the store or misses; under networkOnly it goes to the
-// origin; under default the store answers when it holds the URL. What it
-// stores is its mode's.
+// origin; under default the store answers when it holds the URL, unless the
+// GET carries Fresh-After. What it stores is its mode's, never a Freshness or
+// Fresh-After header.
 type storingExecutor struct {
-	mode     storeMode
-	mu       sync.Mutex
-	store    map[string]storedAnswer
-	answered map[string]int
+	mode storeMode
+	// answersFreshAfterFromStore (wrong) answers a default-policy GET
+	// carrying Fresh-After from the store, as any other; a conforming store
+	// sends it to the origin as networkOnly.
+	answersFreshAfterFromStore bool
+	mu                         sync.Mutex
+	store                      map[string]storedAnswer
+	answered                   map[string]int
 }
 
 var followsNothing = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -905,6 +1067,11 @@ func (x *storingExecutor) storeAnswers(path string) int {
 
 func (x *storingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
 	policy := req.RequestOptions.CachePolicy
+	if req.Header.Get("Fresh-After") != "" && !x.answersFreshAfterFromStore {
+		// SPEC §13 "Reads that carry Fresh-After": networkOnly, whatever its
+		// policy.
+		policy = basecamp.CachePolicyNetworkOnly
+	}
 	key := req.URL.String()
 	if req.Method == http.MethodGet && policy != basecamp.CachePolicyNetworkOnly {
 		x.mu.Lock()
@@ -938,6 +1105,9 @@ func (x *storingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorReq
 	}
 	answer := storedAnswer{resp.StatusCode, resp.Header.Clone(), body}
 	if req.Method == http.MethodGet {
+		// What it stores keeps no Freshness or Fresh-After; this read's
+		// answer does.
+		stored := storedAnswer{resp.StatusCode, withoutFreshnessClaims(resp.Header.Clone()), body}
 		kept := resp.StatusCode >= 200 && resp.StatusCode <= 399
 		x.mu.Lock()
 		if x.store == nil {
@@ -946,22 +1116,22 @@ func (x *storingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorReq
 		switch x.mode {
 		case keepsWhatTheOriginSent:
 			if kept {
-				x.store[key] = answer
+				x.store[key] = stored
 			}
 		case storesEveryStatus:
-			x.store[key] = answer
+			x.store[key] = stored
 		case dropsOnError:
 			if kept {
-				x.store[key] = answer
+				x.store[key] = stored
 			} else {
 				delete(x.store, key)
 			}
 		case keepsRedirectsAs200:
 			switch {
 			case resp.StatusCode >= 200 && resp.StatusCode <= 299:
-				x.store[key] = answer
+				x.store[key] = stored
 			case resp.StatusCode >= 300 && resp.StatusCode <= 399:
-				x.store[key] = storedAnswer{http.StatusOK, answer.header, answer.body}
+				x.store[key] = storedAnswer{http.StatusOK, stored.header, stored.body}
 			}
 		}
 		x.mu.Unlock()
