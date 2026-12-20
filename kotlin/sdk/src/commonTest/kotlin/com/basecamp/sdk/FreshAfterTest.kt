@@ -642,6 +642,20 @@ class IdempotencyKeyTest {
     }
 
     @Test
+    fun aCreateWhoseKeyConfigureReplacedSendsNoProbeWhenSupportIsUnknown() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            if (sent.size == 1) throw kotlinx.io.IOException("connection reset") else respond(projectJson, HttpStatusCode.OK, h(honoured))
+        }
+        val options = RequestOptions.Default.withConfigure { headers["Idempotency-Key"] = "\"theirs\"" }
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body, requestOptions = options) }
+        assertEquals(1, sent.size, "no probe: the create would not be resent under a key the SDK did not set")
+        assertEquals("\"theirs\"", e.idempotencyKey)
+        client.close()
+    }
+
+    @Test
     fun aCreateWhoseKeyConfigureReplacedNamesTheKeyItSentAndIsNeverResent() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         var n = 0
