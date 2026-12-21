@@ -2228,8 +2228,11 @@ function createRetryingFetch(
       return response;
     } catch (error) {
       // Unwrap the terminal marker so the original error's identity survives
-      // to the lifecycle middleware's onError (and to the caller).
-      if (error instanceof TerminalRetryError) throw error.reason;
+      // to the lifecycle middleware's onError (and to the caller). It ends an
+      // attempt before its send, so sentKey is still the key an earlier
+      // attempt sent, if one went out: the error carries that, and on
+      // attempt 1 none.
+      if (error instanceof TerminalRetryError) throw withIdempotencyKey(error.reason, sentKey);
       throw keyedTransportError(error, sentKey, requestOptions?.signal);
     }
   };

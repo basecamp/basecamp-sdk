@@ -206,7 +206,8 @@ describe("the support probe", () => {
 describe("a configure that touches the key", () => {
   // SPEC §13 "Idempotency Keys": the key is the SDK's, not configure's. A hook
   // that adds, removes or changes it is refused with usage before that request
-  // is sent; on a retry the call ends there, nothing more sent.
+  // is sent; on a retry the call ends there, nothing more sent. The refusal
+  // carries the key only once a request carrying it went out in the call.
   const honoured = (replies: Reply[]) => clientOver([{ status: 201, headers: HONOURED }, ...replies]);
   const refusedAsUsage = (error: unknown) => {
     expect(error).toBeInstanceOf(BasecampError);
@@ -220,6 +221,7 @@ describe("a configure that touches the key", () => {
     const error = await failure(create(client, { configure: (r) => { r.headers.delete("Idempotency-Key"); } }));
     refusedAsUsage(error);
     expect(paths(sent)).toEqual([CREATE]);
+    expect((error as BasecampError).idempotencyKey).toBeUndefined();
   });
 
   it("one that replaces it: usage, and no POST is sent", async () => {
@@ -261,6 +263,8 @@ describe("a configure that touches the key", () => {
     refusedAsUsage(error);
     expect(paths(sent)).toEqual([CREATE]);
     expect(sent[0]!.headers.has("Idempotency-Key")).toBe(true);
+    // The keyed attempt went out: the refusal carries the key it sent.
+    expect((error as BasecampError).idempotencyKey).toBe(sent[0]!.headers.get("Idempotency-Key"));
   });
 
   // A configure that keeps the key on attempt 1 and touches it on attempt 2.
@@ -282,6 +286,8 @@ describe("a configure that touches the key", () => {
       const error = await failure(create(client, { configure: onRetry(touch) }));
       refusedAsUsage(error);
       expect(paths(sent)).toEqual([CREATE, CREATE]);
+      // Attempt 1 went out: the refusal carries the key it sent.
+      expect((error as BasecampError).idempotencyKey).toBe(sent[1]!.headers.get("Idempotency-Key"));
     }, 10_000);
 
     // Attempt 1's lost answer sends the call's probe, which finds the origin
@@ -291,6 +297,7 @@ describe("a configure that touches the key", () => {
       const error = await failure(create(client, { configure: onRetry(touch) }));
       refusedAsUsage(error);
       expect(paths(sent)).toEqual([CREATE, "GET /999/my/profile.json"]);
+      expect((error as BasecampError).idempotencyKey).toBe(sent[0]!.headers.get("Idempotency-Key"));
     }, 10_000);
   }
 
