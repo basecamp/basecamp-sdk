@@ -1565,7 +1565,7 @@ setup:
 
 # Pinned tool versions — update these when bumping tools
 SMITHY_CLI_VERSION    := 1.68.0
-GOLANGCI_LINT_VERSION := v2.11.4
+GOLANGCI_LINT_VERSION := v2.16.0
 ACTIONLINT_VERSION    := v1.7.11
 
 # Install development tools and prerequisites
