@@ -337,7 +337,14 @@ class HttpClient:
         return not keyed.resent and self._consistency is not None and self._consistency.honoured()
 
     def _keyed_retryable(
-        self, keyed: KeyedCall, error: BasecampError, operation: str | None, url: str, *, can_resend: bool
+        self,
+        keyed: KeyedCall,
+        error: BasecampError,
+        operation: str | None,
+        url: str,
+        *,
+        can_resend: bool,
+        refresh_failed: bool = False,
     ) -> bool:
         """Whether a keyed create retries after ``error``, probing the origin first when that can decide it.
 
@@ -352,11 +359,14 @@ class HttpClient:
         operation declared single-shot all leave at none. The call's time is
         never spent here: a timeout is httpx's, per attempt, and a caller's
         cancellation (async) is a ``CancelledError`` that never reaches this
-        decision.
+        decision. A failure of the token provider's refresh after the create's
+        401 (``refresh_failed``) is no lost response of the create's and never
+        probes, whatever error it raised; it surfaces as raised.
         """
         consistency = self._consistency
         if (
             can_resend
+            and not refresh_failed
             and not keyed.resent
             and not keyed.probed
             and consistency is not None
@@ -507,7 +517,16 @@ class HttpClient:
 
             if error is not None:
                 retryable = (
-                    self._keyed_retryable(keyed, error, operation, url, can_resend=attempt < max_attempts)
+                    self._keyed_retryable(
+                        keyed,
+                        error,
+                        operation,
+                        url,
+                        can_resend=attempt < max_attempts,
+                        # The token endpoint failed, not the create: its
+                        # error is no lost response and never probes.
+                        refresh_failed=stale_auth is not None,
+                    )
                     if keyed is not None
                     else self._is_retryable_error(
                         error, operation, retry_on=retry_on, retry_in_progress=retry_in_progress

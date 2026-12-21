@@ -1206,3 +1206,54 @@ class TestAWriteIsNeverCacheOnly:
         c = AsyncClient(executor=AsyncRecording(reply(TODO_BODY, 201, HONOURED)), config=config())
         await c.for_account(999).todos.create(todolist_id=67890, content="a", request_options=CACHE_ONLY)
         assert c.http._consistency.support == "honoured"
+
+
+# -- a token refresh that fails is not a lost response --------------------------------
+
+# SPEC section 13 "Probe on ambiguity": only the create's own lost response
+# probes. A NetworkError from the token provider's refresh, after the create's
+# 401, says nothing about the create: no GetMyProfile goes out, and the
+# refresh's own error surfaces.
+REFRESH_DOWN = NetworkError("token endpoint unreachable")
+
+
+class _FailingRefreshProvider(StaticTokenProvider):
+    refreshable = True
+
+    def refresh(self) -> bool:
+        raise REFRESH_DOWN
+
+
+class _AsyncFailingRefreshProvider:
+    refreshable = True
+
+    async def access_token(self) -> str:
+        return "t"
+
+    async def refresh(self) -> bool:
+        raise REFRESH_DOWN
+
+
+class TestARefreshFailureDoesNotProbe:
+    @respx.mock
+    def test_a_refresh_network_error_after_a_creates_401_sends_no_probe(self):
+        c = Client(token_provider=_FailingRefreshProvider("t"), config=config())
+        create = respx.post(TODOS).mock(return_value=httpx.Response(401))
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(BasecampError) as raised:
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0
+        assert create.call_count == 1
+        assert raised.value is REFRESH_DOWN
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_a_refresh_network_error_after_a_creates_401_sends_no_probe(self):
+        c = AsyncClient(token_provider=_AsyncFailingRefreshProvider(), config=config())
+        create = respx.post(TODOS).mock(return_value=httpx.Response(401))
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(BasecampError) as raised:
+            await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 0
+        assert create.call_count == 1
+        assert raised.value is REFRESH_DOWN

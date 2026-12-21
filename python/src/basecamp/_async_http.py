@@ -331,12 +331,20 @@ class AsyncHttpClient:
         return not keyed.resent and self._consistency is not None and self._consistency.honoured()
 
     async def _keyed_retryable(
-        self, keyed: KeyedCall, error: BasecampError, operation: str | None, url: str, *, can_resend: bool
+        self,
+        keyed: KeyedCall,
+        error: BasecampError,
+        operation: str | None,
+        url: str,
+        *,
+        can_resend: bool,
+        refresh_failed: bool = False,
     ) -> bool:
         """Whether a keyed create retries after ``error``, probing first when that can decide it (see HttpClient)."""
         consistency = self._consistency
         if (
             can_resend
+            and not refresh_failed
             and not keyed.resent
             and not keyed.probed
             and consistency is not None
@@ -486,7 +494,16 @@ class AsyncHttpClient:
 
             if error is not None:
                 retryable = (
-                    await self._keyed_retryable(keyed, error, operation, url, can_resend=attempt < max_attempts)
+                    await self._keyed_retryable(
+                        keyed,
+                        error,
+                        operation,
+                        url,
+                        can_resend=attempt < max_attempts,
+                        # The token endpoint failed, not the create: its
+                        # error is no lost response and never probes.
+                        refresh_failed=stale_auth is not None,
+                    )
                     if keyed is not None
                     else self._is_retryable_error(
                         error, operation, retry_on=retry_on, retry_in_progress=retry_in_progress
