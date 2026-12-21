@@ -2,9 +2,12 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.Metadata
 import com.basecamp.sdk.http.BasecampHttpClient
+import com.basecamp.sdk.http.ExecutorResend
+import com.basecamp.sdk.http.KeyChangedOnResend
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
 
 /**
@@ -74,8 +77,7 @@ internal open class RetryingExecutor(
 
     override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
         val policy = policyOf(request)
-        val cacheOnly = carriesOnlyIfCached(request.headers) ||
-            request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly
+        val cacheOnly = isCacheOnly(request.requestOptions, request.headers)
         val maxAttempts = if (request.idempotent && !cacheOnly) policy.maxAttempts.coerceAtLeast(1) else 1
 
         // Each attempt is one send: a wrapped DefaultExecutor must not run its
@@ -87,17 +89,28 @@ internal open class RetryingExecutor(
         )
 
         var attempt = 1
+        // The previous attempt's outcome, which ends the call when a resend is
+        // refused before it is sent ([KeyChangedOnResend]).
+        var previous: Result<ExecutorResponse>? = null
         while (true) {
             val delayMs: Long = try {
-                val response = inner.execute(single)
+                // Past the first attempt, a DefaultExecutor beneath knows its
+                // request is a resend, and refuses one whose `configure` changed
+                // the Idempotency-Key the request carries (SPEC §13).
+                val response = if (attempt > 1) withContext(ExecutorResend.element) { inner.execute(single) } else inner.execute(single)
+                previous = Result.success(response)
                 if (attempt >= maxAttempts || response.status !in policy.retryOn) return response
                 parseRetryAfter(response.headers["Retry-After"])?.let { it.toLong() * 1000 }
                     ?: BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: KeyChangedOnResend) {
+                // Never sent: the previous attempt's outcome stands, as with no retry.
+                return checkNotNull(previous) { "a first attempt is never a resend" }.getOrThrow()
             } catch (e: ExecutorException) {
                 throw e
             } catch (e: Exception) {
+                previous = Result.failure(e)
                 // A cancellation stays one when an executor wraps it, as Swift's check does.
                 if (attempt >= maxAttempts || e.cause is CancellationException || !isRetryable(e)) throw e
                 BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)

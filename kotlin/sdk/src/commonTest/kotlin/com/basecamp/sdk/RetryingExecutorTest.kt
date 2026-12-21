@@ -268,4 +268,29 @@ class RetryingExecutorTest {
         }
         assertTrue(declares.retrying().supportsUploadProgress)
     }
+
+    @Test
+    fun aCacheMissOnlyConfigureMadeCacheOnlyIsNeverResent() = runTest {
+        // The request retrying() judges carries no only-if-cached: configure adds
+        // it beneath, so only the request as sent says the 504 is "nothing stored".
+        var sent = 0
+        val stack = DefaultExecutor {
+            accessToken("test-token")
+            timeout = kotlin.time.Duration.INFINITE
+            engine = MockEngine { request ->
+                sent++
+                assertEquals("only-if-cached", request.headers[HttpHeaders.CacheControl])
+                respond("", HttpStatusCode.GatewayTimeout)
+            }
+        }
+        val request = ExecutorRequest(
+            OperationInfo("Projects", "GetProject", "project", false),
+            HttpMethod.Get, "https://3.basecampapi.com/1/projects/1.json", Headers.Empty, null, true,
+            RequestOptions.Default.withConfigure { headers[HttpHeaders.CacheControl] = "only-if-cached" },
+            RetryPolicy(3, setOf(504), 1, RetryPolicy.Backoff.Constant),
+        )
+        assertFailsWith<ExecutorException.CacheMiss> { stack.retrying().execute(request) }
+        assertEquals(1, sent, "a cache miss is not resent")
+        stack.close()
+    }
 }

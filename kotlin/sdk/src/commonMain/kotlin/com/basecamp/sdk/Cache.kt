@@ -112,6 +112,17 @@ internal fun carriesOnlyIfCached(headers: Headers): Boolean =
         .any { it.substringBefore("=").trim().equals("only-if-cached", ignoreCase = true) }
 
 /**
+ * Whether a request is cache-only (SPEC.md §13 "Cache Policy and Reactive
+ * Reads"), judged as it was sent: its options' [CachePolicy.CacheOnly], or
+ * `Cache-Control: only-if-cached` on its [sent] headers, whatever put it
+ * there (the policy, the caller's header, a `configure` hook). Its answer
+ * came from a store: it captures no token, says nothing about key support and
+ * never confirms `require`. The one judgment every one of those reads.
+ */
+internal fun isCacheOnly(requestOptions: RequestOptions?, sent: Headers): Boolean =
+    requestOptions?.get(CachePolicy.Key) == CachePolicy.CacheOnly || carriesOnlyIfCached(sent)
+
+/**
  * Records, for one [BasecampClient.observe] or [BasecampClient.observePages]
  * network pass, whether every GET it made was a revalidation: under an app
  * executor, a 2xx with [ExecutorResponse.notModified] set (SPEC.md §13

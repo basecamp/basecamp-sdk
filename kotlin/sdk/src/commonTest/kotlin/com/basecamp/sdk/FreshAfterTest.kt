@@ -320,12 +320,23 @@ class FreshAfterTest {
     }
 
     @Test
-    fun requireJudgesAReadWhoseOnlyIfCachedComesFromConfigure() = runTest {
-        // What the SDK decided from the call's options stands: configure is the
-        // caller's escape hatch, and its Cache-Control is not the cacheOnly policy.
-        val client = client { respond(projectJson(), HttpStatusCode.OK, headers("Freshness" to "fresh")) }
+    fun aReadWhoseOnlyIfCachedComesFromConfigureIsCacheOnly() = runTest {
+        // Cache-only as the request was sent (SPEC §13): the stub stands in for
+        // a cache answering only-if-cached with a stored response, whose old
+        // headers confirm nothing and tell the client nothing.
+        val client = client { request ->
+            assertEquals("only-if-cached", request.headers[HttpHeaders.CacheControl])
+            respond(
+                projectJson(), HttpStatusCode.OK,
+                headers("Freshness" to "fresh", "Fresh-After" to "v1.stored", "Idempotency-Key-Honored" to "?1"),
+            )
+        }
+        client.freshAfter.absorb("v1.mine")
         val options = require.withConfigure { headers[HttpHeaders.CacheControl] = "only-if-cached" }
-        assertEquals(1L, client.forAccount("12345").projects.get(1, options).id)
+        val e = assertFailsWith<NotConfirmedException> { client.forAccount("12345").projects.get(1, options) }
+        assertEquals("unknown", e.freshness)
+        assertEquals(listOf("v1.mine"), client.freshAfter.tokens(), "the jar is unchanged")
+        assertTrue(client.forAccount("12345").httpClient.idempotency.unknown, "support is unchanged")
         client.close()
     }
 
@@ -674,6 +685,86 @@ class IdempotencyKeyTest {
         assertEquals("\"theirs\"", e.idempotencyKey, "the key actually sent")
         assertEquals(false, e.retryable)
         client.close()
+    }
+
+    /** A configure that keeps the SDK's key on its first call and does [second] on every later one. */
+    private fun keyOnlyOnFirst(second: io.ktor.client.request.HttpRequestBuilder.() -> Unit): RequestOptions {
+        var calls = 0
+        return RequestOptions.Default.withConfigure { if (++calls > 1) second() }
+    }
+
+    @Test
+    fun aRetryWhoseConfiguredKeyChangedIsNeverSent() = runTest {
+        val changes = listOf<Pair<String, io.ktor.client.request.HttpRequestBuilder.() -> Unit>>(
+            "replaced" to { headers["Idempotency-Key"] = "\"theirs\"" },
+            "removed" to { headers.remove("Idempotency-Key") },
+        )
+        for ((how, change) in changes) {
+            // Attempt 1's failure, on an honoured origin, would be retried: a 503 and a lost answer.
+            for (failure in listOf("503", "reset")) {
+                val posts = mutableListOf<HttpRequestData>()
+                val client = client { request ->
+                    if (request.method != HttpMethod.Post) return@client respond(projectJson, HttpStatusCode.OK, h(honoured))
+                    posts += request
+                    when {
+                        posts.size > 1 -> created()
+                        failure == "503" -> respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured))
+                        else -> throw kotlinx.io.IOException("connection reset")
+                    }
+                }
+                client.forAccount("1").projects.get(3)
+                val e = assertFailsWith<BasecampException> {
+                    client.forAccount("1").todos.create(2, body, requestOptions = keyOnlyOnFirst(change))
+                }
+                assertEquals(1, posts.size, "$how/$failure: the resend never reached the transport")
+                val sentKey = keyOf(posts[0])
+                assertTrue(v7Key.matches(sentKey!!), "$how/$failure: attempt 1 carried the SDK's key")
+                assertEquals(sentKey, e.idempotencyKey, "$how/$failure: attempt 1's error, with attempt 1's key")
+                if (failure == "503") {
+                    assertEquals(503, (e as BasecampException.Api).httpStatus, "$how: attempt 1's 503")
+                } else {
+                    assertTrue(e is BasecampException.Network, "$how: attempt 1's network error")
+                    assertEquals(false, e.retryable)
+                }
+                client.close()
+            }
+        }
+    }
+
+    @Test
+    fun theDefaultExecutorNeverSendsARetryWhoseConfiguredKeyChanged() = runTest {
+        // A hand-built keyed request, idempotent by its key, under the default
+        // executor's own loop and under retrying() around it.
+        for (wrapped in listOf(false, true)) {
+            val sent = mutableListOf<HttpRequestData>()
+            val stack = DefaultExecutor {
+                accessToken("test-token")
+                timeout = kotlin.time.Duration.INFINITE
+                engine = MockEngine { request ->
+                    sent += request
+                    if (sent.size == 1) respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured)) else created()
+                }
+            }
+            val request = ExecutorRequest(
+                OperationInfo(service = "Todos", operation = "CreateTodo", resourceType = "todo", isMutation = true),
+                HttpMethod.Post,
+                "https://3.basecampapi.com/1/buckets/1/todolists/2/todos.json",
+                Headers.build {
+                    append(HttpHeaders.Accept, "application/json")
+                    append("Idempotency-Key", "\"minted\"")
+                },
+                RequestBody.bytes("{}".encodeToByteArray(), "application/json"),
+                true,
+                keyOnlyOnFirst { headers.remove("Idempotency-Key") },
+                RetryPolicy(3, setOf(503), 1, RetryPolicy.Backoff.Constant),
+            )
+            val executor = if (wrapped) stack.retrying() else stack
+            val response = executor.execute(request)
+            assertEquals(503, response.status, "wrapped=$wrapped: attempt 1's answer")
+            assertEquals(1, sent.size, "wrapped=$wrapped: the keyless resend was never sent")
+            assertEquals("\"minted\"", keyOf(sent[0]))
+            stack.close()
+        }
     }
 
     @Test

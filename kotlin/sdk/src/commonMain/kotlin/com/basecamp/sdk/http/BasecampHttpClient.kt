@@ -263,12 +263,13 @@ internal class BasecampHttpClient(
             } else {
                 { response ->
                     observeResponse(
-                        response.request.headers, response.request.url.toString(), response.status.value, response.headers,
-                        cacheOnly = response.request.attributes.getOrNull(RequestOptions.Key)?.get(CachePolicy.Key) == CachePolicy.CacheOnly,
+                        response.request.url.toString(), response.status.value, response.headers,
+                        cacheOnly = isCacheOnly(response.request.attributes.getOrNull(RequestOptions.Key), response.request.headers),
                         supportOnly = probing,
                     )
                 }
             },
+            resend = attempt > 1 || currentCoroutineContext()[ExecutorResend] != null,
         )
 
         // Retry eligibility (SPEC §7 Gates 1+2), shared by the HTTP-status and
@@ -303,6 +304,15 @@ internal class BasecampHttpClient(
             AttemptOutcome.Completed(withContext(wire) { send() })
         } catch (e: CancellationException) {
             // A cancelled attempt still ends: start and end pair once per attempt.
+            hooks.safeOnRequestEnd(info, RequestResult(
+                statusCode = 0,
+                duration = (currentTimeMillis() - startTime).millisToDuration(),
+                error = e,
+            ))
+            throw e
+        } catch (e: KeyChangedOnResend) {
+            // Never sent: the frame that scheduled this resend ends the call
+            // with its own outcome. Start and end still pair.
             hooks.safeOnRequestEnd(info, RequestResult(
                 statusCode = 0,
                 duration = (currentTimeMillis() - startTime).millisToDuration(),
@@ -373,7 +383,12 @@ internal class BasecampHttpClient(
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt, backoff)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
                     kotlinx.coroutines.delay(delayMs)
-                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+                    try {
+                        return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+                    } catch (_: KeyChangedOnResend) {
+                        // The resend's configured key changed, so it was never
+                        // sent: this attempt's error stands, as with no retry.
+                    }
                 }
                 // A create's lost answer carries the key it sent, and is not
                 // retryable: resent blind, it can create twice (SPEC §13). The
@@ -439,7 +454,11 @@ internal class BasecampHttpClient(
             ), delayMs)
 
             kotlinx.coroutines.delay(delayMs)
-            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+            try {
+                return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+            } catch (_: KeyChangedOnResend) {
+                // Never sent (its configured key changed): this attempt's answer stands.
+            }
         }
 
         return response
@@ -752,9 +771,8 @@ internal class BasecampHttpClient(
         // response's headers: it withdraws no key support. The flag counts as
         // above, so a write's 2xx withdraws support whatever the executor set.
         observeResponse(
-            request.headers,
             response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.status, response.headers,
-            cacheOnly = request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly,
+            cacheOnly = isCacheOnly(request.requestOptions, request.headers),
             revalidated = revalidated,
         )
         recorder?.record(revalidated)
@@ -919,6 +937,16 @@ internal class BasecampHttpClient(
         }
 
     private suspend fun answerOf(request: ExecutorRequest, response: HttpResponse): ExecutorResponse {
+        // A 504 answering an only-if-cached that configure alone added is
+        // "nothing stored" (SPEC §13), but a wrapper above judges [request],
+        // which never carried the directive, and would resend it: surfaced as
+        // the cache miss, which nothing resends. A request that carried the
+        // directive already gets its 504, as every wrapper expects.
+        if (response.status.value == 504 && carriesOnlyIfCached(response.request.headers) &&
+            !carriesOnlyIfCached(request.headers)
+        ) {
+            throw ExecutorException.CacheMiss()
+        }
         val finalUrl = response.request.url.toString()
         return ExecutorResponse(
             status = response.status.value,
@@ -1067,7 +1095,8 @@ internal class BasecampHttpClient(
      * [intended], the Idempotency-Key the SDK set (minted, or the caller's own
      * header), exactly once, the attempt is told (its [WireObservation]: no
      * retry, and errors name the key actually sent), and so is the error its
-     * answer maps to. A request the SDK set no key on is left alone.
+     * answer maps to; on a resend, the attempt is not sent at all. A request
+     * the SDK set no key on is left alone.
      */
     private suspend fun noteSentKey(builder: HttpRequestBuilder, intended: String?) {
         if (intended == null) return
@@ -1075,6 +1104,11 @@ internal class BasecampHttpClient(
         if (carried.size == 1 && carried[0] == intended) return
         val sent = carried.singleOrNull()
         currentCoroutineContext()[WireObservation]?.let {
+            // A resend goes only after an attempt that carried [intended]: one
+            // carrying anything else is not the request that was judged safe
+            // to resend, and would create twice. Stopped here, before the
+            // transport (SPEC §13 "Idempotency Keys").
+            if (it.resend) throw KeyChangedOnResend()
             it.keyAltered = true
             it.alteredKey = sent
         }
@@ -1214,10 +1248,10 @@ internal class BasecampHttpClient(
      * Reads what a response tells the client (SPEC §13), before anything maps
      * it, whatever its status: what it says about its origin's `Idempotency-Key`
      * support, and its `Fresh-After` token. Only support from the probe ([supportOnly]). Nothing from a cache-only read
-     * (its answer came from a store) or from a response off the API origin.
+     * ([cacheOnly], as [isCacheOnly] judges the request as sent: its answer
+     * came from a store) or from a response off the API origin.
      */
     internal fun observeResponse(
-        sent: Headers,
         responseUrl: String,
         status: Int,
         received: Headers,
@@ -1230,7 +1264,7 @@ internal class BasecampHttpClient(
         // the origin tokens are sent to. No localhost carve-out: a second
         // loopback port is another origin.
         val origin = isSameOrigin(responseUrl, config.baseUrl)
-        if (origin && !cacheOnly && !carriesOnlyIfCached(sent)) {
+        if (origin && !cacheOnly) {
             idempotency.observe(status, received, revalidated)
             if (supportOnly) return
             FreshAfterJar.tokenOf(received)?.let { freshAfter.capture(it) }
@@ -1263,11 +1297,10 @@ internal class BasecampHttpClient(
         ) {
             // A cache-only read, or an answer from off the API origin (a read
             // redirected elsewhere; materialize requests an executor's answered
-            // URL), is unknown whatever it says (SPEC §13). Cache-only is the
-            // policy or the caller's own `Cache-Control: only-if-cached`, as the
-            // call's options say: a store's answer to it confirms nothing.
-            val freshness = if (requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly ||
-                callerAsksOnlyIfCached(requestOptions) ||
+            // URL), is unknown whatever it says (SPEC §13). Cache-only as the
+            // request was sent, after configure: a store's answer to it
+            // confirms nothing, whatever asked for it.
+            val freshness = if (isCacheOnly(requestOptions, response.request.headers) ||
                 !isSameOrigin(response.request.url.toString(), config.baseUrl)
             ) {
                 null
@@ -1277,17 +1310,6 @@ internal class BasecampHttpClient(
             if (freshness != "fresh") throw NotConfirmedException(freshness ?: "unknown", response.status.value)
         }
     }
-
-    /**
-     * Whether the caller's own headers in [requestOptions] carry
-     * `Cache-Control: only-if-cached`. Read from the options, not the sent
-     * request, so a directive a `configure` hook sets is the hook's business,
-     * as it is on every stack.
-     */
-    private fun callerAsksOnlyIfCached(requestOptions: RequestOptions): Boolean =
-        requestOptions.headers.any { (name, value) ->
-            name.equals(HttpHeaders.CacheControl, ignoreCase = true) && carriesOnlyIfCached(headersOf(name, value))
-        }
 
     /**
      * Attach-point backstop: refuse to attach credentials to a foreign origin.
@@ -1529,6 +1551,13 @@ private sealed interface AttemptOutcome {
  */
 internal class WireObservation(
     val observe: ((HttpResponse) -> Unit)?,
+    /**
+     * Whether the attempt resends a request already sent once: a retry of this
+     * loop, or a [RetryingExecutor][com.basecamp.sdk.retrying] attempt past the
+     * first ([ExecutorResend]). A resend whose configured key is not the one
+     * the SDK set is never sent ([KeyChangedOnResend]).
+     */
+    val resend: Boolean = false,
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     var observed: Boolean = false
 
@@ -1542,6 +1571,32 @@ internal class WireObservation(
     var alteredKey: String? = null
 
     companion object Key : kotlin.coroutines.CoroutineContext.Key<WireObservation>
+}
+
+/**
+ * Marks a [RetryingExecutor][com.basecamp.sdk.retrying] attempt past the first:
+ * the request it hands the executor was already sent once, so a [DefaultExecutor][com.basecamp.sdk.DefaultExecutor]
+ * beneath it treats its first attempt as a resend ([WireObservation.resend]).
+ */
+internal class ExecutorResend private constructor() : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    // The key is its own object: an object passing itself to its supertype's
+    // constructor hands it null, before it is initialized.
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ExecutorResend> {
+        val element = ExecutorResend()
+    }
+}
+
+/**
+ * A resend whose `configure` hook changed or removed the Idempotency-Key the
+ * SDK set (SPEC §13 "Idempotency Keys"): raised after `configure`, before the
+ * transport, so the resend is never sent. The loop that scheduled the resend
+ * catches it and ends the call with its own attempt's outcome, as it would
+ * have surfaced with no retry. Never reaches the caller.
+ */
+internal class KeyChangedOnResend : Exception(
+    "A configure hook changed the Idempotency-Key on a resend; the resend was not sent",
+) {
+    override fun fillInStackTrace(): Throwable = this
 }
 
 /**
