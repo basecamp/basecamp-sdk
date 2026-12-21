@@ -45,6 +45,11 @@ PROJECT_BODY = {
     "app_url": "https://3.basecamp.com/999/projects/12345",
 }
 
+# SPEC section 13 "Attach": a read whose caller headers carry only-if-cached is
+# cache-only, so it carries no Fresh-After. Name and directive in odd case, the
+# directive not first, as the SDK parses it everywhere else.
+CALLER_CACHE_ONLY = RequestOptions(headers={"cache-control": "max-age=0, Only-If-Cached"})
+
 
 def config() -> Config:
     return Config(base_url=BASE, base_delay=0.001, max_jitter=0.0)
@@ -357,6 +362,18 @@ class TestDefaultExecutorUnderAClient:
         assert reads.calls.last.request.headers.get_list("fresh-after") == ["v1.tok"]
         assert reads.calls.last.request.headers.get_list("cache-control") == ["no-cache"]
 
+    @respx.mock
+    def test_a_callers_only_if_cached_carries_no_fresh_after(self):
+        c = Client(executor=DefaultExecutor(access_token="t", config=config()), config=config())
+        respx.put(PROJECT).mock(return_value=ok(headers={"Fresh-After": "v1.tok"}))
+        reads = respx.get(PROJECT).mock(return_value=ok())
+        projects = c.for_account(999).projects
+        projects.update(project_id=12345, name="x")
+        projects.get(project_id=12345, request_options=CALLER_CACHE_ONLY)
+        sent = reads.calls.last.request.headers
+        assert "fresh-after" not in sent
+        assert sent.get_list("cache-control") == ["max-age=0, Only-If-Cached"]
+
 
 # -- an app executor --------------------------------------------------------------
 
@@ -428,6 +445,18 @@ class TestAppExecutor:
         projects.get(project_id=12345)
         assert c.fresh_after.tokens() == ["v1.x"]
 
+    def test_a_callers_only_if_cached_carries_no_fresh_after(self):
+        def answer(request):
+            return reply(PROJECT_BODY, headers={"Fresh-After": "v1.x"} if request.method == "PUT" else None)
+
+        ex = Recording(answer)
+        projects = Client(executor=ex, config=config()).for_account(999).projects
+        projects.update(project_id=12345, name="x")
+        projects.get(project_id=12345, request_options=CALLER_CACHE_ONLY)
+        get = _headers(ex.requests[-1])
+        assert "fresh-after" not in get
+        assert get["cache-control"] == ["max-age=0, Only-If-Cached"]
+
 
 # -- async ------------------------------------------------------------------------
 
@@ -489,6 +518,30 @@ class TestAsync:
         await projects.get(project_id=12345)
         assert reads.calls.last.request.headers.get_list("fresh-after") == ["v1.tok"]
 
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_callers_only_if_cached_carries_no_fresh_after(self):
+        c = AsyncClient(access_token="t", config=config())
+        respx.put(PROJECT).mock(return_value=ok(headers={"Fresh-After": "v1.tok"}))
+        reads = respx.get(PROJECT).mock(return_value=ok())
+        projects = c.for_account(999).projects
+        await projects.update(project_id=12345, name="x")
+        await projects.get(project_id=12345, request_options=CALLER_CACHE_ONLY)
+        sent = reads.calls.last.request.headers
+        assert "fresh-after" not in sent
+        assert sent.get_list("cache-control") == ["max-age=0, Only-If-Cached"]
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_callers_only_if_cached_carries_no_fresh_after_through_the_async_default_executor(self):
+        c = AsyncClient(executor=AsyncDefaultExecutor(access_token="t", config=config()), config=config())
+        respx.put(PROJECT).mock(return_value=ok(headers={"Fresh-After": "v1.tok"}))
+        reads = respx.get(PROJECT).mock(return_value=ok())
+        projects = c.for_account(999).projects
+        await projects.update(project_id=12345, name="x")
+        await projects.get(project_id=12345, request_options=CALLER_CACHE_ONLY)
+        assert "fresh-after" not in reads.calls.last.request.headers
+
 
 class AsyncRecording(Recording):
     async def execute(self, request: ExecutorRequest) -> ExecutorResponse:  # type: ignore[override]
@@ -532,6 +585,17 @@ class TestAsyncTwins:
         assert "fresh-after" not in put
         assert get["fresh-after"] == ["v1.x"]
         assert get["cache-control"] == ["no-cache"]
+
+    @pytest.mark.asyncio
+    async def test_a_callers_only_if_cached_carries_no_fresh_after_through_an_app_executor(self):
+        def answer(request):
+            return reply(PROJECT_BODY, headers={"Fresh-After": "v1.x"} if request.method == "PUT" else None)
+
+        ex = AsyncRecording(answer)
+        projects = AsyncClient(executor=ex, config=config()).for_account(999).projects
+        await projects.update(project_id=12345, name="x")
+        await projects.get(project_id=12345, request_options=CALLER_CACHE_ONLY)
+        assert "fresh-after" not in _headers(ex.requests[-1])
 
 
 FOREIGN = "https://storage.example.net"

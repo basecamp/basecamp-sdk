@@ -488,6 +488,19 @@ class TestProbe:
         assert probe.call_count == 1 and create.call_count == 1
 
     @respx.mock
+    def test_a_401_on_the_probe_is_not_replayed_after_a_refresh(self):
+        # SPEC section 13 "Probe on ambiguity": one GetMyProfile, never a second
+        # after a token refresh; its 401 is discarded and the create's failure surfaces.
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config())
+        create = respx.post(TODOS).mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(401))
+        with pytest.raises(NetworkError) as raised:
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 1 and provider.refreshes == 0
+        assert create.call_count == 1 and raised.value.idempotency_key == keys(create)[0]
+
+    @respx.mock
     def test_a_probe_that_advertises_retries_the_create_under_the_same_key(self):
         # Retried under its declared block from then on: a later 503 too.
         c = client()
@@ -1039,6 +1052,18 @@ class TestAsync:
         assert "fresh-after" not in probe.calls.last.request.headers
         assert c.fresh_after.tokens() == ["v1.live"]
         assert create.call_count == 2 and len(set(keys(create))) == 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_401_on_the_probe_is_not_replayed_after_a_refresh(self):
+        provider = _AsyncRefreshableProvider()
+        c = AsyncClient(token_provider=provider, config=config())
+        create = respx.post(TODOS).mock(side_effect=lost())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(401))
+        with pytest.raises(NetworkError) as raised:
+            await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert probe.call_count == 1 and provider.refreshes == 0
+        assert create.call_count == 1 and raised.value.idempotency_key == keys(create)[0]
 
     @pytest.mark.asyncio
     @respx.mock
