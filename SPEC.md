@@ -2623,8 +2623,8 @@ whatever its HTTP stack would do with the name: a stack that refuses one mid-sen
 fails as a network error the retry loop would retry, one that drops it silently
 leaves the caller believing it was sent, and one that sends it lets a caller reframe
 the body or route the request, and its `Authorization`, to another virtual host.
-`configure` can still set any of them (it can change anything but the origin and method); what
-the stack then does is the caller's to own.
+`configure` can still set any of them (it can change anything but the origin, the method and
+the `Idempotency-Key`); what the stack then does is the caller's to own.
 
 `If-None-Match` and
 `If-Modified-Since` are not owned: a caller that sends either is doing its own
@@ -2640,12 +2640,13 @@ transport. `configure` runs on every attempt and every page, after the SDK's las
 on the request, so it can change anything, owned headers included. That is the escape
 hatch the refusal above is not: it is code the caller wrote against the native request,
 not a value that could arrive from anywhere, and the SDK does not second-guess it. Its
-limits are the origin and the method. The request already carries the caller's
+limits are the origin, the method and the `Idempotency-Key`. The request already carries the caller's
 credentials, so a `configure` that changes the request's scheme, host or port is refused
 with `usage` and the request is not sent. Retry eligibility (§7) and the cache (§17)
 were decided for the method the SDK built, so a `configure` that changes it is refused
 the same way: a GET's retry budget applied to a write would repeat the write whenever a
-response was lost. (Go has no `configure`; its `RoundTripper` is the caller's own
+response was lost. The `Idempotency-Key` is the SDK's as the method is (§13 "Idempotency
+Keys"): a `configure` that adds, removes or changes it is refused the same way. (Go has no `configure`; its `RoundTripper` is the caller's own
 transport.)
 
 **Never across an origin.** Caller headers and `configure` apply only to requests to the
@@ -3596,13 +3597,15 @@ SDK reads the error body's `code`:
 The keyless resend is a new request, not a retry: it is never retried itself. Under an app
 executor the SDK hands the executor that second request.
 
-A `configure` hook (§13 "Per-Call Request Options") runs after the key is set, so it can
-drop or replace it. The key that counts is the one the request carried after `configure`:
-a create whose hook dropped or replaced the SDK's key is sent once, neither probed for nor
-resent, and its error carries the key it actually sent, or none; a hook that changes the key
-only on a retry ends the call there, with the previous attempt's error: the SDK reads the key
-from the request `configure` prepared, before the transport, so the changed retry is never sent.
-Likewise a read is cache-only (§13 "Cache Policy and Reactive Reads") by the request as
+**The key is the SDK's, not `configure`'s.** A `configure` hook (§13 "Per-Call Request
+Options") runs after the key is set, on every attempt, and it may not touch it: a hook that
+adds an `Idempotency-Key` the request did not carry, removes the one it carried, or changes
+its value is refused with `usage` before that request is sent, as a hook that moves the
+origin or changes the method is. On a retry, that ends the call with the `usage` error and
+nothing more is sent: no probe, no further attempt. So every attempt the SDK sends carries
+the key it set, and the retry, probe and resend rules above never have to ask which key an
+attempt actually sent. A caller who wants their own key passes it as a caller header (above),
+which every attempt then carries. Likewise a read is cache-only (§13 "Cache Policy and Reactive Reads") by the request as
 `configure` left it: a hook that adds `Cache-Control: only-if-cached` makes the answer capture
 no token, change no support and confirm no `require`. A client on an app executor
 refuses `configure`, so this arises only on the SDK's own stack.
