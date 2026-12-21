@@ -3602,7 +3602,9 @@ Options") runs after the key is set, on every attempt, and it may not touch it: 
 adds an `Idempotency-Key` the request did not carry, removes the one it carried, or changes
 its value is refused with `usage` before that request is sent, as a hook that moves the
 origin or changes the method is. On a retry, that ends the call with the `usage` error and
-nothing more is sent: no probe, no further attempt. So every attempt the SDK sends carries
+nothing more is sent: no further attempt. A probe (above) can already have gone out by then:
+it runs between a lost answer and the next attempt's `configure`, since it is what makes that
+attempt eligible, and it carries no key and creates nothing, so nothing follows the refusal. So every attempt the SDK sends carries
 the key it set, and the retry, probe and resend rules above never have to ask which key an
 attempt actually sent. A caller who wants their own key passes it as a caller header (above),
 which every attempt then carries. Likewise a read is cache-only (§13 "Cache Policy and Reactive Reads") by the request as
