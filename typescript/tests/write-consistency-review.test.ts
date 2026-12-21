@@ -183,6 +183,40 @@ describe("a configure that touches the key", () => {
     expect((error as BasecampError).idempotencyKey).toBe('"changed"');
   });
 
+  // A configure that keeps the key on attempt 1 and touches it on attempt 2.
+  const onRetry = (touch: (headers: Headers) => void) => {
+    let calls = 0;
+    return (r: Request) => { if (++calls > 1) touch(r.headers); };
+  };
+
+  for (const [name, touch] of [
+    ["changes", (h: Headers) => h.set("Idempotency-Key", '"changed"')],
+    ["removes", (h: Headers) => h.delete("Idempotency-Key")],
+  ] as const) {
+    it(`one that ${name} it only on the retry: the retry is never sent, and attempt 1's lost answer surfaces with its key`, async () => {
+      const { client, sent } = honoured(["network", { status: 201 }]);
+      await create(client);
+      const error = await failure(create(client, { configure: onRetry(touch) }));
+      expect(paths(sent).filter((p) => p === CREATE)).toHaveLength(2);
+      expect((error as BasecampError).code).toBe("network");
+      expect((error as BasecampError).retryable).toBe(false);
+      expect((error as BasecampError).idempotencyKey).toBe(sent[1]!.headers.get("Idempotency-Key"));
+    }, 10_000);
+
+    it(`one that ${name} it only on the retry: attempt 1's 503 surfaces, its body and key kept`, async () => {
+      const { client, sent } = honoured([
+        { status: 503, headers: { ...HONOURED, "Retry-After": "1" }, body: { error: "later" } },
+        { status: 201 },
+      ]);
+      await create(client);
+      const error = await failure(create(client, { configure: onRetry(touch) }));
+      expect(paths(sent).filter((p) => p === CREATE)).toHaveLength(2);
+      expect((error as BasecampError).httpStatus).toBe(503);
+      expect((error as BasecampError).message).toContain("later");
+      expect((error as BasecampError).idempotencyKey).toBe(sent[1]!.headers.get("Idempotency-Key"));
+    }, 10_000);
+  }
+
   it("one that leaves it alone, or a caller's own key header, still retries", async () => {
     const { client, sent } = honoured([
       { status: 503, headers: { ...HONOURED, "Retry-After": "1" }, body: { error: "later" } },
@@ -215,6 +249,35 @@ describe("a caller's own only-if-cached", () => {
     expect(sent[1]!.headers.has("Fresh-After")).toBe(false);
     expect(client.freshAfter.tokens()).toEqual(["v1.write"]);
   });
+});
+
+describe("a configure's own only-if-cached", () => {
+  it("is cache-only: the store's answer is not captured, says nothing of key support, and require fails it", async () => {
+    // The create's 2xx without the header withdraws support; the read's answer,
+    // a store's under only-if-cached, carries a token, fresh and ?1.
+    const { client, sent } = clientOver(
+      [
+        { status: 201, headers: { "Fresh-After": "v1.write" } },
+        { headers: { "Fresh-After": "v1.stored", Freshness: "fresh", ...HONOURED }, body: { id: 1, name: "P" } },
+        "network",
+        { status: 201 },
+      ],
+    );
+    await create(client);
+    const error = await failure(client.projects.get(1, {
+      configure: (r) => { r.headers.set("Cache-Control", "only-if-cached"); },
+      values: { [FRESHNESS_MODE]: "require" },
+    }));
+    expect(sent[1]!.headers.get("Cache-Control")).toBe("only-if-cached");
+    expect(error).toBeInstanceOf(NotConfirmedError);
+    expect((error as NotConfirmedError).freshness).toBe("unknown");
+    expect(client.freshAfter.tokens()).toEqual(["v1.write"]);
+    // Support stays withdrawn: a lost create is neither resent nor probed for,
+    // where an honoured origin would have resent it.
+    const lost = await failure(create(client));
+    expect(paths(sent).slice(2)).toEqual([CREATE]);
+    expect((lost as BasecampError).code).toBe("network");
+  }, 10_000);
 });
 
 describe("the SDK's own network error on a keyed create, under an executor", () => {
@@ -276,6 +339,55 @@ describe("the default executor's lost create", () => {
     expect(error.code).toBe("network");
     expect(error.retryable).toBe(false);
     expect(error.idempotencyKey).toBe(server.sent[0]!.headers.get("Idempotency-Key"));
+  });
+
+  const keyedCreate = (configure: ((r: Request) => void) | undefined): ExecutorRequest => ({
+    operation: { service: "Todos", operation: "CreateTodo", resourceType: "todo", isMutation: true },
+    method: "POST",
+    url: `${BASE}/todolists/1/todos.json`,
+    headers: new Headers({ "Idempotency-Key": '"k1"', "Content-Type": "application/json" }),
+    body: null,
+    idempotent: true,
+    retryPolicy: { maxAttempts: 3, baseDelayMs: 1, backoff: "constant", retryOn: [503] },
+    requestOptions: configure ? { configure } : {},
+    signal: undefined,
+  });
+  const onRetry = (touch: (headers: Headers) => void) => {
+    let calls = 0;
+    return (r: Request) => { if (++calls > 1) touch(r.headers); };
+  };
+
+  for (const [name, touch] of [
+    ["changes", (h: Headers) => h.set("Idempotency-Key", '"changed"')],
+    ["removes", (h: Headers) => h.delete("Idempotency-Key")],
+  ] as const) {
+    it(`a configure that ${name} the key only on the retry: one POST, and attempt 1's lost answer with its key`, async () => {
+      const server = fakeServer(["network", { status: 201 }]);
+      const executor = defaultExecutor({ accessToken: "tok", fetch: server.fetch, baseUrl: BASE });
+      const error = (await failure(executor(keyedCreate(onRetry(touch))))) as BasecampError;
+      expect(server.sent).toHaveLength(1);
+      expect(error.code).toBe("network");
+      expect(error.retryable).toBe(false);
+      expect(error.idempotencyKey).toBe('"k1"');
+    });
+
+    it(`a configure that ${name} the key only on the retry: one POST, and attempt 1's 503`, async () => {
+      const server = fakeServer([{ status: 503, body: { error: "later" } }, { status: 201 }]);
+      const executor = defaultExecutor({ accessToken: "tok", fetch: server.fetch, baseUrl: BASE });
+      const response = (await executor(keyedCreate(onRetry(touch))));
+      expect(server.sent).toHaveLength(1);
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "later" });
+    });
+  }
+
+  it("a configure that removes the key on attempt 1: sent once, its error carrying no key", async () => {
+    const server = fakeServer(["network", { status: 201 }]);
+    const executor = defaultExecutor({ accessToken: "tok", fetch: server.fetch, baseUrl: BASE });
+    const error = (await failure(executor(keyedCreate((r) => { r.headers.delete("Idempotency-Key"); })))) as BasecampError;
+    expect(server.sent).toHaveLength(1);
+    expect(error.code).toBe("network");
+    expect(error.idempotencyKey).toBeUndefined();
   });
 
   it("a read's failure to send stays retryable, carrying no key", async () => {

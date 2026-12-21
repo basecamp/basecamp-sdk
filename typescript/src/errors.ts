@@ -129,6 +129,16 @@ export function noteCacheDirective(sent: Headers, response: Response): Response 
   return response;
 }
 
+/**
+ * Whether `response` answered a request that carried `only-if-cached` as it
+ * was sent, after the caller's headers and configure: on a read, an answer
+ * from a store and never the origin's (SPEC §13 "Cache Policy and Reactive
+ * Reads"), however the directive got there.
+ */
+export function answeredOnlyIfCached(response: Response): boolean {
+  return onlyIfCachedResponses.has(response);
+}
+
 /** A 504 answering an only-if-cached request: a cache miss, never retried. */
 export function isOnlyIfCachedMiss(response: Response): boolean {
   return response.status === 504 && onlyIfCachedResponses.has(response);
@@ -282,6 +292,31 @@ export function noteIdempotencyKey(response: Response, key: string | null | unde
 /** The key the request `response` answered sent as a keyed create, if it was one. */
 export function idempotencyKeyOf(response: Response): string | undefined {
   return keyedResponses.get(response);
+}
+
+/**
+ * A copy of `response` holding its body in memory, so the original's stream
+ * (and its connection) can be released while the copy waits to be returned:
+ * its status, headers, URL and the marks recorded against it at the send
+ * boundary go with it. A body that cannot be read is dropped.
+ */
+export async function retainResponse(response: Response): Promise<Response> {
+  let body: ArrayBuffer | null = null;
+  try {
+    body = response.body ? await response.arrayBuffer() : null;
+  } catch {
+    void response.body?.cancel().catch(() => {});
+  }
+  const copy = new Response(response.status === 204 || response.status === 304 ? null : body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+  if (response.url) Object.defineProperty(copy, "url", { value: response.url });
+  if (onlyIfCachedResponses.has(response)) onlyIfCachedResponses.add(copy);
+  const key = keyedResponses.get(response);
+  if (key !== undefined) keyedResponses.set(copy, key);
+  return copy;
 }
 
 /**
