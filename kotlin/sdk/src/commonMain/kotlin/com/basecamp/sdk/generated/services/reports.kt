@@ -209,6 +209,9 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
             resourceId = null,
         )
         val qs = buildQueryString(
+            "date" to options.date,
+            "project_ids[]" to options.projectIds,
+            "people_ids[]" to options.peopleIds,
             "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
@@ -258,6 +261,9 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
             resourceId = null,
         )
         val qs = buildQueryString(
+            "date" to options?.date,
+            "project_ids[]" to options?.projectIds,
+            "people_ids[]" to options?.peopleIds,
             "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, "/reports/progress.json", requestOptions, {
