@@ -369,7 +369,7 @@ class KeyedCall:
 
         A caller's key fails as any 400.
         """
-        if not self.minted or self.resent or error.http_status != 400 or key_altered(error):
+        if not self.minted or self.resent or error.http_status != 400:
             return False
         return response_code(error) == IDEMPOTENCY_UNSUPPORTED
 
@@ -442,68 +442,6 @@ def keyed_network_error(error: NetworkError, cause: BaseException, idempotency_k
     error.idempotency_key = idempotency_key
     error.retryable = False
     setattr(error, UNSENT_ATTR, isinstance(cause, _UNSENT))
-
-
-#: Set on a keyed create's error once it carries the key its request actually
-#: sent (None when ``configure`` removed it), so nothing above fills in the
-#: call's own key instead.
-KEY_REPORTED_ATTR = "_basecamp_key_reported"
-#: Set on a keyed create's error whose request went out without the call's key:
-#: ``configure`` removed or replaced it. Such a create is never retried or
-#: probed for: only the key the SDK chose for the call makes a resend safe.
-KEY_ALTERED_ATTR = "_basecamp_key_altered"
-
-
-def sent_key(request: httpx.Request, call_key: str | None) -> str | None:
-    """The ``Idempotency-Key`` a keyed create's request carries once ``configure`` ran.
-
-    ``call_key`` None: not a keyed create (or its keyless resend), nothing to report.
-    """
-    return request.headers.get("idempotency-key") if call_key is not None else None
-
-
-def report_sent_key(error: BasecampError, call_key: str | None, sent: str | None) -> None:
-    """A keyed create's error carries the key its request sent, not the call's (SPEC section 13).
-
-    A ``configure`` hook may remove or replace the header after the SDK set
-    it; the error then names what went out, and the create is not retried as
-    keyed, since a resend would not carry the key that makes it safe.
-    """
-    if call_key is None:
-        return
-    error.idempotency_key = sent
-    setattr(error, KEY_REPORTED_ATTR, True)
-    if sent != call_key:
-        setattr(error, KEY_ALTERED_ATTR, True)
-        error.retryable = False
-
-
-def key_altered(error: BasecampError) -> bool:
-    return bool(getattr(error, KEY_ALTERED_ATTR, False))
-
-
-class ResendKeyChanged(Exception):  # noqa: N818 - a signal inside the retry loop, never surfaced
-    """A resend whose ``configure`` hook changed the key the previous attempt sent: it is never sent.
-
-    Raised after ``configure`` and before the transport, and turned by the
-    retry loop into ``previous``, the error the call ends with (SPEC section 13).
-    """
-
-    def __init__(self, previous: BasecampError) -> None:
-        super().__init__("configure changed the Idempotency-Key on a resend")
-        self.previous = previous
-
-
-def check_resend_key(resend_of: BasecampError | None, before: str | None, request: httpx.Request) -> None:
-    """Refuses a resend whose ``Idempotency-Key`` changed under ``configure``.
-
-    ``before`` is the key the SDK put on this attempt (the one the previous
-    attempt sent, since a create whose key ``configure`` altered is never
-    resent); ``request`` is the attempt as configured. None: not a resend, or
-    no key to keep (the keyless resend of a refused minted key).
-    """
-    if resend_of is not None and before is not None and request.headers.get("idempotency-key") != before:
-        raise ResendKeyChanged(resend_of)
 
 
 def account_of(url: str, base_url: str) -> str | None:

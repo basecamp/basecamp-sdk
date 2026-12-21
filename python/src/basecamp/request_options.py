@@ -17,7 +17,9 @@ the replay after a 401 token refresh, every page a walk fetches.
   before any request is sent.
 - ``configure``: an optional callable receiving the native ``httpx.Request``
   just before it is sent, after the SDK's own header decisions (auth included),
-  on every attempt and every page. It may change anything.
+  on every attempt and every page. It may change anything but the origin, the
+  method and the ``Idempotency-Key``: a hook that changes any of them is
+  refused with a ``UsageError`` and that request is not sent.
 - ``freshness``: the read-your-writes mode the SDK reads (SPEC section 13
   "Read-Your-Writes Tokens"): ``"automatic"`` (the default), ``"require"`` (a
   read not confirmed fresh raises ``NotConfirmedError``) or ``"omit"`` (send no
@@ -260,7 +262,9 @@ def apply(request: httpx.Request, options: RequestOptions, *, set_headers: bool 
     Called after the SDK has built the request, owned headers included: the
     caller's headers are set (replacing a same-named header the SDK did not
     own), then ``configure`` runs, and the transport receives the request with
-    the options in its extensions.
+    the options in its extensions. A ``configure`` that moved the origin,
+    changed the method, or added, removed or changed the ``Idempotency-Key``
+    raises ``UsageError`` here, before the request is sent.
     """
     request.extensions[REQUEST_OPTIONS_EXTENSION] = options
     # set_headers=False: the request was built from an ExecutorRequest whose
@@ -272,6 +276,8 @@ def apply(request: httpx.Request, options: RequestOptions, *, set_headers: bool 
     if options.configure is not None:
         before = _origin(request.url)
         method = request.method
+        # httpx.Headers is case-insensitive; an absent key is a value too.
+        key = request.headers.get("idempotency-key")
         options.configure(request)
         # configure may change anything but where the request goes: the
         # origin checks, credentials and caller headers were all decided for
@@ -282,6 +288,11 @@ def apply(request: httpx.Request, options: RequestOptions, *, set_headers: bool 
         # GET's retries applied to a write would repeat it when a response is lost.
         if not isinstance(request.method, str) or request.method.upper() != method.upper():
             raise UsageError("request_options configure may not change the request's method")
+        # The Idempotency-Key is the SDK's as the method is (SPEC section 13
+        # "Idempotency Keys"): every attempt, replay, page and the keyless
+        # resend goes out with the key the SDK set, or none where it set none.
+        if request.headers.get("idempotency-key") != key:
+            raise UsageError("request_options configure may not add, remove or change the Idempotency-Key")
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}

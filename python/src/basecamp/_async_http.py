@@ -318,10 +318,9 @@ class AsyncHttpClient:
         try:
             return await self._request_with_retry(method, url, keyed=keyed, **kwargs)
         except BasecampError as e:
-            # An error its request reported carries the key that request
-            # sent (none, when configure removed it); any other, the call's.
-            reported = getattr(e, _consistency.KEY_REPORTED_ATTR, False)
-            if not reported and e.idempotency_key is None and keyed.sending is not None:
+            # An error its request mapped carries the key that request sent
+            # (configure cannot change it); any other, the call's.
+            if e.idempotency_key is None and keyed.sending is not None:
                 e.idempotency_key = keyed.sending
             raise
 
@@ -333,10 +332,6 @@ class AsyncHttpClient:
         self, keyed: KeyedCall, error: BasecampError, operation: str | None, url: str, *, can_resend: bool
     ) -> bool:
         """Whether a keyed create retries after ``error``, probing first when that can decide it (see HttpClient)."""
-        if _consistency.key_altered(error):
-            # configure removed or replaced the call's key: a resend would not
-            # carry the key that makes it safe, so nothing resends or probes.
-            return False
         consistency = self._consistency
         if (
             can_resend
@@ -397,9 +392,6 @@ class AsyncHttpClient:
         attempt = 0
         refreshed_once = False
         last_error: BasecampError | None = None
-        # The error the previous attempt ended with: the call's error if a
-        # resend is refused because configure changed its key.
-        previous: BasecampError | None = None
 
         while True:
             attempt += 1
@@ -413,7 +405,6 @@ class AsyncHttpClient:
             # escape the loop with budget still on the table.
             error: BasecampError | None = None
             stale_auth: AuthError | None = None
-            refused_resend: BasecampError | None = None
             try:
                 return await self._single_request(
                     method,
@@ -432,13 +423,7 @@ class AsyncHttpClient:
                     request_options=request_options,
                     operation=operation,
                     idempotency_key=keyed.sending if keyed is not None else None,
-                    resend_of=previous,
                 )
-            except _consistency.ResendKeyChanged as e:
-                # SPEC section 13: a resend whose configure hook changed the
-                # key was never sent; the call ends with the previous
-                # attempt's error, raised below, outside every handler.
-                refused_resend = e.previous
             except AuthError as e:
                 # SPEC §4: the refresh replay is a request on the wire, so it
                 # spends an attempt from THIS budget rather than an uncounted
@@ -450,13 +435,7 @@ class AsyncHttpClient:
                 # burned on an attempt the loop has no room to make. Await the
                 # refresh rather than truthy-testing the coroutine, which would
                 # pass the gate without ever rotating the token.
-                # A create whose key configure altered is sent once: no replay.
-                if (
-                    refreshed_once
-                    or e.http_status != 401
-                    or RequestBody._sends_once(content)
-                    or _consistency.key_altered(e)
-                ):
+                if refreshed_once or e.http_status != 401 or RequestBody._sends_once(content):
                     raise
                 if attempt >= max_attempts:
                     # A keyed create not retry-eligible is one request plus
@@ -474,11 +453,7 @@ class AsyncHttpClient:
                     raise
                 keyed.resent = True
                 max_attempts = attempt + 1
-                previous = e
                 continue
-
-            if refused_resend is not None:
-                raise refused_resend
 
             if stale_auth is not None:
                 # SPEC §4 tracks refresh with an "attempted" boolean, not a
@@ -504,7 +479,6 @@ class AsyncHttpClient:
                         raise stale_auth
                     # No backoff: the token is fresh, and the server never asked
                     # us to wait. The replay still costs the attempt counted above.
-                    previous = stale_auth
                     continue
 
             if error is not None:
@@ -518,7 +492,6 @@ class AsyncHttpClient:
                 if not retryable:
                     raise error
                 last_error = error
-                previous = error
                 if attempt >= max_attempts:
                     break
                 delay = self._calculate_delay(attempt, error.retry_after, policy)
@@ -556,7 +529,6 @@ class AsyncHttpClient:
         request_options: RequestOptions | None = None,
         operation: str | None = None,
         idempotency_key: str | None = None,
-        resend_of: BasecampError | None = None,
     ) -> httpx.Response:
         if not allow_cross_origin and not (
             _security.is_localhost(url) or _security.same_origin(url, self._config.base_url)
@@ -572,7 +544,6 @@ class AsyncHttpClient:
         start = time.monotonic()
 
         severed: NetworkError
-        sending = idempotency_key
         transport_cause: BaseException | None
         try:
             if prepared_headers is not None:
@@ -635,15 +606,10 @@ class AsyncHttpClient:
             # in request.extensions. None (the empty default) touches nothing.
             if request_options is not None:
                 _request_options.apply(request, request_options, set_headers=prepared_headers is None)
-            # A keyed create reports, and retries under, the key its request
-            # actually carries: configure may have removed or replaced it.
-            sending = _consistency.sent_key(request, idempotency_key)
             # SPEC section 13, judged once per attempt on the request as
-            # configured, before anything is sent: a resend whose key
-            # configure changed is never sent, and a request configure made
+            # configured, before anything is sent: a request configure made
             # cache-only is cache-only to every consumer below and to the
             # require check above (sent_cache_only of response.request).
-            _consistency.check_resend_key(resend_of, idempotency_key, request)
             cache_only = _consistency.sent_cache_only(request)
             response = await self._client.send(request)
             # SPEC section 13: read before anything is decoded or mapped, so a
@@ -665,8 +631,7 @@ class AsyncHttpClient:
             # mapped (SPEC section 13 "Redirect Handling", section 6), never
             # handed to a decoder as if it were the answer.
             if response.status_code >= 400 or (response.status_code >= 300 and not download):
-                error = self._handle_error(response, sending)
-                _consistency.report_sent_key(error, idempotency_key, sending)
+                error = self._handle_error(response, idempotency_key)
                 # DefaultExecutor.execute returns the final response for any
                 # status rather than raising; the loop's last word carries it.
                 error._basecamp_response = _security.detached_response(response)  # type: ignore[attr-defined]
@@ -720,20 +685,13 @@ class AsyncHttpClient:
             # download hop 1 the httpx error is fixed, unchained, and raised
             # below, outside this handler.
             error = NetworkError("Network error") if download else NetworkError(f"Connection failed: {e}")
-            _consistency.keyed_network_error(error, e, sending)
-            _consistency.report_sent_key(error, idempotency_key, sending)
+            _consistency.keyed_network_error(error, e, idempotency_key)
             safe_hook(self._hooks.on_request_end, info, RequestResult(duration=duration, error=error))
             # Raised below, outside this handler, so __context__ keeps
             # nothing; __cause__ is the httpx error's scrubbed stand-in
             # (_security.scrubbed_cause), or nothing on a download.
             severed = error
             transport_cause = None if download else _security.scrubbed_cause(e)
-        except _consistency.ResendKeyChanged as e:
-            # Never sent: the request ends with the error the call ends with.
-            safe_hook(
-                self._hooks.on_request_end, info, RequestResult(duration=time.monotonic() - start, error=e.previous)
-            )
-            raise
         except Exception as e:
             # Anything else the send raised (a configure hook, a body file
             # that will not open, a stream factory) is the caller's own error,
