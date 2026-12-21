@@ -2067,10 +2067,6 @@ function createRetryingFetch(
     // The probe's own call: one attempt, whatever its operation declares, and
     // its answer read for key support alone.
     const isProbe = requestOptions?.values?.[PROBE] === true;
-    // Read-your-writes tokens (on a read) and a minted Idempotency-Key (on a
-    // create), once per call and before the snapshot every retry rebuilds
-    // from, so all attempts carry the same ones (SPEC §13).
-    const ticket = consistency.begin(request.headers, method, requestOptions, url, isProbe);
     // A keyed create: a POST of a generated operation that is not idempotent
     // (SPEC §13 "Which requests carry a key"). Its key is the caller's, or
     // the one minted here, immediately before the first attempt.
@@ -2079,7 +2075,11 @@ function createRetryingFetch(
     // The SDK-built headers, snapshotted before attempt 1 applies the caller's
     // headers and configure, so a retry rebuilds from the SDK's request and
     // configure never sees its own previous attempt's edits.
-    const sdkHeaders = requestOptions ? new Headers(request.headers) : request.headers;
+    // It holds a minted key, the same on every attempt, but no tokens: each
+    // attempt reads those from the jar, so a retry carries one an earlier
+    // attempt earned and never an expired one (SPEC §13 "Attach").
+    const sdkHeaders = new Headers(request.headers);
+    let ticket = consistency.begin(request.headers, method, requestOptions, url, isProbe);
     // A link request (SPEC section 24) is bound to its operation by the link
     // sibling: its path is the server's route, which the path lookup cannot be
     // relied on to map. Any other request on this stack binds none.
@@ -2130,6 +2130,7 @@ function createRetryingFetch(
         const reopened = given ? openBody(given) : undefined;
         const headers = new Headers(sdkHeaders);
         if (keyless) headers.delete("Idempotency-Key");
+        ticket = consistency.begin(headers, method, requestOptions, url, isProbe);
         attemptRequest = new Request(url, {
           method,
           headers,

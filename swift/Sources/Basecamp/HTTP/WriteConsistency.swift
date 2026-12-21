@@ -568,10 +568,12 @@ extension HTTPClient {
     }
 
     /// The request an app executor gets: a keyed create's retries are the
-    /// executor's, so it is no longer one to this client's stack.
+    /// executor's, so it is no longer one to this client's stack, and a
+    /// read's tokens go out as given.
     static func unkeyed(_ request: ExecutorRequest) -> ExecutorRequest {
         var request = request
         request.keyedCreate = false
+        request.liveTokens = nil
         return request
     }
 

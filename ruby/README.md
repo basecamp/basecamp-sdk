@@ -722,9 +722,9 @@ advertises, the create carries on retrying under its key, and otherwise its
 own error is raised. A status is an answer, so no 5xx probes. It probes only when
 the create could still be resent: a connection that never opened, a client whose `max_retries`
 allows one attempt, or a body that can be read only once sends no probe.
-A `configure` hook that drops or replaces the key sends the create once:
-it is neither probed for nor resent, and its error carries the key the
-request went out with (nil when the hook dropped it).
+A `configure` hook may not add, remove or change the key: the call fails with
+a `UsageError` before that attempt is sent. To send your own key, pass an
+`Idempotency-Key` in the call's `headers`.
 Under an app executor the SDK never probes or retries:
 `ExecutorRequest#idempotent` and `retry_policy` say whether the origin honoured
 keys when the request was built.

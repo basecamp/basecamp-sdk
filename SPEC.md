@@ -3396,7 +3396,10 @@ before them: it revalidates, as RFC 9111 §5.2.1.4 says, and the server judges t
 the way. Both are set after the SDK's own headers and before the caller's (§13 "Order on
 each request"), so a caller's `Fresh-After` or `Cache-Control` replaces the SDK's. With no
 live entry nothing is set, and the request is byte for byte what it was before this
-section. Neither is set:
+section. The default stack reads the jar for each attempt it sends, a retry included, so a
+retry carries a token an earlier attempt earned and never one that expired in the wait; the
+key, by contrast, is one per call (below). An app executor, or a `DefaultExecutor` one
+wraps, sends what the request it was handed carries. Neither is set:
 
 - on a POST, PUT, PATCH or DELETE (the server ignores it on a write);
 - on a cache-only read: the cacheOnly policy, or a caller `Cache-Control` carrying
@@ -3500,6 +3503,7 @@ response meta. That is additive and comes later; today a caller learns it throug
 it on one client (`priorCalls`, §19): capture on a write and on a 204, the echo (with its
 `no-cache`) on the next read and on every page of a walk, serial writes keeping each token,
 no echo on a write, the `omit` mode, the 15 s expiry (two reads the mock holds 8 s each),
+a retried read carrying the token its first attempt earned,
 an unrecognised `Freshness` and a missing one that drop nothing, a stale read
 not stored beside a fresh one that is, and `require` against `fresh`, `stale`, an
 unrecognised value and no answer. The harness runs one call at a time, so two overlapping writes answered in
@@ -3550,7 +3554,10 @@ response on the API origin carrying `Idempotency-Key-Honored: ?1`, to any reques
 the status, makes it honoured. A 2xx on the API origin without that header makes it not
 honoured: a server rolled back past its key handling stops advertising, and the client
 stops resending on its next 2xx. Nothing else changes it: not an echoed key, not a response
-from another origin, not an error status without the header. It lives in memory for the
+from another origin, not an error status without the header. Nor does a response whose body
+fails before it is read whole have to: several native clients hand over no response until the
+body is in, so to them it is an answer lost, as one lost before its headers is, and it leaves
+the jar and support as they were. It lives in memory for the
 client's lifetime and is never persisted or shared between clients.
 
 **Retry.** §7 Gate 2 reads: a POST is retry-eligible when its operation is `idempotent`, or

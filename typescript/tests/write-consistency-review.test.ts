@@ -140,6 +140,7 @@ describe("every received attempt is captured", () => {
     expect(await new Response(result.body).text()).toBe("file");
     expect(api.sent).toHaveLength(2);
     expect(consistency.jar.tokens()).toEqual(["v1.hop1"]);
+    expect(api.sent.map((r) => r.headers.get("Fresh-After"))).toEqual([null, "v1.hop1"]);
   });
 });
 

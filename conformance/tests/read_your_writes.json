@@ -607,6 +607,64 @@
     ]
   },
   {
+    "name": "A retried read carries the token its first attempt earned",
+    "description": "SPEC §13 Read-Your-Writes Tokens. The tokens are read from the jar for each attempt. The jar is empty when the read starts, its first attempt is answered 503 with a token, and the retry carries that token and no-cache.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "mockResponses": [
+      {
+        "status": 503,
+        "headers": {
+          "Fresh-After": "v1.tok-a",
+          "Retry-After": "0"
+        },
+        "body": {
+          "error": "Service Unavailable"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerInjected",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "headerInjected",
+        "path": "Cache-Control",
+        "expected": "no-cache",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
     "name": "A value outside the token grammar is not captured",
     "description": "SPEC §13 Read-Your-Writes Tokens. A Fresh-After carrying a list is not one token, so the SDK ignores it and the read carries nothing.",
     "operation": "GetProject",

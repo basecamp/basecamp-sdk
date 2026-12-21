@@ -90,6 +90,17 @@ public struct ExecutorRequest: Sendable {
     /// `idempotency_unsupported`.
     package var mintedKey: String? = nil
 
+    /// On a read that carries the live tokens, which of their headers are the
+    /// SDK's to set, so the client's own stack reads the jar again for each
+    /// retry (SPEC §13 "Attach").
+    package var liveTokens: LiveTokens? = nil
+
+    /// Which of the read-your-writes headers a caller header doesn't replace.
+    package struct LiveTokens: Sendable {
+        var ownsFreshAfter: Bool
+        var ownsCacheControl: Bool
+    }
+
     package enum Kind: Sendable {
         /// An operation's request, under its retry configuration.
         case operation(retryConfig: RetryConfig?)

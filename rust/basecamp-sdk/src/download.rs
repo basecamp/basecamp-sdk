@@ -218,8 +218,6 @@ impl AccountClient {
         // Hop 1 is an API read on the client's origin, so it carries the jar's live tokens
         // and records what it earns (SPEC §13 "Read-Your-Writes Tokens"); hop 2 never does.
         let jar = &self.shared().fresh_after;
-        let mut tokens = HeaderMap::new();
-        jar.attach_to(&mut tokens);
         loop {
             let generation = self.shared().auth.generation();
             let mut request = Request::builder()
@@ -230,7 +228,7 @@ impl AccountClient {
             request
                 .headers_mut()
                 .insert(USER_AGENT, header_value(&self.shared().user_agent)?);
-            request.headers_mut().extend(tokens.clone());
+            jar.attach_to(request.headers_mut());
             deadline
                 .bound(self.shared().auth.authenticate(&mut request))
                 .await?;

@@ -992,13 +992,7 @@ impl AccountClient {
                         .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
                 })
             });
-        // SPEC §13 "Read-Your-Writes Tokens": the live tokens, set after the SDK's own
-        // headers and before the caller's, so a caller's `Fresh-After` or `Cache-Control`
-        // replaces them.
-        let jar = &self.shared.fresh_after;
-        if read && mode != FreshnessMode::Omit && !cache_only {
-            jar.attach_to(&mut headers);
-        }
+        let tokens = read && mode != FreshnessMode::Omit && !cache_only;
         // SPEC §13 "Idempotency Keys": a caller's key is sent exactly as given, unless no
         // header can carry it as a key, on any request. A create without one gets a key
         // minted here, once per call, so every attempt and the replay after a refreshed 401
@@ -1039,6 +1033,7 @@ impl AccountClient {
             method,
             url,
             headers,
+            tokens,
             caller_headers,
             body: operation.body.as_ref(),
             // SPEC §7 Gate 2's static half; a keyed create's other half, the origin's
@@ -1116,6 +1111,10 @@ pub(crate) struct Plan<'a> {
     url: Url,
     /// The SDK's own headers, in the order they go on the request.
     headers: HeaderMap,
+    /// A read that carries the live tokens (SPEC §13 "Attach"), read from the jar for each
+    /// attempt. False under the default executor serving an app executor's request, whose
+    /// headers are complete.
+    tokens: bool,
     /// The caller's validated headers, set after credentials (SPEC §13's order).
     caller_headers: Vec<(HeaderName, HeaderValue)>,
     body: Option<&'a RequestBody>,
@@ -1203,6 +1202,7 @@ impl Plan<'_> {
             method: self.method.clone(),
             url: self.url.clone(),
             headers,
+            tokens: self.tokens,
             caller_headers: self.caller_headers.clone(),
             body: self.body,
             idempotent: false,
@@ -1293,6 +1293,7 @@ pub(crate) async fn execute_default(
         method: request.method,
         url: request.url,
         headers: request.headers,
+        tokens: false,
         caller_headers: Vec::new(),
         body: request.body.as_ref(),
         idempotent: request.idempotent,
@@ -1371,7 +1372,7 @@ impl Shared {
                 "request options configure hook is not available on a client with a request executor: the executor builds its own request",
             ));
         }
-        let mut headers = plan.headers.clone();
+        let mut headers = self.sdk_headers(plan);
         for (name, value) in &plan.caller_headers {
             headers.insert(name.clone(), value.clone());
         }
@@ -1793,13 +1794,24 @@ impl Shared {
         }
     }
 
+    /// The SDK's own headers for one attempt, before the caller's, which replace them: the
+    /// plan's, and on a read the tokens live now, so a retry carries one an earlier attempt
+    /// earned and never an expired one (SPEC §13 "Attach").
+    fn sdk_headers(&self, plan: &Plan<'_>) -> HeaderMap {
+        let mut headers = plan.headers.clone();
+        if plan.tokens {
+            self.fresh_after.attach_to(&mut headers);
+        }
+        headers
+    }
+
     async fn prepare(&self, plan: &Plan<'_>) -> Result<Request<Bytes>, Error> {
         let mut request = Request::builder()
             .method(plan.method.clone())
             .uri(plan.url.as_str())
             .body(Bytes::new())
             .map_err(|error| Error::usage(format!("request could not be built: {error}")))?;
-        *request.headers_mut() = plan.headers.clone();
+        *request.headers_mut() = self.sdk_headers(plan);
         if let Some(body) = plan.body {
             match body.as_bytes() {
                 Some(bytes) => *request.body_mut() = bytes.clone(),

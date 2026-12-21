@@ -303,6 +303,8 @@ module Basecamp
     #   while honoured), so it states SPEC §13's "at most once per call"
     #   rather than enforcing it;
     # - probe: the call is the probe, which goes once and reads only support;
+    # - tokens: the call is a read that carries the live tokens, read from
+    #   the jar for each attempt ({#call_headers});
     # - capture: false for a request off the API origin, whose answer is not
     #   read, and for the probe, which captures nothing but support;
     # - observe: the call's answers say whether the origin honours keys (on
@@ -314,7 +316,7 @@ module Basecamp
     #   support, and never confirms require ({#captures?}, {#observes?}).
     # @api private
     Call = Struct.new(:headers, :operation, :key, :minted, :probed, :probe, :capture, :observe,
-      :require, :cache_only, keyword_init: true) do
+      :require, :cache_only, :tokens, keyword_init: true) do
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
       def keyless
@@ -1209,7 +1211,8 @@ module Basecamp
 
     # Builds a call's state (see {Call}) for a request to +url+. Run once per
     # call (per page of a walk), outside the retry and 401 replay loops, so
-    # every attempt carries the same tokens and the same key.
+    # every attempt carries the same key. The tokens are read per attempt
+    # ({#call_headers}).
     def begin_call(method, url, operation: nil, request_options: nil)
       options = request_options || RequestOptions::EMPTY
       cache_only = Http.only_if_cached?(caller_header(options, "Cache-Control"))
@@ -1224,14 +1227,7 @@ module Basecamp
       on_origin = Security.same_origin?(url, @config.base_url)
       headers = {}
       # SPEC §13 "Attach": reads on the API origin, unless cache-only or omit.
-      # The SDK sets no Cache-Control of its own, so no-cache goes with the
-      # tokens; a caller's Fresh-After or Cache-Control replaces the SDK's.
-      outgoing = @fresh_after.outgoing \
-        if read && !cache_only && !probe && options.freshness != :omit && on_origin
-      if outgoing
-        headers["Fresh-After"] = outgoing
-        headers["Cache-Control"] = "no-cache"
-      end
+      tokens = read && !cache_only && !probe && options.freshness != :omit && on_origin
 
       # SPEC §13 "The key": the caller's, sent as given, or one minted here,
       # once per call, outside the retry and 401 replay loops.
@@ -1243,7 +1239,17 @@ module Basecamp
       Call.new(headers: headers.freeze, operation: operation, key: key,
         minted: minted, probed: false, probe: probe, capture: on_origin && !probe,
         observe: on_origin, require: read && !probe && options.freshness == :require,
-        cache_only: cache_only)
+        cache_only: cache_only, tokens: tokens)
+    end
+
+    # The headers one attempt of +call+ adds after the SDK's own and before
+    # the caller's: its key, and on a read the tokens live now, so a retry
+    # carries one an earlier attempt earned and never an expired one. The SDK
+    # sets no Cache-Control of its own, so no-cache goes with the tokens; a
+    # caller's Fresh-After or Cache-Control replaces the SDK's.
+    def call_headers(call)
+      outgoing = call.tokens ? @fresh_after.outgoing : nil
+      outgoing ? call.headers.merge("Fresh-After" => outgoing, "Cache-Control" => "no-cache") : call.headers
     end
 
     # A caller header's value, its name matched case-insensitively.
@@ -1336,7 +1342,7 @@ module Basecamp
       headers = { "User-Agent" => USER_AGENT }
       headers["Accept"] = accept if accept
       headers["Content-Type"] = body.content_type if body&.content_type
-      headers.merge!(call.headers)
+      headers.merge!(call_headers(call))
       # A plain Hash: a caller header replaces the SDK's of the same name in
       # any case (Fresh-After, Cache-Control, Idempotency-Key), not beside it.
       options.headers.each do |name, value|
@@ -1799,7 +1805,7 @@ module Basecamp
       failure = nil
       result = begin
         headers = base_headers ? authenticated(base_headers) : request_headers(accept: accept, json_body: !body.nil?)
-        headers.merge!(call.headers) if call && base_headers.nil?
+        headers.merge!(call_headers(call)) if call && base_headers.nil?
         response = @faraday.run_request(method, url, body, headers) do |req|
           req.params.merge!(params) if params.any?
           apply_request_options(req, request_options, merge_headers: base_headers.nil?)
@@ -2021,7 +2027,7 @@ module Basecamp
 
       result = begin
         headers = base_headers ? authenticated(base_headers) : request_headers.merge("Content-Type" => content_type)
-        headers.merge!(call.headers) if call && base_headers.nil?
+        headers.merge!(call_headers(call)) if call && base_headers.nil?
         payload = body
         # An IO is framed as a stream too: handed to Net::HTTP bare, it has
         # neither Content-Length nor chunked framing and is refused.

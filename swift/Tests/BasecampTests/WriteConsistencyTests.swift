@@ -992,6 +992,35 @@ final class WriteConsistencyRoundThreeTests: XCTestCase {
         XCTAssertEqual(client.freshAfter.tokens(), ["v1.attempt"])
     }
 
+    // A download's hop 1 reads the jar again for its retry, as any read does.
+    func testADownloadsRetryCarriesTheTokenItsFirstAttemptEarned() async throws {
+        let transport = scripted([(503, ["Fresh-After": "v1.attempt", "Retry-After": "0"], "{}"), (200, [:], "file")])
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        _ = try await client.forAccount(account).downloadURL("\(api)/attachments/abc/download/report.pdf")
+        XCTAssertEqual(transport.requests.map { header($0, "Fresh-After") }, [nil, "v1.attempt"])
+        XCTAssertEqual(transport.requests.map { header($0, "Cache-Control") }, [nil, "no-cache"])
+    }
+
+    // What the caller set stays the caller's on a retry.
+    func testARetryLeavesTheCallersHeadersAlone() async throws {
+        let transport = scripted([(503, ["Fresh-After": "v1.attempt", "Retry-After": "0"], "{}"), (200, [:], project())])
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        let options = RequestOptions(headers: ["cache-control": "max-age=5", "fresh-after": "v1.mine"])
+        _ = try await client.forAccount(account).projects.get(projectId: 1, requestOptions: options)
+        XCTAssertEqual(transport.requests.map { header($0, "Fresh-After") }, ["v1.mine", "v1.mine"])
+        XCTAssertEqual(transport.requests.map { header($0, "Cache-Control") }, ["max-age=5", "max-age=5"])
+    }
+
+    // A wrapped DefaultExecutor has a jar of its own: it sends what it was handed.
+    func testAWrappedDefaultExecutorsRetryKeepsTheTokensItWasHanded() async throws {
+        let transport = scripted([(503, ["Retry-After": "0"], "{}"), (200, [:], project())])
+        let client = try BasecampClient(
+            executor: DefaultExecutor(accessToken: "t", userAgent: "test", transport: transport), userAgent: "test")
+        client.freshAfter.capture("v1.w")
+        _ = try await client.forAccount(account).projects.get(projectId: 1)
+        XCTAssertEqual(transport.requests.map { header($0, "Fresh-After") }, ["v1.w", "v1.w"])
+    }
+
     func testAFailedAttemptsTokenOffTheAPIOriginIsNotCaptured() async throws {
         let transport = MockTransport { _ in
             (Data("{}".utf8), HTTPURLResponse(

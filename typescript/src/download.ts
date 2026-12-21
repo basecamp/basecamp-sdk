@@ -199,8 +199,6 @@ export function createDownloadURL(
         "User-Agent": userAgent,
       });
       if (!execute) await authStrategy.authenticate(headers);
-      // Once per call, before the caller's headers, on every attempt.
-      const ticket = execute ? undefined : deps.consistency?.begin(headers, "GET", requestOptions, rewrittenURL);
 
       const downloadRetryConfig: RetryConfig = {
         maxAttempts: enableRetry ? DOWNLOAD_MAX_ATTEMPTS : 1,
@@ -289,9 +287,12 @@ export function createDownloadURL(
           const signal = requestOptions?.signal
             ? AbortSignal.any([requestOptions.signal, controller.signal])
             : controller.signal;
+          const attemptHeaders = new Headers(headers);
+          // The tokens live now, before the caller's headers (SPEC §13 "Attach").
+          const ticket = execute ? undefined : deps.consistency?.begin(attemptHeaders, "GET", requestOptions, rewrittenURL);
           const request = new Request(rewrittenURL, {
             method: "GET",
-            headers: new Headers(headers),
+            headers: attemptHeaders,
             redirect: "manual",
             signal,
           });

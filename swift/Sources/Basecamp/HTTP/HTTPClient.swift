@@ -296,7 +296,8 @@ package final class HTTPClient: Sendable {
         requestOptions: RequestOptions = .init(),
         additionalHeaders: [String: String] = [:],
         requestBody: RequestBody? = nil,
-        keyedCreate: Bool = false
+        keyedCreate: Bool = false,
+        liveTokens: ExecutorRequest.LiveTokens? = nil
     ) async throws -> (Data, HTTPURLResponse) {
         // SPEC §13: refused caller headers are a usage error before anything
         // is sent. Validated once here; the pages of a walk reuse the verdict.
@@ -638,6 +639,7 @@ package final class HTTPClient: Sendable {
 
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
 
+                refresh(liveTokens, on: &request)
                 // Re-authenticate for retry (e.g. refresh expired token)
                 _ = try await Self.authenticateRecording(authStrategy, &request)
                 applyValidator(&request)
@@ -855,7 +857,8 @@ package final class HTTPClient: Sendable {
     /// retry collapses the hop to exactly one attempt.
     package func performDownloadRequest(
         url: String, additionalHeaders: [String: String] = [:],
-        retryPolicy: RetryConfig = HTTPClient.downloadRetryPolicy
+        retryPolicy: RetryConfig = HTTPClient.downloadRetryPolicy,
+        liveTokens: ExecutorRequest.LiveTokens? = nil
     ) async throws -> (Data, HTTPURLResponse) {
         guard let requestURL = URL(string: url) else {
             // SPEC §9: this URL can carry a signed credential — render its
@@ -998,6 +1001,7 @@ package final class HTTPClient: Sendable {
 
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
 
+                refresh(liveTokens, on: &request)
                 // Re-authenticate every attempt so a rotated token is picked up.
                 try await authStrategy.authenticate(&request)
             }
@@ -1181,6 +1185,19 @@ extension HTTPClient {
         return names
     }
 
+    /// Sets the tokens live now on a retry (SPEC §13 "Attach"): one an
+    /// earlier attempt earned goes out, and an expired one doesn't. Nil for a
+    /// request that carries none, or that came through an app's executor,
+    /// whose headers are sent as given.
+    func refresh(_ live: ExecutorRequest.LiveTokens?, on request: inout URLRequest) {
+        guard let live else { return }
+        let tokens = freshAfter.requestHeader()
+        if live.ownsFreshAfter { request.setValue(tokens, forHTTPHeaderField: Self.freshAfterHeader) }
+        if live.ownsCacheControl {
+            request.setValue(tokens == nil ? nil : "no-cache", forHTTPHeaderField: "Cache-Control")
+        }
+    }
+
     /// Sets an executor request's headers, as given, except a header the auth
     /// strategy set on this request: the strategy's credential wins on every
     /// attempt, as the re-authentication before a retry would make it win
@@ -1259,15 +1276,23 @@ extension HTTPClient {
         // only-if-cached`, which a download's hop 1 never sends) or under
         // `omit`.
         let callerCacheOnly = !isDownload && BasecampError.carriesOnlyIfCached(requestOptions.headers)
+        var liveTokens: ExecutorRequest.LiveTokens?
         if upperMethod == "GET" || upperMethod == "HEAD",
            !(upperMethod == "GET" && requestOptions[CachePolicy.Key.self] == .cacheOnly),
            !callerCacheOnly,
            requestOptions[FreshnessMode.Key.self] != .omit,
-           isSameOrigin(url, config.baseURL),
-           let tokens = freshAfter.requestHeader()
+           isSameOrigin(url, config.baseURL)
         {
-            headers[Self.freshAfterHeader] = tokens
-            if headers["Cache-Control"] == nil { headers["Cache-Control"] = "no-cache" }
+            // What a retry may set again: only the headers that are the
+            // SDK's to set, not one a caller header replaces.
+            let callerNames = isDownload ? [] : Set(requestOptions.headers.map { $0.key.lowercased() })
+            liveTokens = ExecutorRequest.LiveTokens(
+                ownsFreshAfter: !callerNames.contains(Self.freshAfterHeader.lowercased()),
+                ownsCacheControl: headers["Cache-Control"] == nil && !callerNames.contains("cache-control"))
+            if let tokens = freshAfter.requestHeader() {
+                headers[Self.freshAfterHeader] = tokens
+                if headers["Cache-Control"] == nil { headers["Cache-Control"] = "no-cache" }
+            }
         }
         // SPEC §13 "Idempotency Keys": a create Gate 2 does not already make
         // retryable carries a key, minted once per call, here, outside the
@@ -1318,6 +1343,7 @@ extension HTTPClient {
             idempotent: methodIdempotent || idempotent || honoured, requestOptions: options, kind: kind)
         request.keyedCreate = keyedCreate
         request.mintedKey = mintedKey
+        request.liveTokens = liveTokens
         // The client's retry cap (SPEC §13 "No retry"): with retries off, the
         // policy handed to an executor allows one attempt.
         if !config.enableRetry {
@@ -1381,7 +1407,8 @@ extension HTTPClient {
                 url: url, requestOptions: request.requestOptions, additionalHeaders: request.headers)
         case .download:
             return try await performDownloadRequest(
-                url: url, additionalHeaders: request.headers, retryPolicy: request.retryPolicy)
+                url: url, additionalHeaders: request.headers, retryPolicy: request.retryPolicy,
+                liveTokens: request.liveTokens)
         case .operation:
             // Bytes with no progress to report go as `httpBody`, as they
             // always have; a file, a stream, or bytes whose progress the
@@ -1409,7 +1436,7 @@ extension HTTPClient {
                 method: request.method, url: url, body: bodyData, contentType: request.body?.contentType,
                 retryConfig: retryConfig, idempotent: keyed ? false : request.idempotent,
                 requestOptions: request.requestOptions, additionalHeaders: request.headers,
-                requestBody: streamBody, keyedCreate: keyed)
+                requestBody: streamBody, keyedCreate: keyed, liveTokens: request.liveTokens)
         }
     }
 

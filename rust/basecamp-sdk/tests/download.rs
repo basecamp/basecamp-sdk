@@ -89,7 +89,7 @@ async fn a_direct_2xx_is_the_download() {
 #[tokio::test(start_paused = true)]
 async fn hop_one_retries_on_503_and_network_errors_but_not_500() {
     let script = Scripted::new(vec![
-        Answer::Status(503, vec![], ""),
+        Answer::Status(503, vec![("fresh-after", "v1.hop1")], ""),
         Answer::NetworkError,
         Answer::Status(
             302,
@@ -111,6 +111,13 @@ async fn hop_one_retries_on_503_and_network_errors_but_not_500() {
         let sent = script.sent.lock().unwrap();
         assert!(sent[2].headers().get("authorization").is_some());
         assert!(sent[3].headers().get("authorization").is_none());
+        // Each retry of hop 1 reads the jar again; storage never gets a token.
+        assert!(sent[0].headers().get("fresh-after").is_none());
+        for hop_one in &sent[1..3] {
+            assert_eq!(hop_one.headers()["fresh-after"], "v1.hop1");
+            assert_eq!(hop_one.headers()["cache-control"], "no-cache");
+        }
+        assert!(sent[3].headers().get("fresh-after").is_none());
     }
 
     let script = Scripted::new(vec![Answer::Status(
