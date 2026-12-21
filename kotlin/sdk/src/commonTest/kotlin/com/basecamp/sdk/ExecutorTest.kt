@@ -265,6 +265,16 @@ class ExecutorTest {
         }
         assertTrue(e.message!!.contains("configure"))
         assertEquals(0, ex.requests.size)
+        // On a keyed create too: nothing went out, so the refusal carries no key.
+        val created = assertFailsWith<BasecampException.Usage> {
+            client(ex).forAccount("12345").todos.create(
+                2,
+                com.basecamp.sdk.generated.services.CreateTodoBody(content = "x"),
+                requestOptions = RequestOptions.Default.withConfigure { },
+            )
+        }
+        assertEquals(0, ex.requests.size)
+        assertNull(created.idempotencyKey, "nothing went out, so no key")
     }
 
     @Test
