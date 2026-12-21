@@ -109,7 +109,6 @@ internal class BasecampHttpClient(
                 attachFreshAfter(method, requestOptions) { name, value -> headers[name] = value }
                 setIdempotencyKey(this, keyed)
                 applyRequestOptionsClassified(this, requestOptions)
-                noteSentKey(this, keyed?.sentKey)
             }.execute(::observedThenRead)
         } catch (e: ResponseException) {
             // External HttpClient with expectSuccess=true throws on non-2xx.
@@ -254,9 +253,8 @@ internal class BasecampHttpClient(
         hooks.safeOnRequestStart(info)
         // The probe is sent once and reads nothing but its origin's key support (SPEC §13).
         val probing = currentCoroutineContext()[ProbeMarker] != null
-        // This attempt's send reports through it: what the wire response tells
-        // the client, read off the wire before its body is read, and whether a
-        // configure hook changed the Idempotency-Key the SDK set.
+        // This attempt's send reports through it what the wire response tells
+        // the client, read off the wire before its body is read.
         val wire = WireObservation(
             if (!observe) {
                 null
@@ -269,7 +267,6 @@ internal class BasecampHttpClient(
                     )
                 }
             },
-            resend = attempt > 1 || currentCoroutineContext()[ExecutorResend] != null,
         )
 
         // Retry eligibility (SPEC §7 Gates 1+2), shared by the HTTP-status and
@@ -279,12 +276,11 @@ internal class BasecampHttpClient(
         // attempt's own answer or a probe can change: read at each decision.
         val opConfig = operationName?.let { Metadata.operations[it] }
         val opRetry = opConfig?.retry
-        // A request whose Idempotency-Key a configure hook changed or removed
-        // is not the keyed request any of that judged: sent again, it can
-        // create twice (SPEC §13 "Idempotency Keys").
-        fun isRetryable(): Boolean = !wire.keyAltered && (idempotentOverride
+        // A configure hook cannot change the key (RequestOptions.applyTo), so
+        // every attempt sent is the keyed request this judged.
+        fun isRetryable(): Boolean = idempotentOverride
             ?: (method in IDEMPOTENT_METHODS || opConfig?.idempotent == true ||
-                (keyed != null && !keyed.resent && idempotency.honoured)))
+                (keyed != null && !keyed.resent && idempotency.honoured))
         // The operation's declared max is a ceiling on the caller's configured
         // attempt count, never a replacement for it (SPEC.md §2): a caller who
         // lowered maxRetries is honored, and a raised cap is still clamped to
@@ -304,15 +300,6 @@ internal class BasecampHttpClient(
             AttemptOutcome.Completed(withContext(wire) { send() })
         } catch (e: CancellationException) {
             // A cancelled attempt still ends: start and end pair once per attempt.
-            hooks.safeOnRequestEnd(info, RequestResult(
-                statusCode = 0,
-                duration = (currentTimeMillis() - startTime).millisToDuration(),
-                error = e,
-            ))
-            throw e
-        } catch (e: KeyChangedOnResend) {
-            // Never sent: the frame that scheduled this resend ends the call
-            // with its own outcome. Start and end still pair.
             hooks.safeOnRequestEnd(info, RequestResult(
                 statusCode = 0,
                 duration = (currentTimeMillis() - startTime).millisToDuration(),
@@ -376,24 +363,18 @@ internal class BasecampHttpClient(
                 // A create's request that may have reached the server, with no
                 // answer, on an origin whose support is unknown: one probe,
                 // which can make the create retry-eligible (SPEC §13).
-                if (keyed != null && !wire.keyAltered && outcome.sent && !isRetryable()) {
+                if (keyed != null && outcome.sent && !isRetryable()) {
                     probeSupport(url, keyed, canResend = retryableFailure && attempt < maxAttempts)
                 }
                 if (config.enableRetry && isRetryable() && retryableFailure && attempt < maxAttempts) {
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt, backoff)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
                     kotlinx.coroutines.delay(delayMs)
-                    try {
-                        return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
-                    } catch (_: KeyChangedOnResend) {
-                        // The resend's configured key changed, so it was never
-                        // sent: this attempt's error stands, as with no retry.
-                    }
+                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
                 }
                 // A create's lost answer carries the key it sent, and is not
-                // retryable: resent blind, it can create twice (SPEC §13). The
-                // key on the wire, which configure may have changed.
-                val key = if (wire.keyAltered) wire.alteredKey else keyed?.sentKey
+                // retryable: resent blind, it can create twice (SPEC §13).
+                val key = keyed?.sentKey
                 if (key != null) {
                     throw BasecampException.Network(wrapped.message ?: "Network error", wrapped.hint, outcome.cause, retryable = false)
                         .also { it.idempotencyKey = key }
@@ -454,11 +435,7 @@ internal class BasecampHttpClient(
             ), delayMs)
 
             kotlinx.coroutines.delay(delayMs)
-            try {
-                return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
-            } catch (_: KeyChangedOnResend) {
-                // Never sent (its configured key changed): this attempt's answer stands.
-            }
+            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
         }
 
         return response
@@ -489,7 +466,6 @@ internal class BasecampHttpClient(
                 setBody(data)
                 setIdempotencyKey(this, keyed)
                 applyRequestOptionsClassified(this, requestOptions)
-                noteSentKey(this, keyed?.sentKey)
             }.execute(::observedThenRead)
         } catch (e: ResponseException) {
             e.response
@@ -986,7 +962,6 @@ internal class BasecampHttpClient(
                 // executor (or a wrapper of it) left them: applying them again
                 // would undo a wrapper's replacement. Values and configure only.
                 applyRequestOptionsClassified(this, request.requestOptions, applyHeaders = false)
-                noteSentKey(this, request.headers[IdempotencyKeys.HEADER])
             }.execute(::observedThenRead)
         } catch (e: ResponseException) {
             e.response
@@ -1088,31 +1063,6 @@ internal class BasecampHttpClient(
         if (keyed == null || keyed.resent) return
         keyed.mintedKey?.let { builder.header(IdempotencyKeys.HEADER, it) }
         keyed.sentKey?.let { builder.attributes.put(SENT_IDEMPOTENCY_KEY, it) }
-    }
-
-    /**
-     * After `configure` ran on [builder]: when the request no longer carries
-     * [intended], the Idempotency-Key the SDK set (minted, or the caller's own
-     * header), exactly once, the attempt is told (its [WireObservation]: no
-     * retry, and errors name the key actually sent), and so is the error its
-     * answer maps to; on a resend, the attempt is not sent at all. A request
-     * the SDK set no key on is left alone.
-     */
-    private suspend fun noteSentKey(builder: HttpRequestBuilder, intended: String?) {
-        if (intended == null) return
-        val carried = builder.headers.getAll(IdempotencyKeys.HEADER).orEmpty()
-        if (carried.size == 1 && carried[0] == intended) return
-        val sent = carried.singleOrNull()
-        currentCoroutineContext()[WireObservation]?.let {
-            // A resend goes only after an attempt that carried [intended]: one
-            // carrying anything else is not the request that was judged safe
-            // to resend, and would create twice. Stopped here, before the
-            // transport (SPEC §13 "Idempotency Keys").
-            if (it.resend) throw KeyChangedOnResend()
-            it.keyAltered = true
-            it.alteredKey = sent
-        }
-        if (sent != null) builder.attributes.put(SENT_IDEMPOTENCY_KEY, sent) else builder.attributes.remove(SENT_IDEMPOTENCY_KEY)
     }
 
     /**
@@ -1551,52 +1501,10 @@ private sealed interface AttemptOutcome {
  */
 internal class WireObservation(
     val observe: ((HttpResponse) -> Unit)?,
-    /**
-     * Whether the attempt resends a request already sent once: a retry of this
-     * loop, or a [RetryingExecutor][com.basecamp.sdk.retrying] attempt past the
-     * first ([ExecutorResend]). A resend whose configured key is not the one
-     * the SDK set is never sent ([KeyChangedOnResend]).
-     */
-    val resend: Boolean = false,
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     var observed: Boolean = false
 
-    /**
-     * Whether a configure hook changed or removed the Idempotency-Key the SDK
-     * set on the attempt's request: then it is never resent.
-     */
-    var keyAltered: Boolean = false
-
-    /** The key the request actually carried when [keyAltered]; null when none (or more than one). */
-    var alteredKey: String? = null
-
     companion object Key : kotlin.coroutines.CoroutineContext.Key<WireObservation>
-}
-
-/**
- * Marks a [RetryingExecutor][com.basecamp.sdk.retrying] attempt past the first:
- * the request it hands the executor was already sent once, so a [DefaultExecutor][com.basecamp.sdk.DefaultExecutor]
- * beneath it treats its first attempt as a resend ([WireObservation.resend]).
- */
-internal class ExecutorResend private constructor() : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
-    // The key is its own object: an object passing itself to its supertype's
-    // constructor hands it null, before it is initialized.
-    companion object Key : kotlin.coroutines.CoroutineContext.Key<ExecutorResend> {
-        val element = ExecutorResend()
-    }
-}
-
-/**
- * A resend whose `configure` hook changed or removed the Idempotency-Key the
- * SDK set (SPEC §13 "Idempotency Keys"): raised after `configure`, before the
- * transport, so the resend is never sent. The loop that scheduled the resend
- * catches it and ends the call with its own attempt's outcome, as it would
- * have surfaced with no retry. Never reaches the caller.
- */
-internal class KeyChangedOnResend : Exception(
-    "A configure hook changed the Idempotency-Key on a resend; the resend was not sent",
-) {
-    override fun fillInStackTrace(): Throwable = this
 }
 
 /**

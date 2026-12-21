@@ -629,61 +629,72 @@ class IdempotencyKeyTest {
         client.close()
     }
 
-    // -- A configure hook that touches the key --
+    // -- A configure hook may not touch the key (SPEC §13 "The key is the SDK's, not configure's") --
+
+    private fun assertKeyRefusal(e: BasecampException.Usage, what: String) =
+        assertEquals("Request options configure may not add, remove or change the Idempotency-Key", e.message, what)
+
+    private val removeKey: io.ktor.client.request.HttpRequestBuilder.() -> Unit = { headers.remove("Idempotency-Key") }
+    private val replaceKey: io.ktor.client.request.HttpRequestBuilder.() -> Unit = { headers["Idempotency-Key"] = "\"theirs\"" }
+    private val addKeyIfAbsent: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {
+        if (headers["Idempotency-Key"] == null) headers["Idempotency-Key"] = "\"theirs\""
+    }
 
     @Test
-    fun aCreateWhoseKeyConfigureRemovedIsNeverRetried() = runTest {
-        val sent = mutableListOf<HttpRequestData>()
-        var n = 0
-        val client = client { request ->
-            sent += request
-            when (++n) {
-                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
-                2 -> respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured))
-                else -> created()
+    fun aConfigureThatRemovesOrReplacesTheKeyIsRefusedBeforeAnythingIsSent() = runTest {
+        val recase: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {
+            val key = headers["Idempotency-Key"]!!
+            headers.remove("Idempotency-Key")
+            headers["idempotency-key"] = key.uppercase()
+        }
+        for ((how, change) in listOf("removed" to removeKey, "replaced" to replaceKey, "re-cased" to recase)) {
+            // Whatever the origin's support: honoured by a read first, or unknown.
+            for (honouredFirst in listOf(true, false)) {
+                val posts = mutableListOf<HttpRequestData>()
+                val client = client { request ->
+                    if (request.method != HttpMethod.Post) return@client respond(projectJson, HttpStatusCode.OK, h(honoured))
+                    posts += request
+                    created()
+                }
+                if (honouredFirst) client.forAccount("1").projects.get(3)
+                val e = assertFailsWith<BasecampException.Usage> {
+                    client.forAccount("1").todos.create(2, body, requestOptions = RequestOptions.Default.withConfigure(change))
+                }
+                assertKeyRefusal(e, "$how/$honouredFirst")
+                assertEquals(0, posts.size, "$how/$honouredFirst: nothing reached the transport")
+                client.close()
             }
         }
-        client.forAccount("1").projects.get(3)
-        val options = RequestOptions.Default.withConfigure { headers.remove("Idempotency-Key") }
-        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body, requestOptions = options) }
-        assertEquals(2, sent.size, "the keyless create was sent once, though its origin honours keys")
-        assertNull(keyOf(sent[1]))
-        assertNull(e.idempotencyKey, "it sent no key, so it names none")
+    }
+
+    @Test
+    fun aConfigureThatAddsAKeyToARequestCarryingNoneIsRefused() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            respond(projectJson, HttpStatusCode.OK, h(honoured))
+        }
+        val e = assertFailsWith<BasecampException.Usage> {
+            client.forAccount("1").projects.get(3, requestOptions = RequestOptions.Default.withConfigure(addKeyIfAbsent))
+        }
+        assertKeyRefusal(e, "a GET")
+        assertEquals(0, sent.size)
         client.close()
     }
 
     @Test
-    fun aCreateWhoseKeyConfigureReplacedSendsNoProbeWhenSupportIsUnknown() = runTest {
-        val sent = mutableListOf<HttpRequestData>()
+    fun aConfigureThatAddsAKeyBackToTheKeylessResendIsRefused() = runTest {
+        val posts = mutableListOf<HttpRequestData>()
         val client = client { request ->
-            sent += request
-            if (sent.size == 1) throw kotlinx.io.IOException("connection reset") else respond(projectJson, HttpStatusCode.OK, h(honoured))
+            posts += request
+            if (posts.size == 1) respond(refusal("idempotency_unsupported"), HttpStatusCode.BadRequest, h()) else created()
         }
-        val options = RequestOptions.Default.withConfigure { headers["Idempotency-Key"] = "\"theirs\"" }
-        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body, requestOptions = options) }
-        assertEquals(1, sent.size, "no probe: the create would not be resent under a key the SDK did not set")
-        assertEquals("\"theirs\"", e.idempotencyKey)
-        client.close()
-    }
-
-    @Test
-    fun aCreateWhoseKeyConfigureReplacedNamesTheKeyItSentAndIsNeverResent() = runTest {
-        val sent = mutableListOf<HttpRequestData>()
-        var n = 0
-        val client = client { request ->
-            sent += request
-            when (++n) {
-                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
-                2 -> throw kotlinx.io.IOException("connection reset")
-                else -> created()
-            }
+        val e = assertFailsWith<BasecampException.Usage> {
+            client.forAccount("1").todos.create(2, body, requestOptions = RequestOptions.Default.withConfigure(addKeyIfAbsent))
         }
-        client.forAccount("1").projects.get(3)
-        val options = RequestOptions.Default.withConfigure { headers["Idempotency-Key"] = "\"theirs\"" }
-        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body, requestOptions = options) }
-        assertEquals(2, sent.size, "a lost answer to a key the SDK did not set is not resent")
-        assertEquals("\"theirs\"", e.idempotencyKey, "the key actually sent")
-        assertEquals(false, e.retryable)
+        assertKeyRefusal(e, "the keyless resend")
+        assertEquals(1, posts.size, "only the keyed first attempt went out")
+        assertTrue(v7Key.matches(keyOf(posts[0])!!))
         client.close()
     }
 
@@ -694,12 +705,8 @@ class IdempotencyKeyTest {
     }
 
     @Test
-    fun aRetryWhoseConfiguredKeyChangedIsNeverSent() = runTest {
-        val changes = listOf<Pair<String, io.ktor.client.request.HttpRequestBuilder.() -> Unit>>(
-            "replaced" to { headers["Idempotency-Key"] = "\"theirs\"" },
-            "removed" to { headers.remove("Idempotency-Key") },
-        )
-        for ((how, change) in changes) {
+    fun aRetryWhoseConfigureChangesTheKeyEndsTheCallWithUsageAndIsNeverSent() = runTest {
+        for ((how, change) in listOf("replaced" to replaceKey, "removed" to removeKey)) {
             // Attempt 1's failure, on an honoured origin, would be retried: a 503 and a lost answer.
             for (failure in listOf("503", "reset")) {
                 val posts = mutableListOf<HttpRequestData>()
@@ -713,29 +720,78 @@ class IdempotencyKeyTest {
                     }
                 }
                 client.forAccount("1").projects.get(3)
-                val e = assertFailsWith<BasecampException> {
+                val e = assertFailsWith<BasecampException.Usage> {
                     client.forAccount("1").todos.create(2, body, requestOptions = keyOnlyOnFirst(change))
                 }
-                assertEquals(1, posts.size, "$how/$failure: the resend never reached the transport")
-                val sentKey = keyOf(posts[0])
-                assertTrue(v7Key.matches(sentKey!!), "$how/$failure: attempt 1 carried the SDK's key")
-                assertEquals(sentKey, e.idempotencyKey, "$how/$failure: attempt 1's error, with attempt 1's key")
-                if (failure == "503") {
-                    assertEquals(503, (e as BasecampException.Api).httpStatus, "$how: attempt 1's 503")
-                } else {
-                    assertTrue(e is BasecampException.Network, "$how: attempt 1's network error")
-                    assertEquals(false, e.retryable)
-                }
+                assertKeyRefusal(e, "$how/$failure")
+                assertEquals(1, posts.size, "$how/$failure: the retry never reached the transport")
+                assertTrue(v7Key.matches(keyOf(posts[0])!!), "$how/$failure: attempt 1 carried the SDK's key")
                 client.close()
             }
         }
     }
 
+    /** A hand-built keyed create, idempotent by its key, as a wrapper hands it to the default executor. */
+    private fun handBuiltKeyed(options: RequestOptions) = ExecutorRequest(
+        OperationInfo(service = "Todos", operation = "CreateTodo", resourceType = "todo", isMutation = true),
+        HttpMethod.Post,
+        "https://3.basecampapi.com/1/buckets/1/todolists/2/todos.json",
+        Headers.build {
+            append(HttpHeaders.Accept, "application/json")
+            append("Idempotency-Key", "\"minted\"")
+        },
+        RequestBody.bytes("{}".encodeToByteArray(), "application/json"),
+        true,
+        options,
+        RetryPolicy(3, setOf(503), 1, RetryPolicy.Backoff.Constant),
+    )
+
     @Test
-    fun theDefaultExecutorNeverSendsARetryWhoseConfiguredKeyChanged() = runTest {
-        // A hand-built keyed request, idempotent by its key, under the default
-        // executor's own loop and under retrying() around it.
-        for (wrapped in listOf(false, true)) {
+    fun theDefaultExecutorRefusesAConfigureThatTouchesTheKeyOnAnyAttempt() = runTest {
+        // A client refuses configure under an app executor, so this is a
+        // hand-built request handed to the default executor: under its own
+        // loop, under retrying() around it, and under retrying() whose
+        // predicate would resend anything.
+        val cases = listOf<Pair<String, () -> RequestOptions>>(
+            // Removed on every attempt.
+            "removed" to { RequestOptions(configure = removeKey) },
+            // Removed on attempt 1 only, restored after: the wrapper's resend
+            // would carry the key the first attempt never sent (Copilot's shape).
+            "removed on attempt 1 only" to {
+                var calls = 0
+                RequestOptions(configure = { if (++calls == 1) headers.remove("Idempotency-Key") })
+            },
+        )
+        for (wrap in listOf("none", "retrying", "retrying(any)")) {
+            for ((how, options) in cases) {
+                val sent = mutableListOf<HttpRequestData>()
+                val stack = DefaultExecutor {
+                    accessToken("test-token")
+                    timeout = kotlin.time.Duration.INFINITE
+                    engine = MockEngine { request ->
+                        sent += request
+                        if (sent.size == 1) respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured)) else created()
+                    }
+                }
+                val executor = when (wrap) {
+                    "none" -> stack
+                    "retrying" -> stack.retrying()
+                    else -> stack.retrying { true }
+                }
+                val e = assertFailsWith<BasecampException.Usage> { executor.execute(handBuiltKeyed(options())) }
+                assertKeyRefusal(e, "$wrap/$how")
+                assertEquals(0, sent.size, "$wrap/$how: nothing was sent")
+                stack.close()
+            }
+        }
+    }
+
+    @Test
+    fun theDefaultExecutorSendsOnceWhenARetrysConfigureChangesTheKey() = runTest {
+        // Kept on attempt 1, changed on attempt 2 only, then kept again: under
+        // retrying() whose predicate would resend anything, attempt 3 would go
+        // out unless the refusal ends the call.
+        for (wrap in listOf("none", "retrying", "retrying(any)")) {
             val sent = mutableListOf<HttpRequestData>()
             val stack = DefaultExecutor {
                 accessToken("test-token")
@@ -745,60 +801,68 @@ class IdempotencyKeyTest {
                     if (sent.size == 1) respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured)) else created()
                 }
             }
-            val request = ExecutorRequest(
-                OperationInfo(service = "Todos", operation = "CreateTodo", resourceType = "todo", isMutation = true),
-                HttpMethod.Post,
-                "https://3.basecampapi.com/1/buckets/1/todolists/2/todos.json",
-                Headers.build {
-                    append(HttpHeaders.Accept, "application/json")
-                    append("Idempotency-Key", "\"minted\"")
-                },
-                RequestBody.bytes("{}".encodeToByteArray(), "application/json"),
-                true,
-                keyOnlyOnFirst { headers.remove("Idempotency-Key") },
-                RetryPolicy(3, setOf(503), 1, RetryPolicy.Backoff.Constant),
-            )
-            val executor = if (wrapped) stack.retrying() else stack
-            val response = executor.execute(request)
-            assertEquals(503, response.status, "wrapped=$wrapped: attempt 1's answer")
-            assertEquals(1, sent.size, "wrapped=$wrapped: the keyless resend was never sent")
+            val executor = when (wrap) {
+                "none" -> stack
+                "retrying" -> stack.retrying()
+                else -> stack.retrying { true }
+            }
+            var calls = 0
+            val options = RequestOptions(configure = { if (++calls == 2) headers["Idempotency-Key"] = "\"theirs\"" })
+            val e = assertFailsWith<BasecampException.Usage> { executor.execute(handBuiltKeyed(options)) }
+            assertKeyRefusal(e, wrap)
+            assertEquals(1, sent.size, "$wrap: only attempt 1 went out")
             assertEquals("\"minted\"", keyOf(sent[0]))
             stack.close()
         }
     }
 
     @Test
-    fun theDefaultExecutorNeverResendsAKeyedRequestWhoseKeyConfigureRemoved() = runTest {
-        // A client refuses configure under an app executor, so this is a
-        // hand-built request handed to the default executor itself: idempotent
-        // by its key, which its configure then drops.
-        val sent = mutableListOf<HttpRequestData>()
+    fun retryingOverTheDefaultExecutorRetriesAKeyedCreates409InProgressUnderItsKey() = runTest {
+        val posts = mutableListOf<Pair<HttpRequestData, Long>>()
+        val scheduler = testScheduler
         val stack = DefaultExecutor {
             accessToken("test-token")
             timeout = kotlin.time.Duration.INFINITE
             engine = MockEngine { request ->
-                sent += request
-                if (sent.size == 1) respond("unavailable", HttpStatusCode.ServiceUnavailable, h(honoured)) else created()
+                if (request.method != HttpMethod.Post) return@MockEngine respond(projectJson, HttpStatusCode.OK, h(honoured))
+                posts += request to scheduler.currentTime
+                if (posts.size == 1) {
+                    respond(refusal("idempotency_in_progress"), HttpStatusCode.Conflict, h(honoured, "Retry-After" to "7"))
+                } else {
+                    created()
+                }
             }
         }
-        val request = ExecutorRequest(
-            OperationInfo(service = "Todos", operation = "CreateTodo", resourceType = "todo", isMutation = true),
-            HttpMethod.Post,
-            "https://3.basecampapi.com/1/buckets/1/todolists/2/todos.json",
-            Headers.build {
-                append(HttpHeaders.Accept, "application/json")
-                append("Idempotency-Key", "\"minted\"")
-            },
-            RequestBody.bytes("{}".encodeToByteArray(), "application/json"),
-            true,
-            RequestOptions(configure = { headers.remove("Idempotency-Key") }),
-            RetryPolicy(3, setOf(503), 1, RetryPolicy.Backoff.Constant),
-        )
-        val response = stack.execute(request)
-        assertEquals(503, response.status)
-        assertEquals(1, sent.size, "sent once: the key that made it idempotent never went out")
-        assertNull(keyOf(sent[0]))
+        val client = testBasecampClient { executor = stack.retrying() }
+        val account = client.forAccount("1")
+        account.projects.get(3)
+        assertEquals(7, account.todos.create(2, body).id)
+        assertEquals(2, posts.size, "the 409 in progress was resent")
+        assertTrue(v7Key.matches(keyOf(posts[0].first)!!))
+        assertEquals(keyOf(posts[0].first), keyOf(posts[1].first), "under the same key")
+        assertTrue(posts[1].second - posts[0].second >= 7_000, "after its Retry-After")
+        client.close()
         stack.close()
+    }
+
+    @Test
+    fun retryingResendsA409InProgressOnlyForAKeyedPost() = runTest {
+        // A plain 409, and a 409 in progress on a request carrying no key, are final.
+        for ((keyed, code) in listOf(true to "idempotency_conflict", false to "idempotency_in_progress")) {
+            var n = 0
+            val inner = RequestExecutor { _ ->
+                n++
+                ExecutorResponse(409, h(), refusal(code).encodeToByteArray())
+            }
+            val request = handBuiltKeyed(RequestOptions.Default).let {
+                if (keyed) it else ExecutorRequest(
+                    it.operation, it.method, it.url, Headers.build { append(HttpHeaders.Accept, "application/json") },
+                    it.body, it.idempotent, it.requestOptions, it.retryPolicy,
+                )
+            }
+            assertEquals(409, inner.retrying().execute(request).status)
+            assertEquals(1, n, "keyed=$keyed/$code: sent once")
+        }
     }
 
     @Test

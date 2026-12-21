@@ -885,9 +885,9 @@ Every other error a create fails with keeps its type and code and carries the ke
 `BasecampException.idempotencyKey` (null on every other request). A create's network error is not
 `retryable`: resent blind, it can create twice, so resend it only under that key.
 
-A `configure` hook that removes or replaces the key the SDK set makes the create an ordinary POST:
-it is sent once, neither probed for nor resent, and its error carries the key it actually sent, or
-none. (An app executor refuses `configure` outright.)
+The key is the SDK's: a `configure` hook that adds, removes or changes an `Idempotency-Key` fails the
+call with `BasecampException.Usage` before that request is sent, on any attempt, and nothing more is
+sent. To send your own key, pass it as a header (below). (An app executor refuses `configure` outright.)
 
 To keep one key across processes, for a create you may send again after a crash, pass it yourself.
 The SDK sends it exactly as given, neither quoting nor unquoting it, and the server compares it as
@@ -921,8 +921,9 @@ makes, or whatever your own `HttpClient` plugins do with the values. The options
   token, names two headers that differ only by case, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
 - **`configure`** runs on the Ktor `HttpRequestBuilder` of every attempt and page. It runs after the SDK
   has set authentication and its own headers, so it has the last word. It may change anything but the
-  request's origin (scheme, host, port): one that moves the request elsewhere fails with
-  `BasecampException.Usage` and nothing is sent. If it throws, the call fails with that exception and
+  request's origin (scheme, host, port), its method and its `Idempotency-Key`: one that moves the request
+  elsewhere, changes its method, or adds, removes or changes the key fails with
+  `BasecampException.Usage` and that request is not sent. If it throws, the call fails with that exception and
   is not retried.
 
 ```kotlin

@@ -2,12 +2,10 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.Metadata
 import com.basecamp.sdk.http.BasecampHttpClient
-import com.basecamp.sdk.http.ExecutorResend
-import com.basecamp.sdk.http.KeyChangedOnResend
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.http.HttpMethod
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
 
 /**
@@ -22,11 +20,14 @@ import kotlinx.io.IOException
  *
  * - A status in `retryOn` is resent while attempts remain, after the
  *   response's `Retry-After` when it carries one, else the policy's backoff
- *   (capped at 30 s, plus up to 100 ms of jitter). Any other status, and the
- *   last attempt's, is returned as it came.
+ *   (capped at 30 s, plus up to 100 ms of jitter). So is a keyed POST's 409
+ *   `idempotency_in_progress`, the key's first attempt still running, as
+ *   [DefaultExecutor]'s own loop resends it. Any other status, and the last
+ *   attempt's, is returned as it came.
  * - A thrown exception is resent while attempts remain when [isRetryable] says
  *   so; by default, [ExecutorRetry.isNetworkFailure]. Anything else is thrown
- *   at once, as are [ExecutorException] and cancellation.
+ *   at once, as are [ExecutorException], [BasecampException.Usage] (a
+ *   `configure` refused before its request was sent, say) and cancellation.
  * - A request that may not be resent ([ExecutorRequest.idempotent] false) is
  *   sent once, whatever its policy says, and so is a cache-only read, which
  *   reaches no origin a resend could change. A hand-built request carrying
@@ -88,29 +89,31 @@ internal open class RetryingExecutor(
             RetryPolicy(1, policy.retryOn, policy.baseDelayMs, policy.backoff),
         )
 
+        // A keyed create's 409 `idempotency_in_progress` is its key's first
+        // attempt still running: resent like a 503, under the same key (SPEC §13
+        // "Refusals"). The DefaultExecutor beneath sends one attempt, so it
+        // hands the 409 back for this loop to judge.
+        val keyedPost = request.method == HttpMethod.Post && request.headers[IdempotencyKeys.HEADER] != null
+        fun inFlight(response: ExecutorResponse): Boolean = keyedPost && response.status == 409 &&
+            IdempotencyKeys.errorCode(response.body.decodeToString()) == IdempotencyKeys.IN_PROGRESS
+
         var attempt = 1
-        // The previous attempt's outcome, which ends the call when a resend is
-        // refused before it is sent ([KeyChangedOnResend]).
-        var previous: Result<ExecutorResponse>? = null
         while (true) {
             val delayMs: Long = try {
-                // Past the first attempt, a DefaultExecutor beneath knows its
-                // request is a resend, and refuses one whose `configure` changed
-                // the Idempotency-Key the request carries (SPEC §13).
-                val response = if (attempt > 1) withContext(ExecutorResend.element) { inner.execute(single) } else inner.execute(single)
-                previous = Result.success(response)
-                if (attempt >= maxAttempts || response.status !in policy.retryOn) return response
+                val response = inner.execute(single)
+                if (attempt >= maxAttempts || (response.status !in policy.retryOn && !inFlight(response))) return response
                 parseRetryAfter(response.headers["Retry-After"])?.let { it.toLong() * 1000 }
                     ?: BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: KeyChangedOnResend) {
-                // Never sent: the previous attempt's outcome stands, as with no retry.
-                return checkNotNull(previous) { "a first attempt is never a resend" }.getOrThrow()
             } catch (e: ExecutorException) {
                 throw e
+            } catch (e: BasecampException.Usage) {
+                // Refused before it was sent (a configure that touched the
+                // Idempotency-Key, say): the call ends here, whatever the
+                // predicate says, and nothing more is sent (SPEC §13).
+                throw e
             } catch (e: Exception) {
-                previous = Result.failure(e)
                 // A cancellation stays one when an executor wraps it, as Swift's check does.
                 if (attempt >= maxAttempts || e.cause is CancellationException || !isRetryable(e)) throw e
                 BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)
