@@ -599,3 +599,95 @@ describe("a write sent with a caller's only-if-cached is not cache-only", () => 
     expect(seen[3]!.idempotent).toBe(false);
   });
 });
+
+describe("a keyed create whose 2xx body fails carries the key it sent", () => {
+  // SPEC §13 "Support, per origin": a response whose body fails is an answer
+  // lost, so its error carries the key the request carried ("The key on an
+  // ambiguous failure"). An error carries a key only if a request carrying it
+  // went out: the keyless resend's own answer carries none, and so does any
+  // request that is not a keyed create.
+  const BAD_JSON = "{not json";
+
+  /** A server whose replies are raw bodies: a string, or a stream that fails partway. */
+  function rawServer(replies: Array<{ status: number; body: string | "broken"; headers?: Record<string, string> }>) {
+    const sent: Request[] = [];
+    const fetch = async (request: Request): Promise<Response> => {
+      sent.push(request);
+      const reply = replies.shift()!;
+      return new Response(reply.body === "broken" ? brokenStream() : reply.body, {
+        status: reply.status,
+        headers: { "Content-Type": "application/json", ...reply.headers },
+      });
+    };
+    return { fetch, sent };
+  }
+
+  function brokenStream(): ReadableStream<Uint8Array> {
+    return new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"id": 7, "con'));
+        controller.error(new TypeError("terminated"));
+      },
+    });
+  }
+
+  const rawClient = (replies: Parameters<typeof rawServer>[0]) => {
+    const server = rawServer(replies);
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch: server.fetch });
+    return { client, sent: server.sent };
+  };
+
+  it("a 201 that is not JSON: not retryable, and it carries the key", async () => {
+    const { client, sent } = rawClient([{ status: 201, body: BAD_JSON }]);
+    const error = (await failure(create(client))) as BasecampError;
+    expect(error.idempotencyKey).toBe(sent[0]!.headers.get("Idempotency-Key"));
+    expect(error).toBeInstanceOf(BasecampError);
+    expect(error.code).toBe("api_error");
+    expect(error.retryable).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a 201 whose body fails partway is a lost answer: network, not retryable, carrying the key, sent once", async () => {
+    const { client, sent } = rawClient([{ status: 201, body: "broken" }]);
+    const error = (await failure(create(client))) as BasecampError;
+    expect(error.idempotencyKey).toBe(sent[0]!.headers.get("Idempotency-Key"));
+    expect(error).toBeInstanceOf(BasecampError);
+    expect(error.code).toBe("network");
+    expect(error.retryable).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("under an executor, a 201 that is not JSON carries the key", async () => {
+    const seen: ExecutorRequest[] = [];
+    const executor = async (request: ExecutorRequest) => {
+      seen.push(request);
+      return new Response(BAD_JSON, { status: 201, headers: { "Content-Type": "application/json" } });
+    };
+    const client = createBasecampClient({ accountId: "999", baseUrl: BASE, executor });
+    const error = (await failure(create(client))) as BasecampError;
+    expect(error.idempotencyKey).toBe(seen[0]!.headers.get("Idempotency-Key"));
+    expect(error).toBeInstanceOf(BasecampError);
+    expect(error.code).toBe("api_error");
+  });
+
+  it("the keyless resend's own 201 that is not JSON carries no key", async () => {
+    const { client, sent } = rawClient([
+      { status: 400, body: JSON.stringify({ error: "Idempotency refusal", code: "idempotency_unsupported" }) },
+      { status: 201, body: BAD_JSON },
+    ]);
+    const error = await failure(create(client));
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.headers.has("Idempotency-Key")).toBe(false);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { idempotencyKey?: string }).idempotencyKey).toBeUndefined();
+  });
+
+  it("a PUT's and an idempotent POST's 2xx that is not JSON carry no key", async () => {
+    const { client, sent } = rawClient([{ status: 200, body: BAD_JSON }, { status: 200, body: BAD_JSON }]);
+    const put = await failure(client.projects.update(1, { name: "P" }));
+    const bookmark = await failure(client.bookmarks.createBookmark(5));
+    expect(sent.map((r) => `${r.method} ${r.headers.has("Idempotency-Key")}`)).toEqual(["PUT false", "POST false"]);
+    expect((put as { idempotencyKey?: string }).idempotencyKey).toBeUndefined();
+    expect((bookmark as { idempotencyKey?: string }).idempotencyKey).toBeUndefined();
+  });
+});

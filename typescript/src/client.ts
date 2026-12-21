@@ -13,7 +13,7 @@ import type { WirePaths } from "./wire-paths.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
-import { BasecampError, Errors, noteCacheDirective, noteIdempotencyKey, renderThrown, withIdempotencyKey } from "./errors.js";
+import { BasecampError, Errors, keyedTransportError, noteCacheDirective, noteIdempotencyKey, withIdempotencyKey } from "./errors.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, normalizeDevelopmentHttpHosts, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import type { Page } from "./pagination.js";
@@ -2245,27 +2245,6 @@ interface Prober {
 
 /** Marks the probe's own call in its request options: one attempt, and no probe of its own. */
 const PROBE: unique symbol = Symbol("@37signals/basecamp.idempotencyProbe");
-
-/**
- * A keyed create's transport failure, as the network error carrying the key
- * it sent (SPEC §13 "The key on an ambiguous failure"), its cause kept. Not
- * retryable: a blind resend duplicates on a server that does not honour keys,
- * so only a resend under this key, to one that does, is safe. The caller's
- * own cancellation passes through as it is; the client's request timeout is
- * a lost answer like any other. The SDK's own error gains the key.
- */
-function keyedTransportError(error: unknown, key: string | null, callerSignal: AbortSignal | undefined): unknown {
-  if (!key || callerSignal?.aborted) return error;
-  if (error instanceof BasecampError) return withIdempotencyKey(error, key);
-  const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
-  const timedOut = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
-  return new BasecampError("network", timedOut ? "The request timed out" : `Network error: ${cause.message}`, {
-    cause,
-    retryable: false,
-    idempotencyKey: key,
-    hint: "The create may or may not have happened: check, or resend it under the same Idempotency-Key",
-  });
-}
 
 // =============================================================================
 // Pagination Helper

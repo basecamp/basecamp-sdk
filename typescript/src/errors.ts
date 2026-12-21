@@ -307,6 +307,49 @@ export function withIdempotencyKey<T>(error: T, key: string | null | undefined):
 }
 
 /**
+ * A keyed create's transport failure, as the network error carrying the key
+ * it sent (SPEC §13 "The key on an ambiguous failure"), its cause kept. Not
+ * retryable: a blind resend duplicates on a server that does not honour keys,
+ * so only a resend under this key, to one that does, is safe. The caller's
+ * own cancellation passes through as it is; the client's request timeout is
+ * a lost answer like any other. The SDK's own error gains the key.
+ */
+export function keyedTransportError(error: unknown, key: string | null, callerSignal: AbortSignal | undefined): unknown {
+  if (!key || callerSignal?.aborted) return error;
+  if (error instanceof BasecampError) return withIdempotencyKey(error, key);
+  const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
+  const timedOut = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+  return new BasecampError("network", timedOut ? "The request timed out" : `Network error: ${cause.message}`, {
+    cause,
+    retryable: false,
+    idempotencyKey: key,
+    hint: "The create may or may not have happened: check, or resend it under the same Idempotency-Key",
+  });
+}
+
+/**
+ * A keyed create's failure after its 2xx arrived, as the error carrying the
+ * key that request sent (SPEC §13 "Support, per origin": a response whose
+ * body fails is an answer lost). A body that would not parse is the
+ * malformed-response `api_error`, not retryable, its parse error kept as the
+ * cause; a body that failed partway is a lost answer, as
+ * {@link keyedTransportError} gives it; the SDK's own error (a decode
+ * refusal) gains the key. Nothing is resent or probed for: only the key is
+ * carried.
+ */
+export function keyedBodyFailure(error: unknown, key: string, callerSignal: AbortSignal | undefined): unknown {
+  if (typeof error === "object" && error !== null && (error as { name?: unknown }).name === "SyntaxError") {
+    return new BasecampError("api_error", truncateErrorMessage(`Failed to parse response: ${(error as Error).message}`), {
+      cause: error as Error,
+      retryable: false,
+      idempotencyKey: key,
+      hint: "The create may have happened: check, or resend it under the same Idempotency-Key",
+    });
+  }
+  return keyedTransportError(error, key, callerSignal);
+}
+
+/**
  * A template copy requires confirmation before granting project access to these people.
  */
 export class PeopleConfirmationRequiredError extends BasecampError {
