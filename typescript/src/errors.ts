@@ -295,31 +295,6 @@ export function idempotencyKeyOf(response: Response): string | undefined {
 }
 
 /**
- * A copy of `response` holding its body in memory, so the original's stream
- * (and its connection) can be released while the copy waits to be returned:
- * its status, headers, URL and the marks recorded against it at the send
- * boundary go with it. A body that cannot be read is dropped.
- */
-export async function retainResponse(response: Response): Promise<Response> {
-  let body: ArrayBuffer | null = null;
-  try {
-    body = response.body ? await response.arrayBuffer() : null;
-  } catch {
-    void response.body?.cancel().catch(() => {});
-  }
-  const copy = new Response(response.status === 204 || response.status === 304 ? null : body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
-  if (response.url) Object.defineProperty(copy, "url", { value: response.url });
-  if (onlyIfCachedResponses.has(response)) onlyIfCachedResponses.add(copy);
-  const key = keyedResponses.get(response);
-  if (key !== undefined) keyedResponses.set(copy, key);
-  return copy;
-}
-
-/**
  * Adds a keyed create's `key` to `error`, the error it failed with, when that
  * is the SDK's own and carries none yet (the same instance, which keeps its
  * type and code). Anything else passes as it is.

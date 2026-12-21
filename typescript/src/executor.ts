@@ -28,7 +28,6 @@ import {
   DOWNLOAD_RETRY_CONFIG,
   NO_RETRY_CONFIG,
   TerminalRetryError,
-  WithheldRetry,
   executeWithRetry,
   type RetryConfig,
   type RetryGate,
@@ -556,13 +555,14 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
 
     // A keyed create (SPEC §13 "Idempotency Keys"): a POST built carrying a
-    // key while its origin honours keys. The key that counts is the one each
-    // attempt carries after configure; `sentKey` is the last one sent.
+    // key while its origin honours keys. configure may not touch the key, so
+    // every attempt sends this one. `sentKey` is set once an attempt reaches
+    // the transport: a failure before any did carries no key.
     const requestKey = request.method.toUpperCase() === "POST" ? request.headers.get("Idempotency-Key") : null;
     const keyed = request.method === "POST" && request.idempotent && requestKey !== null;
     let sentKey: string | null = null;
 
-    const makeAttempt = async (attempt: number): Promise<Response> => {
+    const makeAttempt = async (): Promise<Response> => {
       const headers = new Headers(request.headers);
       if (body && !headers.has("Content-Type")) headers.set("Content-Type", body.contentType);
       try {
@@ -584,20 +584,14 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       bindRequestOptions(built, request.requestOptions);
       try {
         // The request's headers are the complete set (the call's included,
-        // as the app may have changed them): only configure runs here.
+        // as the app may have changed them): only configure runs here. A
+        // configure that adds, removes or changes the Idempotency-Key is
+        // refused as usage here, on any attempt, before it is sent (SPEC §13).
         built = applyConfigure(built, request.requestOptions);
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      // A resend of a keyed create under a key other than the one the attempt
-      // before it sent (configure changed or removed it) is withheld before
-      // the transport: the call ends with that attempt's outcome.
-      const key = requestKey !== null ? built.headers.get("Idempotency-Key") : null;
-      if (attempt > 1 && keyed && key !== sentKey) {
-        void built.body?.cancel().catch(() => {});
-        throw new WithheldRetry();
-      }
-      sentKey = key;
+      sentKey = requestKey;
       const response = noteCacheDirective(built.headers, await transport(built));
       reportWholeBodySent(body ?? undefined);
       return response;
@@ -607,11 +601,9 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     // "Idempotency Keys") also retries a 409 whose error body's code is
     // idempotency_in_progress: the first attempt is still running. Any other
     // 409 stays final. Its eligibility was decided when the request was
-    // built, but only an attempt that sent the request's key, as configure
-    // left it, is resent: one whose configure removed or replaced the key is
-    // sent once.
+    // built.
     const inProgress: RetryGate | undefined = keyed
-      ? { eligible: () => sentKey === requestKey, retryAlso: (response) => isInProgressRefusal(response) }
+      ? { eligible: () => true, retryAlso: (response) => isInProgressRefusal(response) }
       : undefined;
 
     const noop = () => {};
@@ -653,9 +645,8 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // retryable, as on the client's own stack, since a blind resend
       // duplicates on an origin that does not honour keys. A create built
       // while the origin honours keys was already resent under its key above.
-      // The key it carries is the one the request was sent under, after
-      // configure, or none.
-      const key = requestKey !== null ? sentKey : null;
+      // It carries the request's key once an attempt reached the transport.
+      const key = sentKey;
       if (!key) throw Errors.network(message, cause);
       throw new BasecampError("network", message, {
         retryable: false,

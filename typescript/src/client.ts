@@ -76,7 +76,6 @@ import {
   DEFAULT_RETRY_CONFIG,
   NO_RETRY_CONFIG,
   TerminalRetryError,
-  WithheldRetry,
   executeWithRetry,
   type RetryConfig,
   type RetryEmit,
@@ -1143,7 +1142,7 @@ async function executeOnce(
 
   if (hooks !== "none") lifecycle.begin(request, method, url, 1);
   let response = await sendToExecutor(executor, executorRequest, request, lifecycle, hooks, options, consistency, ticket, sentKey);
-  if (mintedKey !== undefined && sentKey === mintedKey && !sendsOnce(body) && (await isUnsupportedRefusal(response))) {
+  if (mintedKey !== undefined && !sendsOnce(body) && (await isUnsupportedRefusal(response))) {
     // The operation takes no key, and the server ran nothing: the executor
     // gets the same request once more without it (SPEC §13 "Refusals"). A
     // new request, not idempotent and not to be retried.
@@ -2077,11 +2076,6 @@ function createRetryingFetch(
     // the one minted here, immediately before the first attempt.
     const keyed = needsIdempotencyKey(method, operationName);
     const mintedKey = keyed ? mintKeyFor(request.headers, method, operationName, requestOptions) : undefined;
-    // The key the SDK sends it under: the minted one, or the caller's own
-    // header, which replaces it. Only an attempt sent under it can be resent:
-    // a configure that removed or changed the key sent none the SDK can
-    // stand behind (SPEC §13 "Retry").
-    const sdkKey = keyed ? keyUnderCallerHeaders(request.headers, requestOptions) : null;
     // The SDK-built headers, snapshotted before attempt 1 applies the caller's
     // headers and configure, so a retry rebuilds from the SDK's request and
     // configure never sees its own previous attempt's edits.
@@ -2169,17 +2163,11 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      // The key this attempt carries as prepared. A resend under a key other
-      // than the one the attempt before it sent (configure changed or removed
-      // it) is withheld before the transport: the call ends with that
-      // attempt's outcome, its key kept (SPEC §13 "Idempotency Keys"). The
-      // keyless resend drops the key on purpose and is not a retry.
-      const key = keyed && !keyless ? prepared.headers.get("Idempotency-Key") : null;
-      if (attempt > 1 && keyed && !keyless && key !== sentKey) {
-        void prepared.body?.cancel().catch(() => {});
-        throw new WithheldRetry();
-      }
-      sentKey = key;
+      // The key this attempt carries: the minted one or the caller's own
+      // header, the same on every attempt, since configure may not touch it
+      // (refused above as usage, before the send: SPEC §13 "Idempotency
+      // Keys"). The keyless resend drops the key on purpose.
+      sentKey = keyed && !keyless ? prepared.headers.get("Idempotency-Key") : null;
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
       // Every answer from the wire, beneath the store and before anything
@@ -2199,14 +2187,12 @@ function createRetryingFetch(
     // it: support never returns to unknown, and a probe that leaves it unknown
     // ends the call (the gate stays shut), so nothing reaches a second one.
     let probed = false;
-    // Whether the attempt just sent carried the SDK's key, as sent.
-    const keySent = () => sdkKey !== null && sentKey === sdkKey;
     const gate: RetryGate | undefined = keyed && !isProbe
       ? {
-          eligible: () => consistency.honoured && keySent(),
+          eligible: () => consistency.honoured,
           retryAlso: (response) => isInProgressRefusal(response),
           probe: async (response, error) => {
-            if (probed || consistency.support !== "unknown" || !keySent()) return;
+            if (probed || consistency.support !== "unknown") return;
             // Only a lost response: a status, 5xx included, is an answer,
             // and an honoured origin resends only what retryOn names.
             if (response || !mayHaveBeenSent(error)) return;
@@ -2225,7 +2211,7 @@ function createRetryingFetch(
 
     try {
       let response = await executeWithRetry(makeAttempt, effectiveConfig, emit, request.signal, gate);
-      if (mayResendKeyless && sentKey === mintedKey && (await isUnsupportedRefusal(response))) {
+      if (mayResendKeyless && (await isUnsupportedRefusal(response))) {
         // The operation takes no key, and the server ran nothing: the same
         // request once more without it. A new request, never retried.
         emit.finalize({ statusCode: response.status });
@@ -2242,22 +2228,6 @@ function createRetryingFetch(
       throw keyedTransportError(error, sentKey, requestOptions?.signal);
     }
   };
-}
-
-/**
- * The `Idempotency-Key` a request carries once the call's own headers are
- * set (they replace the SDK's), before `configure` runs.
- */
-function keyUnderCallerHeaders(headers: Headers, options: RequestOptions | undefined): string | null {
-  const final = new Headers(headers);
-  try {
-    for (const [name, value] of Object.entries(options?.headers ?? {})) {
-      if (name.toLowerCase() === "idempotency-key") final.set(name, value);
-    }
-  } catch {
-    return null; // a value no request can carry: applying the call's headers refuses it before any send
-  }
-  return final.get("Idempotency-Key");
 }
 
 /** The call's probe (SPEC §13 "Probe on ambiguity"), installed once the client's services exist. */

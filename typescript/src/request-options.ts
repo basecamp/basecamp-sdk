@@ -47,8 +47,11 @@ export interface RequestOptions {
    * Runs on every attempt and every page, after the SDK's last word on the
    * request (auth, User-Agent, caller headers), just before it is handed to
    * the transport. Mutate the request in place, or return a replacement to
-   * the same origin; a replacement to another origin, or a return that is
-   * not a Request, is refused with a `usage` error and nothing is sent.
+   * the same origin; a replacement to another origin, a changed method, an
+   * `Idempotency-Key` added, removed or changed, or a return that is not a
+   * Request, is refused with a `usage` error and that request is not sent
+   * (on a retry, the call ends with it). To send your own key, pass it in
+   * `headers`.
    */
   readonly configure?: (request: Request) => Request | void;
   /**
@@ -417,8 +420,9 @@ export function bindRequestOptions(request: Request, options: RequestOptions): v
  * transport: caller headers (replacing same-named non-owned headers), then
  * `configure`, then binds the request actually sent. Returns that request.
  *
- * `configure` may change anything but the request's origin and method (a
- * different method is refused as `usage`, nothing sent): a replacement
+ * `configure` may change anything but the request's origin, its method and
+ * its `Idempotency-Key` (a different method, or a key added, removed or
+ * changed, is refused as `usage`, nothing sent): a replacement
  * Request pointed at another scheme, host or port would carry the
  * Authorization the SDK set there, so it is refused as `usage` and nothing is
  * sent. So is a return that is neither undefined nor a Request.
@@ -453,6 +457,8 @@ export function applyConfigure(request: Request, options: RequestOptions | undef
 function runConfigure(request: Request, configure: (request: Request) => Request | void): Request {
   const origin = new URL(request.url).origin;
   const method = request.method.toUpperCase();
+  // Read before the hook, which may edit the request in place.
+  const key = request.headers.get("Idempotency-Key");
   const replaced: unknown = configure(request);
   if (replaced !== undefined && !(replaced instanceof Request)) {
     throw new BasecampError(
@@ -469,6 +475,13 @@ function runConfigure(request: Request, configure: (request: Request) => Request
   // retries applied to a write would repeat it when a response is lost.
   if (final.method.toUpperCase() !== method) {
     throw new BasecampError("usage", "Request option configure may not change the request's method");
+  }
+  // The key is the SDK's, as the method is (SPEC §13 "Idempotency Keys"):
+  // every attempt it sends carries the key it set, or none where it set none.
+  if (final.headers.get("Idempotency-Key") !== key) {
+    throw new BasecampError("usage", "Request option configure may not add, remove or change the Idempotency-Key", {
+      hint: "Pass your own key as a caller header (headers: { \"Idempotency-Key\": ... }); every attempt then carries it.",
+    });
   }
   return final;
 }

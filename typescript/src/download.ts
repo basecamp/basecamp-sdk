@@ -3,7 +3,7 @@ import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse, noteCacheDirective, renderThrown } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
 import { isNotModified } from "./executor.js";
-import type { Consistency } from "./fresh-after.js";
+import { requireFresh, type Consistency } from "./fresh-after.js";
 import {
   applyRequestOptions,
   bindOperation,
@@ -495,7 +495,12 @@ export function createDownloadURL(
       }
 
       if (response.status >= 200 && response.status < 300) {
-        // Direct download — no second hop
+        // Direct download — no second hop. Hop 1 is a read of the API like any
+        // other: under the require freshness mode its final answer, after
+        // retries, must carry Freshness: fresh, on either transport (SPEC §13
+        // "Freshness mode"). A 3xx is no success, so the dispatch to hop 2
+        // is never judged.
+        requireFresh("GET", requestOptions, response, baseUrl);
         if (!response.body) {
           throw new BasecampError("api_error", "download response has no body");
         }
