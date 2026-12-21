@@ -1234,6 +1234,52 @@ mod client_tests {
         );
     }
 
+    /// SPEC §13 "Attach": a caller's `Cache-Control: only-if-cached` makes a read cache-only,
+    /// so the request the app executor is handed carries neither `Fresh-After` nor the SDK's
+    /// `no-cache`, though the jar holds a live token a write just captured.
+    #[tokio::test]
+    async fn through_an_app_executor_a_callers_only_if_cached_read_carries_no_token() {
+        let app = Arc::new(App {
+            answers: Mutex::new(
+                vec![
+                    (200, vec![("Fresh-After", "v1.w")]),
+                    (200, vec![]),
+                    (200, vec![]),
+                ]
+                .into(),
+            ),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(app.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        update(&account, 1).await.unwrap();
+        assert_eq!(account.fresh_after().tokens(), ["v1.w"]);
+        let cache_only = account.with_request_options(
+            RequestOptions::new().header("CACHE-CONTROL", "max-age=0, Only-If-Cached"),
+        );
+        get(&cache_only, 1).await.unwrap();
+        get(&account, 1).await.unwrap();
+        let seen = app.seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        assert_eq!(seen[1].method, Method::GET);
+        assert!(
+            !seen[1].headers.contains_key(FRESH_AFTER),
+            "a cache-only read carried {:?}",
+            seen[1].headers.get(FRESH_AFTER)
+        );
+        let cache_control: Vec<_> = seen[1]
+            .headers
+            .get_all(crate::http::header::CACHE_CONTROL)
+            .iter()
+            .collect();
+        assert_eq!(cache_control, ["max-age=0, Only-If-Cached"]);
+        // The jar was live: the next plain read carries it.
+        assert_eq!(seen[2].headers.get(FRESH_AFTER).unwrap(), "v1.w");
+    }
+
     /// An app executor that follows redirects and reports where its answer came from.
     struct Elsewhere {
         answers: Mutex<VecDeque<(&'static str, Headers)>>,
@@ -1565,6 +1611,28 @@ mod client_tests {
                 "/1234/todolists/7/todos.json",
                 "/1234/my/profile.json",
             ]
+        );
+    }
+
+    /// SPEC §13 "Probe on ambiguity": the probe is one request. A 401 answering it is
+    /// discarded with the rest of its answer, never refreshed and replayed as a second
+    /// `GetMyProfile`, though the provider could refresh.
+    #[tokio::test]
+    async fn a_401_on_the_probe_sends_no_second_probe() {
+        let script = Script::new(vec![(0, vec![], ""), (401, vec![], "{}")]);
+        let account = Client::builder(config())
+            .token_provider(Refreshing(AtomicBool::new(false)))
+            .http_client(script.clone())
+            .build()
+            .unwrap()
+            .for_account("1234");
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Network);
+        let sent = script.sent();
+        let paths: Vec<_> = sent.iter().map(|request| request.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["/1234/todolists/7/todos.json", "/1234/my/profile.json"]
         );
     }
 
