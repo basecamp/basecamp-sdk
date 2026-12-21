@@ -660,6 +660,7 @@ class WriteConsistencyTest < Minitest::Test
         end
         assert_match KEY_REFUSAL, error.message
         assert_empty @sent, "#{origin}, #{label}: no POST reached the transport"
+        assert_nil error.idempotency_key, "#{origin}, #{label}: nothing went out, so no key"
       end
     end
   end
@@ -676,6 +677,7 @@ class WriteConsistencyTest < Minitest::Test
     end
     assert_match KEY_REFUSAL, error.message
     assert_empty @sent, "first attempt: no POST reached the transport"
+    assert_nil error.idempotency_key, "nothing went out, so no key"
   end
 
   def test_a_retry_whose_configure_changed_the_key_in_place_is_refused_and_not_sent
@@ -696,6 +698,7 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal 2, attempts
     assert_equal 1, @sent.size, "the retry after the 503: exactly one POST reached the transport"
     assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
+    assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key, "the key attempt 1 sent"
     assert_empty @probes
   end
 
@@ -724,6 +727,7 @@ class WriteConsistencyTest < Minitest::Test
     assert_match KEY_REFUSAL, error.message
     assert_equal 1, @sent.size, "only the keyed POST: the keyless resend the hook gave a key was not sent"
     assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
+    assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key, "the key the keyed POST sent"
   end
 
   def test_a_create_whose_configure_kept_its_key_is_resent_under_it
@@ -771,6 +775,7 @@ class WriteConsistencyTest < Minitest::Test
         assert_equal 2, attempts, "#{label} after #{failure}: configure ran for the retry, and no further attempt"
         assert_equal 1, sent.size, "#{label} after #{failure}: exactly one POST reached the transport"
         assert_match KEY_FORM, sent.first
+        assert_equal sent.first, error.idempotency_key, "#{label} after #{failure}: the key attempt 1 sent"
         assert_empty @probes, "#{label} after #{failure}: nothing probed"
       end
     end
@@ -797,6 +802,7 @@ class WriteConsistencyTest < Minitest::Test
     assert_match KEY_REFUSAL, error.message
     assert_equal 2, attempts
     assert_equal 1, sent.size
+    assert_equal sent.first, error.idempotency_key, "the key the 401'd attempt sent"
   end
 
   def test_an_honoured_origin_retries_a_409_in_progress_and_not_a_plain_409

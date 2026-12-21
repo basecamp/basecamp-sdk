@@ -313,10 +313,13 @@ module Basecamp
     # - cache_only: the request, as last prepared, carries only-if-cached:
     #   the caller's header at first, then whatever configure left
     #   ({#prepared}). A cache-only answer captures nothing, says nothing of
-    #   support, and never confirms require ({#captures?}, {#observes?}).
+    #   support, and never confirms require ({#captures?}, {#observes?});
+    # - sent: the Idempotency-Key the call's last prepared request went out
+    #   with ({#prepared}): nil until one goes out, and nil again once the
+    #   keyless resend has. The key an error carries.
     # @api private
     Call = Struct.new(:headers, :operation, :key, :minted, :probed, :probe, :capture, :observe,
-      :require, :cache_only, :tokens, keyword_init: true) do
+      :require, :cache_only, :tokens, :sent, keyword_init: true) do
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
       def keyless
@@ -334,6 +337,7 @@ module Basecamp
       # @param headers [Faraday::Utils::Headers] the prepared request's
       def prepared(headers)
         self.cache_only = Http.only_if_cached?(headers["Cache-Control"])
+        self.sent = headers["Idempotency-Key"]&.dup
       end
 
       # Whether an answer to this call's last attempt is read for tokens.
@@ -1368,6 +1372,9 @@ module Basecamp
       pair.start(info)
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
+      # No configure runs under an app executor: the request goes out with
+      # the call's key, or none on the keyless resend.
+      call.sent = call.key
       reply, error = call_executor(request, download: download)
       # Read before the reply is mapped, whatever its status (SPEC §13
       # "Capture"); a reply that is no response has nothing to read. An
@@ -1702,11 +1709,15 @@ module Basecamp
     # request that is never retried; an outcome-unknown refusal is
     # {OutcomeUnknownError}; any other error keeps its type and gains the
     # key, and a network error is not retryable. Yields the call to send.
+    #
+    # The key an error carries is the one the call's last request went out
+    # with (Call#sent): a refusal before attempt 1 went out carries none, and
+    # one on a retry or the keyless resend carries the key sent before it.
     def with_idempotency_key(call, resendable: true)
       response, error = begin
         [ yield(call), nil ]
       rescue Basecamp::Error => e
-        raise if call.key.nil?
+        raise if call.key.nil? || call.sent.nil?
 
         [ nil, e ]
       end
@@ -1714,9 +1725,15 @@ module Basecamp
       if error.nil?
         response
       elsif resendable && unsupported_refusal?(error, call)
-        yield call.keyless
+        resend = call.keyless
+        begin
+          yield resend
+        rescue Basecamp::Error => e
+          e.instance_variable_set(:@idempotency_key, resend.sent) if e.idempotency_key.nil?
+          raise
+        end
       else
-        raise keyed_error(error, call.key)
+        raise keyed_error(error, call.sent)
       end
     end
 
