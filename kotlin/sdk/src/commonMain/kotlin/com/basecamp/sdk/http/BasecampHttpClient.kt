@@ -937,6 +937,16 @@ internal class BasecampHttpClient(
         }
 
     private suspend fun answerOf(request: ExecutorRequest, response: HttpResponse): ExecutorResponse {
+        // A 504 answering an only-if-cached that configure alone added is
+        // "nothing stored" (SPEC §13), but a wrapper above judges [request],
+        // which never carried the directive, and would resend it: surfaced as
+        // the cache miss, which nothing resends. A request that carried the
+        // directive already gets its 504, as every wrapper expects.
+        if (response.status.value == 504 && carriesOnlyIfCached(response.request.headers) &&
+            !carriesOnlyIfCached(request.headers)
+        ) {
+            throw ExecutorException.CacheMiss()
+        }
         val finalUrl = response.request.url.toString()
         return ExecutorResponse(
             status = response.status.value,
