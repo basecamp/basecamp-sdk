@@ -140,6 +140,13 @@ refuses (`usage`, before sending) only an empty key, one over 257 characters,
 or one with a character outside printable ASCII, which earlier versions sent
 and no server can honour. A key that isn't a UUIDv7 is honoured for the
 server's window and then forgotten, so only a UUIDv7 is safe to resend late.
+
+Pass your key as that header, not from a `configure` hook (not in Go, which
+has none). The `Idempotency-Key` is now the SDK's as the origin and method
+are: a `configure` that adds, removes or changes it fails with `usage` before
+the request is sent, on every attempt. Earlier versions sent whatever a hook
+set; a hook that set the key now needs to move it to the caller header.
+
 Under an app executor, a create built while the origin honours keys arrives
 with `idempotent: true` and its declared `retryPolicy`; resend it only with
 the same key.
