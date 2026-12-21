@@ -235,6 +235,37 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal [ "v1.held" ], account.fresh_after.tokens
   end
 
+  CACHE_ONLY = Basecamp::RequestOptions.new(headers: { "Cache-Control" => "only-if-cached" })
+
+  # SPEC §13 "Capture": only a GET or HEAD can be cache-only. A write whose
+  # caller headers carry only-if-cached still reached the origin, so its
+  # answer is captured, though the header goes out as given.
+  def test_a_put_carrying_only_if_cached_still_captures_its_fresh_after
+    account = create_account_client
+    stub_replies(:put, project_url, { headers: { "Fresh-After" => "v1.put" } })
+    account.projects.update(project_id: 1, name: "x", request_options: CACHE_ONLY)
+
+    assert_equal "only-if-cached", sent_header(0, "Cache-Control")
+    assert_equal [ "v1.put" ], account.fresh_after.tokens
+  end
+
+  # And its answer says what the origin does with keys: an honoured header
+  # makes support honoured, a 2xx without it withdraws.
+  def test_a_post_carrying_only_if_cached_still_captures_and_observes_support
+    account = create_account_client
+    stub_replies(:post, todos_url,
+      { status: 201, body: TODO, headers: HONOURED.merge("Fresh-After" => "v1.post") },
+      { status: 201, body: TODO })
+    account.todos.create(todolist_id: 9, content: "x", request_options: CACHE_ONLY)
+
+    assert_equal "only-if-cached", sent_header(0, "Cache-Control")
+    assert_equal [ "v1.post" ], account.fresh_after.tokens
+    assert_predicate account.http.idempotency, :honoured?
+    account.todos.create(todolist_id: 9, content: "y", request_options: CACHE_ONLY)
+
+    assert_equal :not_honoured, account.http.idempotency.state, "a 2xx without the header withdraws"
+  end
+
   # SPEC §13 "Capture" and "Support, per origin": an answer from another
   # origin (in Ruby, the Launchpad authorization fetch is the one
   # cross-origin request with call state) is neither captured, judged, nor
@@ -959,6 +990,26 @@ class WriteConsistencyTest < Minitest::Test
 
     assert_nil read.header("Fresh-After")
     assert_equal [ "max-age=0, Only-If-Cached" ], read.headers.select { |name, _| name.casecmp?("Cache-Control") }.values
+  end
+
+  # Only a GET or HEAD is cache-only on the executor path too: a write the
+  # caller sent with only-if-cached is captured and read for support.
+  def test_an_app_executor_write_carrying_only_if_cached_still_captures_and_observes_support
+    executor = ScriptedExecutor.new(executor_reply(headers: { "Fresh-After" => "v1.put" }),
+      executor_reply(status: 201, body: TODO, headers: HONOURED.merge("Fresh-After" => "v1.post")),
+      executor_reply(status: 201, body: TODO))
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+    account.projects.update(project_id: 1, name: "x", request_options: CACHE_ONLY)
+
+    assert_equal "only-if-cached", executor.requests.last.header("Cache-Control")
+    assert_equal [ "v1.put" ], account.fresh_after.tokens
+    account.todos.create(todolist_id: 9, content: "x", request_options: CACHE_ONLY)
+
+    assert_equal [ "v1.put", "v1.post" ], account.fresh_after.tokens
+    assert_predicate account.http.idempotency, :honoured?
+    account.todos.create(todolist_id: 9, content: "y", request_options: CACHE_ONLY)
+
+    assert_equal :not_honoured, account.http.idempotency.state, "a 2xx without the header withdraws"
   end
 
   def test_an_app_executor_error_reply_is_captured

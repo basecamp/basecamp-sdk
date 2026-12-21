@@ -310,16 +310,20 @@ module Basecamp
     # - observe: the call's answers say whether the origin honours keys (on
     #   the API origin);
     # - require: the freshness mode is :require on a read;
-    # - cache_only: the request, as last prepared, carries only-if-cached:
-    #   the caller's header at first, then whatever configure left
-    #   ({#prepared}). A cache-only answer captures nothing, says nothing of
-    #   support, and never confirms require ({#captures?}, {#observes?});
+    # - read: the call is a GET or HEAD, the only methods that can be
+    #   cache-only;
+    # - cache_only: the call is a read and the request, as last prepared,
+    #   carries only-if-cached: the caller's header at first, then whatever
+    #   configure left ({#prepared}, {Http.cache_only?}). A cache-only answer
+    #   captures nothing, says nothing of support, and never confirms require
+    #   ({#captures?}, {#observes?}). A write carrying the header still
+    #   reached the origin, so its answer is read like any other;
     # - sent: the Idempotency-Key the call's last prepared request went out
     #   with ({#prepared}): nil until one goes out, and nil again once the
     #   keyless resend has. The key an error carries.
     # @api private
     Call = Struct.new(:headers, :operation, :key, :minted, :probed, :probe, :capture, :observe,
-      :require, :cache_only, :tokens, :sent, keyword_init: true) do
+      :require, :read, :cache_only, :tokens, :sent, keyword_init: true) do
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
       def keyless
@@ -336,7 +340,7 @@ module Basecamp
       # configure left it.
       # @param headers [Faraday::Utils::Headers] the prepared request's
       def prepared(headers)
-        self.cache_only = Http.only_if_cached?(headers["Cache-Control"])
+        self.cache_only = Http.cache_only?(read, headers["Cache-Control"])
         self.sent = headers["Idempotency-Key"]&.dup
       end
 
@@ -1219,8 +1223,8 @@ module Basecamp
     # ({#call_headers}).
     def begin_call(method, url, operation: nil, request_options: nil)
       options = request_options || RequestOptions::EMPTY
-      cache_only = Http.only_if_cached?(caller_header(options, "Cache-Control"))
       read = %i[get head].include?(method)
+      cache_only = Http.cache_only?(read, caller_header(options, "Cache-Control"))
       # The probe (SPEC §13 "Probe on ambiguity") carries no Fresh-After and
       # captures nothing but support.
       probe = Idempotency.probing?
@@ -1243,7 +1247,7 @@ module Basecamp
       Call.new(headers: headers.freeze, operation: operation, key: key,
         minted: minted, probed: false, probe: probe, capture: on_origin && !probe,
         observe: on_origin, require: read && !probe && options.freshness == :require,
-        cache_only: cache_only, tokens: tokens)
+        read: read, cache_only: cache_only, tokens: tokens)
     end
 
     # The headers one attempt of +call+ adds after the SDK's own and before
@@ -2232,6 +2236,16 @@ module Basecamp
     # @api private
     def self.only_if_cached?(value)
       value.is_a?(String) && value.b.split(",").any? { |directive| directive.strip.casecmp?("only-if-cached") }
+    end
+
+    # Whether a request is cache-only (SPEC §13 "Cache Policy and Reactive
+    # Reads"): a GET or HEAD (+read+) whose Cache-Control carries
+    # only-if-cached. A write carrying the header still goes to the origin,
+    # so it is never cache-only. The one predicate for attach, capture,
+    # support and require, on the default stack and the app executor's.
+    # @api private
+    def self.cache_only?(read, cache_control)
+      read && only_if_cached?(cache_control)
     end
 
     # The shared status mapper (SPEC §6) behind both executors.
