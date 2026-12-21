@@ -113,6 +113,62 @@ class DownloadTest {
         }
     }
 
+    // -- What hop 1 tells the client (SPEC §13 "Capture", "Support, per origin") --
+
+    @Test
+    fun hop1ReadsTokensAndKeySupportFromTheApiOriginAndHop2TellsNothing() = runTest {
+        val client = mockClient({ request ->
+            if (request.url.host == "localhost") {
+                respond(
+                    "", HttpStatusCode.Found,
+                    headersOf(
+                        HttpHeaders.Location to listOf("https://storage.example/blob?sig=x"),
+                        "Fresh-After" to listOf("v1.hop1"),
+                        "Idempotency-Key-Honored" to listOf("?1"),
+                    ),
+                )
+            } else {
+                respond(
+                    "file", HttpStatusCode.OK,
+                    headersOf(
+                        HttpHeaders.ContentType to listOf("application/pdf"),
+                        "Fresh-After" to listOf("v1.storage"),
+                    ),
+                )
+            }
+        })
+        val account = client.forAccount("12345")
+        assertTrue(account.httpClient.idempotency.unknown)
+        account.downloadURL("https://x.example/12345/attachments/abc/download/report.pdf")
+        assertEquals(listOf("v1.hop1"), client.freshAfter.tokens())
+        assertTrue(account.httpClient.idempotency.honoured)
+        client.close()
+    }
+
+    @Test
+    fun hop1UnderAnAppExecutorReadsTokensAndKeySupport() = runTest {
+        val client = testBasecampClient {
+            accessToken("test-token")
+            baseUrl = "http://localhost:3000"
+            executor = RequestExecutor { _ ->
+                ExecutorResponse(
+                    200,
+                    headersOf(
+                        HttpHeaders.ContentType to listOf("application/pdf"),
+                        "Fresh-After" to listOf("v1.hop1"),
+                        "Idempotency-Key-Honored" to listOf("?1"),
+                    ),
+                    "file".encodeToByteArray(),
+                )
+            }
+        }
+        val account = client.forAccount("12345")
+        account.downloadURL("https://x.example/12345/attachments/abc/download/report.pdf")
+        assertEquals(listOf("v1.hop1"), client.freshAfter.tokens())
+        assertTrue(account.httpClient.idempotency.honoured)
+        client.close()
+    }
+
     // -- URL rewriting tests --
 
     @Test
