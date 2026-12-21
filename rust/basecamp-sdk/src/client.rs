@@ -2,8 +2,8 @@
 
 use std::fmt;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -1350,9 +1350,7 @@ impl Shared {
     /// decided.
     fn eligible(&self, plan: &Plan<'_>) -> bool {
         plan.idempotent
-            || (plan.keyed.is_some()
-                && plan.track.is_some()
-                && self.idempotency.honoured())
+            || (plan.keyed.is_some() && plan.track.is_some() && self.idempotency.honoured())
     }
 
     fn supports_upload_progress(&self) -> bool {

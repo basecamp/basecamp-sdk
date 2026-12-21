@@ -1843,7 +1843,11 @@ mod client_tests {
             .unwrap_err();
         assert_eq!(error.code(), ErrorCode::Usage);
         let sent = script.sent();
-        assert_eq!(sent.len(), 1, "the keyed create went out, its resend never did");
+        assert_eq!(
+            sent.len(),
+            1,
+            "the keyed create went out, its resend never did"
+        );
         assert!(sent[0].header("idempotency-key").is_some());
     }
 
@@ -1989,7 +1993,11 @@ mod client_tests {
             assert_eq!(error.code(), ErrorCode::Usage, "{retry:?}");
             let sent = script.sent();
             assert_eq!(sent.len(), 2, "{retry:?}");
-            assert_eq!(posts(&sent).len(), 1, "the changed retry was sent: {retry:?}");
+            assert_eq!(
+                posts(&sent).len(),
+                1,
+                "the changed retry was sent: {retry:?}"
+            );
         }
     }
 
@@ -2010,7 +2018,11 @@ mod client_tests {
         .await
         .unwrap_err();
         assert_eq!(error.code(), ErrorCode::Usage);
-        assert_eq!(posts(&script.sent()).len(), 1, "the changed replay was sent");
+        assert_eq!(
+            posts(&script.sent()).len(),
+            1,
+            "the changed replay was sent"
+        );
     }
 
     /// An app executor over a [`DefaultExecutor`](crate::executor::DefaultExecutor) that
@@ -2056,7 +2068,10 @@ mod client_tests {
         assert!(script.sent().is_empty(), "the keyless create was sent");
         // Changed on the retry of an honoured create: one create on the wire.
         let script = busy_then_created();
-        let account = configuring(script.clone(), changes_the_key_on_a_retry(Some("\"other\"")));
+        let account = configuring(
+            script.clone(),
+            changes_the_key_on_a_retry(Some("\"other\"")),
+        );
         get(&account, 1).await.unwrap();
         let error = create_todo(&account).await.unwrap_err();
         assert_eq!(error.code(), ErrorCode::Usage);
