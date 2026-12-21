@@ -44,6 +44,7 @@ async fn update_sends_exactly_the_fields_set() {
             UpdateDocumentRequest {
                 title: None,
                 content: Some(String::new()),
+                ..Default::default()
             },
             serde_json::json!({"content": ""}),
         ),
@@ -51,6 +52,7 @@ async fn update_sends_exactly_the_fields_set() {
             UpdateDocumentRequest {
                 title: Some("Q3 Plan".to_string()),
                 content: Some("<div>New</div>".to_string()),
+                ..Default::default()
             },
             serde_json::json!({"title": "Q3 Plan", "content": "<div>New</div>"}),
         ),
@@ -149,6 +151,7 @@ async fn replace_omission_clears_sparse_replace_sends_every_unset_clearable_fiel
                     &ReplaceDocumentRequestContent {
                         title: Some("The whole new document".to_string()),
                         content: None,
+                        ..Default::default()
                     },
                 )
                 .await
@@ -171,6 +174,7 @@ async fn replace_with_no_member_set_sends_an_empty_body() {
                 &ReplaceDocumentRequestContent {
                     title: None,
                     content: None,
+                    ..Default::default()
                 },
             )
             .await
@@ -191,6 +195,7 @@ async fn replace_sends_a_set_empty_member_as_written() {
                 &ReplaceDocumentRequestContent {
                     title: None,
                     content: Some(String::new()),
+                    ..Default::default()
                 },
             )
             .await
@@ -262,4 +267,47 @@ fn fixture_body(file: &str, case: &str) -> serde_json::Value {
         })
         .expect("case");
     case["mockResponses"][0]["body"].clone()
+}
+
+/// Not a fixture case: a stale write reports the version Basecamp holds now, keeps the
+/// canonical `api_error` record, and a 409 naming no version stays a plain one.
+#[tokio::test]
+async fn a_stale_write_reports_the_version_basecamp_holds_now() {
+    for (body, expected) in [
+        (
+            serde_json::json!({"error": "It changed", "content_version": "1069479412"}),
+            Some("1069479412"),
+        ),
+        (serde_json::json!({"error": "Someone is editing"}), None),
+        (serde_json::json!({"content_version": 12}), None),
+        (serde_json::json!({"content_version": ""}), None),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(409).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let account = Client::builder(Config::default().with_base_url(server.uri()))
+            .access_token("test-token")
+            .build()
+            .expect("client")
+            .for_account("999");
+        let error = account
+            .documents()
+            .update(
+                456,
+                &UpdateDocumentRequest {
+                    content: Some("new".to_string()),
+                    content_version: Some("1069479400".to_string()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.conflicting_content_version(), expected);
+        assert_eq!(error.code(), basecamp_sdk::ErrorCode::ApiError);
+        assert_eq!(error.http_status(), Some(409));
+        assert!(!error.is_retryable());
+    }
 }

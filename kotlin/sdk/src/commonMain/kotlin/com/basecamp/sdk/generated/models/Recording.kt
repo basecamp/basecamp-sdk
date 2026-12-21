@@ -50,7 +50,8 @@ data class Recording(
     val position: Int? = null,
     val description: String? = null,
     val service: DoorService? = null,
-    val parent: RecordingParent? = null
+    val parent: RecordingParent? = null,
+    @SerialName("content_version") val contentVersion: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

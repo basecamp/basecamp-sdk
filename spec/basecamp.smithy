@@ -611,6 +611,21 @@ structure BadRequestError {
   message: String
 }
 
+/// 409 from UpdateMessage and ReplaceDocument: the message or document was
+/// edited after the read whose `content_version` the update carried, and nothing
+/// was saved (BC3 #15108). Read it again, reapply the change to what is there
+/// now, and send that read's version. Resending the same body with the version
+/// below overwrites the edit the conflict protected.
+@error("client")
+@httpError(409)
+structure ContentVersionConflictError {
+  @required
+  error: String
+  /// The version Basecamp holds now.
+  @required
+  content_version: String
+}
+
 /// 409 from the event feed's poll lanes (PollEvents, PollInbox): the held
 /// `position` was minted for a different filter set than the request presented.
 /// Positions are bound to their filter set; re-enter with `since=<id>` or
@@ -3496,7 +3511,7 @@ structure CreateMessageOutput {
 operation UpdateMessage {
   input: UpdateMessageInput
   output: UpdateMessageOutput
-  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, InternalServerError]
+  errors: [NotFoundError, ValidationError, ContentVersionConflictError, UnauthorizedError, ForbiddenError, InternalServerError]
 }
 
 structure UpdateMessageInput {
@@ -3516,6 +3531,14 @@ structure UpdateMessageInput {
 
   @basecampClearable
   category_id: MessageTypeId
+
+  /// The `content_version` of the read this update is based on. When the
+  /// message's subject or content has been edited since, Basecamp answers 409
+  /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+  /// never one fetched just to send: a fresh version always matches, and the
+  /// update then erases the edit it should have stopped at. Omitted, the update
+  /// goes through unchecked.
+  content_version: String
 }
 
 structure UpdateMessageOutput {
@@ -3980,7 +4003,7 @@ structure CreateDocumentOutput {
 operation ReplaceDocument {
   input: ReplaceDocumentInput
   output: ReplaceDocumentOutput
-  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, InternalServerError]
+  errors: [NotFoundError, ValidationError, ContentVersionConflictError, UnauthorizedError, ForbiddenError, InternalServerError]
 }
 
 structure ReplaceDocumentInput {
@@ -3994,6 +4017,14 @@ structure ReplaceDocumentInput {
 
   title: DocumentTitle
   content: DocumentContent
+
+  /// The `content_version` of the read this update is based on. When the
+  /// document's title or content has been edited since, Basecamp answers 409
+  /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+  /// never one fetched just to send: a fresh version always matches, and the
+  /// update then erases the edit it should have stopped at. Omitted, the update
+  /// goes through unchecked.
+  content_version: String
 }
 
 structure ReplaceDocumentOutput {
@@ -5584,6 +5615,13 @@ structure Message {
   category: RecordingCategory
   boosts_count: Integer
   boosts_url: String
+
+  /// Identifies the message's current subject and content: it changes when
+  /// either is edited, and not for a comment, boost, pin, or a change of
+  /// subscribers, status or category. Send it back with an update to have
+  /// Basecamp refuse the update if someone edited the message in between
+  /// (BC3 #15108). Opaque: compare for equality only.
+  content_version: String
 }
 
 structure MessageBoard {
@@ -5741,6 +5779,13 @@ structure Document {
   /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
   /// no label (BC3 #14775).
   color: String
+
+  /// Identifies the document's current title and content: it changes when
+  /// either is edited, and not for a comment, boost, pin, or a change of
+  /// subscribers or status. Send it back with an update to have
+  /// Basecamp refuse the update if someone edited the document in between
+  /// (BC3 #15108). Opaque: compare for equality only.
+  content_version: String
 }
 
 // ===== Upload Shapes (Batch 2) =====
@@ -10740,6 +10785,10 @@ structure Recording {
   bucket: RecordingBucket
   @required
   creator: Person
+
+  /// Present on a message or document (BC3 #15108): see `Message.content_version`
+  /// and `Document.content_version`.
+  content_version: String
 }
 
 /// A message category (type) as rendered by the shared recordings/_category
@@ -13378,6 +13427,10 @@ structure SearchResult {
   /// `nil` to strip the large HTML body out of the search payload. The key is
   /// therefore guaranteed present on every result — required — and its value is
   /// guaranteed null. Read `plain_text_content` instead.
+  ///
+  /// BC3 also renders `content_version` on a message or document result. It is
+  /// left out here on purpose: a version vouches for the content read with it,
+  /// and a result carries none. Read the message or document before updating it.
   @required
   content: String
   /// Always present, always null — the description-attribute counterpart to
@@ -15240,6 +15293,9 @@ structure EverythingFile {
   /// red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null
   /// and white both mean no label (BC3 #14775). Attachments omit it.
   color: String
+
+  /// Present on a document (BC3 #15108): see `Document.content_version`.
+  content_version: String
 }
 
 // =============================================================================

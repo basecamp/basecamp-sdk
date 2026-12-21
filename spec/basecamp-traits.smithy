@@ -161,7 +161,8 @@ structure basecampWriteSemantics {
     /// which is not stored state. A field the replace leaves as it is when
     /// unset (a to-do's repetition schedule, a list's track_todolist, an
     /// entry's participants, join link and highlight) is simply not listed. A
-    /// request that sets no member at all is sent as it is, so a body the
+    /// request that sets no member at all, or only a content_version (a
+    /// precondition, not something to write), is sent as it is, so a body the
     /// server refuses stays refused.
     ///
     /// Each generator also emits a non-public sibling of the replace that

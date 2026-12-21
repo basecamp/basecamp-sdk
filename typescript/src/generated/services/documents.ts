@@ -27,6 +27,13 @@ export interface ReplaceDocumentRequest {
   title?: string;
   /** Text content */
   content?: string;
+  /** The `content_version` of the read this update is based on. When the
+document's title or content has been edited since, Basecamp answers 409
+(ContentVersionConflictError) and saves nothing. Send the version you read,
+never one fetched just to send: a fresh version always matches, and the
+update then erases the edit it should have stopped at. Omitted, the update
+goes through unchecked. */
+  contentVersion?: string;
 }
 
 /**
@@ -137,6 +144,7 @@ export class DocumentsService extends BaseService {
           body: {
             title: req.title ?? (sendClears ? "" : undefined),
             content: req.content ?? (sendClears ? "" : undefined),
+            content_version: req.contentVersion,
           },
         })
       , requestOptions
@@ -171,6 +179,7 @@ export class DocumentsService extends BaseService {
           body: {
             title: req.title,
             content: req.content,
+            content_version: req.contentVersion,
           } as components["schemas"]["ReplaceDocumentRequestContent"],
         })
       , requestOptions

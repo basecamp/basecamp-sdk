@@ -315,8 +315,9 @@ func TestDocumentsService_Edit(t *testing.T) {
 	if body["title"] != "🚨 Project Overview" {
 		t.Errorf("expected prefixed title, got %v", body["title"])
 	}
-	if _, ok := body["content"]; ok || len(body) != 1 {
-		t.Errorf("expected the title alone, got %v", body)
+	// The version read rides along, so a newer edit refuses the PUT.
+	if _, ok := body["content"]; ok || len(body) != 2 || body["content_version"] != "1069479400" {
+		t.Errorf("expected the title and the version read, got %v", body)
 	}
 }
 
@@ -399,8 +400,8 @@ func TestDocumentsService_EditSendsASameValueAssignment(t *testing.T) {
 		t.Fatalf("expected GET then PUT, got %+v", *reqs)
 	}
 	body := (*reqs)[1].body
-	if body["title"] != "Project Overview" || len(body) != 1 {
-		t.Errorf("expected the title as read, alone, got %v", body)
+	if body["title"] != "Project Overview" || len(body) != 2 || body["content_version"] != "1069479400" {
+		t.Errorf("expected the title as read and its version, got %v", body)
 	}
 }
 

@@ -494,13 +494,15 @@ data class CreateCommentBody(
 /** Request body for ReplaceDocument. */
 data class ReplaceDocumentBody(
     val title: String? = null,
-    val content: String? = null
+    val content: String? = null,
+    val contentVersion: String? = null
 )
 
 /** Request body for the partial sibling of ReplaceDocument: only the members set are sent. */
 internal data class ReplaceDocumentPartialBody(
     val title: String? = null,
-    val content: String? = null
+    val content: String? = null,
+    val contentVersion: String? = null
 )
 
 /** Options for ListDocuments. */
@@ -1188,7 +1190,8 @@ data class UpdateMessageBody(
     val subject: String? = null,
     val content: String? = null,
     val status: String? = null,
-    val categoryId: Long? = null
+    val categoryId: Long? = null,
+    val contentVersion: String? = null
 )
 
 /** Options for ListMyCompletedAssignings. */

@@ -661,6 +661,7 @@ _ERROR_VARIANTS: dict[str, list[tuple[str, tuple[object, ...], dict[str, object]
     "RecordingUnresolvedError": [("", (), {"bucket_id": 1, "recording_id": 2, "campfire_ids": []})],
     "CampfireDiscoveryIncompleteError": [("", (), {"bucket_id": 1, "recording_id": 2, "reason": "r"})],
     "PeopleConfirmationRequiredError": [("", (), {"message": "m", "people": []})],
+    "ContentVersionConflictError": [("", (), {"message": "m", "content_version": "1"})],
     "OAuthError": [
         (t, (), {"oauth_type": t, "message": "m"}) for t in ("validation", "auth", "network", "api_error", "usage")
     ],
@@ -726,6 +727,7 @@ _EXPECTED_ERROR_SUBCLASSES = {
     "CacheMissError",
     "CampfireDiscoveryIncompleteError",
     "CampfireIndexLoadAbortedError",
+    "ContentVersionConflictError",
     "DeviceFlowError",
     "DiscoverySelectionError",
     "ForbiddenError",

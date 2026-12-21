@@ -31,6 +31,7 @@ public struct EverythingFile: Codable, Sendable {
     public var content: String?
     public var contentAttachments: [RichTextAttachment]?
     public var contentType: String?
+    public var contentVersion: String?
     public var createdAt: Date?
     public var creator: Person?
     public var description: String?
@@ -66,6 +67,7 @@ public struct EverythingFile: Codable, Sendable {
         content: String? = nil,
         contentAttachments: [RichTextAttachment]? = nil,
         contentType: String? = nil,
+        contentVersion: String? = nil,
         createdAt: Date? = nil,
         creator: Person? = nil,
         description: String? = nil,
@@ -100,6 +102,7 @@ public struct EverythingFile: Codable, Sendable {
         self.content = content
         self.contentAttachments = contentAttachments
         self.contentType = contentType
+        self.contentVersion = contentVersion
         self.createdAt = createdAt
         self.creator = creator
         self.description = description
@@ -137,6 +140,7 @@ public struct EverythingFile: Codable, Sendable {
         self.content = try container.decodeIfPresent(String.self, forKey: "content")
         self.contentAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "contentAttachments")
         self.contentType = try container.decodeIfPresent(String.self, forKey: "contentType")
+        self.contentVersion = try container.decodeIfPresent(String.self, forKey: "contentVersion")
         self.createdAt = try container.decodeWireInstantIfPresent(forKey: "createdAt")
         self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
@@ -174,6 +178,7 @@ public struct EverythingFile: Codable, Sendable {
         try container.encodeIfPresent(self.content, forKey: "content")
         try container.encodeIfPresent(self.contentAttachments, forKey: "contentAttachments")
         try container.encodeIfPresent(self.contentType, forKey: "contentType")
+        try container.encodeIfPresent(self.contentVersion, forKey: "contentVersion")
         try container.encodeWireInstantIfPresent(self.createdAt, forKey: "createdAt")
         try container.encodeIfPresent(self.creator, forKey: "creator")
         try container.encodeIfPresent(self.description, forKey: "description")

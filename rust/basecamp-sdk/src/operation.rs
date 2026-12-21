@@ -166,7 +166,8 @@ impl Operation {
     /// A JSON body for an operation that declares `explicitClears` (SPEC §18 "Explicit
     /// Clears"): after compaction, each listed member the caller left unset is sent as its
     /// clear, or, where `defaults` maps it to a member the caller did set, as that
-    /// member's value. A body the caller set no member of is sent as it is. A member the
+    /// member's value. A body the caller set no member of, or only a `content_version`
+    /// (a precondition, not something to write), is sent as it is. A member the
     /// caller set, empty or not, is never touched, and no fill is ever `null`.
     pub(crate) fn json_with_clears<T: Serialize + ?Sized>(
         &mut self,
@@ -308,7 +309,9 @@ fn fill_clears(
     defaults: &[(&str, &str)],
 ) -> serde_json::Value {
     match value {
-        serde_json::Value::Object(mut members) if !members.is_empty() => {
+        serde_json::Value::Object(mut members)
+            if members.keys().any(|name| name != "content_version") =>
+        {
             let fills: Vec<(String, serde_json::Value)> = clears
                 .iter()
                 .filter(|(field, _)| !members.contains_key(*field))
@@ -492,6 +495,12 @@ mod tests {
             fill_clears(compacted, TODO_CLEARS, TODO_DEFAULTS),
             json!({})
         );
+    }
+
+    #[test]
+    fn a_content_version_alone_fills_nothing() {
+        let body = json!({"content_version": "1"});
+        assert_eq!(fill_clears(body.clone(), TODO_CLEARS, TODO_DEFAULTS), body);
     }
 
     #[test]

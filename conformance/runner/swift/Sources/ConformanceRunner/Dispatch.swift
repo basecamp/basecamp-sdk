@@ -907,7 +907,17 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             documentId: pathParams.longParam("documentId"),
             req: UpdateDocumentRequest(
                 content: rb.optString("content"),
+                contentVersion: rb.optString("content_version"),
                 title: rb.optString("title")))
+        return DispatchResult()
+
+    case "UpdateMessage":
+        _ = try await account.messages.update(
+            messageId: pathParams.longParam("messageId"),
+            req: UpdateMessageRequest(
+                content: rb.optString("content"),
+                contentVersion: rb.optString("content_version"),
+                subject: rb.optString("subject")))
         return DispatchResult()
 
     // Synthetic scenario key (not a wire operation): exercises the edit
@@ -953,6 +963,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             documentId: pathParams.longParam("documentId"),
             req: ReplaceDocumentRequest(
                 content: rb.optString("content"),
+                contentVersion: rb.optString("content_version"),
                 title: rb.optString("title")))
         return DispatchResult()
 

@@ -13,6 +13,40 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Message and document updates can refuse to overwrite a newer edit (every SDK)
+
+Messages and documents now read back a `content_version`, and their updates
+take it (basecamp/bc3#15108). Send the version you read, and if someone has
+edited the record since, in the browser say, Basecamp answers 409, saves
+nothing, and the SDK reports a content version conflict carrying the version
+Basecamp holds now. Without it, an update still overwrites that edit without
+telling anyone.
+
+```ts
+const doc = await client.documents.get(123);
+const content = await rework(doc.content); // may take minutes
+await client.documents.update(123, { content, contentVersion: doc.content_version });
+```
+
+On a conflict, read the record again and reapply your change to what is there
+now. Don't resend the same update with the version from the error, and don't
+read a version just to send it: both always match, and both erase the edit.
+
+**What changes without you asking:**
+
+- **Documents `edit` can now fail with that conflict.** It sends the version its
+  own read answered with. An edit saved to the title or content between `edit`'s
+  read and its write used to be overwritten if it touched the same field, and
+  kept if it didn't. Now `edit` saves nothing in either case. Call it again to
+  run your callback on the document as it is now.
+- **Swift and Kotlin: the error type has a new case.** An exhaustive `switch`
+  over `BasecampError` needs an arm for `contentVersionConflict`, and an
+  exhaustive `when` over `BasecampException` needs one for
+  `ContentVersionConflict`, unless it has a `default` or `else`.
+- **Rust: `UpdateDocumentRequest` and the generated `UpdateMessageRequestContent`
+  and `ReplaceDocumentRequestContent` have a new `content_version` field.** A
+  struct literal that names every field needs it, or `..Default::default()`.
+
 ### The executor conformance suite checks a late 304 (every SDK)
 
 The executor conformance suite in every SDK has a new case, `late-304`

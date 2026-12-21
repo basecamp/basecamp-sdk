@@ -1420,7 +1420,7 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .notFound: "not_found"
     case .rateLimit: "rate_limit"
     case .validation, .peopleConfirmationRequired: "validation"
-    case .api: "api_error"
+    case .api, .contentVersionConflict: "api_error"
     case .network: "network"
     case .usage: "usage"
     case .ambiguous: "ambiguous"

@@ -48,6 +48,12 @@ type Message struct {
 	// name and icon, so CreatedAt and UpdatedAt are always zero here; read the
 	// full type through MessageTypesService.Get.
 	Category *MessageType `json:"category,omitempty"`
+	// ContentVersion identifies the current subject and content: it changes when
+	// either is edited, and not for a comment, boost, pin, or a change of
+	// subscribers, status or category. Set it on an update made from this read, and
+	// Basecamp refuses the update if someone edited the message in between.
+	// Opaque: compare for equality only. Empty when the server sent none.
+	ContentVersion string `json:"content_version,omitempty"`
 }
 
 // CreateMessageRequest specifies the parameters for creating a message.
@@ -93,6 +99,13 @@ type UpdateMessageRequest struct {
 	// precedence over CategoryID when both are set. It is a control flag, not a
 	// wire field, so it is never marshaled directly.
 	ClearCategory bool `json:"-"`
+	// ContentVersion is the ContentVersion of the read this update is based on.
+	// When the message has been edited since, the update fails with a
+	// *ContentVersionConflictError and nothing is saved. Send the version you
+	// read, never one fetched just to send: a fresh version always matches, and
+	// the update then erases the edit it should have stopped at. Empty leaves it
+	// off the wire, and the update goes through unchecked.
+	ContentVersion string `json:"content_version,omitempty"`
 }
 
 // MessageListOptions specifies options for listing messages.
@@ -367,6 +380,10 @@ func (s *MessagesService) Create(ctx context.Context, boardID int64, req *Create
 // due date. Setting CategoryID to a positive value sets the category; leaving
 // both unset omits category_id and leaves the existing category unchanged.
 // ClearCategory wins when both are set.
+//
+// Update reads nothing first, so without ContentVersion it overwrites an edit
+// someone saved after your read. Set ContentVersion from that read to have the
+// update refused instead, with a *ContentVersionConflictError.
 func (s *MessagesService) Update(ctx context.Context, messageID int64, req *UpdateMessageRequest) (result *Message, err error) {
 	op := OperationInfo{
 		Service: "Messages", Operation: "Update",
@@ -412,6 +429,9 @@ func (s *MessagesService) Update(ctx context.Context, messageID int64, req *Upda
 		body["category_id"] = ""
 	case req.CategoryID != 0:
 		body["category_id"] = req.CategoryID
+	}
+	if req.ContentVersion != "" {
+		body["content_version"] = req.ContentVersion
 	}
 
 	bodyReader, err := marshalBody(body)
@@ -571,6 +591,7 @@ func messageFromGenerated(gm generated.Message) Message {
 		SubscriptionURL:  deref(gm.SubscriptionUrl),
 		CreatedAt:        gm.CreatedAt,
 		UpdatedAt:        gm.UpdatedAt,
+		ContentVersion:   deref(gm.ContentVersion),
 	}
 
 	if gm.Id != 0 {

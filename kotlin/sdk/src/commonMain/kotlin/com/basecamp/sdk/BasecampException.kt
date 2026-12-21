@@ -290,6 +290,23 @@ sealed class BasecampException(
     ) : Validation(message, hint, 422, requestId, fieldErrors)
 
     /**
+     * An update carried the `contentVersion` of a read, and the message or
+     * document has been edited since (409, BC3 #15108). Nothing was saved.
+     *
+     * Read the record again, reapply the change to what is there now, and send
+     * that read's version. Do not resend the same update with [contentVersion]:
+     * that overwrites the edit the conflict protected.
+     */
+    class ContentVersionConflict(
+        message: String,
+        /** The version Basecamp holds now. */
+        val contentVersion: String,
+        hint: String? = null,
+        requestId: String? = null,
+        retryAfterSeconds: Int? = null,
+    ) : BasecampException(message, CODE_API, hint, 409, false, requestId, retryAfterSeconds = retryAfterSeconds)
+
+    /**
      * An account limit blocks the request (507) — file storage exhausted, or a
      * webhook ceiling reached.
      *

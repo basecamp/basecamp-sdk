@@ -32,6 +32,7 @@ public struct Recording: Codable, Sendable {
     public var commentsUrl: String?
     public var content: String?
     public var contentAttachments: [RichTextAttachment]?
+    public var contentVersion: String?
     public var description: String?
     public var descriptionAttachments: [RichTextAttachment]?
     public var from: String?
@@ -69,6 +70,7 @@ public struct Recording: Codable, Sendable {
         commentsUrl: String? = nil,
         content: String? = nil,
         contentAttachments: [RichTextAttachment]? = nil,
+        contentVersion: String? = nil,
         description: String? = nil,
         descriptionAttachments: [RichTextAttachment]? = nil,
         from: String? = nil,
@@ -105,6 +107,7 @@ public struct Recording: Codable, Sendable {
         self.commentsUrl = commentsUrl
         self.content = content
         self.contentAttachments = contentAttachments
+        self.contentVersion = contentVersion
         self.description = description
         self.descriptionAttachments = descriptionAttachments
         self.from = from
@@ -144,6 +147,7 @@ public struct Recording: Codable, Sendable {
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.content = try container.decodeIfPresent(String.self, forKey: "content")
         self.contentAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "contentAttachments")
+        self.contentVersion = try container.decodeIfPresent(String.self, forKey: "contentVersion")
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
         self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "descriptionAttachments")
         self.from = try container.decodeIfPresent(String.self, forKey: "from")
@@ -183,6 +187,7 @@ public struct Recording: Codable, Sendable {
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
         try container.encodeIfPresent(self.content, forKey: "content")
         try container.encodeIfPresent(self.contentAttachments, forKey: "contentAttachments")
+        try container.encodeIfPresent(self.contentVersion, forKey: "contentVersion")
         try container.encodeIfPresent(self.description, forKey: "description")
         try container.encodeIfPresent(self.descriptionAttachments, forKey: "descriptionAttachments")
         try container.encodeIfPresent(self.from, forKey: "from")

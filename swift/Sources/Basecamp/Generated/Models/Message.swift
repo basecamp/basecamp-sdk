@@ -33,6 +33,7 @@ public struct Message: Codable, Sendable {
     public var category: RecordingCategory?
     public var commentsCount: Int32?
     public var commentsUrl: String?
+    public var contentVersion: String?
     public var subscriptionUrl: String?
 
     public init(
@@ -58,6 +59,7 @@ public struct Message: Codable, Sendable {
         category: RecordingCategory? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
+        contentVersion: String? = nil,
         subscriptionUrl: String? = nil
     ) {
         self.appUrl = appUrl
@@ -82,6 +84,7 @@ public struct Message: Codable, Sendable {
         self.category = category
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
+        self.contentVersion = contentVersion
         self.subscriptionUrl = subscriptionUrl
     }
 
@@ -109,6 +112,7 @@ public struct Message: Codable, Sendable {
         self.category = try container.decodeIfPresent(RecordingCategory.self, forKey: "category")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
+        self.contentVersion = try container.decodeIfPresent(String.self, forKey: "contentVersion")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
     }
 
@@ -136,6 +140,7 @@ public struct Message: Codable, Sendable {
         try container.encodeIfPresent(self.category, forKey: "category")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
+        try container.encodeIfPresent(self.contentVersion, forKey: "contentVersion")
         try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")
     }
 }
