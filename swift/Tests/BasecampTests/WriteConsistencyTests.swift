@@ -1095,67 +1095,160 @@ final class WriteConsistencyRoundThreeTests: XCTestCase {
         XCTAssertEqual(status(client), .unknown)
     }
 
-    // T26: the key a create retries and reports is the one it actually sent.
-    func testAKeyConfigureReplacedEarnsNoRetryAndIsTheOneReported() async throws {
-        let transport = MockTransport { request in
-            if request.httpMethod == "POST" { throw URLError(.networkConnectionLost) }
-            return (Data(project().utf8), HTTPURLResponse(
-                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json", "Idempotency-Key-Honored": "?1"])!)
-        }
-        let client = makeTestClient(transport: transport, enableRetry: true)
-        let projects = client.forAccount(account).projects
-        _ = try await projects.get(projectId: 1)
-        let replacing = RequestOptions(configure: { $0.setValue("other", forHTTPHeaderField: "Idempotency-Key") })
-        _ = try? await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: replacing)
-        XCTAssertEqual(transport.requests.map { $0.request.httpMethod }, ["GET", "POST"],
-                       "a create sent under a key the SDK did not build is not resent")
-        let removing = RequestOptions(configure: { $0.setValue(nil, forHTTPHeaderField: "Idempotency-Key") })
-        _ = try? await projects.create(req: CreateProjectRequest(name: "b"), requestOptions: removing)
-        XCTAssertEqual(transport.requests.count, 3, "nor one sent under no key")
+    // SPEC §13 "The key is the SDK's, not configure's": a hook that adds,
+    // removes or changes the Idempotency-Key is refused with usage before
+    // that request is sent, on every attempt.
 
-        let refusing = scripted([(409, ["Idempotency-Key-Honored": "?1"], refusal("idempotency_outcome_unknown"))])
-        let reporting = makeTestClient(transport: refusing, enableRetry: true)
+    private func assertKeyRefusal(
+        _ body: () async throws -> Void, _ label: String, file: StaticString = #filePath, line: UInt = #line
+    ) async {
         do {
-            _ = try await reporting.forAccount(account).projects.create(req: CreateProjectRequest(name: "c"), requestOptions: replacing)
-            XCTFail("the refusal succeeded")
-        } catch let error as OutcomeUnknownError {
-            XCTAssertEqual(error.idempotencyKey, "other", "the key the server holds")
+            try await body()
+            XCTFail("\(label): the configured request went out", file: file, line: line)
+        } catch BasecampError.usage(let message, _) {
+            XCTAssertTrue(message.contains("Idempotency-Key"), "\(label): \(message)", file: file, line: line)
+        } catch {
+            XCTFail("\(label): expected usage, got \(error)", file: file, line: line)
         }
     }
 
-    // Class A: the key is read off the configured request before the
-    // transport, so a retry whose key configure changed or removed never
-    // reaches it; the call ends with attempt 1's error.
-    func testARetryWhoseConfigureChangesOrRemovesTheKeyIsNotSent() async throws {
+    private func honouredClient(_ transport: MockTransport) async throws -> BasecampClient {
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        _ = try await client.forAccount(account).projects.get(projectId: 1)
+        XCTAssertEqual(status(client), .honoured, "a 503 or lost response would retry on this origin")
+        return client
+    }
+
+    private func posts(_ transport: MockTransport) -> [MockTransport.RecordedRequest] {
+        transport.requests.filter { $0.request.httpMethod == "POST" }
+    }
+
+    // (a) and (b): attempt 1's hook removes or replaces the key: nothing sent.
+    func testConfigureRemovingOrReplacingTheKeyIsRefusedBeforeAnyPOST() async throws {
+        for (label, value) in [("removes", nil as String?), ("replaces", "other")] {
+            let transport = scripted([(200, ["Idempotency-Key-Honored": "?1"], project()), (201, [:], project())])
+            let client = try await honouredClient(transport)
+            let hook = RequestOptions(configure: { $0.setValue(value, forHTTPHeaderField: "Idempotency-Key") })
+            await assertKeyRefusal({
+                _ = try await client.forAccount(account).projects.create(
+                    req: CreateProjectRequest(name: "a"), requestOptions: hook)
+            }, label)
+            XCTAssertEqual(posts(transport).count, 0, "\(label): no POST reached the transport")
+        }
+    }
+
+    // (c): a hook that adds a key to a request that carried none.
+    func testConfigureAddingAKeyIsRefused() async throws {
+        let transport = scripted([(200, [:], project())])
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        let adding = RequestOptions(configure: { $0.setValue("added", forHTTPHeaderField: "Idempotency-Key") })
+        await assertKeyRefusal({
+            _ = try await client.forAccount(account).projects.get(projectId: 1, requestOptions: adding)
+        }, "GET")
+        XCTAssertEqual(transport.requests.count, 0, "the GET was not sent")
+
+        // The keyless resend after a 400 idempotency_unsupported to the
+        // minted key carries no key; a hook that adds one there is refused.
+        let refusing = scripted([(400, [:], refusal("idempotency_unsupported")), (201, [:], project())])
+        let resending = makeTestClient(transport: refusing, enableRetry: true)
+        let counter = AttemptCounter()
+        let onResend = RequestOptions(configure: { request in
+            if counter.next() > 1 { request.setValue("added", forHTTPHeaderField: "Idempotency-Key") }
+        })
+        await assertKeyRefusal({
+            _ = try await resending.forAccount(account).projects.create(
+                req: CreateProjectRequest(name: "a"), requestOptions: onResend)
+        }, "keyless resend")
+        XCTAssertEqual(counter.next(), 3, "configure ran on the resend")
+        XCTAssertEqual(posts(refusing).count, 1, "only the keyed POST was sent")
+        XCTAssertNotNil(header(posts(refusing)[0], "Idempotency-Key"))
+    }
+
+    // (d): attempt 1 keeps the key; attempt 2 (after a 503 on an honoured
+    // origin) changes or removes it: one POST on the wire, usage error.
+    func testARetryWhoseConfigureTouchesTheKeyEndsTheCallWithUsage() async throws {
         for (label, attempt2Key) in [("changes", "changed"), ("removes", nil as String?)] {
             let transport = scripted([
                 (200, ["Idempotency-Key-Honored": "?1"], project()),
-                (503, ["Retry-After": "0", "X-Request-Id": "attempt-1"], "{}"),
+                (503, ["Retry-After": "0"], "{}"),
                 (201, [:], project()),
             ])
-            let client = makeTestClient(transport: transport, enableRetry: true)
-            let projects = client.forAccount(account).projects
-            _ = try await projects.get(projectId: 1)
-            XCTAssertEqual(status(client), .honoured, "the 503 would retry on this origin")
+            let client = try await honouredClient(transport)
             let counter = AttemptCounter()
             let hook = RequestOptions(configure: { request in
                 if counter.next() > 1 { request.setValue(attempt2Key, forHTTPHeaderField: "Idempotency-Key") }
             })
-            do {
-                _ = try await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: hook)
-                XCTFail("the retry whose hook \(label) the key went out")
-            } catch let error as BasecampError {
-                XCTAssertEqual(error.httpStatusCode, 503, "\(label): attempt 1's error")
-                XCTAssertEqual(error.requestId, "attempt-1", "\(label): attempt 1's error")
-            }
-            XCTAssertEqual(counter.next(), 3, "\(label): configure ran on attempt 2, which then was not sent")
-            let posts = transport.requests.filter { $0.request.httpMethod == "POST" }
-            XCTAssertEqual(posts.count, 1, "\(label): exactly one POST reached the transport")
-            let sentKey = header(posts[0], "Idempotency-Key")
-            XCTAssertNotNil(sentKey, "\(label): attempt 1 carried the SDK's key")
-            XCTAssertNotEqual(sentKey, "changed")
+            await assertKeyRefusal({
+                _ = try await client.forAccount(account).projects.create(
+                    req: CreateProjectRequest(name: "a"), requestOptions: hook)
+            }, label)
+            XCTAssertEqual(counter.next(), 3, "\(label): configure ran on attempt 2 and nothing after")
+            XCTAssertEqual(posts(transport).count, 1, "\(label): exactly one POST reached the transport")
+            XCTAssertNotNil(header(posts(transport)[0], "Idempotency-Key"), "\(label): attempt 1 carried the SDK's key")
         }
+    }
+
+    // A keyed POST handed to `retrying()` over a DefaultExecutor, as an app
+    // that builds its own request does.
+    private func keyedPOST(_ options: RequestOptions) -> ExecutorRequest {
+        ExecutorRequest(
+            operation: OperationInfo(service: "Projects", operation: "CreateProject", resourceType: "project",
+                                     isMutation: true, projectId: nil, resourceId: nil),
+            method: "POST", url: URL(string: "\(api)/projects.json")!,
+            headers: ["Idempotency-Key": "k1", "Content-Type": "application/json"],
+            idempotent: true, requestOptions: options,
+            retryPolicy: RetryConfig(maxAttempts: 3, baseDelayMs: 1, backoff: .constant, retryOn: [503]))
+    }
+
+    private func wrappedDefault(_ transport: MockTransport) -> any RequestExecutor {
+        DefaultExecutor(
+            accessToken: "t", userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: true), transport: transport
+        ).retrying()
+    }
+
+    // (a) through a wrapped DefaultExecutor.
+    func testAWrappedDefaultExecutorRefusesAHookThatRemovesTheKey() async throws {
+        let transport = scripted([(201, [:], project())])
+        let removing = RequestOptions(configure: { $0.setValue(nil, forHTTPHeaderField: "Idempotency-Key") })
+        await assertKeyRefusal({ _ = try await self.wrappedDefault(transport).execute(self.keyedPOST(removing)) },
+                               "wrapped, removes")
+        XCTAssertEqual(transport.requests.count, 0)
+    }
+
+    // (d) through a wrapped DefaultExecutor: its outer loop resends the 503,
+    // and the resend's hook changes the key.
+    func testAWrappedDefaultExecutorEndsARetryWhoseHookChangesTheKey() async throws {
+        let transport = scripted([(503, ["Retry-After": "0"], "{}"), (201, [:], project())])
+        let counter = AttemptCounter()
+        let hook = RequestOptions(configure: { request in
+            if counter.next() > 1 { request.setValue("changed", forHTTPHeaderField: "Idempotency-Key") }
+        })
+        await assertKeyRefusal({ _ = try await self.wrappedDefault(transport).execute(self.keyedPOST(hook)) },
+                               "wrapped, changes on attempt 2")
+        XCTAssertEqual(counter.next(), 3, "configure ran on attempt 2 and nothing after")
+        XCTAssertEqual(transport.requests.count, 1, "exactly one POST reached the transport")
+        XCTAssertEqual(header(transport.requests[0], "Idempotency-Key"), "k1")
+    }
+
+    // retrying() over a DefaultExecutor resends a keyed POST's in-progress
+    // 409 like a 503: same key, Retry-After honoured.
+    func testRetryingOverADefaultExecutorResendsAnInProgress409() async throws {
+        let transport = scripted([
+            (200, ["Idempotency-Key-Honored": "?1"], project()),
+            (409, ["Idempotency-Key-Honored": "?1", "Retry-After": "0"], refusal("idempotency_in_progress")),
+            (201, ["Idempotency-Key-Honored": "?1"], project()),
+        ])
+        let client = try BasecampClient(
+            executor: wrappedDefault(transport), userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: true))
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        _ = try await projects.create(req: CreateProjectRequest(name: "a"))
+        let sent = posts(transport)
+        XCTAssertEqual(sent.count, 2, "the in-progress 409 was resent")
+        XCTAssertNotNil(header(sent[0], "Idempotency-Key"))
+        XCTAssertEqual(header(sent[0], "Idempotency-Key"), header(sent[1], "Idempotency-Key"))
     }
 }
 

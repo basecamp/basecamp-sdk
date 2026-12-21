@@ -186,6 +186,60 @@ final class RetryingExecutorTests: XCTestCase {
         XCTAssertEqual(inner.count, 1)
     }
 
+    // SPEC §13 "Idempotency Keys": the DefaultExecutor beneath gets one
+    // attempt per send, so this loop resends a keyed POST's in-progress 409
+    // as the DefaultExecutor alone would: same key, Retry-After honoured.
+    func testAnInProgress409ToAKeyedPOSTIsResentUnderTheSameKeyAfterRetryAfter() async throws {
+        let counter = Counter()
+        let transport = MockTransport { request in
+            let index = counter.next()
+            let honoured = ["Content-Type": "application/json", "Idempotency-Key-Honored": "?1"]
+            if index == 0 {
+                return (projectBody, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: honoured)!)
+            }
+            if index == 1 {
+                return (Data(#"{"error": "busy", "code": "idempotency_in_progress"}"#.utf8), HTTPURLResponse(
+                    url: request.url!, statusCode: 409, httpVersion: "HTTP/1.1",
+                    headerFields: honoured.merging(["Retry-After": "7"]) { $1 })!)
+            }
+            return (projectBody, HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: "HTTP/1.1", headerFields: honoured)!)
+        }
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: true), transport: transport)
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+        let projects = client.forAccount(accountId).projects
+        _ = try await projects.get(projectId: 1)
+
+        _ = try await projects.create(req: CreateProjectRequest(name: "a"))
+
+        let posts = transport.requests.filter { $0.request.httpMethod == "POST" }
+        XCTAssertEqual(posts.count, 2, "the in-progress 409 was resent once")
+        let keys = posts.map { $0.request.value(forHTTPHeaderField: "Idempotency-Key") }
+        XCTAssertNotNil(keys[0])
+        XCTAssertEqual(keys[0], keys[1], "under the same key")
+        XCTAssertEqual(sleeps.seconds, [7], "after its Retry-After")
+    }
+
+    func testAnInProgress409ToAnUnkeyedPOSTIsReturned() async throws {
+        let inner = TestExecutor { _ in
+            ExecutorResponse(status: 409, body: Data(#"{"code": "idempotency_in_progress"}"#.utf8))
+        }
+        let sleeps = Sleeps()
+        let request = ExecutorRequest(
+            operation: OperationInfo(service: "Projects", operation: "CreateProject", resourceType: "project",
+                                     isMutation: true, projectId: nil, resourceId: nil),
+            method: "POST", url: URL(string: "https://3.basecampapi.com/1/projects.json")!,
+            idempotent: true,
+            retryPolicy: RetryConfig(maxAttempts: 3, baseDelayMs: 1, backoff: .constant, retryOn: [503]))
+
+        let response = try await retrying(inner, sleeps: sleeps).execute(request)
+
+        XCTAssertEqual(response.status, 409)
+        XCTAssertEqual(inner.count, 1, "a POST with no key has no first attempt still running")
+    }
+
     // MARK: - Thrown errors
 
     func testAConnectionFailureIsResent() async throws {

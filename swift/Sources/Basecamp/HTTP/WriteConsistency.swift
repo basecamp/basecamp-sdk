@@ -278,32 +278,15 @@ package final class IdempotencySupport: @unchecked Sendable {
 }
 
 /// What a call's last attempt actually sent, after `configure`, recorded by
-/// the client's own stack for the call that reads it: the `Idempotency-Key` a
-/// keyed create carried (a refusal reports the key the server holds, not the
-/// one the SDK built), and whether the request was cache-only (settlement
-/// judges the request as sent, not as built).
+/// the client's own stack for the call that reads it: whether the request was
+/// cache-only (settlement judges the request as sent, not as built). Its
+/// `Idempotency-Key` needs no record: `configure` may not touch it, so every
+/// attempt sends the one the request was built with.
 final class SentRequest: @unchecked Sendable {
     @TaskLocal static var current: SentRequest?
 
     private let lock = NSLock()
-    private var recorded = false
-    private var value: String?
     private var onlyIfCached = false
-
-    static func record(_ key: String?) {
-        current?.set(key)
-    }
-
-    private func set(_ key: String?) {
-        lock.withLock {
-            recorded = true
-            value = key
-        }
-    }
-
-    /// The key sent, nil when none was; nil for the outer optional when no
-    /// attempt recorded one.
-    var sent: String?? { lock.withLock { recorded ? .some(value) : .none } }
 
     /// Whether `request`, as prepared after `configure`, carries
     /// `Cache-Control: only-if-cached`, recorded as the call's last attempt.

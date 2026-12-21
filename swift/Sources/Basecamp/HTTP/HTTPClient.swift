@@ -387,19 +387,13 @@ package final class HTTPClient: Sendable {
         // create's learned support is never folded into it (`perform`), so a
         // response that withdraws support mid-call stops the next retry.
         //
-        // The key a keyed create retries under is the one the SDK built.
-        // `configure` may change or remove it (SPEC §13 "Order on each
-        // request"); an attempt that went out under any other key earns no
-        // retry and no probe, and a retry whose configure changed the key
-        // after an attempt was sent under the SDK's is not sent: the call
-        // fails with the last attempt's error, as when retries run out.
+        // Every attempt carries the key the SDK built: `configure` may not
+        // add, remove or change it (SPEC §13 "Idempotency Keys"), refused by
+        // `RequestOptions.configured` before that attempt is sent.
         let retryable = Self.retryableMethods.contains(method.uppercased()) || idempotent
         let maxAttempts = max((config.enableRetry && (retryable || keyedCreate)) ? effectiveConfig.maxAttempts : 1, 1)
         let supportsKeys = idempotencySupport
-        let builtKey = keyedCreate ? IdempotencyKey.callerKey(additionalHeaders) : nil
-        var keyIntact = false
-        var lastRetryError: (any Error)?
-        func eligible() -> Bool { retryable || (keyedCreate && keyIntact && supportsKeys.isHonoured) }
+        func eligible() -> Bool { retryable || (keyedCreate && supportsKeys.isHonoured) }
         var probed = false
         // SPEC §13 "Probe on ambiguity": only after a lost response, and only
         // while the call could still resend. The client retries at all and an
@@ -409,7 +403,7 @@ package final class HTTPClient: Sendable {
         // `timeoutInterval` bounds each attempt, not the call, so a timed-out
         // attempt leaves time; the caller's cancellation does not.
         func probes() -> Bool {
-            keyedCreate && keyIntact && !probed && appExecutor == nil && config.enableRetry && !Task.isCancelled
+            keyedCreate && !probed && appExecutor == nil && config.enableRetry && !Task.isCancelled
                 && supportsKeys.isUnknown
         }
 
@@ -435,21 +429,14 @@ package final class HTTPClient: Sendable {
             // SDK's copy on every attempt, so configure always sees the SDK's
             // last word and never its own previous edit. Applied before the
             // start hook and outside the do/catch below: a configure that moved
-            // the origin is a usage error, not a transport failure to retry,
-            // and no attempt was started.
+            // the origin, changed the method or touched the Idempotency-Key is
+            // a usage error, not a transport failure to retry, and no attempt
+            // was started: on a retry the call ends there, nothing more sent.
             let outgoing = try requestOptions.configured(request)
             // An only-if-cached request (configure's included) is answered by
             // a cache beneath, never the origin: it captures no token and
             // says nothing of key support.
             let cacheOnlyAttempt = SentRequest.cacheOnly(outgoing)
-            if keyedCreate {
-                let sentKey = outgoing.value(forHTTPHeaderField: IdempotencyKey.headerName)
-                if attempt > 1, !retryable, keyIntact, sentKey != builtKey {
-                    throw lastRetryError ?? BasecampError.network(message: "Request failed", cause: nil)
-                }
-                keyIntact = sentKey != nil && sentKey == builtKey
-                SentRequest.record(sentKey)
-            }
 
             // Notify hooks
             safeInvokeHooks { $0.onRequestStart(info) }
@@ -647,7 +634,6 @@ package final class HTTPClient: Sendable {
                 if case .fail(let error) = otherwise { throw error }
                 throw BasecampError.network(message: "Request failed", cause: nil)
             case .retry(let error, let delaySeconds):
-                lastRetryError = error
                 safeInvokeHooks { $0.onRetry(info, attempt: attempt + 1, error: error, delaySeconds: delaySeconds) }
 
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
@@ -696,7 +682,8 @@ package final class HTTPClient: Sendable {
         if let validated { request.setValue(validated.etag, forHTTPHeaderField: "If-None-Match") }
 
         // Outside the do/catch: a configure that moved the origin is a usage
-        // error, thrown before the page is sent, not a transport failure.
+        // error (as is one that changed the method or touched the
+        // Idempotency-Key), thrown before the page is sent, not a transport failure.
         let outgoing = try requestOptions.configured(request)
 
         let data: Data

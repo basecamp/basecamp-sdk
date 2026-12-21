@@ -862,8 +862,10 @@ let projects = try await account.projects.list(
   the call your own conditional GET: the ETag cache leaves that request alone.
 - **`configure`** (`@Sendable (inout URLRequest) -> Void`) runs on every attempt
   and page, after the SDK's own headers and yours, and may change anything but
-  the request's origin: a changed scheme, host or port throws
-  `BasecampError.usage` and that request is not sent.
+  the request's origin, its method and its `Idempotency-Key`: a changed
+  scheme, host, port or method, or an added, removed or changed key, throws
+  `BasecampError.usage` and that request is not sent (on a retry, the call
+  ends there). Pass your own key in `headers`.
 - **Redirects:** `URLSessionTransport` follows only a read's redirect. It
   strips your header names, with `Authorization`, from a redirect that leaves
   the API origin, and does not follow such a redirect at all when `configure`

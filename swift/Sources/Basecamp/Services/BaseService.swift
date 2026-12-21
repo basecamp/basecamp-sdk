@@ -986,23 +986,19 @@ open class BaseService: @unchecked Sendable {
         retryConfig: RetryConfig?, requestOptions: RequestOptions
     ) async throws -> (Data, HTTPURLResponse, ExecutorRequest) {
         let httpClient = accountClient.httpClient
-        let built = try httpClient.makeRequest(
+        let request = try httpClient.makeRequest(
             info, method: method, url: url, body: body,
             idempotent: Metadata.isIdempotent(for: info.operation),
             requestOptions: requestOptions, kind: .operation(retryConfig: retryConfig))
-        // The key the create actually sent, after configure, is the one its
-        // refusal reports and the one a minted-key refusal is judged by.
-        let sentKey = SentRequest()
-        let (data, response) = try await SentRequest.$current.withValue(sentKey) {
-            try await httpClient.send(built)
-        }
-        let request = sentKey.sent.map { built.sending(idempotencyKey: $0) } ?? built
+        // Every attempt carries the key the request was built with: configure
+        // may not touch it (SPEC §13 "Idempotency Keys"), so the request as
+        // built is the one its refusal reports and its resend is judged by.
+        let (data, response) = try await httpClient.send(request)
         // SPEC §13 "Refusals": a 400 `idempotency_unsupported` refusing the
         // key the SDK minted is sent once more without it, a new request that
         // is never retried itself, under an app executor too. A caller's key
         // fails as any 400.
-        if let minted = request.mintedKey, response.statusCode == 400,
-           request.header(IdempotencyKey.headerName) == minted,
+        if request.mintedKey != nil, response.statusCode == 400,
            IdempotencyKey.errorCode(data) == IdempotencyKey.unsupported {
             let resend = try httpClient.makeRequest(
                 info, method: method, url: url, body: body,
