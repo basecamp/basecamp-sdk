@@ -348,16 +348,19 @@ class KeyedCall:
     first send, outside the retry and 401 replay loops, so every attempt
     carries it. ``minted`` says which. ``probed`` holds "at most one probe per
     call"; ``resent`` marks the one keyless request a refused minted key is
-    resent as, which is never retried itself.
+    resent as, which is never retried itself. ``sent`` is the key the call's
+    last request to go out carried: None until one goes out, and None again
+    once the keyless resend has.
     """
 
-    __slots__ = ("key", "minted", "probed", "resent")
+    __slots__ = ("key", "minted", "probed", "resent", "sent")
 
     def __init__(self, key: str, *, minted: bool) -> None:
         self.key = key
         self.minted = minted
         self.probed = False
         self.resent = False
+        self.sent: str | None = None
 
     @property
     def sending(self) -> str | None:

@@ -319,9 +319,11 @@ class AsyncHttpClient:
             return await self._request_with_retry(method, url, keyed=keyed, **kwargs)
         except BasecampError as e:
             # An error its request mapped carries the key that request sent
-            # (configure cannot change it); any other, the call's.
-            if e.idempotency_key is None and keyed.sending is not None:
-                e.idempotency_key = keyed.sending
+            # (configure cannot change it); one raised before its request went
+            # out (a configure refusal), the key the last request that did
+            # went out with: none on attempt 1.
+            if e.idempotency_key is None and keyed.sent is not None:
+                e.idempotency_key = keyed.sent
             raise
 
     def _keyed_eligible(self, keyed: KeyedCall) -> bool:
@@ -423,6 +425,7 @@ class AsyncHttpClient:
                     request_options=request_options,
                     operation=operation,
                     idempotency_key=keyed.sending if keyed is not None else None,
+                    keyed=keyed,
                 )
             except AuthError as e:
                 # SPEC §4: the refresh replay is a request on the wire, so it
@@ -529,6 +532,7 @@ class AsyncHttpClient:
         request_options: RequestOptions | None = None,
         operation: str | None = None,
         idempotency_key: str | None = None,
+        keyed: KeyedCall | None = None,
     ) -> httpx.Response:
         if not allow_cross_origin and not (
             _security.is_localhost(url) or _security.same_origin(url, self._config.base_url)
@@ -611,6 +615,8 @@ class AsyncHttpClient:
             # cache-only is cache-only to every consumer below and to the
             # require check above (sent_cache_only of response.request).
             cache_only = _consistency.sent_cache_only(request)
+            if keyed is not None:
+                keyed.sent = idempotency_key
             response = await self._client.send(request)
             # SPEC section 13: read before anything is decoded or mapped, so a
             # 204 and an error response capture alike, and every API-origin
@@ -666,6 +672,7 @@ class AsyncHttpClient:
                             request_options=request_options,
                             operation=operation,
                             idempotency_key=idempotency_key,
+                            keyed=keyed,
                         )
                 raise error
 

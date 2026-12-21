@@ -749,23 +749,25 @@ class TestConfigureMayNotTouchTheKey:
     def test_a_change_on_the_first_attempt_sends_nothing(self, change):
         with respx.mock:
             route = respx.post(TODOS).mock(return_value=created())
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 client().for_account(999).todos.create(
                     todolist_id=67890, content="a", request_options=RequestOptions(configure=change)
                 )
         assert route.call_count == 0
+        assert refused.value.idempotency_key is None  # nothing went out
 
     @CHANGES
     def test_a_change_of_a_callers_key_sends_nothing(self, change):
         with respx.mock:
             route = respx.post(TODOS).mock(return_value=created())
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 client().for_account(999).todos.create(
                     todolist_id=67890,
                     content="a",
                     request_options=RequestOptions(headers={"Idempotency-Key": CALLER_KEY}, configure=change),
                 )
         assert route.call_count == 0
+        assert refused.value.idempotency_key is None  # nothing went out
 
     def test_a_key_added_to_a_read_sends_nothing(self):
         with respx.mock:
@@ -779,12 +781,13 @@ class TestConfigureMayNotTouchTheKey:
     def test_a_key_added_to_the_keyless_resend_is_never_sent(self):
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[refusal(400, "idempotency_unsupported"), created()])
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 client().for_account(999).todos.create(
                     todolist_id=67890, content="a", request_options=RequestOptions(configure=_add_key)
                 )
         assert route.call_count == 1
         assert V7.fullmatch(keys(route)[0] or "")
+        assert refused.value.idempotency_key == keys(route)[0]  # the keyed attempt went out
 
     def test_a_hook_that_keeps_the_key_still_retries(self):
         c = client()
@@ -808,12 +811,13 @@ class TestConfigureMayNotTouchTheKey:
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created(), created()])
             probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 c.for_account(999).todos.create(
                     todolist_id=67890, content="a", request_options=RequestOptions(configure=_on_later_attempts(change))
                 )
         assert route.call_count == 1 and probe.call_count == 0
         assert V7.fullmatch(keys(route)[0] or "")
+        assert refused.value.idempotency_key == keys(route)[0]  # attempt 1 went out
 
     @CHANGES
     def test_a_change_on_the_retry_after_a_lost_response_is_neither_probed_nor_sent(self, change):
@@ -822,11 +826,12 @@ class TestConfigureMayNotTouchTheKey:
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[lost(), created(), created()])
             respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 client().for_account(999).todos.create(
                     todolist_id=67890, content="a", request_options=RequestOptions(configure=_on_later_attempts(change))
                 )
         assert route.call_count == 1
+        assert refused.value.idempotency_key == keys(route)[0]  # attempt 1 went out
 
     @CHANGES
     def test_a_change_on_the_401_replay_is_never_sent(self, change):
@@ -834,24 +839,26 @@ class TestConfigureMayNotTouchTheKey:
         c = Client(token_provider=provider, config=config())
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 c.for_account(999).todos.create(
                     todolist_id=67890, content="a", request_options=RequestOptions(configure=_on_later_attempts(change))
                 )
         assert route.call_count == 1
+        assert refused.value.idempotency_key == keys(route)[0]  # attempt 1 went out
 
     @pytest.mark.asyncio
     @CHANGES
     async def test_async_a_change_on_the_first_attempt_sends_nothing(self, change):
         with respx.mock:
             route = respx.post(TODOS).mock(return_value=created())
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 await (
                     aclient()
                     .for_account(999)
                     .todos.create(todolist_id=67890, content="a", request_options=RequestOptions(configure=change))
                 )
         assert route.call_count == 0
+        assert refused.value.idempotency_key is None  # nothing went out
 
     @pytest.mark.asyncio
     async def test_async_a_key_added_to_a_read_sends_nothing(self):
@@ -869,13 +876,14 @@ class TestConfigureMayNotTouchTheKey:
     async def test_async_a_key_added_to_the_keyless_resend_is_never_sent(self):
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[refusal(400, "idempotency_unsupported"), created()])
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 await (
                     aclient()
                     .for_account(999)
                     .todos.create(todolist_id=67890, content="a", request_options=RequestOptions(configure=_add_key))
                 )
         assert route.call_count == 1
+        assert refused.value.idempotency_key == keys(route)[0]  # the keyed attempt went out
 
     @pytest.mark.asyncio
     @CHANGES
@@ -884,11 +892,12 @@ class TestConfigureMayNotTouchTheKey:
         await ahonour(c)
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created(), created()])
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 await c.for_account(999).todos.create(
                     todolist_id=67890, content="a", request_options=RequestOptions(configure=_on_later_attempts(change))
                 )
         assert route.call_count == 1
+        assert refused.value.idempotency_key == keys(route)[0]  # attempt 1 went out
 
     @pytest.mark.asyncio
     @CHANGES
@@ -897,11 +906,12 @@ class TestConfigureMayNotTouchTheKey:
         c = AsyncClient(token_provider=provider, config=config())
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), created()])
-            with pytest.raises(UsageError, match=KEY_REFUSED):
+            with pytest.raises(UsageError, match=KEY_REFUSED) as refused:
                 await c.for_account(999).todos.create(
                     todolist_id=67890, content="a", request_options=RequestOptions(configure=_on_later_attempts(change))
                 )
         assert route.call_count == 1
+        assert refused.value.idempotency_key == keys(route)[0]  # attempt 1 went out
 
 
 def _keyed_post(configure) -> ExecutorRequest:
