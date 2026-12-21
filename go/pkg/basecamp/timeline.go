@@ -330,10 +330,12 @@ func (s *TimelineService) progressFirst(ctx context.Context, opts *ProgressOptio
 
 // progressParams refuses what Basecamp would misread: it reads an impossible
 // date as today, an unknown filter as everything, and a filter with no visible
-// ID clears the caller's saved web filter.
+// ID clears the caller's saved web filter. ProgressPage's path probe skips all
+// of it: a continuation read ignores these options, and the probe reads only
+// the path, which they don't change.
 func progressParams(ctx context.Context, opts *ProgressOptions) (params *generated.GetProgressReportParams, err error) {
 	params = &generated.GetProgressReportParams{}
-	if opts == nil {
+	if opts == nil || probingPath(ctx) {
 		return params, nil
 	}
 	if opts.Page > 0 {

@@ -1166,6 +1166,40 @@ func TestProgress_RefusesWhatBasecampWouldMisread(t *testing.T) {
 	}
 }
 
+// A continuation read ignores ProgressPage's options (SPEC §8), so options
+// the first request would refuse must not fail it.
+func TestProgressPage_AContinuationIgnoresOptionsItWouldRefuse(t *testing.T) {
+	var query url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("[" + timelineEventJSON(1) + "]"))
+	}))
+	defer server.Close()
+
+	svc := newTestTimelineService(server.URL)
+	next := server.URL + "/12345/reports/progress.json?date=2026-08-30&page=2"
+	refused := []*ProgressOptions{
+		{Date: Date{Year: 2026, Month: time.February, Day: 30}},
+		{ProjectIDs: []int64{0}},
+		{PeopleIDs: []int64{-1}},
+		{Filter: "all"},
+	}
+	for _, opts := range refused {
+		page, err := svc.ProgressPage(t.Context(), opts, next)
+		if err != nil {
+			t.Fatalf("ProgressPage(%+v, continuation): %v", *opts, err)
+		}
+		if len(page.Items) != 1 {
+			t.Errorf("got %d items, want 1", len(page.Items))
+		}
+		want := url.Values{"date": {"2026-08-30"}, "page": {"2"}}
+		if !reflect.DeepEqual(query, want) {
+			t.Errorf("query = %v, want the continuation's own %v", query, want)
+		}
+	}
+}
+
 func TestProgressPage_SendsDateAndFiltersOnTheWire(t *testing.T) {
 	var query url.Values
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
