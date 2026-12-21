@@ -639,6 +639,9 @@
         }
       }
     ],
+    "configOverrides": {
+      "maxRetries": 3
+    },
     "assertions": [
       {
         "type": "requestCount",
