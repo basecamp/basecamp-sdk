@@ -247,10 +247,16 @@ func isReadMethod(method string) bool {
 	return method == http.MethodGet || method == http.MethodHead
 }
 
-// isCacheOnlyRequest reports whether req asked not to reach the origin: the
-// cache-only policy, or an only-if-cached directive.
-func isCacheOnlyRequest(req *http.Request) bool {
-	return cachePolicyOf(req) == CachePolicyCacheOnly || generated.HasOnlyIfCached(req.Header)
+// isCacheOnlyRequest reports whether req is a cache-only read: a GET or HEAD
+// under the cache-only policy, or carrying an only-if-cached directive, in its
+// own headers or in callerHdr, the caller's headers not yet set on it. Only a
+// read can be cache-only (SPEC §13 "Request Executor"): a write carrying a
+// caller's only-if-cached still reaches the origin, so its answer is captured
+// and tells key support. Attach, capture, support and FreshnessRequire's
+// judgment all read this one predicate.
+func isCacheOnlyRequest(req *http.Request, callerHdr http.Header) bool {
+	return isReadMethod(req.Method) &&
+		(cachePolicyOf(req) == CachePolicyCacheOnly || generated.HasOnlyIfCached(req.Header) || generated.HasOnlyIfCached(callerHdr))
 }
 
 // attachFreshAfter sets Fresh-After to the client's live tokens on a read to
@@ -264,7 +270,7 @@ func isCacheOnlyRequest(req *http.Request) bool {
 // "Request Executor"), so a token-bearing read never also asks for the store
 // alone. Download hop 1 takes no request options and passes nil.
 func (c *Client) attachFreshAfter(req *http.Request, callerHdr http.Header) {
-	if c.jar == nil || !isReadMethod(req.Method) || isCacheOnlyRequest(req) || generated.HasOnlyIfCached(callerHdr) ||
+	if c.jar == nil || !isReadMethod(req.Method) || isCacheOnlyRequest(req, callerHdr) ||
 		freshnessModeOf(req.Context()) == FreshnessOmit || !isSameOrigin(req.URL.String(), c.cfg.BaseURL) {
 		return
 	}
@@ -282,9 +288,10 @@ func (c *Client) attachFreshAfter(req *http.Request, callerHdr http.Header) {
 // decodes or maps it, whatever its method and status (SPEC §13): a
 // Fresh-After token and whether the origin honours Idempotency-Key. The idempotency
 // probe's answer tells it support alone. A cache-only read observes nothing: its answer came from
-// a store. Nor does an answer from off the API origin.
+// a store. Nor does an answer from off the API origin. A write is never
+// cache-only, whatever its Cache-Control says.
 func (c *Client) observeResponse(req *http.Request, resp *http.Response) {
-	if req == nil || resp == nil || isCacheOnlyRequest(req) {
+	if req == nil || resp == nil || isCacheOnlyRequest(req, nil) {
 		return
 	}
 	answered := req.URL
@@ -336,7 +343,7 @@ func requireFresh(req *http.Request, status int, h http.Header) error {
 		return nil
 	}
 	freshness := freshnessOf(h)
-	if offOrigin, _ := req.Context().Value(offOriginAnswerKey{}).(bool); offOrigin || isCacheOnlyRequest(req) {
+	if offOrigin, _ := req.Context().Value(offOriginAnswerKey{}).(bool); offOrigin || isCacheOnlyRequest(req, nil) {
 		// A cache-only answer came from a store, and one from another origin
 		// (a read redirected elsewhere) is not the API's to judge (SPEC §13).
 		freshness = "unknown"

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -409,5 +410,98 @@ func TestFreshAfter_CallerOnlyIfCachedReadCarriesNoTokens(t *testing.T) {
 		if reqs[3].Header.Get("Fresh-After") != "v1.write" {
 			t.Fatalf("control read carried Fresh-After %q", reqs[3].Header.Get("Fresh-After"))
 		}
+	})
+}
+
+// SPEC §13 "Request Executor": only a GET or HEAD can be cache-only. A write
+// carrying a caller's only-if-cached still reached the origin, so its
+// Fresh-After is captured and its answer tells key support, on the client's
+// own stack (typed and raw) and on an app executor. The caller's header still
+// goes out as given.
+func TestFreshAfter_WriteCarryingOnlyIfCachedStillCaptures(t *testing.T) {
+	onlyIfCached := WithRequestOptions(context.Background(),
+		RequestOptions{Header: http.Header{"Cache-Control": {"only-if-cached"}}})
+	answerWrite := func(r *http.Request) (int, string, []string) {
+		token := "v1." + strings.ToLower(r.Method)
+		if strings.HasSuffix(r.URL.Path, "/todos.json") {
+			kv := []string{"Fresh-After", token}
+			if r.Header.Get("X-Test-Advertise") != "" {
+				kv = append(kv, "Idempotency-Key-Honored", "?1")
+			}
+			return http.StatusCreated, idemTodoBody, kv
+		}
+		return http.StatusOK, rywProjectBody, []string{"Fresh-After", token}
+	}
+	run := func(t *testing.T, client *Client, wire func() []http.Header) {
+		t.Helper()
+		account := client.ForAccount("1")
+		if _, err := account.Projects().Update(onlyIfCached, 7, &UpdateProjectRequest{Name: "P"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := client.FreshAfter().Tokens(); len(got) != 1 || got[0] != "v1.put" {
+			t.Fatalf("a PUT carrying only-if-cached: jar %q, want its token", got)
+		}
+		client.idempotency.state.Store(supportHonoured)
+		if _, err := account.Todos().Create(onlyIfCached, 5, &CreateTodoRequest{Content: "c"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := client.FreshAfter().Tokens(); len(got) != 2 || got[1] != "v1.post" {
+			t.Fatalf("a POST carrying only-if-cached: jar %q, want its token", got)
+		}
+		if client.idempotency.honoured() {
+			t.Fatal("a POST's 2xx without Idempotency-Key-Honored left support honoured")
+		}
+		client.idempotency.state.Store(supportUnknown)
+		advertise := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{
+			"Cache-Control": {"only-if-cached"}, "X-Test-Advertise": {"1"},
+		}})
+		if _, err := account.Todos().Create(advertise, 5, &CreateTodoRequest{Content: "c"}); err != nil {
+			t.Fatal(err)
+		}
+		if !client.idempotency.honoured() {
+			t.Fatal("a POST's Idempotency-Key-Honored: ?1 did not make support honoured")
+		}
+		for i, h := range wire() {
+			if got := h.Values("Cache-Control"); len(got) != 1 || got[0] != "only-if-cached" {
+				t.Errorf("write %d went out with Cache-Control %q, want the caller's as given", i, got)
+			}
+		}
+	}
+
+	t.Run("client stack", func(t *testing.T) {
+		var mu sync.Mutex
+		var seen []http.Header
+		client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			mu.Lock()
+			seen = append(seen, r.Header.Clone())
+			mu.Unlock()
+			code, body, kv := answerWrite(r)
+			status(w, code, body, kv...)
+		})
+		run(t, client, func() []http.Header { mu.Lock(); defer mu.Unlock(); return seen })
+
+		client.FreshAfter().Clear()
+		if _, err := client.Put(onlyIfCached, "/1/projects/7.json", map[string]string{"name": "P"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := client.FreshAfter().Tokens(); len(got) != 1 || got[0] != "v1.put" {
+			t.Fatalf("a raw PUT carrying only-if-cached: jar %q, want its token", got)
+		}
+	})
+
+	t.Run("executor", func(t *testing.T) {
+		client, seen := executorClient(func(_ int, req *ExecutorRequest) (*http.Response, error) {
+			r := &http.Request{Method: req.Method, URL: req.URL, Header: req.Header}
+			code, body, kv := answerWrite(r)
+			return executorResponse(code, body, kv...), nil
+		})
+		run(t, client, func() []http.Header {
+			var hs []http.Header
+			for _, er := range *seen {
+				hs = append(hs, er.Header)
+			}
+			return hs
+		})
 	})
 }
