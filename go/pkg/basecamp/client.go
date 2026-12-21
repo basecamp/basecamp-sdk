@@ -721,7 +721,7 @@ func (c *Client) initGeneratedClient() {
 			// The read-your-writes tokens and the call's Idempotency-Key are
 			// the SDK's, set before the caller's headers so a caller's wins.
 			setCachePolicyHeader(req)
-			c.attachFreshAfter(req)
+			c.attachFreshAfter(req, callerHdr)
 			setIdempotencyKey(req)
 			setCallerHeaders(req, callerHdr)
 			prepareStreamBody(req)
@@ -1169,7 +1169,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// SPEC §13 "Request Executor": no auth, no cache; one execute.
 		c.setDescriptiveHeaders(req)
 		setCachePolicyHeader(req)
-		c.attachFreshAfter(req)
+		c.attachFreshAfter(req, callerHdr)
 		setCallerHeaders(req, callerHdr)
 		resp, err = c.execute(req)
 		if err != nil {
@@ -1190,7 +1190,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// read-your-writes tokens are the SDK's: they come first, and the
 		// store does not step aside for them.
 		setCachePolicyHeader(req)
-		c.attachFreshAfter(req)
+		c.attachFreshAfter(req, callerHdr)
 		setCallerHeaders(req, callerHdr)
 
 		// Make cached GETs conditional (see conditionalGET). A cache-only

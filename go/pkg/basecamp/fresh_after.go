@@ -259,9 +259,12 @@ func isCacheOnlyRequest(req *http.Request) bool {
 // "Attach"). It runs after the SDK's own headers and before the caller's, so
 // a caller's Fresh-After or Cache-Control replaces these. Nothing is set on
 // a write, a cache-only read, a call in FreshnessOmit, a request off the API
-// origin, or with no live token.
-func (c *Client) attachFreshAfter(req *http.Request) {
-	if c.jar == nil || !isReadMethod(req.Method) || isCacheOnlyRequest(req) ||
+// origin, or with no live token. callerHdr is the caller's headers, not yet on
+// req: an only-if-cached among them makes the read cache-only too (SPEC §13
+// "Request Executor"), so a token-bearing read never also asks for the store
+// alone. Download hop 1 takes no request options and passes nil.
+func (c *Client) attachFreshAfter(req *http.Request, callerHdr http.Header) {
+	if c.jar == nil || !isReadMethod(req.Method) || isCacheOnlyRequest(req) || generated.HasOnlyIfCached(callerHdr) ||
 		freshnessModeOf(req.Context()) == FreshnessOmit || !isSameOrigin(req.URL.String(), c.cfg.BaseURL) {
 		return
 	}

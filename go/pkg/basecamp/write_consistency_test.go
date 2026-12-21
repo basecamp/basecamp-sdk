@@ -318,3 +318,96 @@ func TestFreshnessRequire_OffOriginAnswerIsUnknown(t *testing.T) {
 		t.Fatalf("automatic read: %v", err)
 	}
 }
+
+// SPEC §13 "Attach": a read whose caller headers carry only-if-cached is a
+// cache-only read, so neither Fresh-After nor the SDK's no-cache goes on it,
+// on the client's own stack or handed to an app executor, typed or raw.
+func TestFreshAfter_CallerOnlyIfCachedReadCarriesNoTokens(t *testing.T) {
+	bg := context.Background()
+	onlyIfCached := WithRequestOptions(bg,
+		RequestOptions{Header: http.Header{"cache-control": {"max-age=0, Only-If-Cached"}}})
+	check := func(t *testing.T, label string, h http.Header) {
+		t.Helper()
+		if v := h.Values("Fresh-After"); len(v) != 0 {
+			t.Errorf("%s: Fresh-After %q on a cache-only read", label, v)
+		}
+		if got := h.Values("Cache-Control"); len(got) != 1 || got[0] != "max-age=0, Only-If-Cached" {
+			t.Errorf("%s: Cache-Control %q, want the caller's alone", label, got)
+		}
+	}
+
+	t.Run("client stack", func(t *testing.T) {
+		var reads []http.Header
+		client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.Header().Set("Content-Type", "application/json")
+			if r.Method == http.MethodGet {
+				reads = append(reads, r.Header.Clone())
+			} else {
+				w.Header().Set("Fresh-After", "v1.write")
+			}
+			_, _ = io.WriteString(w, rywProjectBody)
+		})
+		projects := client.ForAccount("1").Projects()
+		if _, err := projects.Update(bg, 7, &UpdateProjectRequest{Name: "P"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := client.FreshAfter().Tokens(); len(got) != 1 {
+			t.Fatalf("the write's token was not captured: %q", got)
+		}
+		if _, err := projects.Get(onlyIfCached, 7); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Get(onlyIfCached, "/1/projects/7.json"); err != nil {
+			t.Fatal(err)
+		}
+		// The control: without the directive the live token goes out.
+		if _, err := projects.Get(bg, 7); err != nil {
+			t.Fatal(err)
+		}
+		if len(reads) != 3 {
+			t.Fatalf("%d reads reached the server, want 3", len(reads))
+		}
+		check(t, "typed", reads[0])
+		check(t, "raw", reads[1])
+		if reads[2].Get("Fresh-After") != "v1.write" {
+			t.Fatalf("control read carried Fresh-After %q", reads[2].Get("Fresh-After"))
+		}
+	})
+
+	t.Run("executor", func(t *testing.T) {
+		f := &fakeExecutor{respond: func(_ int, req *ExecutorRequest) (*http.Response, error) {
+			if req.Method == http.MethodGet {
+				return answer(200, rywProjectBody, "Content-Type", "application/json"), nil
+			}
+			return answer(200, rywProjectBody, "Content-Type", "application/json", "Fresh-After", "v1.write"), nil
+		}}
+		client, account := executorAccount(t, f, nil)
+		if _, err := account.Projects().Update(bg, 7, &UpdateProjectRequest{Name: "P"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := client.FreshAfter().Tokens(); len(got) != 1 {
+			t.Fatalf("the write's token was not captured: %q", got)
+		}
+		if _, err := account.Projects().Get(onlyIfCached, 7); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Get(onlyIfCached, "/1/projects/7.json"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := account.Projects().Get(bg, 7); err != nil {
+			t.Fatal(err)
+		}
+		f.mu.Lock()
+		reqs := append([]*ExecutorRequest(nil), f.reqs...)
+		f.mu.Unlock()
+		if len(reqs) != 4 {
+			t.Fatalf("%d executes, want 4", len(reqs))
+		}
+		check(t, "typed", reqs[1].Header)
+		check(t, "raw", reqs[2].Header)
+		if reqs[3].Header.Get("Fresh-After") != "v1.write" {
+			t.Fatalf("control read carried Fresh-After %q", reqs[3].Header.Get("Fresh-After"))
+		}
+	})
+}

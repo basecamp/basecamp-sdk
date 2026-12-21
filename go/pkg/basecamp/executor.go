@@ -785,7 +785,7 @@ func (c *Client) executorEditor(ctx context.Context, req *http.Request) error {
 	}
 	c.setDescriptiveHeaders(req)
 	setCachePolicyHeader(req)
-	c.attachFreshAfter(req)
+	c.attachFreshAfter(req, callerHdr)
 	setIdempotencyKey(req)
 	setCallerHeaders(req, callerHdr)
 	return nil
