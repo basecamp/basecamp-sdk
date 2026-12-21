@@ -1257,3 +1257,112 @@ private final class AttemptCounter: @unchecked Sendable {
     private var count = 0
     func next() -> Int { lock.withLock { count += 1; return count } }
 }
+
+/// Captures a newer write's token after the stack beneath captured a
+/// response's and before the call settles it: what a write landing in
+/// between does.
+private struct NewerWriteBetweenCaptures: BasecampHooks {
+    let box: ClientBox
+    let token: String
+    func onRequestEnd(_ info: RequestInfo, result: RequestResult) {
+        box.client?.freshAfter.capture(token)
+    }
+}
+
+/// Round-6 review threads on PR #1308: each test fails without its fix.
+final class WriteConsistencyRoundSixTests: XCTestCase {
+    private let onlyIfCached = RequestOptions(headers: ["cache-control": "max-age=0, Only-If-Cached"])
+
+    // Class C: a caller's Cache-Control: only-if-cached is a cache-only read,
+    // so it carries no Fresh-After (SPEC §13 "Attach"), on the default stack...
+    func testACallersOnlyIfCachedReadCarriesNoFreshAfter() async throws {
+        let transport = scripted([(200, ["Fresh-After": "v1.w"], project()), (200, [:], project())])
+        let client = makeTestClient(transport: transport)
+        let projects = client.forAccount(account).projects
+        _ = try await projects.update(projectId: 1, req: UpdateProjectRequest(name: "x"))
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.w"])
+        _ = try await projects.get(projectId: 1, requestOptions: onlyIfCached)
+        let read = transport.requests[1]
+        XCTAssertNil(header(read, "Fresh-After"), "a cache-only read carries no token")
+        XCTAssertEqual(header(read, "Cache-Control"), "max-age=0, Only-If-Cached")
+
+        // ...on a follow-up page as built...
+        let page = try client.httpClient.makeRequest(
+            OperationInfo(service: "T", operation: "T", resourceType: "t", isMutation: false),
+            method: "GET", url: "\(api)/projects.json?page=2", body: nil, idempotent: true,
+            requestOptions: onlyIfCached, kind: .page)
+        XCTAssertNil(page.header("Fresh-After"))
+    }
+
+    // ...and as handed to an app executor.
+    func testAnAppExecutorsCallerOnlyIfCachedReadCarriesNoFreshAfter() async throws {
+        let seen = Recorder()
+        let client = try BasecampClient(
+            executor: RecordingExecutor(seen: seen), userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        try client.freshAfter.absorb("v1.w")
+        _ = try? await client.forAccount(account).projects.get(projectId: 1, requestOptions: onlyIfCached)
+        _ = try? await client.forAccount(account).projects.get(projectId: 1)
+        XCTAssertEqual(seen.all.count, 2)
+        XCTAssertNil(seen.all[0].header("Fresh-After"), "the cache-only read carries no token")
+        XCTAssertEqual(seen.all[1].header("Fresh-After"), "v1.w", "a plain read still does")
+    }
+
+    // Each response is captured once: the stack beneath captured the write's
+    // token, a newer write's token arrived, and settlement must not capture
+    // the older one again, moving it past the newer one.
+    func testAResponseCapturedBeneathIsNotCapturedAgainOnSettlement() async throws {
+        let box = ClientBox()
+        let transport = scripted([(200, ["Fresh-After": "v1.older"], project())])
+        let client = makeTestClient(
+            transport: transport, hooks: NewerWriteBetweenCaptures(box: box, token: "v1.newer"))
+        box.client = client
+        _ = try await client.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "x"))
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.older", "v1.newer"])
+    }
+
+    // The same on a download's hop 1, which the stack beneath captures per attempt too.
+    func testADownloadsHopOneIsCapturedOnce() async throws {
+        let box = ClientBox()
+        let transport = MockTransport { request in
+            (Data("file".utf8), HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/pdf", "Fresh-After": "v1.older"])!)
+        }
+        let client = makeTestClient(
+            transport: transport, hooks: NewerWriteBetweenCaptures(box: box, token: "v1.newer"))
+        box.client = client
+        _ = try await client.forAccount(account).downloadURL("\(api)/attachments/abc/download/report.pdf")
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.older", "v1.newer"])
+    }
+
+    // A follow-up page has no capture beneath it: settlement is its one
+    // capture, so each page's token still lands, in order.
+    func testEachPageOfAWalkIsStillCaptured() async throws {
+        let next = "<\(api)/projects.json?page=2>; rel=\"next\""
+        let transport = scripted([
+            (200, ["Fresh-After": "v1.page1", "Link": next], "[\(project(1))]"),
+            (200, ["Fresh-After": "v1.page2"], "[\(project(2))]"),
+        ])
+        let client = makeTestClient(transport: transport)
+        _ = try await client.forAccount(account).projects.list()
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.page1", "v1.page2"])
+    }
+
+    // An app executor's answer is captured once, at settlement: there is no
+    // capture beneath it.
+    func testAnAppExecutorsAnswerIsStillCaptured() async throws {
+        struct Tokened: RequestExecutor {
+            func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+                ExecutorResponse(
+                    status: 200, headers: ["Content-Type": "application/json", "Fresh-After": "v1.app"],
+                    body: Data(project().utf8), url: request.url)
+            }
+        }
+        let client = try BasecampClient(
+            executor: Tokened(), userAgent: "t", config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        _ = try await client.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "x"))
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.app"])
+    }
+}

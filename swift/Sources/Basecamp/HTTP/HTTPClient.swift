@@ -1255,9 +1255,13 @@ extension HTTPClient {
         // the live tokens, and no-cache so no cache beneath answers it from a
         // copy stored before the writes, after the SDK's own headers and
         // before the caller's, which replace them. Never on a cache-only read
-        // or under `omit`.
+        // (the cacheOnly policy, or the caller's own `Cache-Control:
+        // only-if-cached`, which a download's hop 1 never sends) or under
+        // `omit`.
+        let callerCacheOnly = !isDownload && BasecampError.carriesOnlyIfCached(requestOptions.headers)
         if upperMethod == "GET" || upperMethod == "HEAD",
            !(upperMethod == "GET" && requestOptions[CachePolicy.Key.self] == .cacheOnly),
+           !callerCacheOnly,
            requestOptions[FreshnessMode.Key.self] != .omit,
            isSameOrigin(url, config.baseURL),
            let tokens = freshAfter.requestHeader()
@@ -1361,7 +1365,7 @@ extension HTTPClient {
         // Above the executor, before anything decodes or maps the response
         // (SPEC §13 "Read-Your-Writes Tokens", "Idempotency Keys"), judged
         // by the request the last attempt sent, after configure.
-        try settleConsistency(request, response, sentCacheOnly: sent.wasCacheOnly)
+        try settleConsistency(request, response, sentCacheOnly: sent.wasCacheOnly, captured: sent.wasCaptured)
         return (data, response)
     }
 

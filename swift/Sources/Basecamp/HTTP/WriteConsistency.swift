@@ -299,6 +299,19 @@ final class SentRequest: @unchecked Sendable {
     }
 
     var wasCacheOnly: Bool { lock.withLock { onlyIfCached } }
+
+    private var tokenCaptured = false
+
+    /// Records that the client's own stack captured an attempt's
+    /// `Fresh-After` for this call (`captureAttempt`), so settlement does not
+    /// capture the same response a second time.
+    static func markCaptured() {
+        guard let current else { return }
+        current.lock.withLock { current.tokenCaptured = true }
+    }
+
+    /// Whether an attempt's response was already captured beneath.
+    var wasCaptured: Bool { lock.withLock { tokenCaptured } }
 }
 
 /// Marks the probe's request options: the ETag store steps aside for it, so
@@ -439,7 +452,9 @@ extension HTTPClient {
     /// capture reads only a response from the API origin (SPEC §13
     /// "Capture"); download hop 2 never comes through here at all. Support
     /// for `Idempotency-Key` is read per attempt, beneath (`observeSupport`).
-    func settleConsistency(_ request: ExecutorRequest, _ response: HTTPURLResponse, sentCacheOnly: Bool = false) throws {
+    func settleConsistency(
+        _ request: ExecutorRequest, _ response: HTTPURLResponse, sentCacheOnly: Bool = false, captured: Bool = false
+    ) throws {
         let method = request.method.uppercased()
         let isRead = method == "GET" || method == "HEAD"
         // A cache-only answer came from a store, never from the origin: it
@@ -453,7 +468,12 @@ extension HTTPClient {
         // origin answers from there), not by the call's.
         let answeredBy = (response.url ?? request.url).absoluteString
         let onOrigin = isSameOrigin(answeredBy, apiBaseURL)
-        if !cacheOnly, onOrigin {
+        // Each response is captured once: where the default stack already
+        // captured it per attempt (`captured`), capturing it again here would
+        // move its token past a newer write's and could evict that one from
+        // the jar. Here is the one capture of an app executor's answer and a
+        // follow-up page's.
+        if !cacheOnly, onOrigin, !captured {
             freshAfter.capture(response.value(forHTTPHeaderField: Self.freshAfterHeader))
         }
         guard isRead, request.requestOptions[FreshnessMode.Key.self] == .require,
@@ -497,6 +517,7 @@ extension HTTPClient {
         guard requestOptions[IdempotencyProbeMark.self] != true,
               isSameOrigin((response.url ?? requestURL).absoluteString, apiBaseURL) else { return }
         freshAfter.capture(response.value(forHTTPHeaderField: Self.freshAfterHeader))
+        SentRequest.markCaptured()
     }
 
     /// Reads one response's word on `Idempotency-Key` support, when it came
