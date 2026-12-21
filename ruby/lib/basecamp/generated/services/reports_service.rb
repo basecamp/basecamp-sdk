@@ -20,13 +20,17 @@ module Basecamp
       end
 
       # Get account-wide activity feed (progress report)
+      # @param date [String, nil] The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.
+      # @param project_ids [Array, nil] Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved "Starred projects" view makes the server ignore this list unless `filter=everything` is sent.
+      # @param people_ids [Array, nil] Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not "everyone". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned.
+      # @param filter [String, nil] The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def progress(page: nil, max_items: nil, request_options: nil)
+      def progress(date: nil, project_ids: nil, people_ids: nil, filter: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "reports", operation: "progress", is_mutation: false) do
-          params = compact_query_params(page: page)
+          params = compact_query_params(date: date, project_ids: project_ids, people_ids: people_ids, filter: filter, page: page)
           paginate("/reports/progress.json", params: params, operation: "GetProgressReport", max_items: max_items, request_options: request_options)
         end
       end
@@ -39,13 +43,17 @@ module Basecamp
       # the continuation's own query is used. A nil or empty one reads the first page.
       # One not on the configured base URL's origin, or whose path is not the one
       # this call's path parameters build, raises UsageError before any request.
+      # @param date [String, nil] The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.
+      # @param project_ids [Array, nil] Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved "Starred projects" view makes the server ignore this list unless `filter=everything` is sent.
+      # @param people_ids [Array, nil] Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not "everyone". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned.
+      # @param filter [String, nil] The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`.
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def progress_page(page: nil, continuation: nil, request_options: nil)
+      def progress_page(date: nil, project_ids: nil, people_ids: nil, filter: nil, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "reports", operation: "progress", is_mutation: false) do
-          params = compact_query_params(page: page)
+          params = compact_query_params(date: date, project_ids: project_ids, people_ids: people_ids, filter: filter, page: page)
           read_page("/reports/progress.json", params: params, operation: "GetProgressReport", continuation: continuation, request_options: request_options)
         end
       end

@@ -47,6 +47,41 @@ read a version just to send it: both always match, and both erase the edit.
   and `ReplaceDocumentRequestContent` have a new `content_version` field.** A
   struct literal that names every field needs it, or `..Default::default()`.
 
+### Activity feed: read any day, and filter by project and person
+
+Basecamp's account-wide activity feed (`GetProgressReport`) serves one day
+per request, today unless told otherwise, and pages within that day. The SDKs
+could send only `page`, so no caller could read past midnight. Every SDK now
+sends `date`, `project_ids[]` and `people_ids[]`; read history by stepping
+`date` back a day at a time. `GetProjectTimeline` and `GetPersonProgress` do
+not take them, because Basecamp ignores them there.
+
+Two server behaviours to know before you send the ID lists. An omitted list
+is not "all": Basecamp applies the projects or people the user last picked in
+the web's activity view. And a list naming no ID the user can see returns no
+events and clears that saved web filter, so send only IDs the API just gave
+you.
+
+The feed also takes `filter`, which overrides the saved web view's mode for
+one request. Send `filter=everything` with `project_ids[]`: a user whose web
+view is set to "Starred projects" otherwise gets only starred projects,
+whatever IDs you send.
+
+Go's `TimelineService.Progress` takes `*ProgressOptions` instead of
+`*TimelineListOptions`, which breaks source that passes options. Rename the
+type: `Limit` and `Page` mean what they did. `ProgressOptions` adds `Date`,
+`ProjectIDs`, `PeopleIDs` and `Filter`, and `Progress` refuses an impossible
+`Date`, a non-positive ID or an unknown `Filter` with a usage error rather
+than sending it. Its single-page sibling, `ProgressPage`, takes
+`*ProgressOptions` for the same reason and breaks the same way; passing `nil`
+still compiles.
+
+Rust's `GetProgressReportParams` gains four public fields, so a struct
+literal that names only `page`, such as `GetProgressReportParams { page:
+Some(2) }`, stops compiling. Add `..Default::default()` or set `date`,
+`project_ids`, `people_ids` and `filter`. `&Default::default()` is
+unaffected. The other SDKs only gain optional parameters.
+
 ### The executor conformance suite checks a late 304 (every SDK)
 
 The executor conformance suite in every SDK has a new case, `late-304`
