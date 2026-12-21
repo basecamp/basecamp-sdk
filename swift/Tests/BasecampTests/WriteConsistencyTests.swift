@@ -1004,7 +1004,7 @@ final class WriteConsistencyRoundThreeTests: XCTestCase {
         XCTAssertEqual(client.freshAfter.tokens(), [])
     }
 
-    // T27: the caller's own only-if-cached is cache-only for require; configure's is not read.
+    // T27: the caller's own only-if-cached is cache-only for require, and so is configure's.
     func testACallersOnlyIfCachedIsCacheOnly() async throws {
         let transport = scripted([(200, ["Freshness": "fresh", "Fresh-After": "v1.cached"], project())])
         let client = makeTestClient(transport: transport)
@@ -1017,9 +1017,50 @@ final class WriteConsistencyRoundThreeTests: XCTestCase {
         }
         XCTAssertEqual(client.freshAfter.tokens(), [], "a cache-only answer captures nothing")
 
+    }
+
+    // A configure hook's only-if-cached is cache-only as surely as the
+    // caller's: the transport stub plays the cache beneath, answering with a
+    // stored response that carries a token, Freshness: fresh and ?1.
+    func testConfiguresOnlyIfCachedIsCacheOnlyForTheJarSupportAndRequire() async throws {
+        let stored: [String: String] = [
+            "Fresh-After": "v1.stored", "Freshness": "fresh", "Idempotency-Key-Honored": "?1",
+        ]
+        let transport = scripted([(200, stored, project())])
+        let client = makeTestClient(transport: transport)
+        try client.freshAfter.absorb("v1.mine")
         let configured = RequestOptions(configure: { $0.setValue("only-if-cached", forHTTPHeaderField: "Cache-Control") })
-            .with(FreshnessMode.Key.self, .require)
-        _ = try await projects.get(projectId: 1, requestOptions: configured)
+        do {
+            _ = try await client.forAccount(account).projects.get(
+                projectId: 1, requestOptions: configured.with(FreshnessMode.Key.self, .require))
+            XCTFail("a cache-only read confirmed a write")
+        } catch let error as NotConfirmedError {
+            XCTAssertEqual(error, NotConfirmedError(freshness: .unknown, httpStatus: 200))
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(header(transport.requests[0], "Cache-Control"), "only-if-cached")
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.mine"], "the jar is unchanged")
+        XCTAssertEqual(status(client), .unknown, "support is unchanged")
+
+        // A walk's follow-up page judges its own request as sent too.
+        let next = "<\(api)/projects.json?page=2>; rel=\"next\""
+        let walk = scripted([(200, ["Freshness": "fresh", "Link": next], "[\(project(1))]"), (200, stored, "[\(project(2))]")])
+        let walking = makeTestClient(transport: walk)
+        let secondPage = RequestOptions(configure: { request in
+            if request.url?.query?.contains("page=2") == true {
+                request.setValue("only-if-cached", forHTTPHeaderField: "Cache-Control")
+            }
+        })
+        do {
+            _ = try await walking.forAccount(account).projects.list(
+                requestOptions: secondPage.with(FreshnessMode.Key.self, .require))
+            XCTFail("a cache-only page confirmed a write")
+        } catch let error as NotConfirmedError {
+            XCTAssertEqual(error.freshness, .unknown)
+        }
+        XCTAssertEqual(walk.requests.count, 2)
+        XCTAssertEqual(walking.freshAfter.tokens(), [])
+        XCTAssertEqual(status(walking), .notHonoured, "page 1's 2xx withdrew it; page 2's stored ?1 set nothing")
     }
 
     // T30: a cache-only answer neither sets nor withdraws key support.
@@ -1083,26 +1124,38 @@ final class WriteConsistencyRoundThreeTests: XCTestCase {
         }
     }
 
-    func testARetryWhoseConfigureChangesTheKeyIsNotSent() async throws {
-        let transport = scripted([
-            (200, ["Idempotency-Key-Honored": "?1"], project()),
-            (503, ["Retry-After": "0"], "{}"),
-            (201, [:], project()),
-        ])
-        let client = makeTestClient(transport: transport, enableRetry: true)
-        let projects = client.forAccount(account).projects
-        _ = try await projects.get(projectId: 1)
-        let counter = AttemptCounter()
-        let changing = RequestOptions(configure: { request in
-            if counter.next() > 1 { request.setValue("changed", forHTTPHeaderField: "Idempotency-Key") }
-        })
-        do {
-            _ = try await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: changing)
-            XCTFail("the retry went out under another key")
-        } catch let error as BasecampError {
-            XCTAssertEqual(error.httpStatusCode, 503, "the call fails with the attempt that was sent")
+    // Class A: the key is read off the configured request before the
+    // transport, so a retry whose key configure changed or removed never
+    // reaches it; the call ends with attempt 1's error.
+    func testARetryWhoseConfigureChangesOrRemovesTheKeyIsNotSent() async throws {
+        for (label, attempt2Key) in [("changes", "changed"), ("removes", nil as String?)] {
+            let transport = scripted([
+                (200, ["Idempotency-Key-Honored": "?1"], project()),
+                (503, ["Retry-After": "0", "X-Request-Id": "attempt-1"], "{}"),
+                (201, [:], project()),
+            ])
+            let client = makeTestClient(transport: transport, enableRetry: true)
+            let projects = client.forAccount(account).projects
+            _ = try await projects.get(projectId: 1)
+            XCTAssertEqual(status(client), .honoured, "the 503 would retry on this origin")
+            let counter = AttemptCounter()
+            let hook = RequestOptions(configure: { request in
+                if counter.next() > 1 { request.setValue(attempt2Key, forHTTPHeaderField: "Idempotency-Key") }
+            })
+            do {
+                _ = try await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: hook)
+                XCTFail("the retry whose hook \(label) the key went out")
+            } catch let error as BasecampError {
+                XCTAssertEqual(error.httpStatusCode, 503, "\(label): attempt 1's error")
+                XCTAssertEqual(error.requestId, "attempt-1", "\(label): attempt 1's error")
+            }
+            XCTAssertEqual(counter.next(), 3, "\(label): configure ran on attempt 2, which then was not sent")
+            let posts = transport.requests.filter { $0.request.httpMethod == "POST" }
+            XCTAssertEqual(posts.count, 1, "\(label): exactly one POST reached the transport")
+            let sentKey = header(posts[0], "Idempotency-Key")
+            XCTAssertNotNil(sentKey, "\(label): attempt 1 carried the SDK's key")
+            XCTAssertNotEqual(sentKey, "changed")
         }
-        XCTAssertEqual(transport.requests.count, 2, "the changed retry was never sent")
     }
 }
 

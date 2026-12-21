@@ -992,8 +992,8 @@ open class BaseService: @unchecked Sendable {
             requestOptions: requestOptions, kind: .operation(retryConfig: retryConfig))
         // The key the create actually sent, after configure, is the one its
         // refusal reports and the one a minted-key refusal is judged by.
-        let sentKey = SentIdempotencyKey()
-        let (data, response) = try await SentIdempotencyKey.$current.withValue(sentKey) {
+        let sentKey = SentRequest()
+        let (data, response) = try await SentRequest.$current.withValue(sentKey) {
             try await httpClient.send(built)
         }
         let request = sentKey.sent.map { built.sending(idempotencyKey: $0) } ?? built

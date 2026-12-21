@@ -441,14 +441,14 @@ package final class HTTPClient: Sendable {
             // An only-if-cached request (configure's included) is answered by
             // a cache beneath, never the origin: it captures no token and
             // says nothing of key support.
-            let cacheOnlyAttempt = BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control"))
+            let cacheOnlyAttempt = SentRequest.cacheOnly(outgoing)
             if keyedCreate {
                 let sentKey = outgoing.value(forHTTPHeaderField: IdempotencyKey.headerName)
                 if attempt > 1, !retryable, keyIntact, sentKey != builtKey {
                     throw lastRetryError ?? BasecampError.network(message: "Request failed", cause: nil)
                 }
                 keyIntact = sentKey != nil && sentKey == builtKey
-                SentIdempotencyKey.record(sentKey)
+                SentRequest.record(sentKey)
             }
 
             // Notify hooks
@@ -726,7 +726,7 @@ package final class HTTPClient: Sendable {
             // constant so the message stays defined in exactly one place.
             throw Self.invalidResponseType
         }
-        if !BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control")) {
+        if !SentRequest.cacheOnly(outgoing) {
             observeSupport(httpResponse, requestURL: requestURL)
         }
 
@@ -1362,17 +1362,19 @@ extension HTTPClient {
     /// client was built on one, and otherwise the default stack, exactly as
     /// before the seam existed.
     package func send(_ request: ExecutorRequest) async throws -> (Data, HTTPURLResponse) {
+        let sent = SentRequest.current ?? SentRequest()
         let (data, response) = if let appExecutor {
             // An app executor's retries are its own: it never sees a keyed
             // create as anything but the request it is, so a wrapped
             // DefaultExecutor neither probes nor re-reads support.
             try await executeOnApp(appExecutor, Self.unkeyed(request))
         } else {
-            try await perform(request)
+            try await SentRequest.$current.withValue(sent) { try await perform(request) }
         }
         // Above the executor, before anything decodes or maps the response
-        // (SPEC §13 "Read-Your-Writes Tokens", "Idempotency Keys").
-        try settleConsistency(request, response)
+        // (SPEC §13 "Read-Your-Writes Tokens", "Idempotency Keys"), judged
+        // by the request the last attempt sent, after configure.
+        try settleConsistency(request, response, sentCacheOnly: sent.wasCacheOnly)
         return (data, response)
     }
 
