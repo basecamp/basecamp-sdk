@@ -1592,6 +1592,11 @@ object ExecutorConformance {
          * Reads a request head, then holds the reply until released, reading
          * the connection meanwhile: end of stream or a reset is the client
          * closing it, counted in [stalls]. Released, it answers 200.
+         *
+         * Only a request for `/stall` counts. The listener is an ordinary
+         * loopback port, and anything on the host that probes local ports
+         * reaches it too: a stray `GET /` counted as an arrival once let the
+         * cancellation case cancel before the executor had sent anything.
          */
         private fun stall(socket: Socket) {
             val input = socket.getInputStream()
@@ -1600,6 +1605,8 @@ object ExecutorConformance {
             socket.soTimeout = 50
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(STALL_HOLD_MILLIS)
             var tail = 0
+            val requestLine = StringBuilder()
+            var lineDone = false
             while (tail != 0x0D0A0D0A) {
                 if (System.nanoTime() >= deadline || release.count == 0L) return
                 val byte = try {
@@ -1609,6 +1616,22 @@ object ExecutorConformance {
                 }
                 if (byte < 0) return
                 tail = (tail shl 8) or byte
+                if (!lineDone) {
+                    if (byte == '\r'.code || byte == '\n'.code || requestLine.length >= 2048) lineDone = true
+                    else requestLine.append(byte.toChar())
+                }
+            }
+            // Origin form, or the absolute form a proxying stack may send.
+            val target = requestLine.split(' ').getOrNull(1).orEmpty()
+            val path = if (target.startsWith("/")) target.substringBefore('?') else runCatching { java.net.URI(target).rawPath }.getOrNull()
+            if (path != "/stall") {
+                runCatching {
+                    socket.getOutputStream().apply {
+                        write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encodeToByteArray())
+                        flush()
+                    }
+                }
+                return
             }
             stalls.update { it.copy(arrived = it.arrived + 1) }
             while (System.nanoTime() < deadline && release.count > 0) {

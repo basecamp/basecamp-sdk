@@ -1565,7 +1565,9 @@ setup:
 
 # Pinned tool versions — update these when bumping tools
 SMITHY_CLI_VERSION    := 1.68.0
-GOLANGCI_LINT_VERSION := v2.11.4
+# golangci-lint tracks `latest`, as CI's golangci-lint-action does; rerun
+# `make tools` to catch up after a release.
+GOLANGCI_LINT_VERSION := latest
 ACTIONLINT_VERSION    := v1.7.11
 
 # Install development tools and prerequisites

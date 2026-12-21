@@ -40,8 +40,19 @@ func retryAfterClient(t *testing.T, handler http.HandlerFunc) *generated.Client 
 	return client
 }
 
+// projectPath is the path GetProject(ctx, "999", 1) requests.
+const projectPath = "/999/projects/1.json"
+
+// serviceUnavailableThenOK counts only requests for projectPath. An httptest
+// server listens on an ordinary loopback port, and anything on the host that
+// probes local ports reaches it too: a stray `GET /` counted as an attempt
+// once made the http-date case report 4 requests where the client sent 2.
 func serviceUnavailableThenOK(retryAfter string, attempts *atomic.Int32) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != projectPath {
+			http.NotFound(w, r)
+			return
+		}
 		if attempts.Add(1) == 1 {
 			w.Header().Set("Retry-After", retryAfter)
 			w.WriteHeader(http.StatusServiceUnavailable)

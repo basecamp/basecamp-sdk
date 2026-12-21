@@ -14,7 +14,9 @@ repos:
       - id: check-case-conflict
 
   - repo: https://github.com/golangci/golangci-lint
-    rev: v2.11.4
+    # pre-commit needs a tag here; CI and `make tools` use `latest`.
+    # `pre-commit autoupdate` moves it.
+    rev: v2.16.0
     hooks:
       - id: golangci-lint
         args: [--timeout=5m, --config=go/.golangci.yml]
