@@ -276,6 +276,27 @@ describe("the probe", () => {
     expect((error as BasecampError).code).toBe("network");
   });
 
+  it("runs under the call's whole-call timeout: a hanging probe ends at the create's budget, not its own", async () => {
+    // The create's answer is lost 250 ms into a 300 ms budget; the probe then
+    // hangs. Under its own fresh timeout it would run to ~550 ms.
+    const sent: Request[] = [];
+    const fetch = async (request: Request): Promise<Response> => {
+      sent.push(request);
+      return new Promise((_, reject) => {
+        const timer = sent.length === 1 ? setTimeout(() => reject(new TypeError("fetch failed")), 250) : undefined;
+        request.signal.addEventListener("abort", () => { clearTimeout(timer); reject(request.signal.reason); }, { once: true });
+      });
+    };
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch, requestTimeoutMs: 300 });
+    const started = performance.now();
+    const error = await failure(create(client));
+    const elapsed = performance.now() - started;
+    expect(paths(sent)).toEqual([CREATE, PROBE]);
+    expect(elapsed).toBeLessThan(450);
+    expect((error as BasecampError).code).toBe("network");
+    expect((error as BasecampError).idempotencyKey).toBe(sent[0]!.headers.get("Idempotency-Key"));
+  });
+
   it("is one attempt: a probe answered 503 is not retried", async () => {
     const { client, sent } = clientOver(["network", { status: 503 }, { status: 200 }, {}]);
     await failure(create(client));

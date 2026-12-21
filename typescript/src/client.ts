@@ -2196,8 +2196,12 @@ function createRetryingFetch(
             // Only a lost response: a status, 5xx included, is an answer,
             // and an honoured origin resends only what retryOn names.
             if (response || !mayHaveBeenSent(error)) return;
+            // Under the call's own budget: the create's signal carries the
+            // caller's cancellation and the whole-call timeout, so the probe
+            // ends with the call. (Once that signal has fired, the retry loop
+            // rethrows before it asks for a probe.)
             probed = true;
-            await prober.send?.(requestOptions?.signal);
+            await prober.send?.(request.signal);
           },
         }
       : undefined;
