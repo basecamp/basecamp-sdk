@@ -156,17 +156,22 @@ impl AccountClient {
             Err(error) => (None, Err(projected(&error, url))),
             Ok(answer) => {
                 let status = answer.status;
-                // SPEC §13 "Capture": only from the API origin. An executor that followed
-                // hop 1's redirect itself answers from the storage host, and says so.
+                // SPEC §13 "Revalidated responses": hop one is a GET; read only on a 2xx.
+                from_cache = answer.not_modified && status.is_success();
+                // SPEC §13 "Capture" and "Support, per origin": only from the API origin.
+                // An executor that followed hop 1's redirect itself answers from the
+                // storage host, and says so. A resolved 304 replays old headers, so it can
+                // advertise support but never withdraw it.
                 if answer
                     .url
                     .as_ref()
                     .is_none_or(|answered| crate::security::is_same_origin(answered, url))
                 {
                     jar.record(&answer.headers);
+                    self.shared()
+                        .idempotency
+                        .observe(status, &answer.headers, from_cache);
                 }
-                // SPEC §13 "Revalidated responses": hop one is a GET; read only on a 2xx.
-                from_cache = answer.not_modified && status.is_success();
                 let outcome = if let Err(error) = crate::executor::final_status(status) {
                     Err(error)
                 } else if status.is_success() {
@@ -238,8 +243,13 @@ impl AccountClient {
             let started = Instant::now();
             let sent = deadline.bound(self.shared().http.send(request)).await;
             let duration = started.elapsed();
+            // Hop 1 goes out bare of caller options, so it is never cache-only: every
+            // answer is the API origin's, and leaves its token and its word on support.
             if let Ok(response) = &sent {
                 jar.record(response.headers());
+                self.shared()
+                    .idempotency
+                    .observe(response.status(), response.headers(), false);
             }
 
             // What this attempt failed with, if it failed; a status outside the retry set
