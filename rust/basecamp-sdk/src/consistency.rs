@@ -1846,6 +1846,11 @@ mod client_tests {
                     error.message()
                 );
                 assert!(script.sent().is_empty(), "{replaced:?} {caller:?}");
+                assert_eq!(
+                    error.idempotency_key(),
+                    None,
+                    "nothing went out, so no key: {replaced:?} {caller:?}"
+                );
             }
         }
         // A hook that leaves the key alone, or writes the same value back, keeps the create
@@ -1917,6 +1922,11 @@ mod client_tests {
             "the keyed create went out, its resend never did"
         );
         assert!(sent[0].header("idempotency-key").is_some());
+        assert_eq!(
+            error.idempotency_key(),
+            sent[0].header("idempotency-key").as_deref(),
+            "the refusal carries the key the keyed create sent"
+        );
     }
 
     /// An app executor that answers each request with the next scripted status, headers and
@@ -2066,6 +2076,11 @@ mod client_tests {
                 1,
                 "the changed retry was sent: {retry:?}"
             );
+            assert_eq!(
+                error.idempotency_key(),
+                posts(&sent)[0].header("idempotency-key").as_deref(),
+                "the refusal carries the key attempt 1 sent: {retry:?}"
+            );
         }
     }
 
@@ -2086,10 +2101,12 @@ mod client_tests {
         .await
         .unwrap_err();
         assert_eq!(error.code(), ErrorCode::Usage);
+        let sent = script.sent();
+        assert_eq!(posts(&sent).len(), 1, "the changed replay was sent");
         assert_eq!(
-            posts(&script.sent()).len(),
-            1,
-            "the changed replay was sent"
+            error.idempotency_key(),
+            posts(&sent)[0].header("idempotency-key").as_deref(),
+            "the refusal carries the key the 401'd attempt sent"
         );
     }
 

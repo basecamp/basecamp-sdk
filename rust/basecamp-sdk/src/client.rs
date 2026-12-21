@@ -912,10 +912,23 @@ impl AccountClient {
                 // refused the one the SDK minted; the create is sent once more without it, a
                 // new request that is never retried itself, and answers as it answers.
                 Some(keyed) if keyed.minted && refuses_unsupported(&error) => {
-                    self.send_plan(&plan.without_key(), deadline).await
+                    let resend = plan.without_key();
+                    // A refusal before the resend went out carries the key the refused
+                    // attempt sent; the resend's own answer carries none.
+                    self.send_plan(&resend, deadline).await.map_err(|error| {
+                        if resend.went_out.load(Ordering::SeqCst) {
+                            error
+                        } else {
+                            keyed_error(error, &keyed.key)
+                        }
+                    })
                 }
-                Some(keyed) => Err(keyed_error(error, &keyed.key)),
-                None => Err(error),
+                // An error carries the key only once a request carrying it went out: a
+                // `configure` refusal on attempt 1 carries none.
+                Some(keyed) if plan.went_out.load(Ordering::SeqCst) => {
+                    Err(keyed_error(error, &keyed.key))
+                }
+                _ => Err(error),
             },
             sent => sent,
         }?;
@@ -1045,6 +1058,7 @@ impl AccountClient {
             keyed,
             prober,
             probe: self.probe,
+            went_out: AtomicBool::new(false),
             track: Some(Track::new(
                 cache_only,
                 read && mode == FreshnessMode::Require,
@@ -1137,6 +1151,9 @@ pub(crate) struct Plan<'a> {
     /// What the client records from each response: `None` under the default executor
     /// serving an app executor's request, whose client records for itself.
     track: Option<Track>,
+    /// A request of this plan went out: `configure` let it pass and it was handed to the
+    /// transport or the executor. A keyed create's error carries its key only then.
+    went_out: AtomicBool,
 }
 
 /// One call's part in the client's read-your-writes and idempotency state (SPEC §13).
@@ -1216,6 +1233,7 @@ impl Plan<'_> {
                 .track
                 .as_ref()
                 .map(|track| Track::new(track.requested_cache_only, track.require)),
+            went_out: AtomicBool::new(false),
         }
     }
 }
@@ -1304,6 +1322,7 @@ pub(crate) async fn execute_default(
         prober: None,
         probe: false,
         track: None,
+        went_out: AtomicBool::new(false),
     };
     let deadline = Deadline::starting_now(None);
     let response = shared.attempts(&plan, &deadline).await?;
@@ -1410,6 +1429,7 @@ impl Shared {
         };
         let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
         let sent_at = Instant::now();
+        plan.went_out.store(true, Ordering::SeqCst);
         let sent = deadline
             .bound(async {
                 executor
@@ -1562,6 +1582,7 @@ impl Shared {
             if let Some(track) = &plan.track {
                 track.configured(request.headers());
             }
+            plan.went_out.store(true, Ordering::SeqCst);
             let info = RequestInfo {
                 method: plan.method.clone(),
                 url: url.clone(),
