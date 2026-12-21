@@ -701,7 +701,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		switch {
 		case err != nil:
 			if ctx.Err() != nil || !req.Idempotent {
-				return nil, defaultTransportError(ctx, keyedTransportError(hr, err))
+				return nil, defaultTransportError(ctx, keyedTransportErrorFor(hr.Context(), req.createKey(), err))
 			}
 			lastErr = err
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
@@ -734,7 +734,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 
 		if attempt >= maxAttempts {
 			if err != nil {
-				return nil, defaultTransportError(ctx, keyedTransportError(hr, err))
+				return nil, defaultTransportError(ctx, keyedTransportErrorFor(hr.Context(), req.createKey(), err))
 			}
 			return resp, nil
 		}

@@ -1051,3 +1051,44 @@ func TestNotConfirmedError_ExitCode(t *testing.T) {
 		t.Fatalf("NotConfirmedError exit code: %v", coded)
 	}
 }
+
+// An app executor that wraps DefaultExecutor and delegates under a context of
+// its own still gets a keyed create's lost response as the create's: carrying
+// the key the request sent and not retryable, both from Execute itself (what
+// the wrapper reads to decide a resend) and from the call. A PUT and an
+// idempotent POST carrying a caller's key stay keyless and retryable.
+func TestIdempotencyDefaultExecutor_LostResponseUnderTheWrappersOwnContext(t *testing.T) {
+	srv := &idemServer{}
+	ts := httptest.NewServer(srv.handler(func(_ int, w http.ResponseWriter, _ *http.Request) {
+		dropConnection(w)
+	}))
+	t.Cleanup(ts.Close)
+	exec := NewDefaultExecutor(&Config{BaseURL: ts.URL}, &StaticTokenProvider{Token: "t"},
+		WithMaxRetries(1), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	var executed error
+	wrapper := ExecutorFunc(func(_ context.Context, req *ExecutorRequest) (*http.Response, error) {
+		resp, err := exec.Execute(context.Background(), req)
+		executed = err
+		return resp, err
+	})
+	client := NewClient(&Config{BaseURL: ts.URL}, nil, WithExecutor(wrapper))
+	account := client.ForAccount("1")
+
+	_, err := account.Todos().Create(context.Background(), 5, &CreateTodoRequest{Content: "c"})
+	sent := srv.requests()[0].header.Get("Idempotency-Key")
+	for label, got := range map[string]error{"Execute": executed, "the call": err} {
+		if e := sdkErrorOf(t, got); e.Code != CodeNetwork || e.Retryable || sent == "" || e.IdempotencyKey != sent {
+			t.Fatalf("%s: %#v, want a non-retryable network error carrying the key sent %q", label, e, sent)
+		}
+	}
+
+	callerKey := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Idempotency-Key": {`"k"`}}})
+	_, err = account.Projects().Update(callerKey, 7, &UpdateProjectRequest{Name: "P"})
+	if e := sdkErrorOf(t, err); e.Code != CodeNetwork || !e.Retryable || e.IdempotencyKey != "" {
+		t.Fatalf("a PUT's lost response: %#v, want retryable and keyless", e)
+	}
+	_, err = account.Embeds().Create(callerKey, "https://example.com")
+	if e := sdkErrorOf(t, err); e.Code != CodeNetwork || !e.Retryable || e.IdempotencyKey != "" {
+		t.Fatalf("an idempotent POST's lost response: %#v, want retryable and keyless", e)
+	}
+}

@@ -171,6 +171,20 @@ func sentIdempotencyKey(req *http.Request) string {
 	return idempotencyKeyIn(req.Header)
 }
 
+// createKey is the Idempotency-Key req carries as a keyed create, or "" for
+// any other request: a POST of a generated operation that is not idempotent,
+// the requests sentIdempotencyKey keys. It reads the request alone, not the
+// context it arrives on, so DefaultExecutor serves a wrapper that hands req on
+// under a context of its own as it serves the client: an idempotent POST or a
+// PUT carrying a caller's key stays keyless, and the keyless resend after a
+// refused key carries none to find.
+func (req *ExecutorRequest) createKey() string {
+	if req.Method != http.MethodPost || req.OperationID == "" || generated.IsIdempotent(req.OperationID) {
+		return ""
+	}
+	return idempotencyKeyIn(req.Header)
+}
+
 // idempotencyKeyIn is the Idempotency-Key h carries, under its canonical name
 // or the lowercase one guardTransportReplay moves a bodiless create's key to.
 // A request net/http sent is the one resp.Request holds, so a response's
@@ -279,11 +293,16 @@ func keyedLostResponse(err error, key string) error {
 // error carrying the key it sent. The caller's own cancellation, and any
 // error that is already the SDK's, pass through as they are.
 func keyedTransportError(req *http.Request, err error) error {
-	key := sentIdempotencyKey(req)
-	// The caller's own cancellation or deadline is req's context; the
+	return keyedTransportErrorFor(req.Context(), sentIdempotencyKey(req), err)
+}
+
+// keyedTransportErrorFor is keyedTransportError for a request sent on ctx that
+// carried key as a keyed create ("" for any other request).
+func keyedTransportErrorFor(ctx context.Context, key string, err error) error {
+	// The caller's own cancellation or deadline is the request's context; the
 	// client's timeout (WithTimeout) also satisfies DeadlineExceeded, and is
 	// a lost response like any other.
-	if key == "" || err == nil || req.Context().Err() != nil || errors.Is(err, context.Canceled) {
+	if key == "" || err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		return err
 	}
 	var sdkErr *Error
