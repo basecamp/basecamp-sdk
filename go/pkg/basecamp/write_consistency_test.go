@@ -227,6 +227,14 @@ func TestIdempotencyKey_CallerKeySentAsGivenUnlessNoHeaderCanCarryIt(t *testing.
 			t.Errorf("key %q: %v, want usage", bad, err)
 		}
 	}
+	// A key header with no value or several would pass the caller off as
+	// keyed (no key minted) while the request carries no single key.
+	for _, values := range [][]string{nil, {}, {"key-a", "key-b"}} {
+		ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Idempotency-Key": values}})
+		if _, err := client.ForAccount("1").Projects().Get(ctx, 7); !isUsage(err) {
+			t.Errorf("key values %q: %v, want usage", values, err)
+		}
+	}
 	if len(sent) != 0 {
 		t.Fatalf("%d refused requests were sent", len(sent))
 	}

@@ -282,6 +282,9 @@ func validateRequestHeaders(h http.Header) error {
 		// one no header can carry would leave the caller believing the create
 		// was keyed.
 		if canonical == "Idempotency-Key" {
+			if len(values) != 1 {
+				return ErrUsage("request options: header Idempotency-Key must carry exactly one value")
+			}
 			for _, v := range values {
 				if !validIdempotencyKey(v) {
 					return ErrUsage("request options: header Idempotency-Key must be 1 to 257 characters, each from 0x20 to 0x7E")
