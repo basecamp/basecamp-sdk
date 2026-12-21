@@ -41,10 +41,7 @@ module Basecamp
         end
       end
 
-      # An attempt {Call#prepared} stopped before sending ends in the
-      # previous attempt's error, never the internal signal.
       def abandon(error)
-        error = error.previous if error.is_a?(KeyChanged)
         if @info
           duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started_at
           on_request_end(@info, RequestResult.new(duration: duration, error: error))
@@ -298,10 +295,9 @@ module Basecamp
     # - headers: what the SDK adds after its own headers and before the
     #   caller's (Fresh-After and its Cache-Control, a minted Idempotency-Key);
     # - key: the Idempotency-Key a keyed create sends, the caller's or minted;
-    # - minted: the SDK minted that key (a refused one is resent without it);
-    # - sent_key: the Idempotency-Key the last attempt carried once the
-    #   caller's configure hook ran, which may drop or replace it; a lost
-    #   create is resent only while it is still key, and its error names it;
+    # - minted: the SDK minted that key (a refused one is resent without it).
+    #   Every attempt carries exactly this key: configure may not touch it
+    #   ({#configure_within_origin});
     # - probed: the call has sent its one probe. Nothing reaches a second
     #   today (support never returns to unknown, and a create retries only
     #   while honoured), so it states SPEC §13's "at most once per call"
@@ -315,25 +311,10 @@ module Basecamp
     # - cache_only: the request, as last prepared, carries only-if-cached:
     #   the caller's header at first, then whatever configure left
     #   ({#prepared}). A cache-only answer captures nothing, says nothing of
-    #   support, and never confirms require ({#captures?}, {#observes?});
-    # - failed: the error the last attempt ended in, once one has: the
-    #   error a resend that configure took off the call's key ends the call
-    #   with, unsent;
-    # - keyed: every resend must carry the key the first attempt sent: a
-    #   keyed create's call, or DefaultExecutor's guard for one it retries
-    #   ({.resend_guard}).
+    #   support, and never confirms require ({#captures?}, {#observes?}).
     # @api private
-    Call = Struct.new(:headers, :operation, :key, :minted, :sent_key, :probed, :probe, :capture, :observe,
-      :require, :cache_only, :failed, :keyed, keyword_init: true) do
-      # DefaultExecutor's call for a create it retries under the key its
-      # request carries: no key of its own, so the retry loop judges it by
-      # the request's policy as before, nothing read from its answers (the
-      # client above settles them), only its resends held to their key.
-      def self.resend_guard(key)
-        new(headers: {}.freeze, sent_key: key, probed: false, probe: false, capture: false, observe: false,
-          require: false, cache_only: false, keyed: true)
-      end
-
+    Call = Struct.new(:headers, :operation, :key, :minted, :probed, :probe, :capture, :observe,
+      :require, :cache_only, keyword_init: true) do
       # The same call as the one request a refused minted key is resent as:
       # no key, nothing to probe for.
       def keyless
@@ -341,25 +322,15 @@ module Basecamp
           call.headers = headers.reject { |name, _| name.casecmp?("Idempotency-Key") }.freeze
           call.key = nil
           call.minted = false
-          call.sent_key = nil
-          call.failed = nil
-          call.keyed = false
         end
       end
 
       # The one seam every attempt passes once configure has run and before
-      # the request enters the stack (SPEC §13 "Idempotency Keys", "Cache
-      # Policy and Reactive Reads"): the call is judged by the request as it
-      # will go. A keyed create's resend that no longer carries the key the
-      # first attempt sent is not sent: {KeyChanged} ends the call with the
-      # previous attempt's error. Otherwise its key is the one sent, and
-      # whether it is cache-only is read from its Cache-Control.
+      # the request enters the stack (SPEC §13 "Cache Policy and Reactive
+      # Reads"): whether it is cache-only is read from its Cache-Control as
+      # configure left it.
       # @param headers [Faraday::Utils::Headers] the prepared request's
       def prepared(headers)
-        configured = headers["Idempotency-Key"]
-        raise KeyChanged.new(failed) if keyed && failed && configured != sent_key
-
-        self.sent_key = configured if keyed
         self.cache_only = Http.only_if_cached?(headers["Cache-Control"])
       end
 
@@ -372,20 +343,6 @@ module Basecamp
       # does with keys.
       def observes?
         observe && !cache_only
-      end
-    end
-
-    # A keyed create's resend whose configure hook dropped or replaced the
-    # key: raised before anything is sent, it carries the previous attempt's
-    # error, which the retry loop ends the call with and the hooks see the
-    # abandoned attempt end in.
-    # @api private
-    class KeyChanged < StandardError
-      attr_reader :previous
-
-      def initialize(previous)
-        @previous = previous
-        super("configure changed the Idempotency-Key of a resend")
       end
     end
 
@@ -685,8 +642,7 @@ module Basecamp
           json = request.body.nil? || (json_bytes?(request) && !request.body.on_progress)
           request_with_retry(method, request.url, operation: request.operation_id, request_options: options, \
             body: json ? request.body&.read_all : request.body, base_headers: request.headers, \
-            policy: executor_retry_policy(request), key: request.header("Idempotency-Key"), \
-            call: Call.resend_guard(request.header("Idempotency-Key")))
+            policy: executor_retry_policy(request), key: request.header("Idempotency-Key"))
         # A body with progress goes the streamed way even when it is JSON
         # bytes: progress is reported as the bytes go out, after the
         # request's guards, never up front by read_all.
@@ -1282,9 +1238,9 @@ module Basecamp
       key = headers["Idempotency-Key"] = Idempotency.mint(now: @idempotency_clock.call) if minted
 
       Call.new(headers: headers.freeze, operation: operation, key: key,
-        minted: minted, sent_key: key, probed: false, probe: probe, capture: on_origin && !probe,
+        minted: minted, probed: false, probe: probe, capture: on_origin && !probe,
         observe: on_origin, require: read && !probe && options.freshness == :require,
-        cache_only: cache_only, keyed: !key.nil?)
+        cache_only: cache_only)
     end
 
     # A caller header's value, its name matched case-insensitively.
@@ -1593,7 +1549,6 @@ module Basecamp
         # with budget still on the table.
         error = nil
         stale_auth = nil
-        unsent = nil
 
         begin
           # retry_count: 1 leaves the 401 replay to this loop, as
@@ -1621,16 +1576,7 @@ module Basecamp
           stale_auth = e
         rescue Basecamp::RateLimitError, Basecamp::NetworkError, Basecamp::ApiError => e
           error = e
-        rescue KeyChanged => e
-          unsent = e
         end
-        # A keyed create's resend that configure took off its key was not
-        # sent (SPEC §13 "Idempotency Keys"): the call ends with the previous
-        # attempt's error, as it would have surfaced without the retry.
-        raise unsent.previous, cause: unsent.previous.cause if unsent
-
-        # What this attempt ended in, for a resend Call#prepared stops.
-        call&.failed = stale_auth || error
 
         if stale_auth
           # SPEC §4 tracks refresh with an "attempted" boolean, not a
@@ -1649,7 +1595,6 @@ module Basecamp
             # attempt, not a terminal auth fault: it retries under the same
             # budget, exactly as it did when the replay lived in single_request.
             error = e
-            call&.failed = e
           else
             raise stale_auth unless refreshed
 
@@ -1664,11 +1609,10 @@ module Basecamp
         if error
           eligible = if call&.key.nil?
             retry_eligible?(error, op_retry, retry_on) || in_progress?(error, key)
-          elsif stale_auth.nil? && call.sent_key == call.key
+          elsif stale_auth.nil?
             # The create's own failure, not its token refresh's: probe once
             # when it is ambiguous and support unknown, then judge it by
-            # what the client knows now. One whose configure hook dropped or
-            # replaced its key went out without it, and is never resent.
+            # what the client knows now.
             probe_support(call, url) if probe?(call, error, resendable: attempt < max_attempts)
             keyed_retry?(error, call.key, op_retry, retry_on)
           else
@@ -1763,7 +1707,7 @@ module Basecamp
       elsif resendable && unsupported_refusal?(error, call)
         yield call.keyless
       else
-        raise keyed_error(error, call.sent_key)
+        raise keyed_error(error, call.key)
       end
     end
 
@@ -1903,8 +1847,9 @@ module Basecamp
       raise
     end
 
-    # A request refused before it was sent (configure moved its origin or
-    # method): it started, so the hooks see it end, with the refusal.
+    # A request refused before it was sent (configure moved its origin, or
+    # changed its method or Idempotency-Key): it started, so the hooks see it
+    # end, with the refusal.
     def refused(error, info:, hooks:, start_time:)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
       hooks.on_request_end(info, RequestResult.new(status_code: nil, duration: duration, error: error))
@@ -2018,9 +1963,18 @@ module Basecamp
     # The method is fixed too: retry eligibility and the cache were decided for
     # it, and a GET's retries applied to a write would repeat it when a response
     # is lost.
+    #
+    # And the Idempotency-Key is the SDK's (SPEC §13 "Idempotency Keys"): its
+    # presence and value are taken before and after, and a hook that adds,
+    # removes or changes it is refused the same way, on every attempt, replay
+    # and resend. So every request this stack sends carries the key the call
+    # set, and nothing downstream asks which key an attempt sent. Faraday's
+    # header map compares names case-insensitively, and the SDK's middleware
+    # sets no key, so what is read here is what goes.
     def configure_within_origin(req, configure)
       before = request_origin(req)
       method = req.http_method
+      key = idempotency_key_of(req)
       configure.call(req)
       after = request_origin(req)
       raise Basecamp::UsageError.new("request_options configure changed the request origin", \
@@ -2028,6 +1982,14 @@ module Basecamp
         if after.nil? || after != before
       raise Basecamp::UsageError.new("request_options configure may not change the request's method") \
         unless req.http_method == method
+      raise Basecamp::UsageError.new("request_options configure may not add, remove or change the Idempotency-Key", \
+        hint: "pass your own key as the Idempotency-Key request option header, which every attempt carries.") \
+        unless idempotency_key_of(req) == key
+    end
+
+    # A request's Idempotency-Key as [present, value]: absent is a value too.
+    def idempotency_key_of(req)
+      [ req.headers.key?("Idempotency-Key"), req.headers["Idempotency-Key"] ]
     end
 
     def request_origin(req)

@@ -621,30 +621,59 @@ class WriteConsistencyTest < Minitest::Test
     assert_predicate account.http.idempotency, :unknown?
   end
 
-  # A configure hook that drops or replaces the key: the create was not sent
-  # under the key the SDK holds, so a lost response is not resent (a resend
-  # without it, or under another, could create twice) and the error names
-  # the key the request carried.
-  def test_a_create_whose_configure_changed_its_key_is_not_resent_and_reports_the_key_sent
-    { "dropped" => ->(req) { req.headers.delete("Idempotency-Key") },
-      "replaced" => ->(req) { req.headers["Idempotency-Key"] = %("mine") } }.each do |label, hook|
-      WebMock.reset!
-      sent = []
-      stub_request(:post, todos_url).to_return do |request|
-        sent << request.headers["Idempotency-Key"]
-        raise Errno::ECONNRESET
-      end
-      account = honoured_client.for_account(ACCOUNT_ID)
-      options = Basecamp::RequestOptions.new(configure: hook)
+  KEY_REFUSAL = /configure may not add, remove or change the Idempotency-Key/
+  KEY_HOOKS = {
+    "removed" => ->(req) { req.headers.delete("Idempotency-Key") },
+    "replaced" => ->(req) { req.headers["Idempotency-Key"] = %("mine") },
+    "replaced in another case" => ->(req) { req.headers["idempotency-key"] = %("mine") }
+  }.freeze
 
-      error = assert_raises(Basecamp::NetworkError, label) do
-        account.todos.create(todolist_id: 9, content: "x", request_options: options)
+  # SPEC §13 "The key is the SDK's, not configure's": a hook that removes or
+  # replaces the key is refused before the request is sent, on an origin that
+  # honours keys and on one not known to (the minted key, which a 400
+  # idempotency_unsupported would otherwise resend without).
+  def test_a_configure_that_removes_or_replaces_the_key_is_refused_and_nothing_is_sent
+    { "honoured" => -> { honoured_client }, "unknown" => -> { create_client(config: fast_config) } }.each do |origin, build|
+      KEY_HOOKS.each do |label, hook|
+        WebMock.reset!
+        @sent.clear
+        stub_replies(:post, todos_url, { status: 400, body: outcome_unknown_body("idempotency_unsupported"), headers: HONOURED })
+        account = build.call.for_account(ACCOUNT_ID)
+
+        error = assert_raises(Basecamp::UsageError, "#{origin}, #{label}") do
+          account.todos.create(todolist_id: 9, content: "x", request_options: Basecamp::RequestOptions.new(configure: hook))
+        end
+        assert_match KEY_REFUSAL, error.message
+        assert_empty @sent, "#{origin}, #{label}: no POST reached the transport"
       end
-      expected = { "dropped" => nil, "replaced" => %("mine") }.fetch(label)
-      assert_equal [ expected ], sent, "#{label}: sent once, carrying what configure left"
-      assert_equal expected.inspect, error.idempotency_key.inspect, "#{label}: the key the request carried"
-      assert_not error.retryable?, label
     end
+  end
+
+  # Nor may a hook add a key to a request that carries none: a read, or the
+  # keyless resend of a refused minted key.
+  def test_a_configure_that_adds_a_key_to_a_read_is_refused_and_nothing_is_sent
+    stub_replies(:get, project_url, { status: 200, body: PROJECT })
+    add = ->(req) { req.headers["Idempotency-Key"] = %("mine") }
+    account = create_account_client
+
+    error = assert_raises(Basecamp::UsageError) do
+      account.projects.get(project_id: 1, request_options: Basecamp::RequestOptions.new(configure: add))
+    end
+    assert_match KEY_REFUSAL, error.message
+    assert_empty @sent, "no GET reached the transport"
+  end
+
+  def test_a_configure_that_adds_a_key_to_the_keyless_resend_is_refused_and_it_is_not_sent
+    account = create_account_client
+    stub_replies(:post, todos_url, { status: 400, body: outcome_unknown_body("idempotency_unsupported"), headers: HONOURED })
+    keep_or_add = ->(req) { req.headers["Idempotency-Key"] ||= %("mine") }
+
+    error = assert_raises(Basecamp::UsageError) do
+      account.todos.create(todolist_id: 9, content: "x", request_options: Basecamp::RequestOptions.new(configure: keep_or_add))
+    end
+    assert_match KEY_REFUSAL, error.message
+    assert_equal 1, @sent.size, "only the keyed POST: the keyless resend the hook gave a key was not sent"
+    assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
   end
 
   def test_a_create_whose_configure_kept_its_key_is_resent_under_it
@@ -663,12 +692,11 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal sent.first, sent.last
   end
 
-  # A hook that keeps the key on the first attempt and drops or replaces it
-  # on the resend: the resend is never sent, and the call ends with the
-  # first attempt's error, carrying the key that attempt sent.
-  def test_a_resend_whose_configure_changed_its_key_is_not_sent
-    { "replaced" => ->(req) { req.headers["Idempotency-Key"] = %("mine") },
-      "dropped" => ->(req) { req.headers.delete("Idempotency-Key") } }.each do |label, change|
+  # A hook that keeps the key on the first attempt and removes or replaces it
+  # on the retry: the retry is refused unsent, and the call ends with the
+  # usage error, nothing more sent and nothing probed.
+  def test_a_retry_whose_configure_changed_its_key_is_refused_and_not_sent
+    KEY_HOOKS.each do |label, change|
       [ { status: 503, body: {} }, :reset ].each do |failure|
         WebMock.reset!
         sent = []
@@ -678,29 +706,29 @@ class WriteConsistencyTest < Minitest::Test
 
           { status: 503, body: "{}", headers: { "Content-Type" => "application/json" } }
         end
+        stub_probe
         attempts = 0
         hook = lambda do |req|
           attempts += 1
           change.call(req) if attempts > 1
         end
         account = honoured_client.for_account(ACCOUNT_ID)
-        expected = failure == :reset ? Basecamp::NetworkError : Basecamp::ApiError
 
-        error = assert_raises(expected, "#{label} after #{failure}") do
+        error = assert_raises(Basecamp::UsageError, "#{label} after #{failure}") do
           account.todos.create(todolist_id: 9, content: "x", request_options: Basecamp::RequestOptions.new(configure: hook))
         end
-        assert_equal 2, attempts, "#{label} after #{failure}: configure ran for the resend"
+        assert_match KEY_REFUSAL, error.message
+        assert_equal 2, attempts, "#{label} after #{failure}: configure ran for the retry, and no further attempt"
         assert_equal 1, sent.size, "#{label} after #{failure}: exactly one POST reached the transport"
         assert_match KEY_FORM, sent.first
-        assert_equal sent.first, error.idempotency_key, "#{label} after #{failure}: attempt 1's key"
-        assert_equal 503, error.http_status, label unless failure == :reset
+        assert_empty @probes, "#{label} after #{failure}: nothing probed"
       end
     end
   end
 
-  # The 401 replay is a resend too: one whose configure changed the key ends
-  # the call with the 401 it replays.
-  def test_a_401_replay_whose_configure_changed_its_key_is_not_sent
+  # The 401 replay is an attempt too: one whose configure changed the key is
+  # refused unsent.
+  def test_a_401_replay_whose_configure_changed_its_key_is_refused_and_not_sent
     sent = []
     stub_request(:post, todos_url).to_return do |request|
       sent << request.headers["Idempotency-Key"]
@@ -713,13 +741,12 @@ class WriteConsistencyTest < Minitest::Test
     end
     account = honoured_client(token_provider: RefreshingProvider.new).for_account(ACCOUNT_ID)
 
-    error = assert_raises(Basecamp::AuthError) do
+    error = assert_raises(Basecamp::UsageError) do
       account.todos.create(todolist_id: 9, content: "x", request_options: Basecamp::RequestOptions.new(configure: hook))
     end
+    assert_match KEY_REFUSAL, error.message
     assert_equal 2, attempts
     assert_equal 1, sent.size
-    assert_equal 401, error.http_status
-    assert_equal sent.first, error.idempotency_key
   end
 
   def test_an_honoured_origin_retries_a_409_in_progress_and_not_a_plain_409
@@ -805,7 +832,7 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal sent_header(0, "Idempotency-Key"), sent_header(1, "Idempotency-Key")
   end
 
-  def test_a_raw_create_resend_whose_configure_dropped_its_key_is_not_sent
+  def test_a_raw_create_retry_whose_configure_dropped_its_key_is_refused_and_not_sent
     account = honoured_client.for_account(ACCOUNT_ID)
     url = "#{BASE_URL}/#{ACCOUNT_ID}/attachments.json?name=a.txt"
     stub_replies(:post, url, { status: 503, body: {} }, { status: 200, body: { "attachable_sgid" => "sgid" } })
@@ -815,14 +842,13 @@ class WriteConsistencyTest < Minitest::Test
       req.headers.delete("Idempotency-Key") if attempts > 1
     end
 
-    error = assert_raises(Basecamp::ApiError) do
+    error = assert_raises(Basecamp::UsageError) do
       account.attachments.create(data: "two", content_type: "text/plain", name: "a.txt", \
         request_options: Basecamp::RequestOptions.new(configure: hook))
     end
+    assert_match KEY_REFUSAL, error.message
     assert_equal 2, attempts
     assert_equal 1, @sent.size, "exactly one POST reached the transport"
-    assert_equal 503, error.http_status
-    assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
   end
 
   # --- Through an app executor ---------------------------------------------
@@ -996,24 +1022,47 @@ class WriteConsistencyTest < Minitest::Test
   end
 
   # A wrapper may hand the default executor a configure the client could not
-  # take: its resend that changed the key is not sent either.
-  def test_a_wrapped_default_executors_resend_whose_configure_changed_its_key_is_not_sent
-    attempts = 0
-    hook = lambda do |req|
-      attempts += 1
-      req.headers["Idempotency-Key"] = %("mine") if attempts > 1
-    end
+  # take: it is held to the key as the client's own stack is.
+  def wrapped_default_client(hook)
     default = Basecamp::DefaultExecutor.new(config: fast_config, token_provider: token_provider)
     wrapper = ->(request) { default.call(request.with(request_options: Basecamp::RequestOptions.new(configure: hook))) }
-    client = Basecamp::Client.new(config: fast_config, executor: wrapper)
-    client.http.idempotency.observe(200, Faraday::Utils::Headers.new.update(HONOURED))
-    stub_replies(:post, todos_url, { status: 503, body: {} }, { status: 201, body: TODO })
+    Basecamp::Client.new(config: fast_config, executor: wrapper).tap do |client|
+      client.http.idempotency.observe(200, Faraday::Utils::Headers.new.update(HONOURED))
+    end
+  end
 
-    error = assert_raises(Basecamp::ApiError) { client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x") }
-    assert_equal 2, attempts
-    assert_equal 1, @sent.size, "exactly one POST reached the transport"
-    assert_equal 503, error.http_status
-    assert_equal sent_header(0, "Idempotency-Key"), error.idempotency_key
+  def test_a_wrapped_default_executors_configure_that_changes_the_key_is_refused_and_nothing_is_sent
+    KEY_HOOKS.each do |label, hook|
+      WebMock.reset!
+      @sent.clear
+      stub_replies(:post, todos_url, { status: 201, body: TODO })
+
+      error = assert_raises(Basecamp::UsageError, label) do
+        wrapped_default_client(hook).for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
+      end
+      assert_match KEY_REFUSAL, error.message
+      assert_empty @sent, "#{label}: no POST reached the transport"
+    end
+  end
+
+  def test_a_wrapped_default_executors_retry_whose_configure_changed_its_key_is_refused_and_not_sent
+    KEY_HOOKS.each do |label, change|
+      WebMock.reset!
+      @sent.clear
+      attempts = 0
+      hook = lambda do |req|
+        attempts += 1
+        change.call(req) if attempts > 1
+      end
+      stub_replies(:post, todos_url, { status: 503, body: {} }, { status: 201, body: TODO })
+
+      error = assert_raises(Basecamp::UsageError, label) do
+        wrapped_default_client(hook).for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x")
+      end
+      assert_match KEY_REFUSAL, error.message
+      assert_equal 2, attempts, label
+      assert_equal 1, @sent.size, "#{label}: exactly one POST reached the transport"
+    end
   end
 
   def test_a_wrapped_default_executor_keeps_an_idempotent_post_single_attempt

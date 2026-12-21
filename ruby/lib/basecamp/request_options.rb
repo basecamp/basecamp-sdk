@@ -24,10 +24,11 @@ module Basecamp
   # - +configure+ is an optional callable receiving the +Faraday::Request+ on
   #   every attempt and page, after the SDK's own headers and the caller's, just
   #   before the request enters the middleware stack. It can change anything,
-  #   owned headers included; that is the escape hatch the refusal is not. The
-  #   one thing it cannot change is the request's origin (scheme, host, port):
-  #   a configure that moves the request to another origin is a {UsageError}
-  #   and the request is not sent.
+  #   owned headers included; that is the escape hatch the refusal is not. It
+  #   cannot change the request's origin (scheme, host, port), its method, or
+  #   its +Idempotency-Key+ (add, remove or change it): a configure that does
+  #   is a {UsageError} and the request is not sent. On a retry, that ends the
+  #   call with the {UsageError}; nothing more is sent.
   #
   # - +freshness+ is the read-your-writes mode (SPEC §13 "Read-Your-Writes
   #   Tokens"), the one option the SDK itself reads. +:automatic+ (the
