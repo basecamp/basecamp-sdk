@@ -12,7 +12,7 @@ use crate::error::{Error, ErrorCode, parse_retry_after_header};
 use crate::executor::{ExecutorRequest, RequestExecutor};
 use crate::hooks::{OperationInfo, RequestInfo, RequestResult};
 use crate::http::header::USER_AGENT;
-use crate::http::{Body, HeaderMap, Request, Response};
+use crate::http::{Body, Request, Response};
 use crate::retry::{
     DEFAULT_RETRY_CONFIG, DOWNLOAD_RETRY_ON, backoff_with_jitter, effective_attempts,
 };
