@@ -66,7 +66,9 @@ Go's `TimelineService.Progress` takes `*ProgressOptions` instead of
 `*TimelineListOptions`, which breaks source that passes options. Rename the
 type: `Limit` and `Page` mean what they did. `ProgressOptions` adds `Date`,
 `ProjectIDs` and `PeopleIDs`, and `Progress` refuses an impossible `Date` or
-a non-positive ID with a usage error rather than sending it.
+a non-positive ID with a usage error rather than sending it. Its single-page
+sibling, `ProgressPage`, takes `*ProgressOptions` for the same reason and
+breaks the same way; passing `nil` still compiles.
 
 Rust's `GetProgressReportParams` gains three public fields, so a struct
 literal that names only `page`, such as `GetProgressReportParams { page:

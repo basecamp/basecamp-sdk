@@ -1162,3 +1162,39 @@ func TestProgress_RefusesWhatBasecampWouldMisread(t *testing.T) {
 		t.Errorf("sent %d requests, want none", n)
 	}
 }
+
+func TestProgressPage_SendsDateAndFiltersOnTheWire(t *testing.T) {
+	var query url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("[" + timelineEventJSON(1) + "]"))
+	}))
+	defer server.Close()
+
+	svc := newTestTimelineService(server.URL)
+	page, err := svc.ProgressPage(t.Context(), &ProgressOptions{
+		Date:       Date{Year: 2026, Month: time.August, Day: 30},
+		ProjectIDs: []int64{27},
+		PeopleIDs:  []int64{49285301},
+	}, "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(page.Items) != 1 {
+		t.Errorf("got %d items, want 1", len(page.Items))
+	}
+
+	want := url.Values{
+		"date":          {"2026-08-30"},
+		"project_ids[]": {"27"},
+		"people_ids[]":  {"49285301"},
+	}
+	if !reflect.DeepEqual(query, want) {
+		t.Errorf("query = %v, want %v", query, want)
+	}
+
+	if _, err := svc.ProgressPage(t.Context(), &ProgressOptions{ProjectIDs: []int64{0}}, ""); err == nil {
+		t.Error("ProgressPage sent a non-positive project ID; want a usage error")
+	}
+}
