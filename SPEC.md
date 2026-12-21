@@ -3399,7 +3399,8 @@ live entry nothing is set, and the request is byte for byte what it was before t
 section. Neither is set:
 
 - on a POST, PUT, PATCH or DELETE (the server ignores it on a write);
-- on a cache-only read;
+- on a cache-only read: the cacheOnly policy, or a caller `Cache-Control` carrying
+  `only-if-cached` (the decision reads the caller's headers, though they are set after);
 - on a call whose freshness mode is `omit` (below);
 - on any request off the API origin: a redirect hop that leaves the origin loses it where it
   loses `Authorization` (Redirect Handling above), and download hop 2 never carries it.
