@@ -90,7 +90,9 @@ internal fun exceptionFromErrorBody(
     // Another endpoint's 409 (the event feed's) names no content_version and
     // stays a plain Api.
     contentVersion?.let {
-        return BasecampException.ContentVersionConflict(BasecampException.truncateMessage(message), it, hint, requestId)
+        return BasecampException.ContentVersionConflict(
+            BasecampException.truncateMessage(message), it, hint, requestId, retryAfter,
+        )
     }
 
     return BasecampException.fromHttpStatus(

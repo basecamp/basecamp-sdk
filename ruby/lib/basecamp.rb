@@ -223,7 +223,7 @@ module Basecamp
   # @api private
   def self.parse_content_version(body)
     data = JSON.parse(body.to_s)
-    version = data["content_version"] if data.is_a?(Hash)
+    version = data.is_a?(Hash) ? data["content_version"] : nil
     version if version.is_a?(String) && !version.empty?
   rescue JSON::ParserError, EncodingError
     nil

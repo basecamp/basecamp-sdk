@@ -452,7 +452,7 @@ BC3's `DocumentsController#update` reads `params.fetch(:document, {}).permit(:ti
 
 **Publishing a draft is not modeled.** Setting `status: "active"` is how a draft is published. `status` is on `CreateDocument` but not on `ReplaceDocument`; a caller who needs to publish sends it through the raw HTTP surface. Modelling it is deferred rather than declined.
 
-Conformance: `conformance/tests/documents_write.json` (`update-single-request`, `update-version`, `update-stale`, `edit-clear`, `edit-sparse`, `edit-version`, `edit-stale`, `replace-omission-clears`).
+Conformance: `conformance/tests/documents_write.json` (`update-single-request`, `update-version`, `update-stale`, `replace-version`, `replace-stale`, `edit-clear`, `edit-sparse`, `edit-version`, `edit-stale`, `replace-omission-clears`).
 
 ### Write Surface (Schedule Entries)
 
@@ -722,7 +722,7 @@ so unrelated validation bodies retain the shared error taxonomy.
 
 An update to a message or document may carry the `content_version` of the read it is based on. When the subject or title, or the content, has been edited since, Basecamp answers `409` with `{ error, content_version }` and saves nothing (basecamp/bc3#15108). It exists so that an API update can't silently erase an edit someone saved in the browser after the client read.
 
-For `status == 409` only: when the body is an object whose `"content_version"` is a non-empty string, the error is the public content-version-conflict error carrying that version. It keeps the canonical `api_error` code, status 409, `retryable: false`, message, hint and request ID. TypeScript, Python and Ruby raise `ContentVersionConflictError`, Go returns `*ContentVersionConflictError` (which unwraps to `*Error`), Kotlin throws `BasecampException.ContentVersionConflict`, Swift throws `BasecampError.contentVersionConflict`, and Rust's `Error` answers `conflicting_content_version()`. Any other 409, the event feed's included, stays a plain `api_error`.
+For `status == 409` only: when the body is an object whose `"content_version"` is a non-empty string, the error is the public content-version-conflict error carrying that version. It keeps the canonical `api_error` code, status 409, `retryable: false`, message, hint, request ID and `Retry-After`. TypeScript, Python and Ruby raise `ContentVersionConflictError`, Go returns `*ContentVersionConflictError` (which unwraps to `*Error`), Kotlin throws `BasecampException.ContentVersionConflict`, Swift throws `BasecampError.contentVersionConflict`, and Rust's `Error` answers `conflicting_content_version()`. Any other 409, the event feed's included, stays a plain `api_error`.
 
 Three rules hold in every SDK, because breaking any of them restores the overwrite:
 
@@ -732,7 +732,7 @@ Three rules hold in every SDK, because breaking any of them restores the overwri
 
 The version is opaque: compare it for equality only. `SearchResult` does not model the `content_version` BC3 renders on a result, because a result carries no content for it to vouch for.
 
-Conformance: `update-version`, `update-stale`, `edit-version` and `edit-stale` in `documents_write.json`; `update-unversioned`, `update-version` and `update-stale` in `messages_write.json`.
+Conformance: `update-version`, `update-stale`, `replace-version`, `replace-stale`, `edit-version` and `edit-stale` in `documents_write.json`; `update-unversioned`, `update-version` and `update-stale` in `messages_write.json`.
 
 ### Retry-After Parsing Algorithm `[conformance]`
 
@@ -7827,7 +7827,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `uploads_write.json` | 507 → limit_exceeded, not retried | §6 |
 | `uploads_write.json` | create-upload publishes a staged attachment; its 404 and 507 keep their status; a 503 and a lost answer are attempted once | §6, §7 (Gate 2), §18 (Attachment Uploads) |
 | `todos_write.json` | update-single-request / edit-clear / edit-sparse / edit-noop / edit-in-place / update-repetition / edit-repetition / update-dates / edit-dates / replace-omission-clears / replace-repetition / uncomplete-todo / reposition-todo | §5 (Todos), §18 |
-| `documents_write.json` | update-single-request / update-version / update-stale / edit-clear / edit-sparse / edit-version / edit-stale / replace-omission-clears | §5 (Documents), §6 (Content Version Conflicts), §18 |
+| `documents_write.json` | update-single-request / update-version / update-stale / replace-version / replace-stale / edit-clear / edit-sparse / edit-version / edit-stale / replace-omission-clears | §5 (Documents), §6 (Content Version Conflicts), §18 |
 | `messages_write.json` | update-unversioned / update-version / update-stale | §6 (Content Version Conflicts) |
 | `cloud_files_write.json` | update-sparse: an unset title or description stays off the wire (2 cases) | §5 (Cloud Files and Google Documents) |
 | `google_documents_write.json` | update-sparse: an unset title or description stays off the wire (2 cases) | §5 (Cloud Files and Google Documents) |

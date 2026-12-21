@@ -779,6 +779,220 @@
     ]
   },
   {
+    "name": "replace-version: replace sends the content_version it was given beside its clears",
+    "description": "A replace given a title and a version sends both, with the unset content cleared, in one PUT and no read.",
+    "operation": "ReplaceDocument",
+    "method": "PUT",
+    "path": "/documents/{documentId}.json",
+    "pathParams": {
+      "documentId": 456
+    },
+    "requestBody": {
+      "title": "New title",
+      "content_version": "1069479400"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "The whole new document",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "",
+          "content_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "title",
+        "expected": "New title",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "content",
+        "expected": "",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "content_version",
+        "expected": "1069479400",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "documents",
+      "write",
+      "replace"
+    ]
+  },
+  {
+    "name": "replace-stale: a replace from a stale read is refused and never resent",
+    "description": "The 409 reaches the caller after one PUT, carrying the version Basecamp holds now and the response's Retry-After, which doesn't make it retryable.",
+    "operation": "ReplaceDocument",
+    "method": "PUT",
+    "path": "/documents/{documentId}.json",
+    "pathParams": {
+      "documentId": 456
+    },
+    "requestBody": {
+      "title": "New title",
+      "content_version": "1069479400"
+    },
+    "mockResponses": [
+      {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Retry-After": "7"
+        },
+        "body": {
+          "error": "This document changed after you read it, so your changes weren't saved. Read it again, reapply your changes, and send its new content_version.",
+          "content_version": "1069479412"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q3 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479413"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "api_error"
+      },
+      {
+        "type": "errorField",
+        "path": "httpStatus",
+        "expected": 409
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": false
+      },
+      {
+        "type": "errorField",
+        "path": "contentVersion",
+        "expected": "1069479412"
+      },
+      {
+        "type": "errorMessage",
+        "expected": "your changes weren't saved"
+      },
+      {
+        "type": "requestBody",
+        "path": "content_version",
+        "expected": "1069479400",
+        "index": 0
+      },
+      {
+        "type": "errorField",
+        "path": "retryAfter",
+        "expected": 7
+      }
+    ],
+    "tags": [
+      "documents",
+      "write",
+      "update",
+      "content-version",
+      "error"
+    ]
+  },
+  {
     "name": "edit-version: edit sends the content_version of its own read",
     "description": "edit is a read and a write, so its PUT carries the version its GET answered with.",
     "operation": "EditDocument",

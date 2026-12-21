@@ -79,7 +79,8 @@ public enum BasecampError: Error, Sendable, LocalizedError {
     /// again, reapply the change to what is there, and send that read's version.
     /// Do not resend the same update with this one: that overwrites the edit the
     /// conflict protected.
-    case contentVersionConflict(message: String, contentVersion: String, hint: String?, requestId: String?)
+    case contentVersionConflict(
+        message: String, contentVersion: String, hint: String?, requestId: String?, retryAfterSeconds: Int?)
 
     /// An account limit blocks the request (HTTP 507) — file storage
     /// exhausted, or a webhook ceiling reached. Never retryable: no amount of
@@ -161,7 +162,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .rateLimit(_, _, let hint, _): hint
         case .network: "Check your network connection"
         case .api(_, _, let hint, _, _, _): hint
-        case .contentVersionConflict(_, _, let hint, _): hint
+        case .contentVersionConflict(_, _, let hint, _, _): hint
         case .limitExceeded(_, let hint, _): hint
         case .ambiguous(_, _, let hint): hint
         case .validation(_, _, let hint, _, _): hint
@@ -180,7 +181,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .rateLimit(let msg, _, _, _): msg
         case .network(let msg, _): msg
         case .api(let msg, _, _, _, _, _): msg
-        case .contentVersionConflict(let msg, _, _, _): msg
+        case .contentVersionConflict(let msg, _, _, _, _): msg
         case .limitExceeded(let msg, _, _): msg
         case .ambiguous(let resource, _, _): "Ambiguous \(resource)"
         case .validation(let msg, _, _, _, _): msg
@@ -198,7 +199,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .notFound(_, _, let id): id
         case .rateLimit(_, _, _, let id): id
         case .api(_, _, _, let id, _, _): id
-        case .contentVersionConflict(_, _, _, let id): id
+        case .contentVersionConflict(_, _, _, let id, _): id
         case .limitExceeded(_, _, let id): id
         case .ambiguous: nil
         case .validation(_, _, _, let id, _): id
@@ -260,14 +261,15 @@ public enum BasecampError: Error, Sendable, LocalizedError {
     }
 
     /// Seconds the response's `Retry-After` named, parsed per SPEC §6. Carried
-    /// by `.rateLimit` and `.api` — every status a retry loop reaches, and
-    /// every 5xx — and nil on the other cases, which have no slot for it (SPEC
+    /// by `.rateLimit`, `.api` and `.contentVersionConflict` — every status a
+    /// retry loop reaches, and every 5xx — and nil on the other cases, which have no slot for it (SPEC
     /// §6 records that as a conflict with its every-status rule). Also nil when
     /// the header was absent, malformed, or already past.
     public var retryAfterSeconds: Int? {
         switch self {
         case .rateLimit(_, let seconds, _, _): seconds
         case .api(_, _, _, _, _, let seconds): seconds
+        case .contentVersionConflict(_, _, _, _, let seconds): seconds
         default: nil
         }
     }
@@ -389,7 +391,8 @@ public enum BasecampError: Error, Sendable, LocalizedError {
             // content_version and stays a plain .api.
             if let version = body?["content_version"] as? String, !version.isEmpty {
                 return .contentVersionConflict(
-                    message: message, contentVersion: version, hint: hint, requestId: requestId)
+                    message: message, contentVersion: version, hint: hint, requestId: requestId,
+                    retryAfterSeconds: retryAfter)
             }
             return .api(
                 message: message, httpStatus: status,

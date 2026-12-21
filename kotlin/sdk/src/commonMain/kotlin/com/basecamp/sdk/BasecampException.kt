@@ -303,7 +303,8 @@ sealed class BasecampException(
         val contentVersion: String,
         hint: String? = null,
         requestId: String? = null,
-    ) : BasecampException(message, CODE_API, hint, 409, false, requestId)
+        retryAfterSeconds: Int? = null,
+    ) : BasecampException(message, CODE_API, hint, 409, false, requestId, retryAfterSeconds = retryAfterSeconds)
 
     /**
      * An account limit blocks the request (507) — file storage exhausted, or a

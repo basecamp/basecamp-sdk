@@ -2178,6 +2178,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.documents.replace(documentId, ReplaceDocumentBody(
                 title = rb?.get("title")?.jsonPrimitive?.contentOrNull,
                 content = rb?.get("content")?.jsonPrimitive?.contentOrNull,
+                contentVersion = rb?.get("content_version")?.jsonPrimitive?.contentOrNull,
             ))
             DispatchResult()
         }

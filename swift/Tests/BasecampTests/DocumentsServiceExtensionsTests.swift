@@ -207,7 +207,7 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
                 documentId: 42, req: UpdateDocumentRequest(content: "new", contentVersion: "1"))
             XCTFail("Expected a conflict")
         } catch let error as BasecampError {
-            guard case .contentVersionConflict(_, let version, _, _) = error else { return XCTFail("got \(error)") }
+            guard case .contentVersionConflict(_, let version, _, _, _) = error else { return XCTFail("got \(error)") }
             XCTAssertEqual(version, "1069479412")
             XCTAssertEqual(error.httpStatusCode, 409)
             XCTAssertFalse(error.isRetryable)

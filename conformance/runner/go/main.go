@@ -2177,6 +2177,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			content := getStringParam(tc.RequestBody, "content")
 			req.Content = &content
 		}
+		req.ContentVersion = getStringParam(tc.RequestBody, "content_version")
 		_, err := account.Documents().Replace(ctx, documentID, req)
 		return operationResult{err: err}
 

@@ -1640,6 +1640,7 @@ async function executeOperation(
         await client.documents.replace(Number(params.documentId), {
           ...(body.title !== undefined ? { title: String(body.title) } : {}),
           ...(body.content !== undefined ? { content: String(body.content) } : {}),
+          ...(body.content_version !== undefined ? { contentVersion: String(body.content_version) } : {}),
         });
         break;
 

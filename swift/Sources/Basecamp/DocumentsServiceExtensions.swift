@@ -9,7 +9,7 @@ public struct UpdateDocumentRequest: Codable, Sendable {
     public var content: String?
     /// The `contentVersion` of the read this update is based on. When the
     /// document has been edited since, the update throws
-    /// ``BasecampError/contentVersionConflict(message:contentVersion:hint:requestId:)``
+    /// ``BasecampError/contentVersionConflict(message:contentVersion:hint:requestId:retryAfterSeconds:)``
     /// and nothing is saved. Send the version you read, never one fetched just
     /// to send: a fresh version always matches, and the update then erases the
     /// edit it should have stopped at. `nil` updates unchecked.
@@ -84,7 +84,7 @@ extension DocumentsService {
     ///
     /// The PUT carries the `contentVersion` the GET read. If anyone edits the
     /// title or content between the two, `edit` throws
-    /// ``BasecampError/contentVersionConflict(message:contentVersion:hint:requestId:)``
+    /// ``BasecampError/contentVersionConflict(message:contentVersion:hint:requestId:retryAfterSeconds:)``
     /// and saves nothing, whichever field the closure assigned. Call `edit`
     /// again to run the closure on the document as it is now; `edit` never does
     /// so by itself.

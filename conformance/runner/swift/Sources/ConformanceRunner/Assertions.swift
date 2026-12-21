@@ -683,7 +683,7 @@ func evaluateAssertions(
             case "retryAfter": caughtError.retryAfterSeconds
             case "confirmationPeople.0.id": caughtError.confirmationPeople?.first?.id
             case "contentVersion":
-                if case .contentVersionConflict(_, let version, _, _) = caughtError { version } else { nil as String? }
+                if case .contentVersionConflict(_, let version, _, _, _) = caughtError { version } else { nil as String? }
             default: nil
             }
             if actual == nil, !["httpStatus", "retryable", "code", "message", "requestId", "hint", "retryAfter", "confirmationPeople.0.id", "contentVersion"].contains(fieldPath) {

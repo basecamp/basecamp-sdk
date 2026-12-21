@@ -963,6 +963,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             documentId: pathParams.longParam("documentId"),
             req: ReplaceDocumentRequest(
                 content: rb.optString("content"),
+                contentVersion: rb.optString("content_version"),
                 title: rb.optString("title")))
         return DispatchResult()
 

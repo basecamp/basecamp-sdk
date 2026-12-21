@@ -1585,7 +1585,7 @@ class OperationMapper:
                 # an unset title or content as "".
                 return self._account.documents.replace(
                     document_id=path_params["documentId"],
-                    **{k: body[k] for k in _DOCUMENT_WRITE_FIELDS if k in body},
+                    **{k: body[k] for k in (*_DOCUMENT_WRITE_FIELDS, "content_version") if k in body},
                 )
             case "GetTimesheetEntry":
                 return self._account.timesheets.get(entry_id=path_params["entryId"])
