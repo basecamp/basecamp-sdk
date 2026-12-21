@@ -511,3 +511,91 @@ describe("the default executor's lost create", () => {
     expect(error.idempotencyKey).toBeUndefined();
   });
 });
+
+describe("a write sent with a caller's only-if-cached is not cache-only", () => {
+  // Only a GET or HEAD can be answered by a store (SPEC §13 "Capture"): a write
+  // carrying the directive still reached the origin, so its answer is captured
+  // and read for key support, and the directive goes out unchanged.
+  const ONLY = { headers: { "Cache-Control": "only-if-cached" } };
+
+  it("a PUT's and a POST's Fresh-After are captured", async () => {
+    const { client, sent } = clientOver([
+      { headers: { "Fresh-After": "v1.put" }, body: { id: 1, name: "P" } },
+      { status: 201, headers: { "Fresh-After": "v1.post" } },
+    ]);
+    await client.projects.update(1, { name: "P" }, ONLY);
+    await create(client, ONLY);
+    expect(sent.map((r) => r.headers.get("Cache-Control"))).toEqual(["only-if-cached", "only-if-cached"]);
+    expect(client.freshAfter.tokens()).toEqual(["v1.put", "v1.post"]);
+  });
+
+  it("a PUT whose configure sets only-if-cached has its token captured", async () => {
+    const { client, sent } = clientOver([{ headers: { "Fresh-After": "v1.put" }, body: { id: 1, name: "P" } }]);
+    await client.projects.update(1, { name: "P" }, { configure: (r) => { r.headers.set("Cache-Control", "only-if-cached"); } });
+    expect(sent[0]!.headers.get("Cache-Control")).toBe("only-if-cached");
+    expect(client.freshAfter.tokens()).toEqual(["v1.put"]);
+  });
+
+  it("an edit composite's PUT, carrying the caller's only-if-cached, has its token captured", async () => {
+    const DOC = { id: 5, title: "a", content: "b" };
+    const { client, sent } = clientOver([
+      { body: DOC },
+      { headers: { "Fresh-After": "v1.edit" }, body: { ...DOC, title: "c" } },
+    ]);
+    await client.documents.edit(5, (d) => { d.title = "c"; }, ONLY);
+    expect(sent.map((r) => `${r.method} ${r.headers.get("Cache-Control")}`)).toEqual(["GET no-cache", "PUT only-if-cached"]);
+    expect(client.freshAfter.tokens()).toEqual(["v1.edit"]);
+  });
+
+  it("a POST's 2xx without Idempotency-Key-Honored withdraws support", async () => {
+    const { client, sent } = clientOver([
+      { status: 201, headers: HONOURED },
+      { status: 201 },
+      "network",
+    ]);
+    await create(client);
+    await create(client, ONLY);
+    // Withdrawn: a lost create is neither resent nor probed for.
+    const lost = await failure(create(client));
+    expect(paths(sent).slice(2)).toEqual([CREATE]);
+    expect((lost as BasecampError).code).toBe("network");
+  }, 10_000);
+
+  it("a POST's Idempotency-Key-Honored makes the origin honoured", async () => {
+    const { client, sent } = clientOver([
+      { status: 201 },
+      { status: 201, headers: HONOURED },
+      "network",
+      { status: 201, headers: HONOURED },
+    ]);
+    await create(client);
+    await create(client, ONLY);
+    // Honoured: the lost create is resent under its key.
+    await create(client);
+    expect(paths(sent).slice(2)).toEqual([CREATE, CREATE]);
+    expect(sent[3]!.headers.get("Idempotency-Key")).toBe(sent[2]!.headers.get("Idempotency-Key"));
+  }, 10_000);
+
+  it("under an executor: a PUT's and a POST's tokens are captured, and the POST's answer is read for key support", async () => {
+    const seen: ExecutorRequest[] = [];
+    const replies: Array<() => Response> = [
+      () => Response.json({ id: 1, name: "P" }, { headers: { "Fresh-After": "v1.put" } }),
+      () => Response.json(TODO, { status: 201, headers: { "Fresh-After": "v1.post", ...HONOURED } }),
+      () => Response.json(TODO, { status: 201 }),
+      () => Response.json(TODO, { status: 201 }),
+      () => Response.json(TODO, { status: 201 }),
+    ];
+    const executor = async (request: ExecutorRequest) => { seen.push(request); return replies.shift()!(); };
+    const client = createBasecampClient({ accountId: "999", baseUrl: BASE, executor });
+    await client.projects.update(1, { name: "P" }, ONLY);
+    await create(client, ONLY);
+    expect(seen.map((r) => r.headers.get("Cache-Control"))).toEqual(["only-if-cached", "only-if-cached"]);
+    expect(client.freshAfter.tokens()).toEqual(["v1.put", "v1.post"]);
+    // The POST's ?1 made the origin honoured: the next create is idempotent.
+    await create(client, ONLY);
+    expect(seen[2]!.idempotent).toBe(true);
+    // That create's 2xx without the header withdrew support.
+    await create(client);
+    expect(seen[3]!.idempotent).toBe(false);
+  });
+});
