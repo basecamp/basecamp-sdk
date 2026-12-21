@@ -803,3 +803,58 @@ class TestAWriteIsNeverCacheOnly:
         respx.post(PROJECTS).mock(return_value=ok(status=201, headers={"Fresh-After": "v1.created"}))
         c.for_account(999).projects.create(name="x", request_options=CALLER_CACHE_ONLY)
         assert c.fresh_after.tokens() == ["v1.created"]
+
+
+# -- an edit's read keeps the caller's freshness --------------------------------------
+
+TODO = f"{BASE}/999/todos/1.json"
+TODO_BODY = {"id": 1, "content": "c", "description": "", "assignees": [], "completion_subscribers": []}
+
+
+class TestAnEditsReadKeepsTheCallersFreshness:
+    """SPEC section 18 rule 7: an edit's read swaps only Cache-Control; freshness still governs it."""
+
+    @respx.mock
+    def test_omit_sends_no_fresh_after_on_the_read(self):
+        c = client()
+        c.fresh_after.absorb("v1.live")
+        read = respx.get(TODO).mock(return_value=ok(TODO_BODY))
+        respx.put(TODO).mock(return_value=ok(TODO_BODY))
+        with c.for_account(999).todos.edit(todo_id=1, request_options=RequestOptions(freshness="omit")) as todo:
+            todo.content = "x"
+        assert "fresh-after" not in read.calls.last.request.headers
+        assert read.calls.last.request.headers["cache-control"] == "no-cache"
+
+    @respx.mock
+    def test_require_fails_a_read_not_confirmed_fresh_and_writes_nothing(self):
+        c = client()
+        respx.get(TODO).mock(return_value=ok(TODO_BODY))
+        write = respx.put(TODO).mock(return_value=ok(TODO_BODY))
+        edit = c.for_account(999).todos.edit(todo_id=1, request_options=RequestOptions(freshness="require"))
+        with pytest.raises(NotConfirmedError), edit as todo:
+            todo.content = "x"
+        assert write.call_count == 0
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_omit_sends_no_fresh_after_on_the_read(self):
+        c = AsyncClient(access_token="t", config=config())
+        c.fresh_after.absorb("v1.live")
+        read = respx.get(TODO).mock(return_value=ok(TODO_BODY))
+        respx.put(TODO).mock(return_value=ok(TODO_BODY))
+        async with c.for_account(999).todos.edit(todo_id=1, request_options=RequestOptions(freshness="omit")) as todo:
+            todo.content = "x"
+        assert "fresh-after" not in read.calls.last.request.headers
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_require_fails_a_read_not_confirmed_fresh_and_writes_nothing(self):
+        c = AsyncClient(access_token="t", config=config())
+        respx.get(TODO).mock(return_value=ok(TODO_BODY))
+        write = respx.put(TODO).mock(return_value=ok(TODO_BODY))
+        with pytest.raises(NotConfirmedError):
+            async with c.for_account(999).todos.edit(
+                todo_id=1, request_options=RequestOptions(freshness="require")
+            ) as todo:
+                todo.content = "x"
+        assert write.call_count == 0

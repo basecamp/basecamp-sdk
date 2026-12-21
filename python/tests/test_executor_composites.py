@@ -80,7 +80,11 @@ class AsyncRecorder(Recorder):
         return answer(request)
 
 
-OPTIONS = RequestOptions(headers={"Cache-Control": "max-age=600", "X-Composite": "yes"}, values={"tag": "c"})
+# freshness="omit": every mode but the default must reach each request too, and
+# omit changes nothing a stub answers (require would fail the stub's reads).
+OPTIONS = RequestOptions(
+    headers={"Cache-Control": "max-age=600", "X-Composite": "yes"}, values={"tag": "c"}, freshness="omit"
+)
 
 #: The composites that read before they write (SPEC section 18 rule 7): the read
 #: revalidates. The edits, and update_entry, which reads only to refuse a
@@ -92,6 +96,7 @@ def carries_the_callers_options(request, *, revalidated=False):
     """The caller's values and headers reach the request; an edit's read is sent with Cache-Control: no-cache."""
     assert request.request_options.values is OPTIONS.values or request.request_options is OPTIONS, request.url
     assert request.headers["X-Composite"] == "yes", request.url
+    assert request.request_options.freshness == "omit", (request.operation_id, request.url)
     expected = "no-cache" if revalidated else "max-age=600"
     assert request.headers["Cache-Control"] == expected, (request.operation_id, request.url)
     return True

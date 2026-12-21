@@ -223,6 +223,18 @@ def _validated_headers(headers: Mapping[str, str] | None) -> Mapping[str, str]:
     return MappingProxyType(snapshot)
 
 
+def with_headers(options: RequestOptions, headers: Mapping[str, str]) -> RequestOptions:
+    """A copy of the caller's options with ``headers`` in place of theirs and every other field kept.
+
+    The one place a composite rebuilds options: a field added to
+    ``RequestOptions`` is carried here or nowhere, so no composite drops one
+    (``freshness`` on an edit's read was dropped that way).
+    """
+    return RequestOptions(
+        values=options.values, headers=headers, configure=options.configure, freshness=options.freshness
+    )
+
+
 def effective(options: RequestOptions | None) -> RequestOptions | None:
     """The options to apply to a call's requests, or None for the empty default.
 
