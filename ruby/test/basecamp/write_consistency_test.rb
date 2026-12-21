@@ -621,6 +621,21 @@ class WriteConsistencyTest < Minitest::Test
     assert_predicate account.http.idempotency, :unknown?
   end
 
+  # SPEC §13 "Probe on ambiguity": one probe. A 401 on it with a refreshable
+  # token provider is its answer, not a cue to refresh and send a second.
+  def test_a_probe_answered_401_is_not_replayed_after_a_refresh
+    provider = RefreshingProvider.new
+    account = create_client(config: fast_config, token_provider: provider).for_account(ACCOUNT_ID)
+    stub_request(:get, profile_url).to_return(status: 401, body: "{}", headers: { "Content-Type" => "application/json" })
+    stub_request(:post, todos_url).to_raise(Errno::ECONNRESET)
+
+    error = assert_raises(Basecamp::NetworkError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_match KEY_FORM, error.idempotency_key
+    assert_requested :get, profile_url, times: 1
+    assert_requested :post, todos_url, times: 1
+    assert_predicate account.http.idempotency, :unknown?
+  end
+
   KEY_REFUSAL = /configure may not add, remove or change the Idempotency-Key/
   KEY_HOOKS = {
     "removed" => ->(req) { req.headers.delete("Idempotency-Key") },
@@ -647,6 +662,41 @@ class WriteConsistencyTest < Minitest::Test
         assert_empty @sent, "#{origin}, #{label}: no POST reached the transport"
       end
     end
+  end
+
+  # The key is snapshotted by value: a hook that rewrites the header's String
+  # in place (String#replace) changed it as surely as one that assigns.
+  def test_a_configure_that_changes_the_key_in_place_is_refused_and_nothing_is_sent
+    in_place = ->(req) { req.headers["Idempotency-Key"].replace(%("mine")) }
+    stub_replies(:post, todos_url, { status: 201, body: TODO })
+
+    error = assert_raises(Basecamp::UsageError) do
+      create_account_client.todos.create(todolist_id: 9, content: "x",
+        request_options: Basecamp::RequestOptions.new(configure: in_place))
+    end
+    assert_match KEY_REFUSAL, error.message
+    assert_empty @sent, "first attempt: no POST reached the transport"
+  end
+
+  def test_a_retry_whose_configure_changed_the_key_in_place_is_refused_and_not_sent
+    in_place = ->(req) { req.headers["Idempotency-Key"].replace(%("mine")) }
+    stub_replies(:post, todos_url, { status: 503, body: {} }, { status: 201, body: TODO })
+    stub_probe
+    attempts = 0
+    later = lambda do |req|
+      attempts += 1
+      in_place.call(req) if attempts > 1
+    end
+
+    error = assert_raises(Basecamp::UsageError) do
+      honoured_client.for_account(ACCOUNT_ID).todos.create(todolist_id: 9, content: "x",
+        request_options: Basecamp::RequestOptions.new(configure: later))
+    end
+    assert_match KEY_REFUSAL, error.message
+    assert_equal 2, attempts
+    assert_equal 1, @sent.size, "the retry after the 503: exactly one POST reached the transport"
+    assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
+    assert_empty @probes
   end
 
   # Nor may a hook add a key to a request that carries none: a read, or the
@@ -885,6 +935,24 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal "v1.app", read.header("Fresh-After")
     assert_equal [ "max-age=5" ], read.headers.select { |name, _| name.casecmp?("Cache-Control") }.values,
       "the caller's Cache-Control replaces the SDK's, not beside it"
+  end
+
+  # SPEC §13 "Attach": a read whose caller headers carry only-if-cached (the
+  # name in any case, the directive anywhere in the list) is cache-only, and
+  # the executor is handed no Fresh-After and no SDK no-cache.
+  def test_an_app_executor_read_the_caller_made_cache_only_carries_no_tokens
+    executor = ScriptedExecutor.new(executor_reply(headers: { "Fresh-After" => "v1.app" }), executor_reply)
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+    account.projects.update(project_id: 1, name: "x")
+
+    assert_equal [ "v1.app" ], account.fresh_after.tokens, "the jar is live"
+
+    options = Basecamp::RequestOptions.new(headers: { "cache-control" => "max-age=0, Only-If-Cached" })
+    account.projects.get(project_id: 1, request_options: options)
+    read = executor.requests.last
+
+    assert_nil read.header("Fresh-After")
+    assert_equal [ "max-age=0, Only-If-Cached" ], read.headers.select { |name, _| name.casecmp?("Cache-Control") }.values
   end
 
   def test_an_app_executor_error_reply_is_captured

@@ -1179,8 +1179,11 @@ module Basecamp
           request_with_retry(method, url, params: params, body: body, allow_cross_origin: allow_cross_origin, \
             operation: operation, request_options: request_options, call: sending)
         else
+          # The probe is one request: a 401 on it is its answer, so no token
+          # refresh and no replay (SPEC §13 "Probe on ambiguity").
           single_request(method, url, params: params, body: body, attempt: 1, \
-            allow_cross_origin: allow_cross_origin, request_options: request_options, call: sending)
+            allow_cross_origin: allow_cross_origin, request_options: request_options, call: sending, \
+            refresh_replay: !sending.probe)
         end
       end
       require_fresh!(call, response)
@@ -1988,8 +1991,10 @@ module Basecamp
     end
 
     # A request's Idempotency-Key as [present, value]: absent is a value too.
+    # The value is a copy, so a hook that rewrites the header's String in
+    # place (String#replace) cannot change the snapshot along with it.
     def idempotency_key_of(req)
-      [ req.headers.key?("Idempotency-Key"), req.headers["Idempotency-Key"] ]
+      [ req.headers.key?("Idempotency-Key"), req.headers["Idempotency-Key"]&.dup ]
     end
 
     def request_origin(req)
