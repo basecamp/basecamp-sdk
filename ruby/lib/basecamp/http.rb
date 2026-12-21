@@ -1727,6 +1727,10 @@ module Basecamp
       end
 
       if error.nil?
+        # A keyed create's answer that fails to decode is one the create may
+        # be behind: its error carries the key ({Response#json}). The keyless
+        # resend's answer, below, carries none.
+        response.idempotency_key = call.sent if call.key && call.sent
         response
       elsif resendable && unsupported_refusal?(error, call)
         resend = call.keyless
@@ -2564,6 +2568,12 @@ module Basecamp
     # @return [String, nil]
     attr_reader :url
 
+    # The Idempotency-Key the keyed create this answers went out with: an
+    # error decoding the body carries it ({#json}). nil on every other
+    # response.
+    # @api private
+    attr_accessor :idempotency_key
+
     def initialize(body:, status:, headers:, embedded_people: false, url: nil)
       @body = body
       @status = status
@@ -2584,7 +2594,9 @@ module Basecamp
     #   sites to decode; nil decodes none
     # @return [Hash, Array]
     # @raise [ApiError] when a person id at one of the operation's sites
-    #   cannot be decoded
+    #   cannot be decoded, and on a keyed create's answer that fails to
+    #   decode at all, carrying the key it sent
+    # @raise [JSON::ParserError] when any other body is not JSON
     def json(operation: nil)
       @json ||= begin
         Security.check_body_size!(@body, Security::MAX_RESPONSE_BODY_BYTES)
@@ -2593,12 +2605,28 @@ module Basecamp
         result
       end
       PersonIdSites.decode!(@json, operation)
+    rescue JSON::ParserError => e
+      # Only a keyed create's error can carry its key, and JSON's error has
+      # no slot for one: there it is an ApiError keeping the parser's as its
+      # cause, as a page's is ({Http#parse_page}). Any other stays as it was.
+      raise @idempotency_key ? keyed(ApiError.new("Failed to parse response: #{Security.truncate(e.message)}", \
+        http_status: @status, cause: e)) : e
+    rescue Basecamp::Error => e
+      raise keyed(e)
     end
 
     # Returns whether the response was successful (2xx).
     # @return [Boolean]
     def success?
       status >= 200 && status < 300
+    end
+
+    private
+
+    # A decode error, with the key this answer's create sent (SPEC §13
+    # "The key on an ambiguous failure"): the create may be behind it.
+    def keyed(error)
+      error.tap { error.instance_variable_set(:@idempotency_key, @idempotency_key) if error.idempotency_key.nil? }
     end
   end
 end

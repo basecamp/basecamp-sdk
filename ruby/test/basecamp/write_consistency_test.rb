@@ -907,6 +907,70 @@ class WriteConsistencyTest < Minitest::Test
     assert_nil update.idempotency_key
   end
 
+  # A 201 the SDK cannot decode (a person id at a declared site off its
+  # grammar, or a body that is not JSON) is a create that may have happened:
+  # its error carries the key the request sent.
+  UNDECODABLE = { "id" => 2, "content" => "T", "creator" => { "id" => 1.5 } }.freeze
+
+  def stub_raw(method, url, *replies)
+    stub_request(method, url).to_return(*replies.map do |reply|
+      { status: reply.fetch(:status), body: reply.fetch(:body),
+        headers: { "Content-Type" => "application/json" }.merge(reply.fetch(:headers, {})) }
+    end)
+  end
+
+  def test_a_keyed_creates_undecodable_201_carries_the_key
+    account = create_account_client
+    recorded = []
+    stub_request(:post, todos_url).to_return do |request|
+      recorded << request.headers["Idempotency-Key"]
+      { status: 201, body: UNDECODABLE.to_json, headers: { "Content-Type" => "application/json" } }
+    end
+
+    error = assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_match(/person id/, error.message)
+    assert_equal recorded.first, error.idempotency_key
+    assert_match KEY_FORM, error.idempotency_key
+  end
+
+  def test_a_keyed_creates_201_that_is_not_json_carries_the_key_as_an_api_error
+    account = create_account_client
+    stub_raw(:post, todos_url, { status: 201, body: "{" })
+    options = Basecamp::RequestOptions.new(headers: { "Idempotency-Key" => "k-1" })
+
+    error = assert_raises(Basecamp::ApiError) do
+      account.todos.create(todolist_id: 9, content: "x", request_options: options)
+    end
+    assert_equal "k-1", (error.idempotency_key if error.respond_to?(:idempotency_key))
+    assert_kind_of JSON::ParserError, error.cause
+  end
+
+  def test_an_app_executors_keyed_create_undecodable_201_carries_the_key
+    executor = ScriptedExecutor.new(executor_reply(status: 201, body: UNDECODABLE))
+    account = Basecamp::Client.new(config: fast_config, executor: executor).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_equal executor.requests.first.header("Idempotency-Key"), error.idempotency_key
+  end
+
+  # Only a request that carried the key gives its error the key: the
+  # keyless resend's own 201, and a PUT, decode-fail with none, and a body
+  # that is not JSON fails off a keyless call as it always has.
+  def test_an_undecodable_201_from_a_keyless_request_carries_no_key
+    account = create_account_client
+    refusal = { status: 400, body: outcome_unknown_body("idempotency_unsupported").to_json, headers: HONOURED }
+    stub_raw(:post, todos_url, refusal, { status: 201, body: UNDECODABLE.to_json })
+
+    error = assert_raises(Basecamp::ApiError) { account.todos.create(todolist_id: 9, content: "x") }
+    assert_match(/person id/, error.message)
+    assert_nil error.idempotency_key, "the resend sent no key"
+
+    stub_raw(:put, project_url, { status: 200, body: "{" })
+    options = Basecamp::RequestOptions.new(headers: { "Idempotency-Key" => "k-1" })
+
+    assert_raises(JSON::ParserError) { account.projects.update(project_id: 1, name: "x", request_options: options) }
+  end
+
   def test_an_honoured_raw_create_retries_with_one_key
     account = honoured_client.for_account(ACCOUNT_ID)
     url = "#{BASE_URL}/#{ACCOUNT_ID}/attachments.json?name=a.txt"
