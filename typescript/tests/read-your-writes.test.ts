@@ -211,6 +211,33 @@ describe("capture and attach through a client", () => {
     expect(client.freshAfter.tokens()).toEqual(["v1.write", "v1.stored"]);
   });
 
+  it("a caller's own only-if-cached makes the read cache-only: no token, no no-cache, nothing captured", async () => {
+    const { client, sent } = clientOver([
+      { headers: { "Fresh-After": "v1.a" } },
+      { headers: { "Fresh-After": "v1.from-cache-only" } },
+    ]);
+    await update(client);
+    // Any case of the name, and the directive among others in any case.
+    await client.projects.get(1, { headers: { "cache-control": "max-age=0, Only-If-Cached" } });
+    expect(sent[1]!.headers.has("Fresh-After")).toBe(false);
+    expect(sent[1]!.headers.get("Cache-Control")).toBe("max-age=0, Only-If-Cached");
+    expect(client.freshAfter.tokens()).toEqual(["v1.a"]);
+  });
+
+  it("under an executor, a caller's own only-if-cached sends no token and captures none", async () => {
+    const seen: ExecutorRequest[] = [];
+    const executor = async (request: ExecutorRequest) => {
+      seen.push(request);
+      return Response.json(PROJECT, { headers: { "Fresh-After": request.method === "PUT" ? "v1.write" : "v1.stored" } });
+    };
+    const client = createBasecampClient({ accountId: "999", baseUrl: BASE, executor });
+    await update(client);
+    await client.projects.get(1, { headers: { "CACHE-CONTROL": "only-if-cached" } });
+    expect(seen[1]!.headers.has("Fresh-After")).toBe(false);
+    expect(seen[1]!.headers.get("Cache-Control")).toBe("only-if-cached");
+    expect(client.freshAfter.tokens()).toEqual(["v1.write"]);
+  });
+
   it("the store keeps its validator and key with a token on the read", async () => {
     const { client, sent } = clientOver(
       [
