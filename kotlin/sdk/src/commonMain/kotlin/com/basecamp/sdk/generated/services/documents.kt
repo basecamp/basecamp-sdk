@@ -135,6 +135,7 @@ open class DocumentsService(client: AccountClient) : BaseService(client), Docume
                 val fillClears = body.title != null || body.content != null
                 if (fillClears) put("title", kotlinx.serialization.json.JsonPrimitive((body.title ?: "")))
                 if (fillClears) put("content", kotlinx.serialization.json.JsonPrimitive((body.content ?: "")))
+                body.contentVersion?.let { put("content_version", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Document>(body)
@@ -158,6 +159,7 @@ open class DocumentsService(client: AccountClient) : BaseService(client), Docume
             httpPut("/documents/${documentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.contentVersion?.let { put("content_version", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Document>(body)

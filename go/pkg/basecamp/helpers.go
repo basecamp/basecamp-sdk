@@ -149,7 +149,8 @@ func checkResponse(resp *http.Response, body []byte) error {
 		// SPEC §6 step 5: the fixed code-bearing phrase, never resp.Status —
 		// the wire reason phrase does not exist under HTTP/2 and a platform's
 		// table is empty for an unregistered code.
-		return &Error{Code: CodeAPI, Message: msgOrDefault(serverMsg, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode)), Hint: serverHint, HTTPStatus: resp.StatusCode, Retryable: retryable, RetryAfter: retryAfter, RequestID: requestID}
+		apiErr := &Error{Code: CodeAPI, Message: msgOrDefault(serverMsg, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode)), Hint: serverHint, HTTPStatus: resp.StatusCode, Retryable: retryable, RetryAfter: retryAfter, RequestID: requestID}
+		return withContentVersionConflict(apiErr, body)
 	}
 }
 
@@ -429,6 +430,24 @@ func validationErrorFromBody(serverMsg, serverHint string, fieldErrors map[strin
 		return validation
 	}
 	return &PeopleConfirmationRequiredError{ValidationError: validation, People: people}
+}
+
+// withContentVersionConflict types a 409 whose body names the content_version
+// Basecamp holds now (SPEC §6 "Content Version Conflicts"). Any other error,
+// another endpoint's 409 included, comes back as it is.
+func withContentVersionConflict(err *Error, body []byte) error {
+	if err.HTTPStatus != http.StatusConflict {
+		return err
+	}
+	fields, ok := jsonObject(body, "")
+	if !ok {
+		return err
+	}
+	version, ok := requiredString(fields, "content_version")
+	if !ok || version == "" {
+		return err
+	}
+	return &ContentVersionConflictError{Err: err, ContentVersion: version}
 }
 
 // msgOrDefault returns msg if non-empty, otherwise fallback.

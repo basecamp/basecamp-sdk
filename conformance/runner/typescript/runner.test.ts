@@ -15,6 +15,7 @@ import {
   requestOptionsFor,
   BasecampError,
   PeopleConfirmationRequiredError,
+  ContentVersionConflictError,
   RecordingSummaryError,
   bookmarkLink,
   bubbleUpLink,
@@ -1590,7 +1591,17 @@ async function executeOperation(
           result: await client.documents.update(Number(params.documentId), {
             ...(body.title !== undefined ? { title: String(body.title) } : {}),
             ...(body.content !== undefined ? { content: String(body.content) } : {}),
+            ...(body.content_version !== undefined ? { contentVersion: String(body.content_version) } : {}),
           }, requestOptionsOf(tc)),
+        };
+
+      case "UpdateMessage":
+        return {
+          result: await client.messages.update(Number(params.messageId), {
+            ...(body.subject !== undefined ? { subject: String(body.subject) } : {}),
+            ...(body.content !== undefined ? { content: String(body.content) } : {}),
+            ...(body.content_version !== undefined ? { contentVersion: String(body.content_version) } : {}),
+          }),
         };
 
       case "EditDocument":
@@ -2930,6 +2941,9 @@ function checkAssertions(
           case "hint": actual = err.hint; break;
           case "confirmationPeople.0.id":
             actual = err instanceof PeopleConfirmationRequiredError ? err.people[0]?.id : undefined;
+            break;
+          case "contentVersion":
+            actual = err instanceof ContentVersionConflictError ? err.contentVersion : undefined;
             break;
           default:
             throw new Error(`[${tc.name}] unknown error field: ${fieldPath}`);

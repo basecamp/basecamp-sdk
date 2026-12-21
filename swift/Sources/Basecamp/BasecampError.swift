@@ -72,6 +72,15 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         message: String, httpStatus: Int, hint: String?, requestId: String?,
         fieldErrors: [String: [String]]?, people: [TemplateLibraryConfirmationPerson])
 
+    /// An update carried the `contentVersion` of a read, and the message or
+    /// document has been edited since (HTTP 409, BC3 #15108). Nothing was saved.
+    ///
+    /// `contentVersion` is the version Basecamp holds now. Read the record
+    /// again, reapply the change to what is there, and send that read's version.
+    /// Do not resend the same update with this one: that overwrites the edit the
+    /// conflict protected.
+    case contentVersionConflict(message: String, contentVersion: String, hint: String?, requestId: String?)
+
     /// An account limit blocks the request (HTTP 507) — file storage
     /// exhausted, or a webhook ceiling reached. Never retryable: no amount of
     /// backoff frees storage or raises a plan limit. Distinct from `.api` for
@@ -117,6 +126,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .validation(_, let status, _, _, _): status
         case .peopleConfirmationRequired(_, let status, _, _, _, _): status
         case .api(_, let status, _, _, _, _): status
+        case .contentVersionConflict: 409
         case .limitExceeded: 507
         case .ambiguous: nil
         case .network: nil
@@ -134,7 +144,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .forbidden: 4
         case .rateLimit: 5
         case .network: 6
-        case .api: 7
+        case .api, .contentVersionConflict: 7
         case .ambiguous: 8
         case .validation, .peopleConfirmationRequired: 9
         case .limitExceeded: 10
@@ -151,6 +161,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .rateLimit(_, _, let hint, _): hint
         case .network: "Check your network connection"
         case .api(_, _, let hint, _, _, _): hint
+        case .contentVersionConflict(_, _, let hint, _): hint
         case .limitExceeded(_, let hint, _): hint
         case .ambiguous(_, _, let hint): hint
         case .validation(_, _, let hint, _, _): hint
@@ -169,6 +180,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .rateLimit(let msg, _, _, _): msg
         case .network(let msg, _): msg
         case .api(let msg, _, _, _, _, _): msg
+        case .contentVersionConflict(let msg, _, _, _): msg
         case .limitExceeded(let msg, _, _): msg
         case .ambiguous(let resource, _, _): "Ambiguous \(resource)"
         case .validation(let msg, _, _, _, _): msg
@@ -186,6 +198,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .notFound(_, _, let id): id
         case .rateLimit(_, _, _, let id): id
         case .api(_, _, _, let id, _, _): id
+        case .contentVersionConflict(_, _, _, let id): id
         case .limitExceeded(_, _, let id): id
         case .ambiguous: nil
         case .validation(_, _, _, let id, _): id
@@ -370,6 +383,17 @@ public enum BasecampError: Error, Sendable, LocalizedError {
             return .validation(
                 message: validationMessage, httpStatus: status,
                 hint: hint, requestId: requestId, fieldErrors: fieldErrors
+            )
+        case 409:
+            // Another endpoint's 409 (the event feed's) names no
+            // content_version and stays a plain .api.
+            if let version = body?["content_version"] as? String, !version.isEmpty {
+                return .contentVersionConflict(
+                    message: message, contentVersion: version, hint: hint, requestId: requestId)
+            }
+            return .api(
+                message: message, httpStatus: status,
+                hint: hint, requestId: requestId, decodeFailure: nil, retryAfterSeconds: retryAfter
             )
         case 507:
             // A 5xx status carrying a client fact: the account is out of

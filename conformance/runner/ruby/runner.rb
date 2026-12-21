@@ -1099,6 +1099,9 @@ class OperationMapper
     when "UpdateDocument"
       # One PUT of exactly the fields the fixture sets, with no read.
       @account.documents.update(document_id: path_params["documentId"], **document_write_kwargs(body))
+    when "UpdateMessage"
+      @account.messages.update(message_id: path_params["messageId"],
+        **(body || {}).slice("subject", "content", "content_version").transform_keys(&:to_sym))
     when "EditDocument"
       @account.documents.edit(document_id: path_params["documentId"]) do |doc|
         (body || {}).each { |key, value| doc.public_send("#{key}=", value) }
@@ -1806,7 +1809,7 @@ class OperationMapper
   end
 
   def document_write_kwargs(body)
-    DOCUMENT_WRITE_KEYS.select { |key| (body || {}).key?(key) } \
+    [ *DOCUMENT_WRITE_KEYS, "content_version" ].select { |key| (body || {}).key?(key) } \
       .to_h { |key| [key.to_sym, body[key]] }
   end
 end
@@ -2415,6 +2418,8 @@ class TestRunner
                    error.respond_to?(:hint) ? error.hint : nil
                  when "confirmationPeople.0.id"
                    error.respond_to?(:people) ? error.people.first&.id : nil
+                 when "contentVersion"
+                   error.respond_to?(:content_version) ? error.content_version : nil
                  else
                    failures << "Unknown error field: #{field_path}"
                    next

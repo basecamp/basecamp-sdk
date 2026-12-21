@@ -184,6 +184,8 @@ module Basecamp
       NotFoundError.new(message: message, hint: hint)
     when 429
       RateLimitError.new(retry_after: retry_after, hint: hint)
+    when 409
+      conflict_error_from(body, server_message, hint: hint, retry_after: retry_after)
     when 507
       # Decided before the 5xx arms: a 507 is an account limit, not a
       # transient server failure, and no retry can satisfy it.
@@ -202,6 +204,29 @@ module Basecamp
     # mapper and the private one answer alike.
     err.instance_variable_set(:@retry_after, retry_after) if retry_after && err.retry_after.nil?
     err
+  end
+
+  # The error for a 409 (SPEC §6 "Content Version Conflicts"): a
+  # {ContentVersionConflictError} when the body names the +content_version+
+  # Basecamp holds now, and a plain {ApiError} for any other 409.
+  #
+  # @api private
+  def self.conflict_error_from(body, message, hint: nil, retry_after: nil)
+    message = Security.truncate(message || "Request failed (HTTP 409)")
+    if (version = parse_content_version(body))
+      ContentVersionConflictError.new(message, content_version: version, hint: hint, retry_after: retry_after)
+    else
+      ApiError.from_status(409, message, hint: hint, retry_after: retry_after)
+    end
+  end
+
+  # @api private
+  def self.parse_content_version(body)
+    data = JSON.parse(body.to_s)
+    version = data["content_version"] if data.is_a?(Hash)
+    version if version.is_a?(String) && !version.empty?
+  rescue JSON::ParserError, EncodingError
+    nil
   end
 
   # Extracts a filename from the last path segment of a URL.

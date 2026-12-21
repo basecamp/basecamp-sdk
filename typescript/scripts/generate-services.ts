@@ -2350,16 +2350,19 @@ function buildQueryObject(op: ParsedOperation): string {
 /** Name of the local that gates an operation's explicit clears (see buildExplicitClearLines). */
 const SEND_CLEARS = "sendClears";
 
+/** A precondition on the write, not something to write: alone it asks for no clears. */
+const CONTENT_VERSION = "content_version";
+
 /**
  * Emits, for an operation with explicit clears, the local the body mapping
  * gates them on: true when the caller set any member of the body. A request
- * that sets none is sent as it is (`{}`), so a body the server refuses stays
+ * that sets none, or only a content version, is sent as it is, so a body the server refuses stays
  * refused rather than becoming a request that clears everything. Shared by the
  * id-addressed method and its link sibling, which send the same body.
  */
 function buildExplicitClearLines(op: ParsedOperation): string[] {
   if (!op.explicitClears?.length) return [];
-  const members = op.bodyProperties.map((p) => `req.${toCamelCase(p.name)}`);
+  const members = op.bodyProperties.filter((p) => p.name !== CONTENT_VERSION).map((p) => `req.${toCamelCase(p.name)}`);
   const oneLine = `    const ${SEND_CLEARS} = [${members.join(", ")}].some((v) => v != null);`;
   return [
     `    // An unset clearable member is sent cleared (x-basecamp-write-semantics`,

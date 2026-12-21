@@ -13391,6 +13391,10 @@
           "content": {
             "type": "string"
           },
+          "content_version": {
+            "description": "The `content_version` of the read this update is based on. When the\ndocument's title or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked.",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -16310,6 +16314,10 @@
             "x-basecamp-clearable": {}
           },
           "content": {
+            "type": "string"
+          },
+          "content_version": {
+            "description": "The `content_version` of the read this update is based on. When the\nmessage's subject or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked.",
             "type": "string"
           },
           "status": {

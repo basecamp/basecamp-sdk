@@ -13,10 +13,11 @@
 //! Subscribers are untouched: a body naming neither `subscriptions` nor `notify` keeps a
 //! drafted document's subscriber list.
 //!
-//! `edit` is not atomic: a concurrent write between its GET and its PUT to a field the
-//! closure set is overwritten, last write wins, with a window of one round-trip. A field
-//! the closure leaves alone is not sent, so a concurrent write to it survives. `update`
-//! has no such window.
+//! `edit`'s PUT carries the `content_version` its GET read, so an edit to the title or
+//! content saved between the two is never overwritten: the PUT is refused with a 409
+//! ([`Error::conflicting_content_version`]) and nothing is saved, whichever field the
+//! closure set. `update` reads nothing, so it is checked only when its caller sends the
+//! version of their own read.
 
 pub use crate::generated::services::documents::{DocumentsService, ListDocumentsParams};
 
@@ -34,6 +35,12 @@ pub struct UpdateDocumentRequest {
     pub title: Option<String>,
     /// Rich text body (HTML).
     pub content: Option<String>,
+    /// The `content_version` of the read this update is based on. When the document has
+    /// been edited since, the update fails with [`Error::conflicting_content_version`] set
+    /// and nothing is saved. Send the version you read, never one fetched just to send: a
+    /// fresh version always matches, and the update then erases the edit it should have
+    /// stopped at. `None` updates unchecked.
+    pub content_version: Option<String>,
 }
 
 /// A document's writable state, handed to the [`DocumentsService::edit`] closure and
@@ -90,8 +97,9 @@ impl DocumentFields {
     }
 
     /// The sparse body: each field the closure set, as set, so `""` is sent.
-    fn changes(&self) -> DocumentChanges<'_> {
+    fn changes<'a>(&'a self, content_version: Option<&'a str>) -> DocumentChanges<'a> {
         DocumentChanges {
+            content_version,
             title: self.assigned.title.then_some(self.title.as_str()),
             content: self.assigned.content.then_some(self.content.as_str()),
         }
@@ -103,6 +111,7 @@ impl UpdateDocumentRequest {
         DocumentChanges {
             title: self.title.as_deref(),
             content: self.content.as_deref(),
+            content_version: self.content_version.as_deref(),
         }
     }
 }
@@ -113,6 +122,7 @@ impl UpdateDocumentRequest {
 struct DocumentChanges<'a> {
     title: Option<&'a str>,
     content: Option<&'a str>,
+    content_version: Option<&'a str>,
 }
 
 impl DocumentsService<'_> {
@@ -148,7 +158,9 @@ impl DocumentsService<'_> {
     /// # }
     /// ```
     ///
-    /// Not atomic — see the module docs for the race between the GET and the PUT.
+    /// An edit someone saves between the GET and the PUT is never overwritten: the PUT is
+    /// refused instead, with [`Error::conflicting_content_version`] set. Call `edit` again
+    /// to run the closure on the document as it is now; `edit` never does so by itself.
     pub async fn edit<F>(&self, document_id: i64, mutate: F) -> Result<Document, Error>
     where
         F: FnOnce(&mut DocumentFields) -> Result<(), Error>,
@@ -162,7 +174,8 @@ impl DocumentsService<'_> {
         let mut fields = DocumentFields::from_document(&current);
         mutate(&mut fields)?;
         if fields.writes() {
-            self.replace_partial(document_id, &fields.changes()).await
+            let changes = fields.changes(current.content_version.as_deref());
+            self.replace_partial(document_id, &changes).await
         } else {
             Ok(current)
         }

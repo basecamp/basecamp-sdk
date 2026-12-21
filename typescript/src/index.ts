@@ -94,6 +94,7 @@ export type {
 export {
   BasecampError,
   PeopleConfirmationRequiredError,
+  ContentVersionConflictError,
   Errors,
   errorFromParsedBody,
   errorFromResponse,

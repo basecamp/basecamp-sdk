@@ -347,6 +347,9 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                     };
                     Value::from(first.id)
                 }
+                "contentVersion" => error
+                    .conflicting_content_version()
+                    .map_or(Value::Null, Value::from),
                 other => return Err(format!("Unknown error field: {other}")),
             };
             compare_values(&format!("error.{path}"), &assertion.expected, &actual)

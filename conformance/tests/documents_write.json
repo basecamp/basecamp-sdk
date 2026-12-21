@@ -83,6 +83,11 @@
         "index": 0
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "content_version",
+        "index": 0
+      },
+      {
         "type": "noError"
       }
     ],
@@ -456,6 +461,11 @@
         "index": 1
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "content_version",
+        "index": 1
+      },
+      {
         "type": "noError"
       }
     ],
@@ -551,6 +561,11 @@
         "index": 0
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "content_version",
+        "index": 0
+      },
+      {
         "type": "noError"
       }
     ],
@@ -558,6 +573,563 @@
       "documents",
       "write",
       "replace"
+    ]
+  },
+  {
+    "name": "update-version: update sends the content_version it was given, with no read before it",
+    "description": "The version vouches for the caller's own read (bc3#15108), so update passes it through and never fetches one: a version read just to send always matches, and the update would erase the edit it should have stopped at.",
+    "operation": "UpdateDocument",
+    "method": "PUT",
+    "path": "/documents/{documentId}.json",
+    "pathParams": {
+      "documentId": 456
+    },
+    "requestBody": {
+      "content": "<div>Reworked.</div>",
+      "content_version": "1069479400"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q3 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479413"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "content",
+        "expected": "<div>Reworked.</div>",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "content_version",
+        "expected": "1069479400",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "title",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "documents",
+      "write",
+      "update",
+      "content-version"
+    ]
+  },
+  {
+    "name": "update-stale: an update from a stale read is refused and never resent",
+    "description": "Someone edited the document after the read whose content_version the update carries. The 409 reaches the caller with the version Basecamp holds now, after exactly one request: resending with that version would overwrite the edit the conflict protected.",
+    "operation": "UpdateDocument",
+    "method": "PUT",
+    "path": "/documents/{documentId}.json",
+    "pathParams": {
+      "documentId": 456
+    },
+    "requestBody": {
+      "content": "<div>Reworked.</div>",
+      "content_version": "1069479400"
+    },
+    "mockResponses": [
+      {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "This document changed after you read it, so your changes weren't saved. Read it again, reapply your changes, and send its new content_version.",
+          "content_version": "1069479412"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q3 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479413"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "api_error"
+      },
+      {
+        "type": "errorField",
+        "path": "httpStatus",
+        "expected": 409
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": false
+      },
+      {
+        "type": "errorField",
+        "path": "contentVersion",
+        "expected": "1069479412"
+      },
+      {
+        "type": "errorMessage",
+        "expected": "your changes weren't saved"
+      }
+    ],
+    "tags": [
+      "documents",
+      "write",
+      "update",
+      "content-version",
+      "error"
+    ]
+  },
+  {
+    "name": "edit-version: edit sends the content_version of its own read",
+    "description": "edit is a read and a write, so its PUT carries the version its GET answered with.",
+    "operation": "EditDocument",
+    "method": "PUT",
+    "path": "/documents/{documentId}.json",
+    "pathParams": {
+      "documentId": 456
+    },
+    "requestBody": {
+      "title": "Q4 Plan"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q3 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479400"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q4 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479413"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "title",
+        "expected": "Q4 Plan",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "content_version",
+        "expected": "1069479400",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "content",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "documents",
+      "write",
+      "edit",
+      "content-version"
+    ]
+  },
+  {
+    "name": "edit-stale: an edit saved between edit's read and its write is not overwritten",
+    "description": "Someone saved the document between edit's GET and its PUT. The 409 reaches the caller after exactly one GET and one PUT: edit neither reads again nor resends.",
+    "operation": "EditDocument",
+    "method": "PUT",
+    "path": "/documents/{documentId}.json",
+    "pathParams": {
+      "documentId": 456
+    },
+    "requestBody": {
+      "content": "<div>Reworked.</div>"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q3 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479400"
+        }
+      },
+      {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "This document changed after you read it, so your changes weren't saved. Read it again, reapply your changes, and send its new content_version.",
+          "content_version": "1069479412"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q3 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479412"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Q3 Plan",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": [],
+          "content_version": "1069479413"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "content_version",
+        "expected": "1069479400",
+        "index": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "api_error"
+      },
+      {
+        "type": "errorField",
+        "path": "httpStatus",
+        "expected": 409
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": false
+      },
+      {
+        "type": "errorField",
+        "path": "contentVersion",
+        "expected": "1069479412"
+      },
+      {
+        "type": "errorMessage",
+        "expected": "your changes weren't saved"
+      }
+    ],
+    "tags": [
+      "documents",
+      "write",
+      "edit",
+      "content-version",
+      "error"
     ]
   }
 ]

@@ -32,6 +32,7 @@ class DocumentsService(BaseService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a document with a new complete representation.
@@ -50,6 +51,11 @@ class DocumentsService(BaseService):
             document_id: The document id.
             title: The title.
             content: The content.
+            content_version: The `content_version` of the read this update is based on. When the
+                document's title or content has been edited since, Basecamp answers 409
+                (ContentVersionConflictError) and saves nothing. Send the version you read, never
+                one fetched just to send: a fresh version always matches, and the update then erases
+                the edit it should have stopped at. Omitted, the update goes through unchecked.
         """
         any_member_set = any(v is not None for v in (title, content))
         if any_member_set and title is None:
@@ -60,6 +66,7 @@ class DocumentsService(BaseService):
             document_id=document_id,
             title=title,
             content=content,
+            content_version=content_version,
             request_options=request_options,
         )
 
@@ -69,6 +76,7 @@ class DocumentsService(BaseService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Send exactly the members given, as replace does after its clears.
@@ -82,7 +90,7 @@ class DocumentsService(BaseService):
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",
             f"/documents/{document_id}.json",
-            json_body=self._compact(title=title, content=content),
+            json_body=self._compact(title=title, content=content, content_version=content_version),
             operation="ReplaceDocument",
             request_options=request_options,
         )
@@ -208,6 +216,7 @@ class AsyncDocumentsService(AsyncBaseService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a document with a new complete representation.
@@ -226,6 +235,11 @@ class AsyncDocumentsService(AsyncBaseService):
             document_id: The document id.
             title: The title.
             content: The content.
+            content_version: The `content_version` of the read this update is based on. When the
+                document's title or content has been edited since, Basecamp answers 409
+                (ContentVersionConflictError) and saves nothing. Send the version you read, never
+                one fetched just to send: a fresh version always matches, and the update then erases
+                the edit it should have stopped at. Omitted, the update goes through unchecked.
         """
         any_member_set = any(v is not None for v in (title, content))
         if any_member_set and title is None:
@@ -236,6 +250,7 @@ class AsyncDocumentsService(AsyncBaseService):
             document_id=document_id,
             title=title,
             content=content,
+            content_version=content_version,
             request_options=request_options,
         )
 
@@ -245,6 +260,7 @@ class AsyncDocumentsService(AsyncBaseService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Send exactly the members given, as replace does after its clears.
@@ -258,7 +274,7 @@ class AsyncDocumentsService(AsyncBaseService):
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",
             f"/documents/{document_id}.json",
-            json_body=self._compact(title=title, content=content),
+            json_body=self._compact(title=title, content=content, content_version=content_version),
             operation="ReplaceDocument",
             request_options=request_options,
         )

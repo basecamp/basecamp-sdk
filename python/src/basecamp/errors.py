@@ -234,6 +234,21 @@ class PeopleConfirmationRequiredError(ValidationError):
         self.people = people
 
 
+class ContentVersionConflictError(ApiError):
+    """An update carried the ``content_version`` of a read, and the message or
+    document has been edited since (HTTP 409, BC3 #15108). Nothing was saved.
+
+    Read the record again, reapply the change to what is there now, and send that
+    read's version. Do not resend the same update with :attr:`content_version`:
+    that overwrites the edit the conflict protected.
+    """
+
+    def __init__(self, message: str, *, content_version: str, **kwargs: Any):
+        super().__init__(message, **kwargs)
+        #: The version Basecamp holds now.
+        self.content_version = content_version
+
+
 # --- Recording summary identities -------------------------------------------
 #
 # The errors ``RecordingsService.summarize`` raises for its own refusals, as
@@ -649,6 +664,11 @@ def _redirect_message(status: int, location: str | None, request_url: str | None
     return f"Redirect {status} to {scheme}://{host}{port} was not followed"
 
 
+def _parse_content_version(data: Any) -> str | None:
+    version = data.get("content_version") if isinstance(data, dict) else None
+    return version if isinstance(version, str) and version else None
+
+
 def error_from_response(
     status: int,
     body: str | bytes | None,
@@ -703,6 +723,16 @@ def error_from_response(
         if confirmation_people:
             validation_kwargs["people"] = confirmation_people
         err = validation_type(_truncate(message or "Validation failed"), **validation_kwargs)
+    elif status == 409 and (content_version := _parse_content_version(data)):
+        # Another endpoint's 409 (the event feed's) names no content_version and
+        # falls through to a plain ApiError.
+        err = ContentVersionConflictError(
+            _truncate(message or "Request failed (HTTP 409)"),
+            content_version=content_version,
+            retryable=False,
+            http_status=409,
+            hint=hint,
+        )
     elif status == 507:
         # A 5xx status carrying a client fact: the account is out of storage, or
         # at its webhook ceiling. Retrying cannot satisfy it, so this is decided

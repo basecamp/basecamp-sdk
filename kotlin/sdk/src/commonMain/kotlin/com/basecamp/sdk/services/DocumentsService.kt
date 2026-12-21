@@ -35,6 +35,8 @@ class DocumentFields internal constructor(
         title = title.takeIf { "title" in assigned },
         content = content.takeIf { "content" in assigned },
     )
+
+    internal val isAssigned: Boolean get() = assigned.isNotEmpty()
 }
 
 /**
@@ -56,6 +58,11 @@ class DocumentsService(client: AccountClient) :
      * sent, so Basecamp keeps it; an explicit `""` clears. A body that sets
      * neither field is sent empty, and Basecamp answers it with the document
      * unchanged.
+     *
+     * It reads nothing, so without [UpdateDocumentBody.contentVersion] it
+     * overwrites an edit someone saved after your read. Set it from that read to
+     * have the update refused instead, with
+     * [com.basecamp.sdk.BasecampException.ContentVersionConflict].
      */
     suspend fun update(
         documentId: Long,
@@ -63,7 +70,7 @@ class DocumentsService(client: AccountClient) :
         requestOptions: RequestOptions = RequestOptions.Default,
     ): Document = replacePartial(
         documentId,
-        ReplaceDocumentPartialBody(title = body.title, content = body.content),
+        ReplaceDocumentPartialBody(title = body.title, content = body.content, contentVersion = body.contentVersion),
         requestOptions = requestOptions,
     )
 
@@ -74,6 +81,12 @@ class DocumentsService(client: AccountClient) :
      * not sent, so Basecamp keeps it; clearing one means assigning it `""`. A
      * block that assigns nothing sends no PUT, and `edit` returns the document
      * it read. If the block throws, nothing is written.
+     *
+     * The PUT carries the `contentVersion` the GET read. If anyone edits the title
+     * or content between the two, `edit` throws
+     * [com.basecamp.sdk.BasecampException.ContentVersionConflict] and saves
+     * nothing, whichever field the block assigned. Call `edit` again to run the
+     * block on the document as it is now; `edit` never does so by itself.
      *
      * ```kotlin
      * account.documents.edit(documentId) {
@@ -91,9 +104,12 @@ class DocumentsService(client: AccountClient) :
      */
     suspend fun edit(documentId: Long, requestOptions: RequestOptions, block: DocumentFields.() -> Unit): Document {
         val document = get(documentId, requestOptions = requestOptions.forEditRead())
-        val body = DocumentFields(title = document.title, content = document.content ?: "")
-            .apply(block)
-            .assignedBody()
-        return if (body == ReplaceDocumentPartialBody()) document else replacePartial(documentId, body, requestOptions = requestOptions)
+        val fields = DocumentFields(title = document.title, content = document.content ?: "").apply(block)
+        return if (fields.isAssigned) {
+            val body = fields.assignedBody().copy(contentVersion = document.contentVersion)
+            replacePartial(documentId, body, requestOptions = requestOptions)
+        } else {
+            document
+        }
     }
 }

@@ -1306,6 +1306,18 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		serverMsg, serverHint, fieldErrors := parseErrorBody(respBody)
 		return nil, validationErrorFromBody(serverMsg, serverHint, fieldErrors, resp.StatusCode, requestID, parseRetryAfter(resp.Header.Get("Retry-After")), respBody)
 
+	case http.StatusConflict: // 409
+		// As above: checkResponse types this body, so the raw escape hatch does too.
+		respBody, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		serverMsg, serverHint, _ := parseErrorBody(respBody)
+		return nil, withContentVersionConflict((&Error{
+			Code:       CodeAPI,
+			Message:    msgOrDefault(serverMsg, "Request failed (HTTP 409)"),
+			Hint:       serverHint,
+			HTTPStatus: 409,
+			Retryable:  false,
+		}).withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After")), respBody)
+
 	case http.StatusInsufficientStorage: // 507
 		// Same reason the 400/422 arm above exists: the generated service layer
 		// maps this through checkResponse, and the raw escape hatch would

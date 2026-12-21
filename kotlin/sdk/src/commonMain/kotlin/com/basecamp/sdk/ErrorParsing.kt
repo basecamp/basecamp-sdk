@@ -37,6 +37,7 @@ internal fun exceptionFromErrorBody(
     var hint: String? = null
     var fieldErrors: Map<String, List<String>>? = null
     var confirmationPeople: List<TemplateLibraryConfirmationPerson>? = null
+    var contentVersion: String? = null
 
     try {
         if (!bodyText.isNullOrBlank()) {
@@ -54,6 +55,9 @@ internal fun exceptionFromErrorBody(
                 }
                 stringMember(jsonBody, "error_description")?.let {
                     hint = BasecampException.truncateMessage(it)
+                }
+                if (status == 409) {
+                    contentVersion = stringMember(jsonBody, "content_version")?.takeIf { it.isNotEmpty() }
                 }
                 if (status == 400 || status == 422) {
                     fieldErrors = parseFieldErrors(jsonBody)
@@ -81,6 +85,12 @@ internal fun exceptionFromErrorBody(
             504,
             requestId,
         )
+    }
+
+    // Another endpoint's 409 (the event feed's) names no content_version and
+    // stays a plain Api.
+    contentVersion?.let {
+        return BasecampException.ContentVersionConflict(BasecampException.truncateMessage(message), it, hint, requestId)
     }
 
     return BasecampException.fromHttpStatus(

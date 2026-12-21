@@ -174,6 +174,84 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(recorder.operations, ["ReplaceDocument"])
     }
 
+    // MARK: - content_version
+
+    /// Serves a read at version 1069479400 and refuses every PUT with `conflict`,
+    /// as when someone saved the document since.
+    private func makeStaleClient(log: DocumentRequestLog, conflict: [String: Any]) throws -> AccountClient {
+        var document = fullDocumentJSON()
+        document["content_version"] = "1069479400"
+        let documentData = try JSONSerialization.data(withJSONObject: document)
+        let conflictData = try JSONSerialization.data(withJSONObject: conflict)
+        let transport = MockTransport { request in
+            log.record(request)
+            let put = request.httpMethod == "PUT"
+            return (
+                put ? conflictData : documentData,
+                makeHTTPResponse(
+                    url: request.url!.absoluteString,
+                    statusCode: put ? 409 : 200,
+                    headers: ["Content-Type": "application/json"]
+                )
+            )
+        }
+        return makeTestAccountClient(transport: transport)
+    }
+
+    func testUpdate_staleVersionIsRefusedWithTheVersionBasecampHoldsNow() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeStaleClient(log: log, conflict: ["error": "It changed.", "content_version": "1069479412"])
+
+        do {
+            _ = try await account.documents.update(
+                documentId: 42, req: UpdateDocumentRequest(content: "new", contentVersion: "1"))
+            XCTFail("Expected a conflict")
+        } catch let error as BasecampError {
+            guard case .contentVersionConflict(_, let version, _, _) = error else { return XCTFail("got \(error)") }
+            XCTAssertEqual(version, "1069479412")
+            XCTAssertEqual(error.httpStatusCode, 409)
+            XCTAssertFalse(error.isRetryable)
+        }
+        XCTAssertEqual(log.methods, ["PUT"])
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary, ["content": "new", "content_version": "1"] as NSDictionary)
+    }
+
+    func testEdit_anEditSavedBetweenTheReadAndTheWriteIsNotOverwritten() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeStaleClient(log: log, conflict: ["error": "It changed.", "content_version": "1069479412"])
+
+        do {
+            _ = try await account.documents.edit(documentId: 42) { $0.title = "New" }
+            XCTFail("Expected a conflict")
+        } catch BasecampError.contentVersionConflict {}
+        XCTAssertEqual(log.methods, ["GET", "PUT"])
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["title": "New", "content_version": "1069479400"] as NSDictionary)
+    }
+
+    func testReplace_givenOnlyAVersionClearsNothing() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeDocumentsClient(log: log)
+
+        _ = try await account.documents.replace(documentId: 42, req: ReplaceDocumentRequest(contentVersion: "1"))
+
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["content_version": "1"] as NSDictionary)
+    }
+
+    func testUpdate_aConflictNamingNoVersionStaysAPlainApiError() async throws {
+        let account = try makeStaleClient(log: DocumentRequestLog(), conflict: ["error": "Someone is editing"])
+
+        do {
+            _ = try await account.documents.update(documentId: 42, req: UpdateDocumentRequest(content: "new"))
+            XCTFail("Expected an error")
+        } catch let error as BasecampError {
+            guard case .api(_, let status, _, _, _, _) = error else { return XCTFail("got \(error)") }
+            XCTAssertEqual(status, 409)
+        }
+    }
+
     // MARK: - edit (a PUT of the assigned fields)
 
     func testEdit_sendsOnlyTheAssignedFields() async throws {

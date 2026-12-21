@@ -1276,6 +1276,8 @@ private fun runTest(tc: TestCase): TestResult {
                     "hint" -> caughtException.hint
                     "confirmationPeople.0.id" ->
                         (caughtException as? BasecampException.PeopleConfirmationRequired)?.people?.firstOrNull()?.id
+                    "contentVersion" ->
+                        (caughtException as? BasecampException.ContentVersionConflict)?.contentVersion
                     else -> return TestResult(false, "Unknown error field: $fieldPath")
                 }
                 val result = compareValues("error.$fieldPath", assertion.expected, actual)
@@ -2118,6 +2120,17 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.documents.update(documentId, UpdateDocumentBody(
                 title = rb?.get("title")?.jsonPrimitive?.contentOrNull,
                 content = rb?.get("content")?.jsonPrimitive?.contentOrNull,
+                contentVersion = rb?.get("content_version")?.jsonPrimitive?.contentOrNull,
+            ))
+            DispatchResult()
+        }
+
+        "UpdateMessage" -> {
+            val rb = tc.requestBody
+            account.messages.update(tc.pathParams.longParam("messageId"), UpdateMessageBody(
+                subject = rb?.get("subject")?.jsonPrimitive?.contentOrNull,
+                content = rb?.get("content")?.jsonPrimitive?.contentOrNull,
+                contentVersion = rb?.get("content_version")?.jsonPrimitive?.contentOrNull,
             ))
             DispatchResult()
         }

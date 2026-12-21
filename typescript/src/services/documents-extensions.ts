@@ -12,6 +12,15 @@ export interface UpdateDocumentRequest {
   title?: string;
   /** Rich text body (HTML). Omit to leave unchanged; `""` clears it. */
   content?: string;
+  /**
+   * The `content_version` of the read this update is based on. When the
+   * document has been edited since, the update is refused with a
+   * `ContentVersionConflictError` and nothing is saved. Send the version you
+   * read, never one fetched just to send: a fresh version always matches, and
+   * the update then erases the edit it should have stopped at. Omit to update
+   * unchecked.
+   */
+  contentVersion?: string;
 }
 
 /**
@@ -47,10 +56,15 @@ export class DocumentsService extends GeneratedDocumentsService {
    * not sent, and Basecamp keeps it; `""` clears. A request that sets nothing
    * is sent as it is, an empty body.
    *
+   * It reads nothing, so without `contentVersion` it overwrites an edit someone
+   * saved after your read. Pass the `content_version` of that read to have the
+   * update refused instead.
+   *
    * @param documentId - The document ID
    * @param req - Fields to set; fields left out are kept
    * @param requestOptions - Per-call request options (SPEC §13)
    * @returns The updated Document
+   * @throws {ContentVersionConflictError} If the document was edited after the `contentVersion` sent
    * @throws {BasecampError} If the request fails
    *
    * @example
@@ -60,7 +74,7 @@ export class DocumentsService extends GeneratedDocumentsService {
    * ```
    */
   async update(documentId: number, req: UpdateDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
-    return this.replacePartial(documentId, setMembers(req, MEMBERS), snapshotRequestOptions(requestOptions));
+    return this.replacePartial(documentId, { ...setMembers(req, MEMBERS), ...setMembers(req, ["contentVersion"]) }, snapshotRequestOptions(requestOptions));
   }
 
   /**
@@ -71,10 +85,17 @@ export class DocumentsService extends GeneratedDocumentsService {
    * the document it read. If the callback throws (or rejects), nothing is
    * written.
    *
+   * The PUT carries the `content_version` the GET read. If anyone edits the
+   * title or content between the two, `edit` throws a
+   * `ContentVersionConflictError` and saves nothing, whichever field the
+   * callback assigned. Call `edit` again to run the callback on the document as
+   * it is now; `edit` never does so by itself.
+   *
    * @param documentId - The document ID
    * @param fn - Callback that assigns the fields to change
    * @param requestOptions - Per-call request options (SPEC §13), passed to the read and the write
    * @returns The updated Document, or the document as read when nothing was assigned
+   * @throws {ContentVersionConflictError} If the document was edited between the read and the write
    * @throws {BasecampError} If the request fails
    *
    * @example
@@ -98,6 +119,7 @@ export class DocumentsService extends GeneratedDocumentsService {
     await fn(view);
     const assigned = edited();
     if (!MEMBERS.some((key) => assigned.has(key))) return current;
-    return this.replacePartial(documentId, setMembers(fields, MEMBERS, assigned), requestOptions);
+    const body = { ...setMembers(fields, MEMBERS, assigned), contentVersion: current.content_version ?? undefined };
+    return this.replacePartial(documentId, body, requestOptions);
   }
 }

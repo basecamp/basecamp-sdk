@@ -6207,6 +6207,18 @@ export interface components {
             /** @description `Comment` (BC3 #15104). */
             type?: components["schemas"]["RecordingType"];
         };
+        /**
+         * @description 409 from UpdateMessage and ReplaceDocument: the message or document was
+         *     edited after the read whose `content_version` the update carried, and nothing
+         *     was saved (BC3 #15108). Read it again, reapply the change to what is there
+         *     now, and send that read's version. Resending the same body with the version
+         *     below overwrites the edit the conflict protected.
+         */
+        ContentVersionConflictErrorResponseContent: {
+            error: string;
+            /** @description The version Basecamp holds now. */
+            content_version: string;
+        };
         CopyRecordingRequestContent: {
             /**
              * Format: int64
@@ -7034,6 +7046,14 @@ export interface components {
              *     no label (BC3 #14775).
              */
             color?: string | null;
+            /**
+             * @description Identifies the document's current title and content: it changes when
+             *     either is edited, and not for a comment, boost, pin, or a change of
+             *     subscribers or status. Send it back with an update to have
+             *     Basecamp refuse the update if someone edited the document in between
+             *     (BC3 #15108). Opaque: compare for equality only.
+             */
+            content_version?: string;
         };
         /**
          * @description An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
@@ -7278,6 +7298,8 @@ export interface components {
              *     and white both mean no label (BC3 #14775). Attachments omit it.
              */
             color?: string | null;
+            /** @description Present on a document (BC3 #15108): see `Document.content_version`. */
+            content_version?: string;
         };
         /**
          * @description One feed row: a thin pointer, not resource state. Refetch the referenced
@@ -8218,6 +8240,14 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description Identifies the message's current subject and content: it changes when
+             *     either is edited, and not for a comment, boost, pin, or a change of
+             *     subscribers, status or category. Send it back with an update to have
+             *     Basecamp refuse the update if someone edited the message in between
+             *     (BC3 #15108). Opaque: compare for equality only.
+             */
+            content_version?: string;
         };
         MessageBoard: {
             /** Format: int64 */
@@ -9503,6 +9533,11 @@ export interface components {
             parent?: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
+            /**
+             * @description Present on a message or document (BC3 #15108): see `Message.content_version`
+             *     and `Document.content_version`.
+             */
+            content_version?: string;
         };
         RecordingBucket: {
             /** Format: int64 */
@@ -9634,6 +9669,15 @@ export interface components {
         ReplaceDocumentRequestContent: {
             title?: string;
             content?: string;
+            /**
+             * @description The `content_version` of the read this update is based on. When the
+             *     document's title or content has been edited since, Basecamp answers 409
+             *     (ContentVersionConflictError) and saves nothing. Send the version you read,
+             *     never one fetched just to send: a fresh version always matches, and the
+             *     update then erases the edit it should have stopped at. Omitted, the update
+             *     goes through unchecked.
+             */
+            content_version?: string;
         };
         ReplaceDocumentResponseContent: components["schemas"]["Document"];
         ReplaceScheduleEntryRequestContent: {
@@ -10057,6 +10101,10 @@ export interface components {
              *     `nil` to strip the large HTML body out of the search payload. The key is
              *     therefore guaranteed present on every result — required — and its value is
              *     guaranteed null. Read `plain_text_content` instead.
+             *
+             *     BC3 also renders `content_version` on a message or document result. It is
+             *     left out here on purpose: a version vouches for the content read with it,
+             *     and a result carries none. Read the message or document before updating it.
              */
             content: string | null;
             /**
@@ -11521,6 +11569,15 @@ export interface components {
             status?: string;
             /** Format: int64 */
             category_id?: number;
+            /**
+             * @description The `content_version` of the read this update is based on. When the
+             *     message's subject or content has been edited since, Basecamp answers 409
+             *     (ContentVersionConflictError) and saves nothing. Send the version you read,
+             *     never one fetched just to send: a fresh version always matches, and the
+             *     update then erases the edit it should have stopped at. Omitted, the update
+             *     goes through unchecked.
+             */
+            content_version?: string;
         };
         UpdateMessageResponseContent: components["schemas"]["Message"];
         UpdateMessageTypeRequestContent: {
@@ -18753,6 +18810,15 @@ export interface operations {
                     "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
+            /** @description ContentVersionConflictError 409 response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentVersionConflictErrorResponseContent"];
+                };
+            };
             /** @description ValidationError 422 response */
             422: {
                 headers: {
@@ -21038,6 +21104,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description ContentVersionConflictError 409 response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentVersionConflictErrorResponseContent"];
                 };
             };
             /** @description ValidationError 422 response */

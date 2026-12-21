@@ -49,7 +49,7 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .notFound: "not_found"
     case .rateLimit: "rate_limit"
     case .validation, .peopleConfirmationRequired: "validation"
-    case .api: "api_error"
+    case .api, .contentVersionConflict: "api_error"
     case .network: "network"
     case .usage: "usage"
     case .ambiguous: "ambiguous"
@@ -682,9 +682,11 @@ func evaluateAssertions(
             case "hint": caughtError.hint
             case "retryAfter": caughtError.retryAfterSeconds
             case "confirmationPeople.0.id": caughtError.confirmationPeople?.first?.id
+            case "contentVersion":
+                if case .contentVersionConflict(_, let version, _, _) = caughtError { version } else { nil as String? }
             default: nil
             }
-            if actual == nil, !["httpStatus", "retryable", "code", "message", "requestId", "hint", "retryAfter", "confirmationPeople.0.id"].contains(fieldPath) {
+            if actual == nil, !["httpStatus", "retryable", "code", "message", "requestId", "hint", "retryAfter", "confirmationPeople.0.id", "contentVersion"].contains(fieldPath) {
                 return .fail("Unknown error field: \(fieldPath)")
             }
             if let failure = compareValue("error.\(fieldPath)", assertion.expected, actual) {
