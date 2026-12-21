@@ -319,6 +319,64 @@ class FreshAfterTest {
         client.close()
     }
 
+    // A caller's only-if-cached makes the read cache-only (SPEC §13 "Attach"):
+    // it carries no Fresh-After, whatever the jar holds, or an executor that
+    // treats a token-bearing read as network-only would go to the origin.
+    private val callerOnlyIfCached = listOf(
+        "Cache-Control" to "only-if-cached",
+        "cache-control" to "max-stale=60, Only-If-Cached",
+    )
+
+    @Test
+    fun aCallersOnlyIfCachedReadCarriesNoFreshAfter() = runTest {
+        for ((name, value) in callerOnlyIfCached) {
+            val sent = mutableListOf<HttpRequestData>()
+            val client = client { request ->
+                sent += request
+                if (request.method == HttpMethod.Put) {
+                    respond(projectJson(), HttpStatusCode.OK, headers("Fresh-After" to "v1.w"))
+                } else {
+                    respond(projectJson(), HttpStatusCode.OK, json)
+                }
+            }
+            val account = client.forAccount("12345")
+            account.projects.update(1, UpdateProjectBody(name = "P"))
+            account.projects.get(1, RequestOptions.Default.withHeader(name, value))
+            assertNull(sent.last().headers["Fresh-After"], "$name: $value")
+            assertEquals(value, sent.last().headers[HttpHeaders.CacheControl], "the caller's Cache-Control, not no-cache")
+            account.projects.get(1)
+            assertEquals("v1.w", sent.last().headers["Fresh-After"], "the jar is still live for a plain read")
+            client.close()
+        }
+    }
+
+    @Test
+    fun underAnAppExecutorACallersOnlyIfCachedReadCarriesNoFreshAfter() = runTest {
+        for ((name, value) in callerOnlyIfCached) {
+            val seen = mutableListOf<ExecutorRequest>()
+            val client = testBasecampClient {
+                accessToken("test-token")
+                executor = RequestExecutor { request ->
+                    seen += request
+                    val token = if (request.method == HttpMethod.Put) listOf("Fresh-After" to listOf("v1.w")) else emptyList()
+                    ExecutorResponse(
+                        200,
+                        headersOf(HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()), *token.toTypedArray()),
+                        projectJson().encodeToByteArray(),
+                    )
+                }
+            }
+            val account = client.forAccount("12345")
+            account.projects.update(1, UpdateProjectBody(name = "P"))
+            account.projects.get(1, RequestOptions.Default.withHeader(name, value))
+            assertNull(seen.last().headers["Fresh-After"], "$name: $value")
+            assertEquals(value, seen.last().headers[HttpHeaders.CacheControl])
+            account.projects.get(1)
+            assertEquals("v1.w", seen.last().headers["Fresh-After"], "the jar is still live for a plain read")
+            client.close()
+        }
+    }
+
     @Test
     fun aReadWhoseOnlyIfCachedComesFromConfigureIsCacheOnly() = runTest {
         // Cache-only as the request was sent (SPEC §13): the stub stands in for

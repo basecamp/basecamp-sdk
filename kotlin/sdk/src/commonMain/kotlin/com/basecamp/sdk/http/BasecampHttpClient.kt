@@ -1175,8 +1175,10 @@ internal class BasecampHttpClient(
     /**
      * Sets a GET's or HEAD's `Fresh-After` to the jar's live tokens, and
      * `Cache-Control: no-cache` unless the SDK set one of its own (SPEC §13
-     * "Attach"), through [set]. Nothing on a cache-only read, under
-     * [FreshnessMode.Omit], or with no live token.
+     * "Attach"), through [set]. Nothing on a cache-only read (the
+     * [CachePolicy.CacheOnly] policy, or a caller `Cache-Control` header
+     * carrying `only-if-cached`, which is applied after this and so is read
+     * from the options here), under [FreshnessMode.Omit], or with no live token.
      */
     internal fun attachFreshAfter(
         method: HttpMethod,
@@ -1184,8 +1186,15 @@ internal class BasecampHttpClient(
         hasCacheControl: Boolean = method == HttpMethod.Get && cacheControlFor(requestOptions[CachePolicy.Key]) != null,
         set: (String, String) -> Unit,
     ) {
+        val callerCacheOnly = carriesOnlyIfCached(
+            Headers.build {
+                requestOptions.headers
+                    .filterKeys { it.equals(HttpHeaders.CacheControl, ignoreCase = true) }
+                    .values.forEach { append(HttpHeaders.CacheControl, it) }
+            },
+        )
         val reads = (method == HttpMethod.Get || method == HttpMethod.Head) &&
-            requestOptions[CachePolicy.Key] != CachePolicy.CacheOnly &&
+            requestOptions[CachePolicy.Key] != CachePolicy.CacheOnly && !callerCacheOnly &&
             requestOptions[FreshnessMode.Key] != FreshnessMode.Omit
         val tokens = if (reads) freshAfter.sendable() else emptyList()
         if (tokens.isNotEmpty()) {
