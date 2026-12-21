@@ -849,7 +849,10 @@ walks:
   `Basecamp::UsageError`, as are names that are not HTTP tokens and values
   containing CR, LF or NUL — raised by `RequestOptions.new`, so nothing is sent.
 - `configure:` — a callable given the `Faraday::Request` just before each send,
-  after the SDK's headers and yours. It may change anything, owned headers included.
+  after the SDK's headers and yours. It may change anything, owned headers included,
+  but the request's origin, its method and its `Idempotency-Key`: a hook that
+  changes any of them, or adds or removes the key, raises `Basecamp::UsageError`
+  and that request is not sent. To send your own key, put it in `headers:`.
 
 Bring your transport with the client's `faraday:` seam: a callable given the
 `Faraday::Connection` the SDK uses for API requests, after the SDK's own

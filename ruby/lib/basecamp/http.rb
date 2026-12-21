@@ -1987,7 +1987,8 @@ module Basecamp
       configure.call(req)
       after = request_origin(req)
       raise Basecamp::UsageError.new("request_options configure changed the request origin", \
-        hint: "configure may change anything on the request except its scheme, host and port.") \
+        hint: "configure may change anything on the request except its scheme, host and port, its method " \
+          "and its Idempotency-Key.") \
         if after.nil? || after != before
       raise Basecamp::UsageError.new("request_options configure may not change the request's method") \
         unless req.http_method == method

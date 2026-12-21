@@ -13,10 +13,27 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
-### Read-your-writes tokens and idempotency keys (additive)
+### Read-your-writes tokens and idempotency keys (breaking)
 
-Nothing to change in your code, and no signature changed. Against today's
-Basecamp servers two things differ on the wire:
+No signature changed, but two behaviours did, and code that relied on either
+needs a change:
+
+1. **A `configure` hook may not touch `Idempotency-Key`** (TypeScript, Ruby,
+   Python, Kotlin, Rust and Swift; Go has no hook). The SDK now owns the key,
+   as it owns the request's origin and method. A hook that adds, removes or
+   changes the header fails the call with a `usage` error before that attempt
+   is sent; before, the request went out with whatever key the hook set. To
+   send your own key, pass it in the call's request-option `headers`: the SDK
+   sends a caller's key exactly as given. One case fails silently: a hook that
+   set its key only when the request had none now finds the SDK's key there,
+   does nothing, and the create goes out under the SDK's key, not yours. Move
+   that key to `headers` too.
+2. **A create's lost response is no longer retryable** (every SDK but Swift).
+   Code that resent a create because its network error said it was retryable
+   should resend it under the key that error carries, or not at all. The
+   table below has the details for each SDK.
+
+Against today's Basecamp servers two things differ on the wire:
 
 - Every POST that isn't already safe to resend (a create, an upload, a
   publish) carries `Idempotency-Key: "<uuidv7>"`, which today's servers ignore.

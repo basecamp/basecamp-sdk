@@ -212,14 +212,14 @@ public struct RequestOptions: Sendable {
                   isSameOrigin(before, after) else {
                 throw BasecampError.usage(
                     message: "RequestOptions.configure changed the request's origin (scheme, host or port)",
-                    hint: "configure may change anything on the request but where it is sent")
+                    hint: "configure may change anything on the request but where it is sent, its method and its Idempotency-Key")
             }
             // Retry eligibility and the cache were decided for this method: a
             // GET's retries applied to a write would repeat it when a response is lost.
             guard (applied.httpMethod ?? "GET").uppercased() == (request.httpMethod ?? "GET").uppercased() else {
                 throw BasecampError.usage(
                     message: "RequestOptions.configure may not change the request's method",
-                    hint: "configure may change anything on the request but its method and where it is sent")
+                    hint: "configure may change anything on the request but where it is sent, its method and its Idempotency-Key")
             }
             // SPEC §13 "Idempotency Keys": the key is the SDK's, as the method
             // is. Absent is a value: adding one is a change too.

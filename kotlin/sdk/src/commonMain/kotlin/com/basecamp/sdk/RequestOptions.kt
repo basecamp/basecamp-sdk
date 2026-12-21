@@ -249,7 +249,7 @@ class RequestOptions private constructor(
             block(builder)
             if (originOf(builder.url) != before) {
                 throw BasecampException.Usage(
-                    "Request options configure changed the request's origin; it may change anything but the scheme, host and port"
+                    "Request options configure changed the request's origin; it may change anything but the scheme, host and port, the method and the Idempotency-Key"
                 )
             }
             // Retry eligibility and the cache were decided for this method: a
