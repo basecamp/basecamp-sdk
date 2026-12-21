@@ -114,8 +114,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Kotlin SDK dependencies
   - package-ecosystem: gradle
@@ -197,8 +197,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # TypeScript SDK dependencies
   - package-ecosystem: npm
@@ -231,8 +231,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Ruby SDK dependencies
   - package-ecosystem: bundler
@@ -255,8 +255,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Root package (npm publishing shim)
   - package-ecosystem: npm
@@ -279,8 +279,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # GitHub Actions dependencies
   - package-ecosystem: github-actions
@@ -325,8 +325,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Conformance runner — TypeScript
   - package-ecosystem: npm
@@ -350,8 +350,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Conformance runner — Ruby
   - package-ecosystem: bundler
@@ -375,8 +375,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Rust SDK dependencies (workspace: basecamp-sdk + generator)
   - package-ecosystem: cargo
@@ -414,8 +414,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Conformance runner — Rust
   - package-ecosystem: cargo
@@ -439,8 +439,8 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7
 
   # Smithy bare-arrays spec (standalone Gradle project)
   - package-ecosystem: gradle
@@ -463,5 +463,5 @@ updates:
     cooldown:
       default-days: 10
       semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 2
+      semver-minor-days: 7
+      semver-patch-days: 7

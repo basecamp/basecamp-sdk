@@ -350,7 +350,16 @@ class SameOriginTest {
         client.close()
     }
 
-    @Test fun aRedirectToTheSameHostInAnotherCaseKeepsTheCredential() = runTest {
+    // SPEC §13 "Redirect Handling" keeps the credential on a same-origin read
+    // redirect, and origins compare case-insensitively. Ktor's HttpRedirect
+    // compares authorities case-sensitively and, since 3.6.3, strips Cookie and
+    // Proxy-Authorization on a cross-authority hop as it always stripped
+    // Authorization, before the SDK's own origin plugin sees the hop. So on this
+    // client a host that differs only in case loses the strategy's credential.
+    // That fails safe (it sends less, never more), and bc3 never redirects to a
+    // case variant of its own host, so the SDK accepts Ktor's stricter rule
+    // rather than putting the credential back.
+    @Test fun aRedirectToTheSameHostInAnotherCaseDropsTheCredential() = runTest {
         val seen = mutableListOf<Headers>()
         val client = testBasecampClient {
             auth(AuthStrategy { it.headers[HttpHeaders.Cookie] = "session=s3cret" }); baseUrl = "https://3.basecampapi.com"
@@ -365,7 +374,7 @@ class SameOriginTest {
             enableRetry = false
         }
         client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "https://3.basecampapi.com/12345/projects/1.json")
-        assertEquals(listOf("session=s3cret", "session=s3cret"), seen.map { it[HttpHeaders.Cookie] })
+        assertEquals(listOf("session=s3cret", null), seen.map { it[HttpHeaders.Cookie] })
         client.close()
     }
 

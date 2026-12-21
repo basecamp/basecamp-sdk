@@ -27,7 +27,7 @@ jobs:
       # Maven Central's 429s failed v0.51.0's and v0.56.0's Ruby releases. The
       # Gradle cache, keyed on the mapper's build files, serves the mapper's.
       - name: Set up Java
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         # zizmor: ignore[cache-poisoning] -- this job verifies the spec and builds no release artifact
         with:
           distribution: 'temurin'

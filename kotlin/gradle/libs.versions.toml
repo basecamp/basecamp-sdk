@@ -11,7 +11,7 @@
 # .github/dependabot.yml ignores version updates to the Kotlin Gradle plugins,
 # kotlinx-serialization and kotlinx-coroutines.
 kotlin = "2.4.21"
-ktor = "3.6.2"
+ktor = "3.6.3"
 kotlinx-serialization = "1.12.0"
 kotlinx-coroutines = "1.11.0"
 
