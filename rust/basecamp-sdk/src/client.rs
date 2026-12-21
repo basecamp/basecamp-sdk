@@ -3,7 +3,7 @@
 use std::fmt;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -911,11 +911,10 @@ impl AccountClient {
                 // SPEC §13 "Refusals": a server that does not take a key on this operation
                 // refused the one the SDK minted; the create is sent once more without it, a
                 // new request that is never retried itself, and answers as it answers.
-                // A create whose `configure` dropped or replaced the minted key is sent once.
-                Some(keyed) if keyed.minted && keyed.intact() && refuses_unsupported(&error) => {
+                Some(keyed) if keyed.minted && refuses_unsupported(&error) => {
                     self.send_plan(&plan.without_key(), deadline).await
                 }
-                Some(keyed) => Err(keyed_error(error, keyed.carried().as_ref())),
+                Some(keyed) => Err(keyed_error(error, &keyed.key)),
                 None => Err(error),
             },
             sent => sent,
@@ -1174,72 +1173,20 @@ impl Track {
     }
 }
 
-/// A create's `Idempotency-Key` (SPEC §13): every attempt of the call carries it.
+/// A create's `Idempotency-Key` (SPEC §13): every attempt of the call carries it, since a
+/// `configure` hook that adds, removes or changes it is refused before the attempt is sent
+/// (`RequestOptions::apply`).
 pub(crate) struct Keyed {
     /// The value planned: the caller's, or the one the SDK minted.
     key: HeaderValue,
     /// The SDK minted it. A 400 `idempotency_unsupported` refusing it is answered by one
     /// resend without it; a caller's key fails as any 400.
     minted: bool,
-    /// What the first attempt actually carried: a `configure` hook runs after the SDK sets
-    /// the key, and may change or remove it. Every resend must carry the same, or it is not
-    /// sent (`admit`).
-    sent: Mutex<SentKey>,
-}
-
-/// The `Idempotency-Key` a keyed create's first attempt carried.
-#[derive(PartialEq)]
-enum SentKey {
-    /// No attempt has gone out: the planned key is the one it will carry.
-    Planned,
-    /// One key, exactly once.
-    Key(HeaderValue),
-    /// None, or more than one.
-    NoKey,
 }
 
 impl Keyed {
     fn new(key: HeaderValue, minted: bool) -> Keyed {
-        Keyed {
-            key,
-            minted,
-            sent: Mutex::new(SentKey::Planned),
-        }
-    }
-
-    /// Whether an attempt, as `configure` left it, may go out: the first always, noting
-    /// the key it carries; a resend (a retry, the replay after a refreshed 401) only when it
-    /// carries what the first did (SPEC §13 "Idempotency Keys"). A hook that changes or
-    /// removes the key only on a resend would send the server a second create it cannot
-    /// match to the first.
-    fn admit(&self, headers: &HeaderMap) -> bool {
-        let mut values = headers.get_all(IDEMPOTENCY_KEY).iter();
-        let carried = match (values.next(), values.next()) {
-            (Some(value), None) => SentKey::Key(value.clone()),
-            _ => SentKey::NoKey,
-        };
-        let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
-        if *sent == SentKey::Planned {
-            *sent = carried;
-            true
-        } else {
-            *sent == carried
-        }
-    }
-
-    /// The key the first attempt carried; the planned one before any went out.
-    fn carried(&self) -> Option<HeaderValue> {
-        match &*self.sent.lock().unwrap_or_else(PoisonError::into_inner) {
-            SentKey::Planned => Some(self.key.clone()),
-            SentKey::Key(key) => Some(key.clone()),
-            SentKey::NoKey => None,
-        }
-    }
-
-    /// Whether the first attempt carried the planned key, and only it: a create resent as
-    /// keyed is safe only when the server saw the key the next attempt will carry.
-    fn intact(&self) -> bool {
-        self.carried().as_ref() == Some(&self.key)
+        Keyed { key, minted }
     }
 }
 
@@ -1285,10 +1232,10 @@ fn refuses_unsupported(error: &Error) -> bool {
 /// gains the key it sent. A transport failure is not retryable: resent blind, to a server
 /// that does not honour keys, a create whose answer was lost happens twice.
 ///
-/// The key is the one the request actually carried, after any `configure` hook: `None` when
-/// the hook removed it, and then the error names no key.
-fn keyed_error(error: Error, key: Option<&HeaderValue>) -> Error {
-    let Some(key) = key.and_then(|key| key.to_str().ok()) else {
+/// A key that is not text (an executor's own header, served by the default stack) is named
+/// on no error.
+fn keyed_error(error: Error, key: &HeaderValue) -> Error {
+    let Ok(key) = key.to_str() else {
         return match error.code() {
             ErrorCode::Network => error.retryable(false),
             _ => error,
@@ -1399,12 +1346,11 @@ impl Shared {
 
     /// SPEC §7 Gate 2, read at each retry decision: the request is retry-eligible by its
     /// method or model, or it is a keyed create its client sent while the origin honours
-    /// keys, carrying its key as planned (a `configure` hook may have changed or removed it,
-    /// and a create resent under another key, or none, can happen twice). A request served
-    /// for an app executor carries the eligibility its client decided.
+    /// keys. A request served for an app executor carries the eligibility its client
+    /// decided.
     fn eligible(&self, plan: &Plan<'_>) -> bool {
         plan.idempotent
-            || (plan.keyed.as_ref().is_some_and(Keyed::intact)
+            || (plan.keyed.is_some()
                 && plan.track.is_some()
                 && self.idempotency.honoured())
     }
@@ -1598,9 +1544,6 @@ impl Shared {
         let mut refreshed = false;
         let mut attempt: u32 = 1;
         let mut retry_index: u32 = 0;
-        // A keyed create's last failure, kept while it is retried: a resend whose
-        // `configure` changed the key is never sent, and the call ends with this instead.
-        let mut previous: Option<Failure> = None;
 
         loop {
             // Read before authenticating: a stamp older than the credentials shares the
@@ -1609,28 +1552,11 @@ impl Shared {
             let generation = self.auth.generation();
             let mut request = deadline.bound(self.prepare(plan)).await?;
             // SPEC §13's order: the SDK's request, credentials included, then the caller's
-            // headers, then `configure`, then the transport with the options.
+            // headers, then `configure`, then the transport with the options. A hook that
+            // moved the origin or changed the method or the `Idempotency-Key` ends the call
+            // here, on any attempt, before anything is sent: no probe, no further attempt.
             if let Some(options) = plan.options {
                 options.apply(&plan.caller_headers, &mut request)?;
-            }
-            // SPEC §13 "Idempotency Keys": checked here, after `configure` and before the
-            // transport, so a resend whose key the hook changed or removed never goes out.
-            // Only a resend is refused, and every resend follows a kept failure.
-            if plan
-                .keyed
-                .as_ref()
-                .is_some_and(|keyed| !keyed.admit(request.headers()))
-            {
-                return match previous.take() {
-                    Some(Failure::Error(error)) => Err(error),
-                    Some(Failure::Answer(response, only_if_cached)) => {
-                        self.finish(plan, url.clone(), response, deadline, only_if_cached)
-                            .await
-                    }
-                    None => Err(Error::usage(
-                        "a configure hook changed the Idempotency-Key of a create's resend",
-                    )),
-                };
             }
             // SPEC §6 step 10: a 504 answering `only-if-cached` is a miss, never retried.
             let only_if_cached = crate::error::only_if_cached(request.headers());
@@ -1696,9 +1622,6 @@ impl Shared {
                         deadline.wait(delay).await?;
                         retry_index += 1;
                         attempt += 1;
-                        if plan.keyed.is_some() {
-                            previous = Some(Failure::Error(error));
-                        }
                     } else {
                         return Err(error);
                     }
@@ -1754,10 +1677,6 @@ impl Shared {
                                 hooks.on_retry(&info, attempt + 1, &cause, Duration::ZERO);
                             });
                             attempt += 1;
-                            if plan.keyed.is_some() {
-                                let (kept, _) = buffer(response, deadline).await?;
-                                previous = Some(Failure::Answer(kept, only_if_cached));
-                            }
                             continue;
                         }
                         if plan.raw {
@@ -1803,10 +1722,6 @@ impl Shared {
                             Some(seconds) => Duration::from_secs(u64::from(seconds)),
                             None => backoff_with_jitter(retry, retry_index, self.config.max_jitter),
                         };
-                        if plan.keyed.is_some() {
-                            let (kept, _) = buffer(response, deadline).await?;
-                            previous = Some(Failure::Answer(kept, only_if_cached));
-                        }
                         crate::hooks::guarded(|| hooks.on_retry(&info, attempt + 1, &cause, delay));
                         deadline.wait(delay).await?;
                         retry_index += 1;
@@ -1843,9 +1758,6 @@ impl Shared {
                             deadline.wait(delay).await?;
                             retry_index += 1;
                             attempt += 1;
-                            if plan.keyed.is_some() {
-                                previous = Some(Failure::Error(error));
-                            }
                         }
                         finished => return finished,
                     }
@@ -1868,7 +1780,7 @@ impl Shared {
         deadline: &Deadline,
     ) {
         if let Some(prober) = plan.prober.as_ref()
-            && plan.keyed.as_ref().is_some_and(Keyed::intact)
+            && plan.keyed.is_some()
             && !*probed
             && attempt < effective_attempts(self.config.max_retries, plan.retry.max_attempts)
             && self.idempotency.unknown()
@@ -2009,14 +1921,6 @@ impl Shared {
             Err(_) => Error::from_response_to(status, &headers, &[], only_if_cached),
         }
     }
-}
-
-/// A keyed create's attempt that failed and was retried, kept to end the call with should
-/// the resend not go out: the error, or the answer to map as it would have been unretried,
-/// with whether that attempt was `only-if-cached`.
-enum Failure {
-    Error(Error),
-    Answer(HttpResponse<Body>, bool),
 }
 
 /// A response read whole (its body capped as an error body is), and rebuilt from the bytes

@@ -1744,44 +1744,44 @@ mod client_tests {
         assert_eq!(error.code(), ErrorCode::ApiError);
     }
 
-    /// SPEC §13 "Idempotency Keys": a `configure` hook runs after the SDK set the key, and
-    /// may change or remove it. A create is resent as keyed only while it carried the key it
-    /// was planned with, and its error names the key it actually carried.
-    #[tokio::test(start_paused = true)]
-    async fn a_create_whose_key_configure_changed_is_not_resent_and_names_what_it_sent() {
+    /// SPEC §13 "Idempotency Keys": the key is the SDK's, not `configure`'s. A hook that
+    /// removes or replaces a create's key, minted or the caller's, is refused with `usage`
+    /// before the create is sent: nothing reaches the wire, and nothing is probed.
+    #[tokio::test]
+    async fn configure_that_removes_or_replaces_a_creates_key_is_refused_and_nothing_is_sent() {
         let clock = ManualClock::new();
-        for (configured, expected) in [(Some("\"other\""), Some("\"other\"")), (None, None)] {
-            let script = Script::new(vec![
-                (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-                (503, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-                (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-            ]);
-            let account = client(script.clone(), &clock).for_account("999");
-            get(&account, 1).await.unwrap();
-            let options = RequestOptions::new().configure(move |request| match configured {
-                Some(key) => {
-                    request
-                        .headers_mut()
-                        .insert(IDEMPOTENCY_KEY, HeaderValue::from_static(key));
+        for replaced in [Some("\"other\""), None] {
+            for caller in [None, Some("mine-1")] {
+                let script = Script::new(vec![(201, vec![], "{}")]);
+                let account = client(script.clone(), &clock).for_account("999");
+                let mut options = RequestOptions::new();
+                if let Some(key) = caller {
+                    options = options.header("Idempotency-Key", key);
                 }
-                None => {
-                    request.headers_mut().remove(IDEMPOTENCY_KEY);
-                }
-            });
-            let error = create_todo(&account.with_request_options(options))
-                .await
-                .unwrap_err();
-            assert_eq!(error.http_status(), Some(503), "{configured:?}");
-            assert_eq!(error.idempotency_key(), expected, "{configured:?}");
-            let sent = script.sent();
-            assert_eq!(sent.len(), 2, "the 503 is final: {configured:?}");
-            assert_eq!(
-                sent[1].header("idempotency-key").as_deref(),
-                expected,
-                "{configured:?}"
-            );
+                let options = options.configure(move |request| match replaced {
+                    Some(key) => {
+                        request
+                            .headers_mut()
+                            .insert(IDEMPOTENCY_KEY, HeaderValue::from_static(key));
+                    }
+                    None => {
+                        request.headers_mut().remove(IDEMPOTENCY_KEY);
+                    }
+                });
+                let error = create_todo(&account.with_request_options(options))
+                    .await
+                    .unwrap_err();
+                assert_eq!(error.code(), ErrorCode::Usage, "{replaced:?} {caller:?}");
+                assert!(
+                    error.message().contains("Idempotency-Key"),
+                    "{}",
+                    error.message()
+                );
+                assert!(script.sent().is_empty(), "{replaced:?} {caller:?}");
+            }
         }
-        // A hook that leaves the key alone keeps the create resendable.
+        // A hook that leaves the key alone, or writes the same value back, keeps the create
+        // resendable under it.
         let script = Script::new(vec![
             (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
             (503, vec![("Idempotency-Key-Honored", "?1")], "{}"),
@@ -1793,6 +1793,9 @@ mod client_tests {
             request
                 .headers_mut()
                 .insert("x-tag", HeaderValue::from_static("mine"));
+            if let Some(key) = request.headers().get(IDEMPOTENCY_KEY).cloned() {
+                request.headers_mut().insert(IDEMPOTENCY_KEY, key);
+            }
         });
         create_todo(&account.with_request_options(options))
             .await
@@ -1807,10 +1810,25 @@ mod client_tests {
         );
     }
 
-    /// A create whose hook replaced the minted key, refused `idempotency_unsupported`: it is
-    /// sent once, not resent without a key, and its error names the key it carried.
+    /// A hook may not add a key to a request that carried none: a read, or the keyless
+    /// resend after a minted key was refused `idempotency_unsupported`.
     #[tokio::test]
-    async fn a_create_whose_key_configure_replaced_is_not_resent_on_a_refusal() {
+    async fn configure_that_adds_a_key_is_refused_on_a_read_and_on_the_keyless_resend() {
+        let adds = RequestOptions::new().configure(|request| {
+            if !request.headers().contains_key(IDEMPOTENCY_KEY) {
+                request
+                    .headers_mut()
+                    .insert(IDEMPOTENCY_KEY, HeaderValue::from_static("\"added\""));
+            }
+        });
+        let clock = ManualClock::new();
+        let script = Script::new(vec![(200, vec![], "{}")]);
+        let account = client(script.clone(), &clock).for_account("999");
+        let error = get(&account.with_request_options(adds.clone()), 1)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage);
+        assert!(script.sent().is_empty(), "the read was sent");
         let script = Script::new(vec![
             (
                 400,
@@ -1819,38 +1837,14 @@ mod client_tests {
             ),
             (201, vec![], "{}"),
         ]);
-        let clock = ManualClock::new();
         let account = client(script.clone(), &clock).for_account("999");
-        let options = RequestOptions::new().configure(|request| {
-            request
-                .headers_mut()
-                .insert(IDEMPOTENCY_KEY, HeaderValue::from_static("\"mine\""));
-        });
-        let error = create_todo(&account.with_request_options(options))
+        let error = create_todo(&account.with_request_options(adds))
             .await
             .unwrap_err();
-        assert_eq!(error.http_status(), Some(400));
-        assert_eq!(error.idempotency_key(), Some("\"mine\""));
-        assert_eq!(script.sent().len(), 1);
-    }
-
-    /// A keyed create whose hook removed its key, its answer lost while support is unknown:
-    /// it could not be resent as keyed, so no probe goes out.
-    #[tokio::test(start_paused = true)]
-    async fn a_create_whose_key_configure_removed_sends_no_probe() {
-        let script = Script::new(vec![(0, vec![], "")]);
-        let clock = ManualClock::new();
-        let account = client(script.clone(), &clock).for_account("999");
-        let options = RequestOptions::new().configure(|request| {
-            request.headers_mut().remove(IDEMPOTENCY_KEY);
-        });
-        let error = create_todo(&account.with_request_options(options))
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::Network);
-        assert!(!error.is_retryable());
-        assert_eq!(error.idempotency_key(), None);
-        assert_eq!(script.sent().len(), 1);
+        assert_eq!(error.code(), ErrorCode::Usage);
+        let sent = script.sent();
+        assert_eq!(sent.len(), 1, "the keyed create went out, its resend never did");
+        assert!(sent[0].header("idempotency-key").is_some());
     }
 
     /// An app executor that answers each request with the next scripted status, headers and
@@ -1942,12 +1936,14 @@ mod client_tests {
         );
     }
 
-    /// A configure hook that keeps the planned key on the first attempt and does `retry`
-    /// to it on every later one.
+    /// A configure hook that keeps a create's key on its first keyed attempt and does
+    /// `retry` to it on every later one. A request without a key passes untouched.
     fn changes_the_key_on_a_retry(retry: Option<&'static str>) -> RequestOptions {
         let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         RequestOptions::new().configure(move |request| {
-            if attempts.fetch_add(1, Ordering::SeqCst) > 0 {
+            if request.headers().contains_key(IDEMPOTENCY_KEY)
+                && attempts.fetch_add(1, Ordering::SeqCst) > 0
+            {
                 match retry {
                     Some(key) => {
                         request
@@ -1968,48 +1964,39 @@ mod client_tests {
             .collect()
     }
 
+    fn busy_then_created() -> Arc<Script> {
+        Script::new(vec![
+            (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (503, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+        ])
+    }
+
     /// SPEC §13 "Idempotency Keys": a hook that changes or removes the key only on a retry
-    /// ends the call there. The changed retry is never sent, and the call fails with the
-    /// previous attempt's error, as it would have surfaced unretried, naming that attempt's
-    /// key.
+    /// is refused there with `usage`: exactly one create reached the wire, and nothing more
+    /// is sent, neither the retry nor a probe.
     #[tokio::test(start_paused = true)]
-    async fn a_retry_whose_key_configure_changed_is_never_sent() {
+    async fn a_retry_whose_key_configure_changed_is_refused_and_never_sent() {
         let clock = ManualClock::new();
         for retry in [Some("\"other\""), None] {
-            let script = Script::new(vec![
-                (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-                (
-                    503,
-                    vec![("Idempotency-Key-Honored", "?1")],
-                    r#"{"error": "first attempt busy"}"#,
-                ),
-                (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-            ]);
+            let script = busy_then_created();
             let account = client(script.clone(), &clock).for_account("999");
             get(&account, 1).await.unwrap();
             let error =
                 create_todo(&account.with_request_options(changes_the_key_on_a_retry(retry)))
                     .await
                     .unwrap_err();
+            assert_eq!(error.code(), ErrorCode::Usage, "{retry:?}");
             let sent = script.sent();
-            let posts = posts(&sent);
-            assert_eq!(posts.len(), 1, "the changed retry was sent: {retry:?}");
-            let first = posts[0].header("idempotency-key");
-            assert!(first.is_some(), "{retry:?}");
-            assert_eq!(error.http_status(), Some(503), "{retry:?}");
-            assert!(
-                error.message().contains("first attempt busy"),
-                "{retry:?}: {}",
-                error.message()
-            );
-            assert_eq!(error.idempotency_key(), first.as_deref(), "{retry:?}");
+            assert_eq!(sent.len(), 2, "{retry:?}");
+            assert_eq!(posts(&sent).len(), 1, "the changed retry was sent: {retry:?}");
         }
     }
 
-    /// The replay after a refreshed 401 is a resend too: a hook that changes the key on it
-    /// ends the call with the 401, naming the key the first attempt carried.
+    /// The replay after a refreshed 401 runs `configure` too: a hook that changes the key on
+    /// it is refused, and the replay is never sent.
     #[tokio::test]
-    async fn a_401_replay_whose_key_configure_changed_is_never_sent() {
+    async fn a_401_replay_whose_key_configure_changed_is_refused_and_never_sent() {
         let script = Script::new(vec![(401, vec![], "{}"), (201, vec![], "{}")]);
         let account = Client::builder(config())
             .token_provider(Refreshing(AtomicBool::new(false)))
@@ -2022,13 +2009,60 @@ mod client_tests {
         )
         .await
         .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage);
+        assert_eq!(posts(&script.sent()).len(), 1, "the changed replay was sent");
+    }
+
+    /// An app executor over a [`DefaultExecutor`](crate::executor::DefaultExecutor) that
+    /// sends every request with its own options, `configure` included: the default stack
+    /// holds the same limit.
+    struct Configuring {
+        inner: crate::executor::DefaultExecutor,
+        options: RequestOptions,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for Configuring {
+        async fn execute(
+            &self,
+            mut request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            request.request_options = self.options.clone();
+            self.inner.execute(request).await
+        }
+    }
+
+    fn configuring(script: Arc<Script>, options: RequestOptions) -> AccountClient {
+        let clock = ManualClock::new();
+        let inner = client(script, &clock).default_executor().unwrap();
+        Client::builder(config())
+            .executor(Arc::new(Configuring { inner, options }))
+            .build()
+            .unwrap()
+            .for_account("999")
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wrapped_default_executor_refuses_a_configure_that_changes_the_key() {
+        // Removed on the first attempt: nothing is sent.
+        let script = Script::new(vec![(201, vec![], "{}")]);
+        let removes = RequestOptions::new().configure(|request| {
+            request.headers_mut().remove(IDEMPOTENCY_KEY);
+        });
+        let error = create_todo(&configuring(script.clone(), removes))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage);
+        assert!(script.sent().is_empty(), "the keyless create was sent");
+        // Changed on the retry of an honoured create: one create on the wire.
+        let script = busy_then_created();
+        let account = configuring(script.clone(), changes_the_key_on_a_retry(Some("\"other\"")));
+        get(&account, 1).await.unwrap();
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage);
         let sent = script.sent();
-        assert_eq!(posts(&sent).len(), 1, "the changed replay was sent");
-        assert_eq!(error.http_status(), Some(401));
-        assert_eq!(
-            error.idempotency_key(),
-            sent[0].header("idempotency-key").as_deref()
-        );
+        assert_eq!(sent.len(), 2);
+        assert_eq!(posts(&sent).len(), 1, "the changed retry was sent");
     }
 
     /// SPEC §13 "Cache Policy and Reactive Reads": a read is cache-only by the request as

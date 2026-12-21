@@ -398,8 +398,10 @@ headers go: a caller header naming one, two names that differ only by case, or a
 could not be sent safely fails the call with a `usage` error before any request. The
 `configure` hook is the escape hatch: it runs last on every request, after the SDK's own
 headers and credentials, so it can replace an owned header. It cannot change the request's
-origin (scheme, host or port); a hook that does fails the call with a `usage` error and that
-request is not sent. The download helpers carry no options.
+origin (scheme, host or port), its method, or its `Idempotency-Key` (add, remove or change
+one); a hook that does fails the call with a `usage` error and that request is not sent, on a
+retry too. A caller who wants their own key sets it as a header option. The download helpers
+carry no options.
 
 ## Bring your own executor
 
