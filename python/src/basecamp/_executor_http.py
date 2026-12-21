@@ -192,7 +192,16 @@ def _revalidated(prepared: _Prepared, response: httpx.Response, result: object) 
 
 
 class _Prepared:
-    __slots__ = ("request", "display_url", "download", "only_if_cached", "options", "outgoing", "idempotency_key")
+    __slots__ = (
+        "request",
+        "display_url",
+        "download",
+        "only_if_cached",
+        "cache_only",
+        "options",
+        "outgoing",
+        "idempotency_key",
+    )
 
     def __init__(
         self,
@@ -207,7 +216,11 @@ class _Prepared:
         self.request = request
         self.display_url = display_url
         self.download = download
+        # The directive as handed over: a 504 answering it is a cache miss.
         self.only_if_cached = only_if_cached(_header(request.headers, "cache-control"))
+        # Cache-only to every consistency consumer: a GET or HEAD only (SPEC
+        # section 13); a write carrying the directive still reached the origin.
+        self.cache_only = _consistency.cache_only_request(request.method, request.headers)
         self.options = options
         # What the client's jar put on the request (None: it captures nothing).
         self.outgoing = outgoing
@@ -324,7 +337,7 @@ class _ExecutorHttpBase:
                 method,
                 headers,
                 options,
-                cache_only=_consistency.cache_only(options),
+                cache_only=_consistency.cache_only(method, options),
                 on_origin=_security.same_origin(str(built.url), self._config.base_url),
             )
             if consistency is not None
@@ -486,7 +499,7 @@ class _ExecutorHttpBase:
         # A cache-only answer came from a store, not the origin: an old
         # response's headers capture no token and say nothing about key
         # support now. Judged by the request the executor was handed.
-        if consistency is not None and answered_on_origin and not prepared.only_if_cached:
+        if consistency is not None and answered_on_origin and not prepared.cache_only:
             consistency.received(prepared.outgoing, response.headers)
             consistency.observe(
                 response.status_code, response.headers, revalidated=_revalidated(prepared, response, result)
@@ -511,7 +524,7 @@ class _ExecutorHttpBase:
                 prepared.request.method,
                 response,
                 prepared.options,
-                cache_only=prepared.only_if_cached,
+                cache_only=prepared.cache_only,
                 on_origin=answered_on_origin,
             )
         return response

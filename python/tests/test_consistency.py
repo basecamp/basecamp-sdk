@@ -745,3 +745,61 @@ class TestDownloadHopOne:
             c.for_account(999).download_url(self.HOP1)
         assert c.fresh_after.tokens() == ["v1.hop1"]
         assert c.http._consistency.support == "honoured"
+
+
+# -- only a read can be cache-only ---------------------------------------------------
+
+# SPEC section 13: only a GET or HEAD is cache-only. A write that carries a
+# caller's (or a configure hook's) only-if-cached went to the origin: its
+# answer's token is captured, and the directive still goes out unchanged.
+WRITE_CACHE_ONLY_BY_CONFIGURE = RequestOptions(
+    configure=lambda r: r.headers.__setitem__("Cache-Control", "only-if-cached")
+)
+WRITE_CACHE_ONLY = pytest.mark.parametrize(
+    "options", [CALLER_CACHE_ONLY, WRITE_CACHE_ONLY_BY_CONFIGURE], ids=["header", "configure"]
+)
+
+
+def _put_answer(request):
+    return reply(PROJECT_BODY, headers={"Fresh-After": "v1.write"} if request.method == "PUT" else None)
+
+
+class TestAWriteIsNeverCacheOnly:
+    @WRITE_CACHE_ONLY
+    @respx.mock
+    def test_a_put_with_only_if_cached_captures_its_token(self, options):
+        c = client()
+        put = respx.put(PROJECT).mock(return_value=ok(headers={"Fresh-After": "v1.write"}))
+        c.for_account(999).projects.update(project_id=12345, name="x", request_options=options)
+        assert "only-if-cached" in put.calls.last.request.headers["cache-control"].lower()
+        assert c.fresh_after.tokens() == ["v1.write"]
+
+    @WRITE_CACHE_ONLY
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_a_put_with_only_if_cached_captures_its_token(self, options):
+        c = AsyncClient(access_token="t", config=config())
+        put = respx.put(PROJECT).mock(return_value=ok(headers={"Fresh-After": "v1.write"}))
+        await c.for_account(999).projects.update(project_id=12345, name="x", request_options=options)
+        assert "only-if-cached" in put.calls.last.request.headers["cache-control"].lower()
+        assert c.fresh_after.tokens() == ["v1.write"]
+
+    def test_through_an_app_executor_a_put_with_only_if_cached_captures_its_token(self):
+        ex = Recording(_put_answer)
+        c = Client(executor=ex, config=config())
+        c.for_account(999).projects.update(project_id=12345, name="x", request_options=CALLER_CACHE_ONLY)
+        assert c.fresh_after.tokens() == ["v1.write"]
+
+    @pytest.mark.asyncio
+    async def test_async_through_an_app_executor_a_put_with_only_if_cached_captures_its_token(self):
+        ex = AsyncRecording(_put_answer)
+        c = AsyncClient(executor=ex, config=config())
+        await c.for_account(999).projects.update(project_id=12345, name="x", request_options=CALLER_CACHE_ONLY)
+        assert c.fresh_after.tokens() == ["v1.write"]
+
+    @respx.mock
+    def test_a_post_with_only_if_cached_captures_its_token(self):
+        c = client()
+        respx.post(PROJECTS).mock(return_value=ok(status=201, headers={"Fresh-After": "v1.created"}))
+        c.for_account(999).projects.create(name="x", request_options=CALLER_CACHE_ONLY)
+        assert c.fresh_after.tokens() == ["v1.created"]

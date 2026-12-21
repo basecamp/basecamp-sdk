@@ -1163,3 +1163,46 @@ class TestAsync:
             await c.for_account(999).todos.create(todolist_id=67890, content="honour")
             await c.for_account(999).todos.create(todolist_id=67890, content="a")
         assert route.call_count == 3 and keys(route)[1] == keys(route)[2]
+
+
+# -- only a read can be cache-only ---------------------------------------------------
+
+# SPEC section 13: only a GET or HEAD is cache-only. A create carrying a
+# caller's only-if-cached reached the origin, so its 2xx tells key support.
+CACHE_ONLY_WRITE = pytest.mark.parametrize(
+    "cache_only", [CACHE_ONLY, CACHE_ONLY_BY_CONFIGURE], ids=["header", "configure"]
+)
+
+
+class TestAWriteIsNeverCacheOnly:
+    @CACHE_ONLY_WRITE
+    def test_a_creates_2xx_with_only_if_cached_withdraws_support(self, cache_only):
+        c = client()
+        honour(c)
+        with respx.mock:
+            route = respx.post(TODOS).mock(return_value=created())
+            c.for_account(999).todos.create(todolist_id=67890, content="a", request_options=cache_only)
+        assert "only-if-cached" in route.calls.last.request.headers["cache-control"]
+        assert c.http._consistency.support == "not_honoured"
+
+    @CACHE_ONLY_WRITE
+    @pytest.mark.asyncio
+    async def test_async_a_creates_2xx_with_only_if_cached_withdraws_support(self, cache_only):
+        c = aclient()
+        await ahonour(c)
+        with respx.mock:
+            respx.post(TODOS).mock(return_value=created())
+            await c.for_account(999).todos.create(todolist_id=67890, content="a", request_options=cache_only)
+        assert c.http._consistency.support == "not_honoured"
+
+    def test_through_an_app_executor_a_creates_2xx_with_only_if_cached_withdraws_support(self):
+        c = Client(executor=Recording(reply(TODO_BODY, 201)), config=config())
+        c.http._consistency.observe(200, HONOURED)
+        c.for_account(999).todos.create(todolist_id=67890, content="a", request_options=CACHE_ONLY)
+        assert c.http._consistency.support == "not_honoured"
+
+    @pytest.mark.asyncio
+    async def test_async_through_an_app_executor_a_creates_honoured_header_with_only_if_cached_counts(self):
+        c = AsyncClient(executor=AsyncRecording(reply(TODO_BODY, 201, HONOURED)), config=config())
+        await c.for_account(999).todos.create(todolist_id=67890, content="a", request_options=CACHE_ONLY)
+        assert c.http._consistency.support == "honoured"

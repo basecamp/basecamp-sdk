@@ -122,10 +122,22 @@ def not_confirmed(
     return NotConfirmedError(freshness=freshness, http_status=status)
 
 
-def cache_only(options: Any) -> bool:
-    """Whether the caller asked for a cache-only read (``Cache-Control: only-if-cached``)."""
+def cache_only_request(method: str, headers: Any) -> bool:
+    """The one cache-only verdict: a GET or HEAD whose ``Cache-Control`` carries ``only-if-cached``.
+
+    Only a read can be answered from a store (SPEC section 13). A write that
+    carries the directive still goes to the origin, and the directive still
+    goes out unchanged: its answer captures its token and tells key support
+    like any other. Every consumer reads this, on the default and executor
+    paths alike: attach, capture, key support and the ``require`` check.
+    """
+    return is_read(method) and only_if_cached(header(headers, "cache-control"))
+
+
+def cache_only(method: str, options: Any) -> bool:
+    """Whether the caller asked for a cache-only read (a GET or HEAD with ``Cache-Control: only-if-cached``)."""
     headers = getattr(options, "headers", None) if options is not None else None
-    return bool(headers) and only_if_cached(header(headers, "cache-control"))
+    return bool(headers) and cache_only_request(method, headers)
 
 
 def sent_cache_only(request: httpx.Request) -> bool:
@@ -133,10 +145,10 @@ def sent_cache_only(request: httpx.Request) -> bool:
 
     The one verdict every consumer reads (token capture, key support, the
     ``require`` check), whether the caller's headers or a ``configure`` hook
-    put ``only-if-cached`` there. ``cache_only(options)`` only decides what the
-    jar attaches before the hook runs.
+    put ``only-if-cached`` there. ``cache_only(method, options)`` only decides
+    what the jar attaches before the hook runs.
     """
-    return only_if_cached(request.headers.get("cache-control"))
+    return cache_only_request(request.method, request.headers)
 
 
 def require_fresh(method: str, response: Any, options: Any, *, cache_only: bool, on_origin: bool = True) -> None:

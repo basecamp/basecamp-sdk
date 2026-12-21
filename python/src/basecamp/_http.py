@@ -592,7 +592,7 @@ class HttpClient:
                     method,
                     headers,
                     request_options,
-                    cache_only=_consistency.cache_only(request_options),
+                    cache_only=_consistency.cache_only(method, request_options),
                     on_origin=on_origin,
                 )
                 if self._consistency is not None and prepared_headers is None
