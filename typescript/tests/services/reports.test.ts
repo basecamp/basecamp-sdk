@@ -392,12 +392,14 @@ describe("ReportsService.progress", () => {
       date: "2026-08-30",
       projectIds: [27, 45144734],
       peopleIds: [49285301],
+      filter: "everything",
       page: 2,
     });
 
     expect(query?.get("date")).toBe("2026-08-30");
     expect(query?.getAll("project_ids[]")).toEqual(["27", "45144734"]);
     expect(query?.getAll("people_ids[]")).toEqual(["49285301"]);
+    expect(query?.get("filter")).toBe("everything");
     expect(query?.get("page")).toBe("2");
     expect(query?.has("project_ids")).toBe(false);
     expect(query?.has("people_ids")).toBe(false);

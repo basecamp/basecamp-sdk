@@ -50,6 +50,7 @@ class ReportsService(BaseService):
         date: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
+        filter: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
         request_options: RequestOptions | None = None,
@@ -63,11 +64,20 @@ class ReportsService(BaseService):
             project_ids: Only events in these projects. When omitted, the server applies the project
                 filter the caller last saved in the web's activity view, not "all projects". If none
                 of the IDs is a project the caller can access, the response is empty and the server
-                clears that saved filter, so send only IDs the API just returned.
+                clears that saved filter, so send only IDs the API just returned. A saved "Starred
+                projects" view makes the server ignore this list unless `filter=everything` is sent.
             people_ids: Only events created by these people. When omitted, the server applies the
                 people filter the caller last saved in the web's activity view, not "everyone". If
                 none of the IDs is a person the caller can see, the response is empty and the server
                 clears that saved filter, so send only IDs the API just returned.
+            filter: The feed's mode: everything|people|projects|starred_projects. Overrides the mode
+                of the caller's saved web activity view for this request only; nothing is saved.
+                When omitted the saved mode applies, and a saved `starred_projects` mode limits the
+                feed to the caller's starred projects and makes the server ignore `project_ids[]`.
+                Send `everything` to read every project the caller can access, still narrowed by any
+                ID list sent, and by the saved list for one omitted. Only `starred_projects` changes
+                the result; the other three read alike. The server reads an unrecognised value as
+                `everything`.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -83,6 +93,7 @@ class ReportsService(BaseService):
                     "date": date,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
+                    "filter": filter,
                     "page": page,
                 }.items()
                 if v is not None
@@ -98,6 +109,7 @@ class ReportsService(BaseService):
         date: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
+        filter: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
         request_options: RequestOptions | None = None,
@@ -117,11 +129,20 @@ class ReportsService(BaseService):
             project_ids: Only events in these projects. When omitted, the server applies the project
                 filter the caller last saved in the web's activity view, not "all projects". If none
                 of the IDs is a project the caller can access, the response is empty and the server
-                clears that saved filter, so send only IDs the API just returned.
+                clears that saved filter, so send only IDs the API just returned. A saved "Starred
+                projects" view makes the server ignore this list unless `filter=everything` is sent.
             people_ids: Only events created by these people. When omitted, the server applies the
                 people filter the caller last saved in the web's activity view, not "everyone". If
                 none of the IDs is a person the caller can see, the response is empty and the server
                 clears that saved filter, so send only IDs the API just returned.
+            filter: The feed's mode: everything|people|projects|starred_projects. Overrides the mode
+                of the caller's saved web activity view for this request only; nothing is saved.
+                When omitted the saved mode applies, and a saved `starred_projects` mode limits the
+                feed to the caller's starred projects and makes the server ignore `project_ids[]`.
+                Send `everything` to read every project the caller can access, still narrowed by any
+                ID list sent, and by the saved list for one omitted. Only `starred_projects` changes
+                the result; the other three read alike. The server reads an unrecognised value as
+                `everything`.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             continuation: The continuation a previous page returned as its ``next``, as a string. A
@@ -140,6 +161,7 @@ class ReportsService(BaseService):
                     "date": date,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
+                    "filter": filter,
                     "page": page,
                 }.items()
                 if v is not None
@@ -332,6 +354,7 @@ class AsyncReportsService(AsyncBaseService):
         date: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
+        filter: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
         request_options: RequestOptions | None = None,
@@ -345,11 +368,20 @@ class AsyncReportsService(AsyncBaseService):
             project_ids: Only events in these projects. When omitted, the server applies the project
                 filter the caller last saved in the web's activity view, not "all projects". If none
                 of the IDs is a project the caller can access, the response is empty and the server
-                clears that saved filter, so send only IDs the API just returned.
+                clears that saved filter, so send only IDs the API just returned. A saved "Starred
+                projects" view makes the server ignore this list unless `filter=everything` is sent.
             people_ids: Only events created by these people. When omitted, the server applies the
                 people filter the caller last saved in the web's activity view, not "everyone". If
                 none of the IDs is a person the caller can see, the response is empty and the server
                 clears that saved filter, so send only IDs the API just returned.
+            filter: The feed's mode: everything|people|projects|starred_projects. Overrides the mode
+                of the caller's saved web activity view for this request only; nothing is saved.
+                When omitted the saved mode applies, and a saved `starred_projects` mode limits the
+                feed to the caller's starred projects and makes the server ignore `project_ids[]`.
+                Send `everything` to read every project the caller can access, still narrowed by any
+                ID list sent, and by the saved list for one omitted. Only `starred_projects` changes
+                the result; the other three read alike. The server reads an unrecognised value as
+                `everything`.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -365,6 +397,7 @@ class AsyncReportsService(AsyncBaseService):
                     "date": date,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
+                    "filter": filter,
                     "page": page,
                 }.items()
                 if v is not None
@@ -380,6 +413,7 @@ class AsyncReportsService(AsyncBaseService):
         date: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
+        filter: str | None = None,
         page: int | None = None,
         continuation: str | None = None,
         request_options: RequestOptions | None = None,
@@ -399,11 +433,20 @@ class AsyncReportsService(AsyncBaseService):
             project_ids: Only events in these projects. When omitted, the server applies the project
                 filter the caller last saved in the web's activity view, not "all projects". If none
                 of the IDs is a project the caller can access, the response is empty and the server
-                clears that saved filter, so send only IDs the API just returned.
+                clears that saved filter, so send only IDs the API just returned. A saved "Starred
+                projects" view makes the server ignore this list unless `filter=everything` is sent.
             people_ids: Only events created by these people. When omitted, the server applies the
                 people filter the caller last saved in the web's activity view, not "everyone". If
                 none of the IDs is a person the caller can see, the response is empty and the server
                 clears that saved filter, so send only IDs the API just returned.
+            filter: The feed's mode: everything|people|projects|starred_projects. Overrides the mode
+                of the caller's saved web activity view for this request only; nothing is saved.
+                When omitted the saved mode applies, and a saved `starred_projects` mode limits the
+                feed to the caller's starred projects and makes the server ignore `project_ids[]`.
+                Send `everything` to read every project the caller can access, still narrowed by any
+                ID list sent, and by the saved list for one omitted. Only `starred_projects` changes
+                the result; the other three read alike. The server reads an unrecognised value as
+                `everything`.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             continuation: The continuation a previous page returned as its ``next``, as a string. A
@@ -422,6 +465,7 @@ class AsyncReportsService(AsyncBaseService):
                     "date": date,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
+                    "filter": filter,
                     "page": page,
                 }.items()
                 if v is not None

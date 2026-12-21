@@ -1114,6 +1114,7 @@ final class GeneratedServiceTests: XCTestCase {
             date: "2026-08-30",
             projectIds: [27, 45144734],
             peopleIds: [49285301],
+            filter: "everything",
             page: 2
         ))
 
@@ -1124,6 +1125,7 @@ final class GeneratedServiceTests: XCTestCase {
             "project_ids[]=27",
             "project_ids[]=45144734",
             "people_ids[]=49285301",
+            "filter=everything",
             "page=2",
         ])
     }

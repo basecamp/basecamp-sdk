@@ -212,6 +212,7 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
             "date" to options.date,
             "project_ids[]" to options.projectIds,
             "people_ids[]" to options.peopleIds,
+            "filter" to options.filter,
             "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
@@ -264,6 +265,7 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
             "date" to options?.date,
             "project_ids[]" to options?.projectIds,
             "people_ids[]" to options?.peopleIds,
+            "filter" to options?.filter,
             "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, "/reports/progress.json", requestOptions, {

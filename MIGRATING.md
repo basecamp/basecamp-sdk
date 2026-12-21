@@ -62,19 +62,25 @@ the web's activity view. And a list naming no ID the user can see returns no
 events and clears that saved web filter, so send only IDs the API just gave
 you.
 
+The feed also takes `filter`, which overrides the saved web view's mode for
+one request. Send `filter=everything` with `project_ids[]`: a user whose web
+view is set to "Starred projects" otherwise gets only starred projects,
+whatever IDs you send.
+
 Go's `TimelineService.Progress` takes `*ProgressOptions` instead of
 `*TimelineListOptions`, which breaks source that passes options. Rename the
 type: `Limit` and `Page` mean what they did. `ProgressOptions` adds `Date`,
-`ProjectIDs` and `PeopleIDs`, and `Progress` refuses an impossible `Date` or
-a non-positive ID with a usage error rather than sending it. Its single-page
-sibling, `ProgressPage`, takes `*ProgressOptions` for the same reason and
-breaks the same way; passing `nil` still compiles.
+`ProjectIDs`, `PeopleIDs` and `Filter`, and `Progress` refuses an impossible
+`Date`, a non-positive ID or an unknown `Filter` with a usage error rather
+than sending it. Its single-page sibling, `ProgressPage`, takes
+`*ProgressOptions` for the same reason and breaks the same way; passing `nil`
+still compiles.
 
-Rust's `GetProgressReportParams` gains three public fields, so a struct
+Rust's `GetProgressReportParams` gains four public fields, so a struct
 literal that names only `page`, such as `GetProgressReportParams { page:
 Some(2) }`, stops compiling. Add `..Default::default()` or set `date`,
-`project_ids` and `people_ids`. `&Default::default()` is unaffected. The other
-SDKs only gain optional parameters.
+`project_ids`, `people_ids` and `filter`. `&Default::default()` is
+unaffected. The other SDKs only gain optional parameters.
 
 ### The executor conformance suite checks a late 304 (every SDK)
 

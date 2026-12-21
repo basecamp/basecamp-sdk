@@ -210,7 +210,13 @@ class TestMyUpcomingSchedule:
 
 
 PROGRESS_URL = "https://3.basecampapi.com/12345/reports/progress.json"
-PROGRESS_FILTERS = {"date": "2026-08-30", "project_ids": [27, 45144734], "people_ids": [49285301], "page": 2}
+PROGRESS_FILTERS = {
+    "date": "2026-08-30",
+    "project_ids": [27, 45144734],
+    "people_ids": [49285301],
+    "filter": "everything",
+    "page": 2,
+}
 
 
 def _assert_progress_filters_on_the_wire(request: httpx.Request) -> None:
@@ -218,6 +224,7 @@ def _assert_progress_filters_on_the_wire(request: httpx.Request) -> None:
     assert params.get("date") == "2026-08-30"
     assert params.get_list("project_ids[]") == ["27", "45144734"]
     assert params.get_list("people_ids[]") == ["49285301"]
+    assert params.get("filter") == "everything"
     assert params.get("page") == "2"
     assert "project_ids" not in params
     assert "people_ids" not in params

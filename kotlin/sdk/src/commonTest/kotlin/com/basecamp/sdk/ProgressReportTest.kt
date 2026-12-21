@@ -37,6 +37,7 @@ class ProgressReportTest {
                 date = "2026-08-30",
                 projectIds = listOf(27L, 45144734L),
                 peopleIds = listOf(49285301L),
+                filter = "everything",
                 page = 2L,
             ),
         ).url.parameters
@@ -44,6 +45,7 @@ class ProgressReportTest {
         assertEquals("2026-08-30", params["date"])
         assertEquals(listOf("27", "45144734"), params.getAll("project_ids[]"))
         assertEquals(listOf("49285301"), params.getAll("people_ids[]"))
+        assertEquals("everything", params["filter"])
         assertEquals("2", params["page"])
         assertNull(params.getAll("project_ids"))
         assertNull(params.getAll("people_ids"))

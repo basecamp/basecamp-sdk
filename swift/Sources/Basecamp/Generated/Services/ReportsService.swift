@@ -63,10 +63,12 @@ public struct PersonProgressPageReportOptions: Sendable {
 public struct ProgressReportOptions: Sendable {
     /// The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.
     public var date: String?
-    /// Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned.
+    /// Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved "Starred projects" view makes the server ignore this list unless `filter=everything` is sent.
     public var projectIds: [Int]?
     /// Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not "everyone". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned.
     public var peopleIds: [Int]?
+    /// The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`.
+    public var filter: String?
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
     public var maxItems: Int?
@@ -75,12 +77,14 @@ public struct ProgressReportOptions: Sendable {
         date: String? = nil,
         projectIds: [Int]? = nil,
         peopleIds: [Int]? = nil,
+        filter: String? = nil,
         page: Int? = nil,
         maxItems: Int? = nil
     ) {
         self.date = date
         self.projectIds = projectIds
         self.peopleIds = peopleIds
+        self.filter = filter
         self.page = page
         self.maxItems = maxItems
     }
@@ -89,10 +93,12 @@ public struct ProgressReportOptions: Sendable {
 public struct ProgressPageReportOptions: Sendable {
     /// The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.
     public var date: String?
-    /// Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned.
+    /// Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved "Starred projects" view makes the server ignore this list unless `filter=everything` is sent.
     public var projectIds: [Int]?
     /// Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not "everyone". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned.
     public var peopleIds: [Int]?
+    /// The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`.
+    public var filter: String?
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
 
@@ -100,11 +106,13 @@ public struct ProgressPageReportOptions: Sendable {
         date: String? = nil,
         projectIds: [Int]? = nil,
         peopleIds: [Int]? = nil,
+        filter: String? = nil,
         page: Int? = nil
     ) {
         self.date = date
         self.projectIds = projectIds
         self.peopleIds = peopleIds
+        self.filter = filter
         self.page = page
     }
 }
@@ -397,6 +405,9 @@ public final class ReportsService: BaseService, @unchecked Sendable {
                 queryItems.append(URLQueryItem(name: "people_ids[]", value: String(item)))
             }
         }
+        if let filter = options?.filter {
+            queryItems.append(URLQueryItem(name: "filter", value: filter))
+        }
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
@@ -431,6 +442,9 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             for item in peopleIds {
                 queryItems.append(URLQueryItem(name: "people_ids[]", value: String(item)))
             }
+        }
+        if let filter = options?.filter {
+            queryItems.append(URLQueryItem(name: "filter", value: filter))
         }
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))

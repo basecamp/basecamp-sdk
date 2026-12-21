@@ -1709,6 +1709,7 @@ async fn reports_progress_sends_date_and_filters_as_bc3_reads_them() {
             date: Some("2026-08-30".into()),
             project_ids: Some(vec![27, 45_144_734]),
             people_ids: Some(vec![49_285_301]),
+            filter: Some("everything".into()),
             page: Some(2),
         })
         .await
@@ -1723,6 +1724,7 @@ async fn reports_progress_sends_date_and_filters_as_bc3_reads_them() {
             pair("project_ids[]", "27"),
             pair("project_ids[]", "45144734"),
             pair("people_ids[]", "49285301"),
+            pair("filter", "everything"),
             pair("page", "2"),
         ]
     );

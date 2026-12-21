@@ -1100,6 +1100,7 @@ func TestProgress_SendsDateAndFiltersOnTheWire(t *testing.T) {
 		Date:       Date{Year: 2026, Month: time.August, Day: 30},
 		ProjectIDs: []int64{27, 45144734},
 		PeopleIDs:  []int64{49285301},
+		Filter:     ProgressFilterEverything,
 		Page:       2,
 	})
 	if err != nil {
@@ -1110,6 +1111,7 @@ func TestProgress_SendsDateAndFiltersOnTheWire(t *testing.T) {
 		"date":          {"2026-08-30"},
 		"project_ids[]": {"27", "45144734"},
 		"people_ids[]":  {"49285301"},
+		"filter":        {"everything"},
 		"page":          {"2"},
 	}
 	if !reflect.DeepEqual(query, want) {
@@ -1151,6 +1153,7 @@ func TestProgress_RefusesWhatBasecampWouldMisread(t *testing.T) {
 		"impossible date": {Date: Date{Year: 2026, Month: time.February, Day: 30}},
 		"zero project ID": {ProjectIDs: []int64{27, 0}},
 		"negative person": {PeopleIDs: []int64{-1}},
+		"unknown filter":  {Filter: "starred"},
 	} {
 		_, err := svc.Progress(t.Context(), opts)
 		apiErr, ok := errors.AsType[*Error](err)
@@ -1177,6 +1180,7 @@ func TestProgressPage_SendsDateAndFiltersOnTheWire(t *testing.T) {
 		Date:       Date{Year: 2026, Month: time.August, Day: 30},
 		ProjectIDs: []int64{27},
 		PeopleIDs:  []int64{49285301},
+		Filter:     ProgressFilterStarredProjects,
 	}, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1189,6 +1193,7 @@ func TestProgressPage_SendsDateAndFiltersOnTheWire(t *testing.T) {
 		"date":          {"2026-08-30"},
 		"project_ids[]": {"27"},
 		"people_ids[]":  {"49285301"},
+		"filter":        {"starred_projects"},
 	}
 	if !reflect.DeepEqual(query, want) {
 		t.Errorf("query = %v, want %v", query, want)
@@ -1196,5 +1201,8 @@ func TestProgressPage_SendsDateAndFiltersOnTheWire(t *testing.T) {
 
 	if _, err := svc.ProgressPage(t.Context(), &ProgressOptions{ProjectIDs: []int64{0}}, ""); err == nil {
 		t.Error("ProgressPage sent a non-positive project ID; want a usage error")
+	}
+	if _, err := svc.ProgressPage(t.Context(), &ProgressOptions{Filter: "all"}, ""); err == nil {
+		t.Error("ProgressPage sent an unknown filter; want a usage error")
 	}
 }

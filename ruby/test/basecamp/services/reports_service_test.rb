@@ -45,6 +45,7 @@ class ReportsServiceTest < Minitest::Test
         "date" => "2026-08-30",
         "project_ids" => %w[27 45144734],
         "people_ids" => %w[49285301],
+        "filter" => "everything",
         "page" => "2"
       })
       .to_return(status: 200, body: [].to_json)
@@ -53,6 +54,7 @@ class ReportsServiceTest < Minitest::Test
       date: "2026-08-30",
       project_ids: [ 27, 45144734 ],
       people_ids: [ 49285301 ],
+      filter: "everything",
       page: 2
     ).to_a
 

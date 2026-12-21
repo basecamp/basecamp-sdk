@@ -164,7 +164,28 @@ type ProgressOptions struct {
 	// activity view, not everyone. If none of the IDs is a person the caller
 	// can see, Basecamp returns no events and clears that saved filter.
 	PeopleIDs []int64
+
+	// Filter overrides the mode of the caller's saved web activity view for
+	// this request only; nothing is saved. When empty the saved mode applies,
+	// and a saved ProgressFilterStarredProjects limits the feed to the
+	// caller's starred projects and ignores ProjectIDs. Send
+	// ProgressFilterEverything to read every project the caller can access,
+	// still narrowed by ProjectIDs and PeopleIDs (or, for an empty one, the
+	// saved list). Only ProgressFilterStarredProjects changes the result; the
+	// other three read alike.
+	Filter ProgressFilter
 }
+
+// ProgressFilter is the activity feed's mode, ProgressOptions.Filter.
+type ProgressFilter string
+
+// The activity feed's modes.
+const (
+	ProgressFilterEverything      ProgressFilter = "everything"
+	ProgressFilterPeople          ProgressFilter = "people"
+	ProgressFilterProjects        ProgressFilter = "projects"
+	ProgressFilterStarredProjects ProgressFilter = "starred_projects"
+)
 
 // TimelineListResult contains the results from listing timeline events.
 type TimelineListResult struct {
@@ -308,8 +329,8 @@ func (s *TimelineService) progressFirst(ctx context.Context, opts *ProgressOptio
 }
 
 // progressParams refuses what Basecamp would misread: it reads an impossible
-// date as today, and a filter with no visible ID clears the caller's saved web
-// filter.
+// date as today, an unknown filter as everything, and a filter with no visible
+// ID clears the caller's saved web filter.
 func progressParams(ctx context.Context, opts *ProgressOptions) (params *generated.GetProgressReportParams, err error) {
 	params = &generated.GetProgressReportParams{}
 	if opts == nil {
@@ -330,6 +351,12 @@ func progressParams(ctx context.Context, opts *ProgressOptions) (params *generat
 	if params.PeopleIds, err = progressIDs("person", opts.PeopleIDs); err != nil {
 		return nil, err
 	}
+	switch opts.Filter {
+	case "", ProgressFilterEverything, ProgressFilterPeople, ProgressFilterProjects, ProgressFilterStarredProjects:
+	default:
+		return nil, ErrUsage(fmt.Sprintf("progress filter %q is not one of everything, people, projects or starred_projects", opts.Filter))
+	}
+	params.Filter = omitzero(string(opts.Filter))
 	return params, nil
 }
 
