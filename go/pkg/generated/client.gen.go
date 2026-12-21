@@ -2351,7 +2351,7 @@ type Device struct {
 
 	// Platform Which push service `token` belongs to. Null on a row registered before
 	// bc3 required it.
-	Platform *DevicePlatform `json:"platform,omitempty"`
+	Platform *DevicePlatform `json:"platform"`
 
 	// Token The push token for `platform`'s service.
 	Token     string    `json:"token"`
@@ -2363,7 +2363,7 @@ type Device struct {
 
 	// Uuid The install's stable identifier. Null on a row registered before bc3
 	// keyed devices on it.
-	Uuid *string `json:"uuid,omitempty"`
+	Uuid *string `json:"uuid"`
 }
 
 // Format renders every redacted member of Device as [REDACTED] (SPEC.md §9).
@@ -2749,7 +2749,7 @@ type FeedEvent struct {
 	// action was performed directly. The effective performer — used by the
 	// `performers`/`exclude_performers` filters — is this when present, else
 	// `creator_id`.
-	PerformedById *int64 `json:"performed_by_id,omitempty"`
+	PerformedById *int64 `json:"performed_by_id"`
 
 	// RecordingId The recording the event references.
 	RecordingId int64 `json:"recording_id"`
@@ -3694,7 +3694,7 @@ type HillChartVersionDot struct {
 
 	// Id The todolist's ID, or null when it has since been permanently deleted
 	// or moved to another project; `url` and `app_url` are then omitted.
-	Id *int64 `json:"id,omitempty"`
+	Id *int64 `json:"id"`
 
 	// Label The todolist's full name at the time of the update.
 	Label string `json:"label"`
@@ -4403,7 +4403,7 @@ type Person struct {
 	Admin               *bool               `json:"admin,omitempty"`
 	AttachableSgid      *string             `json:"attachable_sgid,omitempty"`
 	AvatarUrl           *string             `json:"avatar_url,omitempty"`
-	Bio                 *string             `json:"bio,omitempty"`
+	Bio                 *string             `json:"bio"`
 	CanAccessHillCharts *bool               `json:"can_access_hill_charts,omitempty"`
 	CanAccessTimesheet  *bool               `json:"can_access_timesheet,omitempty"`
 	CanManagePeople     *bool               `json:"can_manage_people,omitempty"`
@@ -4412,10 +4412,10 @@ type Person struct {
 	Client              *bool               `json:"client,omitempty"`
 	Company             *PersonCompany      `json:"company,omitempty"`
 	CreatedAt           *time.Time          `json:"created_at,omitempty"`
-	EmailAddress        *string             `json:"email_address,omitempty"`
+	EmailAddress        *string             `json:"email_address"`
 	Employee            *bool               `json:"employee,omitempty"`
 	Id                  types.FlexibleInt64 `json:"id"`
-	Location            *string             `json:"location,omitempty"`
+	Location            *string             `json:"location"`
 	Name                string              `json:"name"`
 
 	// OutOfOffice The days a person is away, as short display strings (`"Sep 01"`), with no
@@ -4429,9 +4429,9 @@ type Person struct {
 
 	// Tagline Alias of `bio` introduced in BC5. BC3 emits both keys with identical content;
 	// older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
-	Tagline  *string `json:"tagline,omitempty"`
+	Tagline  *string `json:"tagline"`
 	TimeZone *string `json:"time_zone,omitempty"`
-	Title    *string `json:"title,omitempty"`
+	Title    *string `json:"title"`
 
 	// TombstonedAt When the person was removed from the account. Absent for anyone who
 	// hasn't been.
@@ -4516,10 +4516,10 @@ type PingAutocompletable struct {
 	Client *bool `json:"client,omitempty"`
 
 	// CompanyId Person only; `null` when the person has no company.
-	CompanyId *int64 `json:"company_id,omitempty"`
+	CompanyId *int64 `json:"company_id"`
 
 	// CompanyName Person only; `null` when the person has no company.
-	CompanyName *string `json:"company_name,omitempty"`
+	CompanyName *string `json:"company_name"`
 
 	// Description Circle only: the names of the Ping's other people, comma-separated.
 	Description *string `json:"description,omitempty"`
@@ -7965,7 +7965,7 @@ type WebhookEvent struct {
 	Copy        *WebhookCopy `json:"copy,omitempty"`
 	CreatedAt   *time.Time   `json:"created_at,omitempty"`
 	Creator     *Person      `json:"creator,omitempty"`
-	Details     interface{}  `json:"details,omitempty"`
+	Details     any          `json:"details,omitempty"`
 	Id          *int64       `json:"id,omitempty"`
 	Kind        *string      `json:"kind,omitempty"`
 	PerformedBy *Person      `json:"performed_by,omitempty"`
@@ -8086,7 +8086,7 @@ func formatRedacted(f fmt.State, verb rune, plainName, publicName string, v any)
 	_, _ = fmt.Fprint(f, out)
 }
 
-// UpdateAccountLogoMultipartBody defines parameters for UpdateAccountLogo.
+// UpdateAccountLogoMultipartBody defines body for UpdateAccountLogo for multipart/form-data ContentType.
 type UpdateAccountLogoMultipartBody struct {
 	Logo openapi_types.File `json:"logo"`
 }
@@ -8416,7 +8416,7 @@ type GetMyDueAssignmentsParams struct {
 	Scope *string `form:"scope,omitempty" json:"scope,omitempty"`
 }
 
-// UpdateMyAvatarMultipartBody defines parameters for UpdateMyAvatar.
+// UpdateMyAvatarMultipartBody defines body for UpdateMyAvatar for multipart/form-data ContentType.
 type UpdateMyAvatarMultipartBody struct {
 	Avatar openapi_types.File `json:"avatar"`
 }
@@ -8541,7 +8541,7 @@ type ListGaugeNeedlesParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
-// UpdateProjectLogoMultipartBody defines parameters for UpdateProjectLogo.
+// UpdateProjectLogoMultipartBody defines body for UpdateProjectLogo for multipart/form-data ContentType.
 type UpdateProjectLogoMultipartBody struct {
 	Logo openapi_types.File `json:"logo"`
 }
@@ -8564,7 +8564,7 @@ type GetProjectTimesheetParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
-// UpdateProjectWallpaperMultipartBody defines parameters for UpdateProjectWallpaper.
+// UpdateProjectWallpaperMultipartBody defines body for UpdateProjectWallpaper for multipart/form-data ContentType.
 type UpdateProjectWallpaperMultipartBody struct {
 	Wallpaper openapi_types.File `json:"wallpaper"`
 }
@@ -16162,7 +16162,7 @@ func NewGetAccountRequest(server string, accountId string) (*http.Request, error
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/account.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/account.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16196,7 +16196,7 @@ func NewRemoveAccountLogoRequest(server string, accountId string) (*http.Request
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/account/logo.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/account/logo.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16230,7 +16230,7 @@ func NewUpdateAccountLogoRequestWithBody(server string, accountId string, conten
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/account/logo.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/account/logo.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16277,7 +16277,7 @@ func NewUpdateAccountNameRequestWithBody(server string, accountId string, conten
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/account/name.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/account/name.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16313,7 +16313,7 @@ func NewCreateAttachmentRequestWithBody(server string, accountId string, params 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/attachments.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/attachments.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16378,7 +16378,7 @@ func NewCreateDirectUploadRequestWithBody(server string, accountId string, conte
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/attachments/direct_uploads.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/attachments/direct_uploads.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16421,7 +16421,7 @@ func NewUploadDirectUploadRequestWithBody(server string, accountId string, attac
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/attachments/direct_uploads/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/attachments/direct_uploads/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16464,7 +16464,7 @@ func NewListProjectAutocompletablesRequest(server string, accountId string, proj
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/autocompletables/buckets/%s/people.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/autocompletables/buckets/" + pathParam1 + "/people.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16568,7 +16568,7 @@ func NewListPingAutocompletablesRequest(server string, accountId string, params 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/autocompletables/circles/people.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/autocompletables/circles/people.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16663,7 +16663,7 @@ func NewDeleteBoostRequest(server string, accountId string, boostId int64) (*htt
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/boosts/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16704,7 +16704,7 @@ func NewGetBoostRequest(server string, accountId string, boostId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/boosts/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16756,7 +16756,7 @@ func NewUpdateBoostRequestWithBody(server string, accountId string, boostId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/boosts/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16817,7 +16817,7 @@ func NewSetCardColumnColorRequestWithBody(server string, accountId string, bucke
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/columns/%s/color.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/card_tables/columns/" + pathParam2 + "/color.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16867,7 +16867,7 @@ func NewDisableCardColumnOnHoldRequest(server string, accountId string, bucketId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/columns/%s/on_hold.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/card_tables/columns/" + pathParam2 + "/on_hold.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16915,7 +16915,7 @@ func NewEnableCardColumnOnHoldRequest(server string, accountId string, bucketId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/columns/%s/on_hold.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/card_tables/columns/" + pathParam2 + "/on_hold.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16963,7 +16963,7 @@ func NewDeleteWormholeRequest(server string, accountId string, bucketId int64, w
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/card_tables/wormholes/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17022,7 +17022,7 @@ func NewUpdateWormholeRequestWithBody(server string, accountId string, bucketId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/card_tables/wormholes/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17083,7 +17083,7 @@ func NewCreateWormholeRequestWithBody(server string, accountId string, bucketId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/%s/wormholes.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/card_tables/" + pathParam2 + "/wormholes.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17126,7 +17126,7 @@ func NewListMessageTypesRequest(server string, accountId string, bucketId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/categories.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17178,7 +17178,7 @@ func NewCreateMessageTypeRequestWithBody(server string, accountId string, bucket
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/categories.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17228,7 +17228,7 @@ func NewDeleteMessageTypeRequest(server string, accountId string, bucketId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/categories/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17276,7 +17276,7 @@ func NewGetMessageTypeRequest(server string, accountId string, bucketId int64, t
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/categories/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17335,7 +17335,7 @@ func NewUpdateMessageTypeRequestWithBody(server string, accountId string, bucket
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/categories/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17385,7 +17385,7 @@ func NewListChatbotsRequest(server string, accountId string, bucketId int64, cam
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/chats/" + pathParam2 + "/integrations.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17444,7 +17444,7 @@ func NewCreateChatbotRequestWithBody(server string, accountId string, bucketId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/chats/" + pathParam2 + "/integrations.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17501,7 +17501,7 @@ func NewDeleteChatbotRequest(server string, accountId string, bucketId int64, ca
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/chats/" + pathParam2 + "/integrations/" + pathParam3 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17556,7 +17556,7 @@ func NewGetChatbotRequest(server string, accountId string, bucketId int64, campf
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/chats/" + pathParam2 + "/integrations/" + pathParam3 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17622,7 +17622,7 @@ func NewUpdateChatbotRequestWithBody(server string, accountId string, bucketId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/chats/" + pathParam2 + "/integrations/" + pathParam3 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17665,7 +17665,7 @@ func NewListClientApprovalsRequest(server string, accountId string, bucketId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/client/approvals.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/client/approvals.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17760,7 +17760,7 @@ func NewListClientCorrespondencesRequest(server string, accountId string, bucket
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/client/correspondences.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/client/correspondences.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17862,7 +17862,7 @@ func NewListClientRepliesRequest(server string, accountId string, bucketId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/client/recordings/%s/replies.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/client/recordings/" + pathParam2 + "/replies.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17939,7 +17939,7 @@ func NewGetClientReplyRequest(server string, accountId string, bucketId int64, r
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/client/recordings/%s/replies/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/client/recordings/" + pathParam2 + "/replies/" + pathParam3 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17980,7 +17980,7 @@ func NewListDoorsRequest(server string, accountId string, bucketId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/dock/doors.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/dock/doors.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18032,7 +18032,7 @@ func NewCreateDoorRequestWithBody(server string, accountId string, bucketId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/dock/doors.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/dock/doors.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18086,7 +18086,7 @@ func NewCreateToolRequestWithBody(server string, accountId string, bucketId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/dock/tools.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/dock/tools.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18147,7 +18147,7 @@ func NewCreateTemplatificationRequestWithBody(server string, accountId string, b
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/recordings/%s/templatifications.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/recordings/" + pathParam2 + "/templatifications.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18204,7 +18204,7 @@ func NewGetTemplatificationRequest(server string, accountId string, bucketId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/recordings/%s/templatifications/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/recordings/" + pathParam2 + "/templatifications/" + pathParam3 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18245,7 +18245,7 @@ func NewUnstarBucketRequest(server string, accountId string, bucketId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/stars.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/stars.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18286,7 +18286,7 @@ func NewStarBucketRequest(server string, accountId string, bucketId int64) (*htt
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/stars.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/stars.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18352,7 +18352,7 @@ func NewUpdateTodolistGroupRequestWithBody(server string, accountId string, buck
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/todolists/%s/groups/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/todolists/" + pathParam2 + "/groups/" + pathParam3 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18402,7 +18402,7 @@ func NewListTodosetTodosRequest(server string, accountId string, bucketId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/todosets/%s/todos.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/todosets/" + pathParam2 + "/todos.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18515,7 +18515,7 @@ func NewCreateTodosetTodoRequestWithBody(server string, accountId string, bucket
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/todosets/%s/todos.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/todosets/" + pathParam2 + "/todos.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18576,7 +18576,7 @@ func NewCreateCloudFileRequestWithBody(server string, accountId string, bucketId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/vaults/%s/cloud_files.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/vaults/" + pathParam2 + "/cloud_files.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18637,7 +18637,7 @@ func NewCreateGoogleDocumentRequestWithBody(server string, accountId string, buc
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/vaults/%s/google_documents.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/vaults/" + pathParam2 + "/google_documents.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18680,7 +18680,7 @@ func NewListWebhooksRequest(server string, accountId string, bucketId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/webhooks.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/webhooks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18732,7 +18732,7 @@ func NewCreateWebhookRequestWithBody(server string, accountId string, bucketId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/webhooks.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/webhooks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18775,7 +18775,7 @@ func NewJoinProjectRequest(server string, accountId string, projectId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/admissions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/buckets/" + pathParam1 + "/admissions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18816,7 +18816,7 @@ func NewGetCalendarRequest(server string, accountId string, calendarId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/calendars/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/calendars/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18868,7 +18868,7 @@ func NewUpdateCalendarRequestWithBody(server string, accountId string, calendarI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/calendars/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/calendars/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18911,7 +18911,7 @@ func NewGetCardRequest(server string, accountId string, cardId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/cards/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18963,7 +18963,7 @@ func NewUpdateCardRequestWithBody(server string, accountId string, cardId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/cards/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19017,7 +19017,7 @@ func NewAssignCardRequestWithBody(server string, accountId string, cardId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s/assignments.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/cards/" + pathParam1 + "/assignments.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19071,7 +19071,7 @@ func NewMoveCardRequestWithBody(server string, accountId string, cardId int64, c
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s/moves.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/cards/" + pathParam1 + "/moves.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19125,7 +19125,7 @@ func NewRepositionCardStepRequestWithBody(server string, accountId string, cardI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s/positions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/cards/" + pathParam1 + "/positions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19179,7 +19179,7 @@ func NewCreateCardStepRequestWithBody(server string, accountId string, cardId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s/steps.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/cards/" + pathParam1 + "/steps.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19222,7 +19222,7 @@ func NewGetCardColumnRequest(server string, accountId string, columnId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/columns/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19274,7 +19274,7 @@ func NewUpdateCardColumnRequestWithBody(server string, accountId string, columnI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/columns/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19317,7 +19317,7 @@ func NewListCardsRequest(server string, accountId string, columnId int64, params
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/lists/%s/cards.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/lists/" + pathParam1 + "/cards.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19391,7 +19391,7 @@ func NewCreateCardRequestWithBody(server string, accountId string, columnId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/lists/%s/cards.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/lists/" + pathParam1 + "/cards.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19434,7 +19434,7 @@ func NewUnsubscribeFromCardColumnRequest(server string, accountId string, column
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/lists/%s/subscription.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/lists/" + pathParam1 + "/subscription.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19475,7 +19475,7 @@ func NewSubscribeToCardColumnRequest(server string, accountId string, columnId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/lists/%s/subscription.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/lists/" + pathParam1 + "/subscription.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19516,7 +19516,7 @@ func NewGetCardStepRequest(server string, accountId string, stepId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/steps/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19568,7 +19568,7 @@ func NewUpdateCardStepRequestWithBody(server string, accountId string, stepId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/steps/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19622,7 +19622,7 @@ func NewSetCardStepCompletionRequestWithBody(server string, accountId string, st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s/completions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/steps/" + pathParam1 + "/completions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19665,7 +19665,7 @@ func NewGetCardTableRequest(server string, accountId string, cardTableId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19717,7 +19717,7 @@ func NewCreateCardColumnRequestWithBody(server string, accountId string, cardTab
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/%s/columns.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/" + pathParam1 + "/columns.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19771,7 +19771,7 @@ func NewMoveCardColumnRequestWithBody(server string, accountId string, cardTable
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/%s/moves.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/card_tables/" + pathParam1 + "/moves.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19807,7 +19807,7 @@ func NewGetEverythingCompletedCardsRequest(server string, accountId string, para
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cards/completed.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/cards/completed.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19895,7 +19895,7 @@ func NewGetEverythingNoDueDateCardsRequest(server string, accountId string, para
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cards/no_due_date.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/cards/no_due_date.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19983,7 +19983,7 @@ func NewGetEverythingNotNowCardsRequest(server string, accountId string, params 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cards/not_now.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/cards/not_now.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20071,7 +20071,7 @@ func NewGetEverythingOpenCardsRequest(server string, accountId string, params *G
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cards/open.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/cards/open.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20159,7 +20159,7 @@ func NewGetEverythingOverdueCardsRequest(server string, accountId string, params
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cards/overdue.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/cards/overdue.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20231,7 +20231,7 @@ func NewGetEverythingUnassignedCardsRequest(server string, accountId string, par
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cards/unassigned.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/cards/unassigned.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20319,7 +20319,7 @@ func NewListCampfiresRequest(server string, accountId string, params *ListCampfi
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/chats.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20382,7 +20382,7 @@ func NewGetCampfireRequest(server string, accountId string, campfireId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20423,7 +20423,7 @@ func NewListCampfireLinesRequest(server string, accountId string, campfireId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + "/lines.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20529,7 +20529,7 @@ func NewCreateCampfireLineRequestWithBody(server string, accountId string, campf
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + "/lines.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20579,7 +20579,7 @@ func NewDeleteCampfireLineRequest(server string, accountId string, campfireId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + "/lines/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20627,7 +20627,7 @@ func NewGetCampfireLineRequest(server string, accountId string, campfireId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + "/lines/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20686,7 +20686,7 @@ func NewUpdateCampfireLineRequestWithBody(server string, accountId string, campf
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + "/lines/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20729,7 +20729,7 @@ func NewListCampfireUploadsRequest(server string, accountId string, campfireId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/uploads.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + "/uploads.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20824,7 +20824,7 @@ func NewCreateCampfireUploadRequestWithBody(server string, accountId string, cam
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/uploads.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/chats/" + pathParam1 + "/uploads.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20878,7 +20878,7 @@ func NewGetEverythingCheckinsRequest(server string, accountId string, params *Ge
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/checkins.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/checkins.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20934,7 +20934,7 @@ func NewListPingsRequest(server string, accountId string) (*http.Request, error)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/circles.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/circles.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20979,7 +20979,7 @@ func NewCreatePingRequestWithBody(server string, accountId string, contentType s
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/circles.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/circles.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21015,7 +21015,7 @@ func NewListPingablePeopleRequest(server string, accountId string) (*http.Reques
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/circles/people.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/circles/people.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21056,7 +21056,7 @@ func NewGetPingRequest(server string, accountId string, pingId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/circles/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/circles/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21097,7 +21097,7 @@ func NewGetClientApprovalRequest(server string, accountId string, approvalId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/client/approvals/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/client/approvals/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21138,7 +21138,7 @@ func NewGetClientCorrespondenceRequest(server string, accountId string, correspo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/client/correspondences/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/client/correspondences/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21179,7 +21179,7 @@ func NewGetCloudFileRequest(server string, accountId string, cloudFileId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cloud_files/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/cloud_files/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21231,7 +21231,7 @@ func NewUpdateCloudFileRequestWithBody(server string, accountId string, cloudFil
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cloud_files/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/cloud_files/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21267,7 +21267,7 @@ func NewGetEverythingCommentsRequest(server string, accountId string, params *Ge
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/comments.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/comments.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21330,7 +21330,7 @@ func NewGetCommentRequest(server string, accountId string, commentId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/comments/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/comments/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21382,7 +21382,7 @@ func NewUpdateCommentRequestWithBody(server string, accountId string, commentId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/comments/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/comments/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21425,7 +21425,7 @@ func NewDeleteDoorRequest(server string, accountId string, doorId int64) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/dock/doors/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21466,7 +21466,7 @@ func NewGetDoorRequest(server string, accountId string, doorId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/dock/doors/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21518,7 +21518,7 @@ func NewUpdateDoorRequestWithBody(server string, accountId string, doorId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/dock/doors/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21561,7 +21561,7 @@ func NewDeleteToolRequest(server string, accountId string, toolId int64) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/dock/tools/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21602,7 +21602,7 @@ func NewGetToolRequest(server string, accountId string, toolId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/dock/tools/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21654,7 +21654,7 @@ func NewUpdateToolRequestWithBody(server string, accountId string, toolId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/dock/tools/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21697,7 +21697,7 @@ func NewGetDocumentRequest(server string, accountId string, documentId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/documents/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/documents/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21749,7 +21749,7 @@ func NewReplaceDocumentRequestWithBody(server string, accountId string, document
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/documents/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/documents/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21796,7 +21796,7 @@ func NewCreateEmbedRequestWithBody(server string, accountId string, contentType 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/embeds.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/embeds.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21839,7 +21839,7 @@ func NewGetEmbedRequest(server string, accountId string, sgid string) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/embeds/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/embeds/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21873,7 +21873,7 @@ func NewPollEventsRequest(server string, accountId string, params *PollEventsPar
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/events.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/events.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22041,7 +22041,7 @@ func NewCreateStreamTicketRequest(server string, accountId string) (*http.Reques
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/events/stream_ticket.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/events/stream_ticket.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22075,7 +22075,7 @@ func NewGetEverythingFilesRequest(server string, accountId string, params *GetEv
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/files.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/files.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22170,7 +22170,7 @@ func NewGetFilingRequest(server string, accountId string, filingId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/filings/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/filings/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22204,7 +22204,7 @@ func NewGetEverythingForwardsRequest(server string, accountId string, params *Ge
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/forwards.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/forwards.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22267,7 +22267,7 @@ func NewDestroyGaugeNeedleRequest(server string, accountId string, needleId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/gauge_needles/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22308,7 +22308,7 @@ func NewGetGaugeNeedleRequest(server string, accountId string, needleId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/gauge_needles/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22360,7 +22360,7 @@ func NewUpdateGaugeNeedleRequestWithBody(server string, accountId string, needle
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/gauge_needles/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22403,7 +22403,7 @@ func NewGetGoogleDocumentRequest(server string, accountId string, googleDocument
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/google_documents/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/google_documents/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22455,7 +22455,7 @@ func NewUpdateGoogleDocumentRequestWithBody(server string, accountId string, goo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/google_documents/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/google_documents/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22491,7 +22491,7 @@ func NewGetHomeRequest(server string, accountId string) (*http.Request, error) {
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/home.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/home.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22525,7 +22525,7 @@ func NewPollInboxRequest(server string, accountId string, params *PollInboxParam
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/inbox.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22652,7 +22652,7 @@ func NewGetForwardRequest(server string, accountId string, forwardId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/inbox_forwards/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22693,7 +22693,7 @@ func NewListForwardRepliesRequest(server string, accountId string, forwardId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s/replies.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/inbox_forwards/" + pathParam1 + "/replies.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22763,7 +22763,7 @@ func NewGetForwardReplyRequest(server string, accountId string, forwardId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s/replies/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/inbox_forwards/" + pathParam1 + "/replies/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22804,7 +22804,7 @@ func NewGetInboxRequest(server string, accountId string, inboxId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inboxes/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/inboxes/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22845,7 +22845,7 @@ func NewListForwardsRequest(server string, accountId string, inboxId int64, para
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inboxes/%s/inbox_forwards.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/inboxes/" + pathParam1 + "/inbox_forwards.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22944,7 +22944,7 @@ func NewCreateDeviceRequestWithBody(server string, accountId string, contentType
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/internal/devices.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/internal/devices.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22987,7 +22987,7 @@ func NewDeleteDeviceRequest(server string, accountId string, deviceId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/internal/devices/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/internal/devices/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23028,7 +23028,7 @@ func NewGetDeviceRequest(server string, accountId string, deviceId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/internal/devices/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/internal/devices/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23080,7 +23080,7 @@ func NewUpdateDeviceRequestWithBody(server string, accountId string, deviceId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/internal/devices/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/internal/devices/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23134,7 +23134,7 @@ func NewCreateReplyRequestWithBody(server string, accountId string, recordingId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/internal/replies/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/internal/replies/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23170,7 +23170,7 @@ func NewListLineupMarkersRequest(server string, accountId string) (*http.Request
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/lineup/markers.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23215,7 +23215,7 @@ func NewCreateLineupMarkerRequestWithBody(server string, accountId string, conte
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/lineup/markers.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23258,7 +23258,7 @@ func NewDeleteLineupMarkerRequest(server string, accountId string, markerId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/lineup/markers/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23310,7 +23310,7 @@ func NewUpdateLineupMarkerRequestWithBody(server string, accountId string, marke
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/lineup/markers/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23353,7 +23353,7 @@ func NewGetMessageBoardRequest(server string, accountId string, boardId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/message_boards/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/message_boards/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23394,7 +23394,7 @@ func NewListMessagesRequest(server string, accountId string, boardId int64, para
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/message_boards/%s/messages.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/message_boards/" + pathParam1 + "/messages.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23500,7 +23500,7 @@ func NewCreateMessageRequestWithBody(server string, accountId string, boardId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/message_boards/%s/messages.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/message_boards/" + pathParam1 + "/messages.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23536,7 +23536,7 @@ func NewGetEverythingMessagesRequest(server string, accountId string, params *Ge
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/messages.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/messages.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23599,7 +23599,7 @@ func NewGetMessageRequest(server string, accountId string, messageId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/messages/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/messages/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23651,7 +23651,7 @@ func NewUpdateMessageRequestWithBody(server string, accountId string, messageId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/messages/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/messages/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23687,7 +23687,7 @@ func NewListMyAssigningsByProjectRequest(server string, accountId string) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignings/buckets.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignings/buckets.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23721,7 +23721,7 @@ func NewListMyCompletedAssigningsRequest(server string, accountId string, params
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignings/completed.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignings/completed.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23777,7 +23777,7 @@ func NewListMyOverdueAssigningsRequest(server string, accountId string) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignings/overdue.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignings/overdue.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23811,7 +23811,7 @@ func NewGetMyAssignmentsRequest(server string, accountId string) (*http.Request,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignments.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignments.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23845,7 +23845,7 @@ func NewListMyAssignmentsByProjectRequest(server string, accountId string) (*htt
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignments/buckets.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignments/buckets.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23879,7 +23879,7 @@ func NewGetMyCompletedAssignmentsRequest(server string, accountId string) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignments/completed.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignments/completed.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23913,7 +23913,7 @@ func NewListMyCompletedAssignmentsRequest(server string, accountId string) (*htt
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignments/completed.json?page=1", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignments/completed.json?page=1"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23947,7 +23947,7 @@ func NewGetMyDueAssignmentsRequest(server string, accountId string, params *GetM
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/assignments/due.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/assignments/due.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24003,7 +24003,7 @@ func NewDeleteMyAvatarRequest(server string, accountId string) (*http.Request, e
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/avatar.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/avatar.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24037,7 +24037,7 @@ func NewUpdateMyAvatarRequestWithBody(server string, accountId string, contentTy
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/avatar.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/avatar.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24073,7 +24073,7 @@ func NewListMyBookmarksRequest(server string, accountId string, params *ListMyBo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/bookmarks.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/bookmarks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24136,7 +24136,7 @@ func NewBookmarkReadableRequest(server string, accountId string, readableSgid st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/bookmarks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/my/bookmarks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24170,7 +24170,7 @@ func NewListMyDraftsRequest(server string, accountId string, params *ListMyDraft
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/drafts.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/drafts.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24226,7 +24226,7 @@ func NewGetNavigationAssignmentsRequest(server string, accountId string) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/navigation/assignment.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/navigation/assignment.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24260,7 +24260,7 @@ func NewGetNavigationPingsRequest(server string, accountId string, params *GetNa
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/navigation/pings.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/navigation/pings.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24316,7 +24316,7 @@ func NewGetMyNoteRequest(server string, accountId string) (*http.Request, error)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/notes.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/notes.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24361,7 +24361,7 @@ func NewUpdateMyNoteRequestWithBody(server string, accountId string, contentType
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/notes.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/notes.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24397,7 +24397,7 @@ func NewDisableMyNotificationsRequest(server string, accountId string) (*http.Re
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/notifications.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24431,7 +24431,7 @@ func NewGetMyNotificationSettingsRequest(server string, accountId string) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/notifications.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24465,7 +24465,7 @@ func NewEnableMyNotificationsRequest(server string, accountId string) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/notifications.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24510,7 +24510,7 @@ func NewUpdateMyNotificationSettingsRequestWithBody(server string, accountId str
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/notifications.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24557,7 +24557,7 @@ func NewSnoozeMyNotificationsRequestWithBody(server string, accountId string, co
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/notifications/snooze.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/notifications/snooze.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24593,7 +24593,7 @@ func NewGetMyPreferencesRequest(server string, accountId string) (*http.Request,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/preferences.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/preferences.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24638,7 +24638,7 @@ func NewUpdateMyPreferencesRequestWithBody(server string, accountId string, cont
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/preferences.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/preferences.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24685,7 +24685,7 @@ func NewPrioritizeAssignmentRequestWithBody(server string, accountId string, con
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/priorities.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/priorities.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24728,7 +24728,7 @@ func NewDeprioritizeAssignmentRequest(server string, accountId string, recording
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/priorities/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/my/priorities/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24773,7 +24773,7 @@ func NewReorderUpNextRequestWithBody(server string, accountId string, contentTyp
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/priority_moves.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/priority_moves.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24809,7 +24809,7 @@ func NewGetMyProfileRequest(server string, accountId string) (*http.Request, err
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/profile.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/profile.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24854,7 +24854,7 @@ func NewUpdateMyProfileRequestWithBody(server string, accountId string, contentT
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/profile.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/profile.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24890,7 +24890,7 @@ func NewGetQuestionRemindersRequest(server string, accountId string, params *Get
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/question_reminders.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/question_reminders.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24946,7 +24946,7 @@ func NewGetMyNotificationsRequest(server string, accountId string, params *GetMy
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/readings.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/readings.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25018,7 +25018,7 @@ func NewGetBubbleUpsRequest(server string, accountId string, params *GetBubbleUp
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/readings/bubble_ups.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/readings/bubble_ups.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25074,7 +25074,7 @@ func NewListRecentProjectsRequest(server string, accountId string) (*http.Reques
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/recent_projects.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/recent_projects.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25108,7 +25108,7 @@ func NewGetMyUpcomingScheduleRequest(server string, accountId string, params *Ge
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/schedules/upcoming.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/schedules/upcoming.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25188,7 +25188,7 @@ func NewGetMatchingPingGroupsRequest(server string, accountId string, params *Ge
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/sidebar/circles/group_matches.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/sidebar/circles/group_matches.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25251,7 +25251,7 @@ func NewMarkAsReadRequestWithBody(server string, accountId string, contentType s
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/unreads.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/my/unreads.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25294,7 +25294,7 @@ func NewMarkReadableReadRequest(server string, accountId string, readableSgid st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/unreads/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/my/unreads/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25335,7 +25335,7 @@ func NewMarkReadableUnreadRequest(server string, accountId string, readableSgid 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/unreads/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/my/unreads/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25369,7 +25369,7 @@ func NewListPeopleRequest(server string, accountId string, params *ListPeoplePar
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/people.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/people.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25432,7 +25432,7 @@ func NewGetPersonRequest(server string, accountId string, personId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/people/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/people/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25473,7 +25473,7 @@ func NewDisableOutOfOfficeRequest(server string, accountId string, personId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/people/%s/out_of_office.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/people/" + pathParam1 + "/out_of_office.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25514,7 +25514,7 @@ func NewGetOutOfOfficeRequest(server string, accountId string, personId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/people/%s/out_of_office.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/people/" + pathParam1 + "/out_of_office.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25566,7 +25566,7 @@ func NewEnableOutOfOfficeRequestWithBody(server string, accountId string, person
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/people/%s/out_of_office.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/people/" + pathParam1 + "/out_of_office.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25602,7 +25602,7 @@ func NewListProjectsRequest(server string, accountId string, params *ListProject
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/projects.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25685,7 +25685,7 @@ func NewCreateProjectRequestWithBody(server string, accountId string, contentTyp
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/projects.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25721,7 +25721,7 @@ func NewListProjectsDirectoryRequest(server string, accountId string, params *Li
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/directory.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/projects/directory.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25825,7 +25825,7 @@ func NewListRecordingsRequest(server string, accountId string, params *ListRecor
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/recordings.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/projects/recordings.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25964,7 +25964,7 @@ func NewTrashProjectRequest(server string, accountId string, projectId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26005,7 +26005,7 @@ func NewGetProjectRequest(server string, accountId string, projectId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26057,7 +26057,7 @@ func NewUpdateProjectRequestWithBody(server string, accountId string, projectId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26100,7 +26100,7 @@ func NewDisableProjectClientsRequest(server string, accountId string, projectId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/client_enablement.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/client_enablement.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26141,7 +26141,7 @@ func NewEnableProjectClientsRequest(server string, accountId string, projectId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/client_enablement.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/client_enablement.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26193,7 +26193,7 @@ func NewToggleGaugeRequestWithBody(server string, accountId string, projectId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/gauge.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/gauge.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26236,7 +26236,7 @@ func NewListGaugeNeedlesRequest(server string, accountId string, projectId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/gauge/needles.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/gauge/needles.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26310,7 +26310,7 @@ func NewCreateGaugeNeedleRequestWithBody(server string, accountId string, projec
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/gauge/needles.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/gauge/needles.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26353,7 +26353,7 @@ func NewRemoveProjectLogoRequest(server string, accountId string, projectId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/logo.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/logo.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26394,7 +26394,7 @@ func NewUpdateProjectLogoRequestWithBody(server string, accountId string, projec
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/logo.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/logo.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26437,7 +26437,7 @@ func NewListProjectPeopleRequest(server string, accountId string, projectId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/people.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/people.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26511,7 +26511,7 @@ func NewUpdateProjectClientAccessRequestWithBody(server string, accountId string
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/people/client_users.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/people/client_users.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26565,7 +26565,7 @@ func NewUpdateProjectAccessRequestWithBody(server string, accountId string, proj
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/people/users.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/people/users.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26608,7 +26608,7 @@ func NewRecordProjectVisitRequest(server string, accountId string, projectId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/recent_visit.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/recent_visit.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26649,7 +26649,7 @@ func NewUnarchiveProjectRequest(server string, accountId string, projectId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/status/active.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/status/active.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26690,7 +26690,7 @@ func NewArchiveProjectRequest(server string, accountId string, projectId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/status/archived.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/status/archived.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26731,7 +26731,7 @@ func NewGetProjectTimelineRequest(server string, accountId string, projectId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/timeline.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/timeline.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26794,7 +26794,7 @@ func NewGetProjectTimesheetRequest(server string, accountId string, projectId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/timesheet.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/timesheet.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26857,7 +26857,7 @@ func NewRemoveProjectWallpaperRequest(server string, accountId string, projectId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/wallpaper.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/wallpaper.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26898,7 +26898,7 @@ func NewUpdateProjectWallpaperRequestWithBody(server string, accountId string, p
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s/wallpaper.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/projects/" + pathParam1 + "/wallpaper.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26963,7 +26963,7 @@ func NewGetAnswerRequest(server string, accountId string, answerId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/question_answers/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/question_answers/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27015,7 +27015,7 @@ func NewUpdateAnswerRequestWithBody(server string, accountId string, answerId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/question_answers/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/question_answers/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27058,7 +27058,7 @@ func NewGetQuestionnaireRequest(server string, accountId string, questionnaireId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questionnaires/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questionnaires/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27099,7 +27099,7 @@ func NewListQuestionsRequest(server string, accountId string, questionnaireId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questionnaires/%s/questions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questionnaires/" + pathParam1 + "/questions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27173,7 +27173,7 @@ func NewCreateQuestionRequestWithBody(server string, accountId string, questionn
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questionnaires/%s/questions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questionnaires/" + pathParam1 + "/questions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27216,7 +27216,7 @@ func NewGetQuestionRequest(server string, accountId string, questionId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27268,7 +27268,7 @@ func NewUpdateQuestionRequestWithBody(server string, accountId string, questionI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27311,7 +27311,7 @@ func NewListAnswersRequest(server string, accountId string, questionId int64, pa
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/answers.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + "/answers.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27385,7 +27385,7 @@ func NewCreateAnswerRequestWithBody(server string, accountId string, questionId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/answers.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + "/answers.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27428,7 +27428,7 @@ func NewListQuestionAnswerersRequest(server string, accountId string, questionId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/answers/by.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + "/answers/by.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27476,7 +27476,7 @@ func NewGetAnswersByPersonRequest(server string, accountId string, questionId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/answers/by/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + "/answers/by/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27550,7 +27550,7 @@ func NewUpdateQuestionNotificationSettingsRequestWithBody(server string, account
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/notification_settings.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + "/notification_settings.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27593,7 +27593,7 @@ func NewResumeQuestionRequest(server string, accountId string, questionId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/pause.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + "/pause.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27634,7 +27634,7 @@ func NewPauseQuestionRequest(server string, accountId string, questionId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/pause.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/questions/" + pathParam1 + "/pause.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27675,7 +27675,7 @@ func NewUnpinMessageRequest(server string, accountId string, messageId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/pin.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/pin.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27716,7 +27716,7 @@ func NewPinMessageRequest(server string, accountId string, messageId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/pin.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/pin.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27757,7 +27757,7 @@ func NewGetRecordingRequest(server string, accountId string, recordingId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27798,7 +27798,7 @@ func NewDeleteBookmarkRequest(server string, accountId string, recordingId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/bookmark.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/bookmark.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27839,7 +27839,7 @@ func NewGetBookmarkRequest(server string, accountId string, recordingId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/bookmark.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/bookmark.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27880,7 +27880,7 @@ func NewCreateBookmarkRequest(server string, accountId string, recordingId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/bookmark.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/bookmark.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27921,7 +27921,7 @@ func NewListRecordingBoostsRequest(server string, accountId string, recordingId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/boosts.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/boosts.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27995,7 +27995,7 @@ func NewCreateRecordingBoostRequestWithBody(server string, accountId string, rec
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/boosts.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/boosts.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28038,7 +28038,7 @@ func NewDeleteBubbleUpRequest(server string, accountId string, recordingId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/bubble_up.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/bubble_up.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28079,7 +28079,7 @@ func NewGetBubbleUpRequest(server string, accountId string, recordingId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/bubble_up.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/bubble_up.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28131,7 +28131,7 @@ func NewCreateBubbleUpRequestWithBody(server string, accountId string, recording
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/bubble_up.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/bubble_up.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28185,7 +28185,7 @@ func NewSetClientVisibilityRequestWithBody(server string, accountId string, reco
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/client_visibility.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/client_visibility.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28228,7 +28228,7 @@ func NewListCommentsRequest(server string, accountId string, recordingId int64, 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/comments.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/comments.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28302,7 +28302,7 @@ func NewCreateCommentRequestWithBody(server string, accountId string, recordingI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/comments.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/comments.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28356,7 +28356,7 @@ func NewCopyRecordingRequestWithBody(server string, accountId string, recordingI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/copies.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/copies.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28399,7 +28399,7 @@ func NewListEventsRequest(server string, accountId string, recordingId int64, pa
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/events.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/events.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28469,7 +28469,7 @@ func NewListEventBoostsRequest(server string, accountId string, recordingId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/events/%s/boosts.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/events/" + pathParam2 + "/boosts.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28550,7 +28550,7 @@ func NewCreateEventBoostRequestWithBody(server string, accountId string, recordi
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/events/%s/boosts.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/events/" + pathParam2 + "/boosts.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28604,7 +28604,7 @@ func NewMoveRecordingToVaultRequestWithBody(server string, accountId string, rec
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/filing.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/filing.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28658,7 +28658,7 @@ func NewMoveRecordingRequestWithBody(server string, accountId string, recordingI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/moves.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/moves.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28701,7 +28701,7 @@ func NewUnspotlightRecordingRequest(server string, accountId string, recordingId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/spotlight.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/spotlight.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28742,7 +28742,7 @@ func NewSpotlightRecordingRequest(server string, accountId string, recordingId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/spotlight.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/spotlight.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28783,7 +28783,7 @@ func NewUnarchiveRecordingRequest(server string, accountId string, recordingId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/status/active.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/status/active.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28824,7 +28824,7 @@ func NewArchiveRecordingRequest(server string, accountId string, recordingId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/status/archived.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/status/archived.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28865,7 +28865,7 @@ func NewTrashRecordingRequest(server string, accountId string, recordingId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/status/trashed.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/status/trashed.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28906,7 +28906,7 @@ func NewUnsubscribeRequest(server string, accountId string, recordingId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/subscription.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/subscription.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28947,7 +28947,7 @@ func NewGetSubscriptionRequest(server string, accountId string, recordingId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/subscription.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/subscription.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28988,7 +28988,7 @@ func NewSubscribeRequest(server string, accountId string, recordingId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/subscription.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/subscription.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29040,7 +29040,7 @@ func NewUpdateSubscriptionRequestWithBody(server string, accountId string, recor
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/subscription.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/subscription.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29083,7 +29083,7 @@ func NewListSubtasksRequest(server string, accountId string, recordingId int64, 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/subtasks.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/subtasks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29157,7 +29157,7 @@ func NewCreateSubtaskRequestWithBody(server string, accountId string, recordingI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/subtasks.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/subtasks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29200,7 +29200,7 @@ func NewGetRecordingTimesheetRequest(server string, accountId string, recordingI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/timesheet.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/timesheet.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29274,7 +29274,7 @@ func NewCreateTimesheetEntryRequestWithBody(server string, accountId string, rec
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/timesheet/entries.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/timesheet/entries.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29317,7 +29317,7 @@ func NewDisableToolRequest(server string, accountId string, toolId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/position.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/position.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29358,7 +29358,7 @@ func NewEnableToolRequest(server string, accountId string, toolId int64) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/position.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/position.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29410,7 +29410,7 @@ func NewRepositionToolRequestWithBody(server string, accountId string, toolId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s/position.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/position.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29446,7 +29446,7 @@ func NewListGaugesRequest(server string, accountId string, params *ListGaugesPar
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/gauges.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/reports/gauges.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29518,7 +29518,7 @@ func NewGetProgressReportRequest(server string, accountId string, params *GetPro
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/progress.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/reports/progress.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29574,7 +29574,7 @@ func NewGetUpcomingScheduleRequest(server string, accountId string, params *GetU
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/schedules/upcoming.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/reports/schedules/upcoming.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29654,7 +29654,7 @@ func NewGetTimesheetReportRequest(server string, accountId string, params *GetTi
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/timesheet.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/reports/timesheet.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29758,7 +29758,7 @@ func NewListAssignablePeopleRequest(server string, accountId string) (*http.Requ
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/todos/assigned.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/reports/todos/assigned.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29799,7 +29799,7 @@ func NewGetAssignedTodosRequest(server string, accountId string, personId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/todos/assigned/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/reports/todos/assigned/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29855,7 +29855,7 @@ func NewGetOverdueTodosRequest(server string, accountId string, params *GetOverd
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/todos/overdue.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/reports/todos/overdue.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29918,7 +29918,7 @@ func NewGetPersonProgressRequest(server string, accountId string, personId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/users/progress/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/reports/users/progress/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29981,7 +29981,7 @@ func NewGetScheduleEntryRequest(server string, accountId string, entryId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/schedule_entries/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30033,7 +30033,7 @@ func NewReplaceScheduleEntryRequestWithBody(server string, accountId string, ent
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/schedule_entries/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30083,7 +30083,7 @@ func NewGetScheduleEntryOccurrenceRequest(server string, accountId string, entry
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s/occurrences/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/schedule_entries/" + pathParam1 + "/occurrences/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30124,7 +30124,7 @@ func NewGetScheduleRequest(server string, accountId string, scheduleId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/schedules/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30176,7 +30176,7 @@ func NewUpdateScheduleSettingsRequestWithBody(server string, accountId string, s
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/schedules/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30219,7 +30219,7 @@ func NewListScheduleEntriesRequest(server string, accountId string, scheduleId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s/entries.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/schedules/" + pathParam1 + "/entries.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30309,7 +30309,7 @@ func NewCreateScheduleEntryRequestWithBody(server string, accountId string, sche
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s/entries.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/schedules/" + pathParam1 + "/entries.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30345,7 +30345,7 @@ func NewSearchRequest(server string, accountId string, params *SearchParams) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/search.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/search.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30605,7 +30605,7 @@ func NewGetSearchMetadataRequest(server string, accountId string) (*http.Request
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/searches/metadata.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/searches/metadata.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30639,7 +30639,7 @@ func NewListFoldersRequest(server string, accountId string) (*http.Request, erro
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/stacks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30684,7 +30684,7 @@ func NewCreateFolderRequestWithBody(server string, accountId string, contentType
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/stacks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30727,7 +30727,7 @@ func NewDeleteFolderRequest(server string, accountId string, folderId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/stacks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30768,7 +30768,7 @@ func NewGetFolderRequest(server string, accountId string, folderId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/stacks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30820,7 +30820,7 @@ func NewUpdateFolderRequestWithBody(server string, accountId string, folderId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/stacks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30863,7 +30863,7 @@ func NewDeleteSubtaskRequest(server string, accountId string, subtaskId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/subtasks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30904,7 +30904,7 @@ func NewGetSubtaskRequest(server string, accountId string, subtaskId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/subtasks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30956,7 +30956,7 @@ func NewUpdateSubtaskRequestWithBody(server string, accountId string, subtaskId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/subtasks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30999,7 +30999,7 @@ func NewUncompleteSubtaskRequest(server string, accountId string, subtaskId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s/completion.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/subtasks/" + pathParam1 + "/completion.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31040,7 +31040,7 @@ func NewCompleteSubtaskRequest(server string, accountId string, subtaskId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s/completion.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/subtasks/" + pathParam1 + "/completion.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31092,7 +31092,7 @@ func NewRepositionSubtaskRequestWithBody(server string, accountId string, subtas
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s/position.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/subtasks/" + pathParam1 + "/position.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31128,7 +31128,7 @@ func NewGetTemplateLibraryCardTablesRequest(server string, accountId string) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/card_tables.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/template_library/card_tables.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31173,7 +31173,7 @@ func NewCreateTemplateLibraryCardTableRequestWithBody(server string, accountId s
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/card_tables.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/template_library/card_tables.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31220,7 +31220,7 @@ func NewCreateTemplateLibraryCopyRequestWithBody(server string, accountId string
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/copies.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/template_library/copies.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31263,7 +31263,7 @@ func NewGetTemplateLibraryCopyRequest(server string, accountId string, copyId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/copies/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/template_library/copies/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31297,7 +31297,7 @@ func NewGetTemplateLibraryTodolistsRequest(server string, accountId string) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/todolists.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/template_library/todolists.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31342,7 +31342,7 @@ func NewCreateTemplateLibraryTodolistRequestWithBody(server string, accountId st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/todolists.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/template_library/todolists.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31378,7 +31378,7 @@ func NewListTemplatesRequest(server string, accountId string, params *ListTempla
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/templates.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31461,7 +31461,7 @@ func NewCreateTemplateRequestWithBody(server string, accountId string, contentTy
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/templates.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31504,7 +31504,7 @@ func NewDeleteTemplateRequest(server string, accountId string, templateId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/templates/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31545,7 +31545,7 @@ func NewGetTemplateRequest(server string, accountId string, templateId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/templates/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31597,7 +31597,7 @@ func NewUpdateTemplateRequestWithBody(server string, accountId string, templateI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/templates/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31651,7 +31651,7 @@ func NewCreateProjectFromTemplateRequestWithBody(server string, accountId string
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s/project_constructions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/templates/" + pathParam1 + "/project_constructions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31701,7 +31701,7 @@ func NewGetProjectConstructionRequest(server string, accountId string, templateI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s/project_constructions/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/templates/" + pathParam1 + "/project_constructions/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31742,7 +31742,7 @@ func NewDestroyTimesheetEntryRequest(server string, accountId string, entryId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/timesheet_entries/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31783,7 +31783,7 @@ func NewGetTimesheetEntryRequest(server string, accountId string, entryId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/timesheet_entries/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31835,7 +31835,7 @@ func NewUpdateTimesheetEntryRequestWithBody(server string, accountId string, ent
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/timesheet_entries/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31889,7 +31889,7 @@ func NewRepositionTodolistGroupRequestWithBody(server string, accountId string, 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/groups/%s/position.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todolists/groups/" + pathParam1 + "/position.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31932,7 +31932,7 @@ func NewGetTodolistOrGroupRequest(server string, accountId string, id int64, par
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todolists/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32006,7 +32006,7 @@ func NewUpdateTodolistOrGroupRequestWithBody(server string, accountId string, id
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todolists/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32049,7 +32049,7 @@ func NewListTodolistGroupsRequest(server string, accountId string, todolistId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/groups.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todolists/" + pathParam1 + "/groups.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32123,7 +32123,7 @@ func NewCreateTodolistGroupRequestWithBody(server string, accountId string, todo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/groups.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todolists/" + pathParam1 + "/groups.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32173,7 +32173,7 @@ func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s.json?ungroup=true", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/todolists/" + pathParam1 + "/groups/" + pathParam2 + ".json?ungroup=true"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32236,7 +32236,7 @@ func NewListTodosRequest(server string, accountId string, todolistId int64, para
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/todos.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todolists/" + pathParam1 + "/todos.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32342,7 +32342,7 @@ func NewCreateTodoRequestWithBody(server string, accountId string, todolistId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/todos.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todolists/" + pathParam1 + "/todos.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32378,7 +32378,7 @@ func NewGetEverythingCompletedTodosRequest(server string, accountId string, para
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/completed.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/todos/completed.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32466,7 +32466,7 @@ func NewGetEverythingNoDueDateTodosRequest(server string, accountId string, para
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/no_due_date.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/todos/no_due_date.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32554,7 +32554,7 @@ func NewGetEverythingOpenTodosRequest(server string, accountId string, params *G
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/open.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/todos/open.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32642,7 +32642,7 @@ func NewGetEverythingOverdueTodosRequest(server string, accountId string, params
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/overdue.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/todos/overdue.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32714,7 +32714,7 @@ func NewGetEverythingUnassignedTodosRequest(server string, accountId string, par
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/unassigned.json", pathParam0)
+	operationPath := "/" + pathParam0 + "/todos/unassigned.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32809,7 +32809,7 @@ func NewGetTodoRequest(server string, accountId string, todoId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todos/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32861,7 +32861,7 @@ func NewReplaceTodoRequestWithBody(server string, accountId string, todoId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todos/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32904,7 +32904,7 @@ func NewUncompleteTodoRequest(server string, accountId string, todoId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s/completion.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todos/" + pathParam1 + "/completion.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32945,7 +32945,7 @@ func NewCompleteTodoRequest(server string, accountId string, todoId int64) (*htt
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s/completion.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todos/" + pathParam1 + "/completion.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -32997,7 +32997,7 @@ func NewRepositionTodoRequestWithBody(server string, accountId string, todoId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s/position.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todos/" + pathParam1 + "/position.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33051,7 +33051,7 @@ func NewRepositionTodolistRequestWithBody(server string, accountId string, todol
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/todolists/%s/position.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/todolists/" + pathParam1 + "/position.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33094,7 +33094,7 @@ func NewGetTodosetRequest(server string, accountId string, todosetId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33135,7 +33135,7 @@ func NewGetHillChartRequest(server string, accountId string, todosetId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/hill.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + "/hill.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33187,7 +33187,7 @@ func NewUpdateHillChartSettingsRequestWithBody(server string, accountId string, 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/settings.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + "/hills/settings.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33230,7 +33230,7 @@ func NewListHillChartVersionsRequest(server string, accountId string, todosetId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/versions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + "/hills/versions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33304,7 +33304,7 @@ func NewCreateHillChartVersionRequestWithBody(server string, accountId string, t
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/versions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + "/hills/versions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33354,7 +33354,7 @@ func NewGetHillChartVersionRequest(server string, accountId string, todosetId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/versions/%s.json", pathParam0, pathParam1, pathParam2)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + "/hills/versions/" + pathParam2 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33395,7 +33395,7 @@ func NewListTodolistsRequest(server string, accountId string, todosetId int64, p
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/todolists.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + "/todolists.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33485,7 +33485,7 @@ func NewCreateTodolistRequestWithBody(server string, accountId string, todosetId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/todolists.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/todosets/" + pathParam1 + "/todolists.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33528,7 +33528,7 @@ func NewGetUploadRequest(server string, accountId string, uploadId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/uploads/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33580,7 +33580,7 @@ func NewUpdateUploadRequestWithBody(server string, accountId string, uploadId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/uploads/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33623,7 +33623,7 @@ func NewListUploadVersionsRequest(server string, accountId string, uploadId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s/versions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/uploads/" + pathParam1 + "/versions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33675,7 +33675,7 @@ func NewCreateUploadVersionRequestWithBody(server string, accountId string, uplo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s/versions.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/uploads/" + pathParam1 + "/versions.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33718,7 +33718,7 @@ func NewGetVaultRequest(server string, accountId string, vaultId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33770,7 +33770,7 @@ func NewUpdateVaultRequestWithBody(server string, accountId string, vaultId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33813,7 +33813,7 @@ func NewListDocumentsRequest(server string, accountId string, vaultId int64, par
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s/documents.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/documents.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33887,7 +33887,7 @@ func NewCreateDocumentRequestWithBody(server string, accountId string, vaultId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s/documents.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/documents.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33930,7 +33930,7 @@ func NewListUploadsRequest(server string, accountId string, vaultId int64, param
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s/uploads.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/uploads.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -34004,7 +34004,7 @@ func NewCreateUploadRequestWithBody(server string, accountId string, vaultId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s/uploads.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/uploads.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -34047,7 +34047,7 @@ func NewListVaultsRequest(server string, accountId string, vaultId int64, params
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s/vaults.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/vaults.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -34121,7 +34121,7 @@ func NewCreateVaultRequestWithBody(server string, accountId string, vaultId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s/vaults.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/vaults.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -34164,7 +34164,7 @@ func NewDeleteWebhookRequest(server string, accountId string, webhookId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/webhooks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -34205,7 +34205,7 @@ func NewGetWebhookRequest(server string, accountId string, webhookId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/webhooks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -34257,7 +34257,7 @@ func NewUpdateWebhookRequestWithBody(server string, accountId string, webhookId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
+	operationPath := "/" + pathParam0 + "/webhooks/" + pathParam1 + ".json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -54692,26 +54692,26 @@ func ParseGetAccountResponse(rsp *http.Response) (*GetAccountResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetAccountResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -54739,25 +54739,25 @@ func ParseRemoveAccountLogoResponse(rsp *http.Response) (*RemoveAccountLogoRespo
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -54785,31 +54785,31 @@ func ParseUpdateAccountLogoResponse(rsp *http.Response) (*UpdateAccountLogoRespo
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -54834,38 +54834,38 @@ func ParseUpdateAccountNameResponse(rsp *http.Response) (*UpdateAccountNameRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateAccountNameResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -54890,44 +54890,44 @@ func ParseCreateAttachmentResponse(rsp *http.Response) (*CreateAttachmentRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateAttachmentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest StorageLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -54952,50 +54952,50 @@ func ParseCreateDirectUploadResponse(rsp *http.Response) (*CreateDirectUploadRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CreateDirectUploadResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest StorageLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -55023,31 +55023,31 @@ func ParseUploadDirectUploadResponse(rsp *http.Response) (*UploadDirectUploadRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55072,38 +55072,38 @@ func ParseListProjectAutocompletablesResponse(rsp *http.Response) (*ListProjectA
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListProjectAutocompletablesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55128,32 +55128,32 @@ func ParseListPingAutocompletablesResponse(rsp *http.Response) (*ListPingAutocom
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListPingAutocompletablesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55181,25 +55181,25 @@ func ParseDeleteBoostResponse(rsp *http.Response) (*DeleteBoostResponse, error) 
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55224,32 +55224,32 @@ func ParseGetBoostResponse(rsp *http.Response) (*GetBoostResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetBoostResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55274,26 +55274,26 @@ func ParseUpdateBoostResponse(rsp *http.Response) (*UpdateBoostResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateBoostResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
@@ -55302,7 +55302,7 @@ func ParseUpdateBoostResponse(rsp *http.Response) (*UpdateBoostResponse, error) 
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55327,44 +55327,44 @@ func ParseSetCardColumnColorResponse(rsp *http.Response) (*SetCardColumnColorRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SetCardColumnColorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55389,38 +55389,38 @@ func ParseDisableCardColumnOnHoldResponse(rsp *http.Response) (*DisableCardColum
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest DisableCardColumnOnHoldResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55445,38 +55445,38 @@ func ParseEnableCardColumnOnHoldResponse(rsp *http.Response) (*EnableCardColumnO
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest EnableCardColumnOnHoldResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55504,31 +55504,31 @@ func ParseDeleteWormholeResponse(rsp *http.Response) (*DeleteWormholeResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55553,32 +55553,32 @@ func ParseUpdateWormholeResponse(rsp *http.Response) (*UpdateWormholeResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateWormholeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55603,44 +55603,44 @@ func ParseCreateWormholeResponse(rsp *http.Response) (*CreateWormholeResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateWormholeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55665,32 +55665,32 @@ func ParseListMessageTypesResponse(rsp *http.Response) (*ListMessageTypesRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMessageTypesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55715,38 +55715,38 @@ func ParseCreateMessageTypeResponse(rsp *http.Response) (*CreateMessageTypeRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateMessageTypeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BareFieldBadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55774,25 +55774,25 @@ func ParseDeleteMessageTypeResponse(rsp *http.Response) (*DeleteMessageTypeRespo
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55817,32 +55817,32 @@ func ParseGetMessageTypeResponse(rsp *http.Response) (*GetMessageTypeResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMessageTypeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55867,38 +55867,38 @@ func ParseUpdateMessageTypeResponse(rsp *http.Response) (*UpdateMessageTypeRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateMessageTypeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BareFieldBadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55923,32 +55923,32 @@ func ParseListChatbotsResponse(rsp *http.Response) (*ListChatbotsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListChatbotsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -55973,38 +55973,38 @@ func ParseCreateChatbotResponse(rsp *http.Response) (*CreateChatbotResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateChatbotResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56032,25 +56032,25 @@ func ParseDeleteChatbotResponse(rsp *http.Response) (*DeleteChatbotResponse, err
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56075,32 +56075,32 @@ func ParseGetChatbotResponse(rsp *http.Response) (*GetChatbotResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetChatbotResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56125,38 +56125,38 @@ func ParseUpdateChatbotResponse(rsp *http.Response) (*UpdateChatbotResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateChatbotResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56181,32 +56181,32 @@ func ParseListClientApprovalsResponse(rsp *http.Response) (*ListClientApprovalsR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListClientApprovalsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56231,32 +56231,32 @@ func ParseListClientCorrespondencesResponse(rsp *http.Response) (*ListClientCorr
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListClientCorrespondencesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56281,32 +56281,32 @@ func ParseListClientRepliesResponse(rsp *http.Response) (*ListClientRepliesRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListClientRepliesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56331,32 +56331,32 @@ func ParseGetClientReplyResponse(rsp *http.Response) (*GetClientReplyResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetClientReplyResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56381,38 +56381,38 @@ func ParseListDoorsResponse(rsp *http.Response) (*ListDoorsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListDoorsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56437,44 +56437,44 @@ func ParseCreateDoorResponse(rsp *http.Response) (*CreateDoorResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateDoorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56499,38 +56499,38 @@ func ParseCreateToolResponse(rsp *http.Response) (*CreateToolResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateToolResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56555,44 +56555,44 @@ func ParseCreateTemplatificationResponse(rsp *http.Response) (*CreateTemplatific
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTemplatificationResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56617,38 +56617,38 @@ func ParseGetTemplatificationResponse(rsp *http.Response) (*GetTemplatificationR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTemplatificationResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56676,31 +56676,31 @@ func ParseUnstarBucketResponse(rsp *http.Response) (*UnstarBucketResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56728,31 +56728,31 @@ func ParseStarBucketResponse(rsp *http.Response) (*StarBucketResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56777,44 +56777,44 @@ func ParseUpdateTodolistGroupResponse(rsp *http.Response) (*UpdateTodolistGroupR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateTodolistGroupResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56839,38 +56839,38 @@ func ParseListTodosetTodosResponse(rsp *http.Response) (*ListTodosetTodosRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListTodosetTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56895,38 +56895,38 @@ func ParseCreateTodosetTodoResponse(rsp *http.Response) (*CreateTodosetTodoRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTodosetTodoResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -56951,38 +56951,38 @@ func ParseCreateCloudFileResponse(rsp *http.Response) (*CreateCloudFileResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateCloudFileResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57007,38 +57007,38 @@ func ParseCreateGoogleDocumentResponse(rsp *http.Response) (*CreateGoogleDocumen
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateGoogleDocumentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57063,32 +57063,32 @@ func ParseListWebhooksResponse(rsp *http.Response) (*ListWebhooksResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListWebhooksResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57113,44 +57113,44 @@ func ParseCreateWebhookResponse(rsp *http.Response) (*CreateWebhookResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateWebhookResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BareFieldBadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest WebhookLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -57178,31 +57178,31 @@ func ParseJoinProjectResponse(rsp *http.Response) (*JoinProjectResponse, error) 
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57227,38 +57227,38 @@ func ParseGetCalendarResponse(rsp *http.Response) (*GetCalendarResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCalendarResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57283,44 +57283,44 @@ func ParseUpdateCalendarResponse(rsp *http.Response) (*UpdateCalendarResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCalendarResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57345,32 +57345,32 @@ func ParseGetCardResponse(rsp *http.Response) (*GetCardResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCardResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57395,38 +57395,38 @@ func ParseUpdateCardResponse(rsp *http.Response) (*UpdateCardResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCardResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57451,38 +57451,38 @@ func ParseAssignCardResponse(rsp *http.Response) (*AssignCardResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AssignCardResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57510,31 +57510,31 @@ func ParseMoveCardResponse(rsp *http.Response) (*MoveCardResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57562,31 +57562,31 @@ func ParseRepositionCardStepResponse(rsp *http.Response) (*RepositionCardStepRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57611,38 +57611,38 @@ func ParseCreateCardStepResponse(rsp *http.Response) (*CreateCardStepResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateCardStepResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57667,32 +57667,32 @@ func ParseGetCardColumnResponse(rsp *http.Response) (*GetCardColumnResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCardColumnResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57717,38 +57717,38 @@ func ParseUpdateCardColumnResponse(rsp *http.Response) (*UpdateCardColumnRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCardColumnResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57773,32 +57773,32 @@ func ParseListCardsResponse(rsp *http.Response) (*ListCardsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListCardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57823,38 +57823,38 @@ func ParseCreateCardResponse(rsp *http.Response) (*CreateCardResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateCardResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57882,25 +57882,25 @@ func ParseUnsubscribeFromCardColumnResponse(rsp *http.Response) (*UnsubscribeFro
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57928,31 +57928,31 @@ func ParseSubscribeToCardColumnResponse(rsp *http.Response) (*SubscribeToCardCol
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -57977,32 +57977,32 @@ func ParseGetCardStepResponse(rsp *http.Response) (*GetCardStepResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCardStepResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58027,38 +58027,38 @@ func ParseUpdateCardStepResponse(rsp *http.Response) (*UpdateCardStepResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCardStepResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58083,38 +58083,38 @@ func ParseSetCardStepCompletionResponse(rsp *http.Response) (*SetCardStepComplet
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SetCardStepCompletionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58139,32 +58139,32 @@ func ParseGetCardTableResponse(rsp *http.Response) (*GetCardTableResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCardTableResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58189,38 +58189,38 @@ func ParseCreateCardColumnResponse(rsp *http.Response) (*CreateCardColumnRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateCardColumnResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58248,31 +58248,31 @@ func ParseMoveCardColumnResponse(rsp *http.Response) (*MoveCardColumnResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58297,32 +58297,32 @@ func ParseGetEverythingCompletedCardsResponse(rsp *http.Response) (*GetEverythin
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingCompletedCardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58347,32 +58347,32 @@ func ParseGetEverythingNoDueDateCardsResponse(rsp *http.Response) (*GetEverythin
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingNoDueDateCardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58397,32 +58397,32 @@ func ParseGetEverythingNotNowCardsResponse(rsp *http.Response) (*GetEverythingNo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingNotNowCardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58447,32 +58447,32 @@ func ParseGetEverythingOpenCardsResponse(rsp *http.Response) (*GetEverythingOpen
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingOpenCardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58497,32 +58497,32 @@ func ParseGetEverythingOverdueCardsResponse(rsp *http.Response) (*GetEverythingO
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingOverdueCardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58547,32 +58547,32 @@ func ParseGetEverythingUnassignedCardsResponse(rsp *http.Response) (*GetEverythi
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingUnassignedCardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58597,32 +58597,32 @@ func ParseListCampfiresResponse(rsp *http.Response) (*ListCampfiresResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListCampfiresResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58647,32 +58647,32 @@ func ParseGetCampfireResponse(rsp *http.Response) (*GetCampfireResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCampfireResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58697,32 +58697,32 @@ func ParseListCampfireLinesResponse(rsp *http.Response) (*ListCampfireLinesRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListCampfireLinesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58747,38 +58747,38 @@ func ParseCreateCampfireLineResponse(rsp *http.Response) (*CreateCampfireLineRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateCampfireLineResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58806,25 +58806,25 @@ func ParseDeleteCampfireLineResponse(rsp *http.Response) (*DeleteCampfireLineRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58849,32 +58849,32 @@ func ParseGetCampfireLineResponse(rsp *http.Response) (*GetCampfireLineResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCampfireLineResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58899,44 +58899,44 @@ func ParseUpdateCampfireLineResponse(rsp *http.Response) (*UpdateCampfireLineRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCampfireLineResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -58961,32 +58961,32 @@ func ParseListCampfireUploadsResponse(rsp *http.Response) (*ListCampfireUploadsR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListCampfireUploadsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59011,44 +59011,44 @@ func ParseCreateCampfireUploadResponse(rsp *http.Response) (*CreateCampfireUploa
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateCampfireUploadResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest StorageLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -59073,32 +59073,32 @@ func ParseGetEverythingCheckinsResponse(rsp *http.Response) (*GetEverythingCheck
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingCheckinsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59123,32 +59123,32 @@ func ParseListPingsResponse(rsp *http.Response) (*ListPingsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListPingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59173,20 +59173,20 @@ func ParseCreatePingResponse(rsp *http.Response) (*CreatePingResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreatePingResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
@@ -59195,13 +59195,13 @@ func ParseCreatePingResponse(rsp *http.Response) (*CreatePingResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59226,32 +59226,32 @@ func ParseListPingablePeopleResponse(rsp *http.Response) (*ListPingablePeopleRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListPingablePeopleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59276,38 +59276,38 @@ func ParseGetPingResponse(rsp *http.Response) (*GetPingResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetPingResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59332,32 +59332,32 @@ func ParseGetClientApprovalResponse(rsp *http.Response) (*GetClientApprovalRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetClientApprovalResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59382,32 +59382,32 @@ func ParseGetClientCorrespondenceResponse(rsp *http.Response) (*GetClientCorresp
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetClientCorrespondenceResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59432,32 +59432,32 @@ func ParseGetCloudFileResponse(rsp *http.Response) (*GetCloudFileResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCloudFileResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59482,38 +59482,38 @@ func ParseUpdateCloudFileResponse(rsp *http.Response) (*UpdateCloudFileResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCloudFileResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59538,32 +59538,32 @@ func ParseGetEverythingCommentsResponse(rsp *http.Response) (*GetEverythingComme
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingCommentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59588,32 +59588,32 @@ func ParseGetCommentResponse(rsp *http.Response) (*GetCommentResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetCommentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59638,38 +59638,38 @@ func ParseUpdateCommentResponse(rsp *http.Response) (*UpdateCommentResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateCommentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59697,31 +59697,31 @@ func ParseDeleteDoorResponse(rsp *http.Response) (*DeleteDoorResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59746,32 +59746,32 @@ func ParseGetDoorResponse(rsp *http.Response) (*GetDoorResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetDoorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59796,44 +59796,44 @@ func ParseUpdateDoorResponse(rsp *http.Response) (*UpdateDoorResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateDoorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59861,25 +59861,25 @@ func ParseDeleteToolResponse(rsp *http.Response) (*DeleteToolResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59904,32 +59904,32 @@ func ParseGetToolResponse(rsp *http.Response) (*GetToolResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetToolResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -59954,38 +59954,38 @@ func ParseUpdateToolResponse(rsp *http.Response) (*UpdateToolResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateToolResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60010,32 +60010,32 @@ func ParseGetDocumentResponse(rsp *http.Response) (*GetDocumentResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetDocumentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60060,38 +60060,38 @@ func ParseReplaceDocumentResponse(rsp *http.Response) (*ReplaceDocumentResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ReplaceDocumentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60116,44 +60116,44 @@ func ParseCreateEmbedResponse(rsp *http.Response) (*CreateEmbedResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CreateEmbedResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60178,38 +60178,38 @@ func ParseGetEmbedResponse(rsp *http.Response) (*GetEmbedResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEmbedResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60234,50 +60234,50 @@ func ParsePollEventsResponse(rsp *http.Response) (*PollEventsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest PollEventsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest FeedRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest FeedFilterMismatchErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON409 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
 		var dest FeedPositionGoneErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON410 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60302,32 +60302,32 @@ func ParseCreateStreamTicketResponse(rsp *http.Response) (*CreateStreamTicketRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CreateStreamTicketResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60352,32 +60352,32 @@ func ParseGetEverythingFilesResponse(rsp *http.Response) (*GetEverythingFilesRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingFilesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60402,38 +60402,38 @@ func ParseGetFilingResponse(rsp *http.Response) (*GetFilingResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetFilingResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60458,32 +60458,32 @@ func ParseGetEverythingForwardsResponse(rsp *http.Response) (*GetEverythingForwa
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingForwardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60511,31 +60511,31 @@ func ParseDestroyGaugeNeedleResponse(rsp *http.Response) (*DestroyGaugeNeedleRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60560,32 +60560,32 @@ func ParseGetGaugeNeedleResponse(rsp *http.Response) (*GetGaugeNeedleResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetGaugeNeedleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60610,44 +60610,44 @@ func ParseUpdateGaugeNeedleResponse(rsp *http.Response) (*UpdateGaugeNeedleRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateGaugeNeedleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60672,32 +60672,32 @@ func ParseGetGoogleDocumentResponse(rsp *http.Response) (*GetGoogleDocumentRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetGoogleDocumentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60722,38 +60722,38 @@ func ParseUpdateGoogleDocumentResponse(rsp *http.Response) (*UpdateGoogleDocumen
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateGoogleDocumentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60778,32 +60778,32 @@ func ParseGetHomeResponse(rsp *http.Response) (*GetHomeResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetHomeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60828,20 +60828,20 @@ func ParsePollInboxResponse(rsp *http.Response) (*PollInboxResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest PollInboxResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest FeedRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
@@ -60850,25 +60850,25 @@ func ParsePollInboxResponse(rsp *http.Response) (*PollInboxResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest FeedFilterMismatchErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON409 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
 		var dest InboxPositionGoneErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON410 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60893,32 +60893,32 @@ func ParseGetForwardResponse(rsp *http.Response) (*GetForwardResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetForwardResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60943,32 +60943,32 @@ func ParseListForwardRepliesResponse(rsp *http.Response) (*ListForwardRepliesRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListForwardRepliesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -60993,32 +60993,32 @@ func ParseGetForwardReplyResponse(rsp *http.Response) (*GetForwardReplyResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetForwardReplyResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61043,32 +61043,32 @@ func ParseGetInboxResponse(rsp *http.Response) (*GetInboxResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetInboxResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61093,32 +61093,32 @@ func ParseListForwardsResponse(rsp *http.Response) (*ListForwardsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListForwardsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61143,7 +61143,7 @@ func ParseCreateDeviceResponse(rsp *http.Response) (*CreateDeviceResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CreateDeviceResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
@@ -61153,31 +61153,31 @@ func ParseCreateDeviceResponse(rsp *http.Response) (*CreateDeviceResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61208,25 +61208,25 @@ func ParseDeleteDeviceResponse(rsp *http.Response) (*DeleteDeviceResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61251,7 +61251,7 @@ func ParseGetDeviceResponse(rsp *http.Response) (*GetDeviceResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetDeviceResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
@@ -61261,25 +61261,25 @@ func ParseGetDeviceResponse(rsp *http.Response) (*GetDeviceResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61307,7 +61307,7 @@ func ParseUpdateDeviceResponse(rsp *http.Response) (*UpdateDeviceResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
@@ -61316,31 +61316,31 @@ func ParseUpdateDeviceResponse(rsp *http.Response) (*UpdateDeviceResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61371,25 +61371,25 @@ func ParseCreateReplyResponse(rsp *http.Response) (*CreateReplyResponse, error) 
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61414,32 +61414,32 @@ func ParseListLineupMarkersResponse(rsp *http.Response) (*ListLineupMarkersRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListLineupMarkersResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61464,38 +61464,38 @@ func ParseCreateLineupMarkerResponse(rsp *http.Response) (*CreateLineupMarkerRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateLineupMarkerResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest BareFieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61523,25 +61523,25 @@ func ParseDeleteLineupMarkerResponse(rsp *http.Response) (*DeleteLineupMarkerRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61566,38 +61566,38 @@ func ParseUpdateLineupMarkerResponse(rsp *http.Response) (*UpdateLineupMarkerRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateLineupMarkerResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest BareFieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61622,32 +61622,32 @@ func ParseGetMessageBoardResponse(rsp *http.Response) (*GetMessageBoardResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMessageBoardResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61672,32 +61672,32 @@ func ParseListMessagesResponse(rsp *http.Response) (*ListMessagesResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMessagesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61722,38 +61722,38 @@ func ParseCreateMessageResponse(rsp *http.Response) (*CreateMessageResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateMessageResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61778,32 +61778,32 @@ func ParseGetEverythingMessagesResponse(rsp *http.Response) (*GetEverythingMessa
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingMessagesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61828,32 +61828,32 @@ func ParseGetMessageResponse(rsp *http.Response) (*GetMessageResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMessageResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61878,38 +61878,38 @@ func ParseUpdateMessageResponse(rsp *http.Response) (*UpdateMessageResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateMessageResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61934,32 +61934,32 @@ func ParseListMyAssigningsByProjectResponse(rsp *http.Response) (*ListMyAssignin
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMyAssigningsByProjectResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -61984,32 +61984,32 @@ func ParseListMyCompletedAssigningsResponse(rsp *http.Response) (*ListMyComplete
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMyCompletedAssigningsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62034,32 +62034,32 @@ func ParseListMyOverdueAssigningsResponse(rsp *http.Response) (*ListMyOverdueAss
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMyOverdueAssigningsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62084,26 +62084,26 @@ func ParseGetMyAssignmentsResponse(rsp *http.Response) (*GetMyAssignmentsRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyAssignmentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62128,32 +62128,32 @@ func ParseListMyAssignmentsByProjectResponse(rsp *http.Response) (*ListMyAssignm
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMyAssignmentsByProjectResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62178,26 +62178,26 @@ func ParseGetMyCompletedAssignmentsResponse(rsp *http.Response) (*GetMyCompleted
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyCompletedAssignmentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62222,32 +62222,32 @@ func ParseListMyCompletedAssignmentsResponse(rsp *http.Response) (*ListMyComplet
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMyCompletedAssignmentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62272,32 +62272,32 @@ func ParseGetMyDueAssignmentsResponse(rsp *http.Response) (*GetMyDueAssignmentsR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyDueAssignmentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62325,25 +62325,25 @@ func ParseDeleteMyAvatarResponse(rsp *http.Response) (*DeleteMyAvatarResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62371,31 +62371,31 @@ func ParseUpdateMyAvatarResponse(rsp *http.Response) (*UpdateMyAvatarResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62420,32 +62420,32 @@ func ParseListMyBookmarksResponse(rsp *http.Response) (*ListMyBookmarksResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMyBookmarksResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62473,31 +62473,31 @@ func ParseBookmarkReadableResponse(rsp *http.Response) (*BookmarkReadableRespons
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62522,32 +62522,32 @@ func ParseListMyDraftsResponse(rsp *http.Response) (*ListMyDraftsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListMyDraftsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62572,38 +62572,38 @@ func ParseGetNavigationAssignmentsResponse(rsp *http.Response) (*GetNavigationAs
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetNavigationAssignmentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62628,38 +62628,38 @@ func ParseGetNavigationPingsResponse(rsp *http.Response) (*GetNavigationPingsRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetNavigationPingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62684,32 +62684,32 @@ func ParseGetMyNoteResponse(rsp *http.Response) (*GetMyNoteResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyNoteResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62734,38 +62734,38 @@ func ParseUpdateMyNoteResponse(rsp *http.Response) (*UpdateMyNoteResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateMyNoteResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62790,32 +62790,32 @@ func ParseDisableMyNotificationsResponse(rsp *http.Response) (*DisableMyNotifica
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest DisableMyNotificationsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62840,32 +62840,32 @@ func ParseGetMyNotificationSettingsResponse(rsp *http.Response) (*GetMyNotificat
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyNotificationSettingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62890,32 +62890,32 @@ func ParseEnableMyNotificationsResponse(rsp *http.Response) (*EnableMyNotificati
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest EnableMyNotificationsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62940,38 +62940,38 @@ func ParseUpdateMyNotificationSettingsResponse(rsp *http.Response) (*UpdateMyNot
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateMyNotificationSettingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -62996,32 +62996,32 @@ func ParseSnoozeMyNotificationsResponse(rsp *http.Response) (*SnoozeMyNotificati
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SnoozeMyNotificationsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63046,26 +63046,26 @@ func ParseGetMyPreferencesResponse(rsp *http.Response) (*GetMyPreferencesRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyPreferencesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63090,38 +63090,38 @@ func ParseUpdateMyPreferencesResponse(rsp *http.Response) (*UpdateMyPreferencesR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateMyPreferencesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63149,31 +63149,31 @@ func ParsePrioritizeAssignmentResponse(rsp *http.Response) (*PrioritizeAssignmen
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63201,31 +63201,31 @@ func ParseDeprioritizeAssignmentResponse(rsp *http.Response) (*DeprioritizeAssig
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63253,19 +63253,19 @@ func ParseReorderUpNextResponse(rsp *http.Response) (*ReorderUpNextResponse, err
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
@@ -63274,19 +63274,19 @@ func ParseReorderUpNextResponse(rsp *http.Response) (*ReorderUpNextResponse, err
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63311,32 +63311,32 @@ func ParseGetMyProfileResponse(rsp *http.Response) (*GetMyProfileResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyProfileResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63364,25 +63364,25 @@ func ParseUpdateMyProfileResponse(rsp *http.Response) (*UpdateMyProfileResponse,
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63407,32 +63407,32 @@ func ParseGetQuestionRemindersResponse(rsp *http.Response) (*GetQuestionReminder
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetQuestionRemindersResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63457,26 +63457,26 @@ func ParseGetMyNotificationsResponse(rsp *http.Response) (*GetMyNotificationsRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyNotificationsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63501,32 +63501,32 @@ func ParseGetBubbleUpsResponse(rsp *http.Response) (*GetBubbleUpsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetBubbleUpsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63551,32 +63551,32 @@ func ParseListRecentProjectsResponse(rsp *http.Response) (*ListRecentProjectsRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListRecentProjectsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63601,38 +63601,38 @@ func ParseGetMyUpcomingScheduleResponse(rsp *http.Response) (*GetMyUpcomingSched
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyUpcomingScheduleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63657,32 +63657,32 @@ func ParseGetMatchingPingGroupsResponse(rsp *http.Response) (*GetMatchingPingGro
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMatchingPingGroupsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63710,31 +63710,31 @@ func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63762,31 +63762,31 @@ func ParseMarkReadableReadResponse(rsp *http.Response) (*MarkReadableReadRespons
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63814,31 +63814,31 @@ func ParseMarkReadableUnreadResponse(rsp *http.Response) (*MarkReadableUnreadRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63863,32 +63863,32 @@ func ParseListPeopleResponse(rsp *http.Response) (*ListPeopleResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListPeopleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63913,32 +63913,32 @@ func ParseGetPersonResponse(rsp *http.Response) (*GetPersonResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetPersonResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -63966,25 +63966,25 @@ func ParseDisableOutOfOfficeResponse(rsp *http.Response) (*DisableOutOfOfficeRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64009,32 +64009,32 @@ func ParseGetOutOfOfficeResponse(rsp *http.Response) (*GetOutOfOfficeResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetOutOfOfficeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64059,38 +64059,38 @@ func ParseEnableOutOfOfficeResponse(rsp *http.Response) (*EnableOutOfOfficeRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest EnableOutOfOfficeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64115,32 +64115,32 @@ func ParseListProjectsResponse(rsp *http.Response) (*ListProjectsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListProjectsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64165,44 +64165,44 @@ func ParseCreateProjectResponse(rsp *http.Response) (*CreateProjectResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateProjectResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest ProjectLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -64227,32 +64227,32 @@ func ParseListProjectsDirectoryResponse(rsp *http.Response) (*ListProjectsDirect
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListProjectsDirectoryResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64277,32 +64277,32 @@ func ParseListRecordingsResponse(rsp *http.Response) (*ListRecordingsResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListRecordingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64330,25 +64330,25 @@ func ParseTrashProjectResponse(rsp *http.Response) (*TrashProjectResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64373,32 +64373,32 @@ func ParseGetProjectResponse(rsp *http.Response) (*GetProjectResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetProjectResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64423,38 +64423,38 @@ func ParseUpdateProjectResponse(rsp *http.Response) (*UpdateProjectResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateProjectResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64479,38 +64479,38 @@ func ParseDisableProjectClientsResponse(rsp *http.Response) (*DisableProjectClie
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest DisableProjectClientsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64535,38 +64535,38 @@ func ParseEnableProjectClientsResponse(rsp *http.Response) (*EnableProjectClient
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest EnableProjectClientsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64594,31 +64594,31 @@ func ParseToggleGaugeResponse(rsp *http.Response) (*ToggleGaugeResponse, error) 
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64643,38 +64643,38 @@ func ParseListGaugeNeedlesResponse(rsp *http.Response) (*ListGaugeNeedlesRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListGaugeNeedlesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64699,38 +64699,38 @@ func ParseCreateGaugeNeedleResponse(rsp *http.Response) (*CreateGaugeNeedleRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateGaugeNeedleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64758,31 +64758,31 @@ func ParseRemoveProjectLogoResponse(rsp *http.Response) (*RemoveProjectLogoRespo
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64810,37 +64810,37 @@ func ParseUpdateProjectLogoResponse(rsp *http.Response) (*UpdateProjectLogoRespo
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64865,32 +64865,32 @@ func ParseListProjectPeopleResponse(rsp *http.Response) (*ListProjectPeopleRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListProjectPeopleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64915,44 +64915,44 @@ func ParseUpdateProjectClientAccessResponse(rsp *http.Response) (*UpdateProjectC
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateProjectClientAccessResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ClientInvitationValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -64977,44 +64977,44 @@ func ParseUpdateProjectAccessResponse(rsp *http.Response) (*UpdateProjectAccessR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateProjectAccessResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65042,31 +65042,31 @@ func ParseRecordProjectVisitResponse(rsp *http.Response) (*RecordProjectVisitRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65094,31 +65094,31 @@ func ParseUnarchiveProjectResponse(rsp *http.Response) (*UnarchiveProjectRespons
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest ProjectLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -65146,25 +65146,25 @@ func ParseArchiveProjectResponse(rsp *http.Response) (*ArchiveProjectResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65189,38 +65189,38 @@ func ParseGetProjectTimelineResponse(rsp *http.Response) (*GetProjectTimelineRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetProjectTimelineResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65245,32 +65245,32 @@ func ParseGetProjectTimesheetResponse(rsp *http.Response) (*GetProjectTimesheetR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetProjectTimesheetResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65298,31 +65298,31 @@ func ParseRemoveProjectWallpaperResponse(rsp *http.Response) (*RemoveProjectWall
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65350,37 +65350,37 @@ func ParseUpdateProjectWallpaperResponse(rsp *http.Response) (*UpdateProjectWall
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65405,32 +65405,32 @@ func ParseGetAnswerResponse(rsp *http.Response) (*GetAnswerResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetAnswerResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65458,31 +65458,31 @@ func ParseUpdateAnswerResponse(rsp *http.Response) (*UpdateAnswerResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65507,32 +65507,32 @@ func ParseGetQuestionnaireResponse(rsp *http.Response) (*GetQuestionnaireRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetQuestionnaireResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65557,32 +65557,32 @@ func ParseListQuestionsResponse(rsp *http.Response) (*ListQuestionsResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListQuestionsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65607,38 +65607,38 @@ func ParseCreateQuestionResponse(rsp *http.Response) (*CreateQuestionResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateQuestionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65663,32 +65663,32 @@ func ParseGetQuestionResponse(rsp *http.Response) (*GetQuestionResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetQuestionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65713,38 +65713,38 @@ func ParseUpdateQuestionResponse(rsp *http.Response) (*UpdateQuestionResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateQuestionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65769,32 +65769,32 @@ func ParseListAnswersResponse(rsp *http.Response) (*ListAnswersResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListAnswersResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65819,38 +65819,38 @@ func ParseCreateAnswerResponse(rsp *http.Response) (*CreateAnswerResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateAnswerResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65875,38 +65875,38 @@ func ParseListQuestionAnswerersResponse(rsp *http.Response) (*ListQuestionAnswer
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListQuestionAnswerersResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65931,38 +65931,38 @@ func ParseGetAnswersByPersonResponse(rsp *http.Response) (*GetAnswersByPersonRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetAnswersByPersonResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -65987,38 +65987,38 @@ func ParseUpdateQuestionNotificationSettingsResponse(rsp *http.Response) (*Updat
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateQuestionNotificationSettingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66043,32 +66043,32 @@ func ParseResumeQuestionResponse(rsp *http.Response) (*ResumeQuestionResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ResumeQuestionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66093,38 +66093,38 @@ func ParsePauseQuestionResponse(rsp *http.Response) (*PauseQuestionResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest PauseQuestionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66152,25 +66152,25 @@ func ParseUnpinMessageResponse(rsp *http.Response) (*UnpinMessageResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66198,31 +66198,31 @@ func ParsePinMessageResponse(rsp *http.Response) (*PinMessageResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66247,38 +66247,38 @@ func ParseGetRecordingResponse(rsp *http.Response) (*GetRecordingResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetRecordingResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66306,31 +66306,31 @@ func ParseDeleteBookmarkResponse(rsp *http.Response) (*DeleteBookmarkResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66355,38 +66355,38 @@ func ParseGetBookmarkResponse(rsp *http.Response) (*GetBookmarkResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetBookmarkResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66411,38 +66411,38 @@ func ParseCreateBookmarkResponse(rsp *http.Response) (*CreateBookmarkResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateBookmarkResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66467,32 +66467,32 @@ func ParseListRecordingBoostsResponse(rsp *http.Response) (*ListRecordingBoostsR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListRecordingBoostsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66517,38 +66517,38 @@ func ParseCreateRecordingBoostResponse(rsp *http.Response) (*CreateRecordingBoos
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateRecordingBoostResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66576,31 +66576,31 @@ func ParseDeleteBubbleUpResponse(rsp *http.Response) (*DeleteBubbleUpResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66625,38 +66625,38 @@ func ParseGetBubbleUpResponse(rsp *http.Response) (*GetBubbleUpResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetBubbleUpResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66684,31 +66684,31 @@ func ParseCreateBubbleUpResponse(rsp *http.Response) (*CreateBubbleUpResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66733,38 +66733,38 @@ func ParseSetClientVisibilityResponse(rsp *http.Response) (*SetClientVisibilityR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SetClientVisibilityResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66789,32 +66789,32 @@ func ParseListCommentsResponse(rsp *http.Response) (*ListCommentsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListCommentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66839,38 +66839,38 @@ func ParseCreateCommentResponse(rsp *http.Response) (*CreateCommentResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateCommentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66895,20 +66895,20 @@ func ParseCopyRecordingResponse(rsp *http.Response) (*CopyRecordingResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CopyRecordingResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
@@ -66917,25 +66917,25 @@ func ParseCopyRecordingResponse(rsp *http.Response) (*CopyRecordingResponse, err
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -66960,32 +66960,32 @@ func ParseListEventsResponse(rsp *http.Response) (*ListEventsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListEventsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67010,32 +67010,32 @@ func ParseListEventBoostsResponse(rsp *http.Response) (*ListEventBoostsResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListEventBoostsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67060,38 +67060,38 @@ func ParseCreateEventBoostResponse(rsp *http.Response) (*CreateEventBoostRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateEventBoostResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67119,13 +67119,13 @@ func ParseMoveRecordingToVaultResponse(rsp *http.Response) (*MoveRecordingToVaul
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
@@ -67137,19 +67137,19 @@ func ParseMoveRecordingToVaultResponse(rsp *http.Response) (*MoveRecordingToVaul
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67174,20 +67174,20 @@ func ParseMoveRecordingResponse(rsp *http.Response) (*MoveRecordingResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest MoveRecordingResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
@@ -67196,25 +67196,25 @@ func ParseMoveRecordingResponse(rsp *http.Response) (*MoveRecordingResponse, err
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67242,31 +67242,31 @@ func ParseUnspotlightRecordingResponse(rsp *http.Response) (*UnspotlightRecordin
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67291,44 +67291,44 @@ func ParseSpotlightRecordingResponse(rsp *http.Response) (*SpotlightRecordingRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest SpotlightRecordingResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67356,31 +67356,31 @@ func ParseUnarchiveRecordingResponse(rsp *http.Response) (*UnarchiveRecordingRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67408,31 +67408,31 @@ func ParseArchiveRecordingResponse(rsp *http.Response) (*ArchiveRecordingRespons
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67460,31 +67460,31 @@ func ParseTrashRecordingResponse(rsp *http.Response) (*TrashRecordingResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67512,25 +67512,25 @@ func ParseUnsubscribeResponse(rsp *http.Response) (*UnsubscribeResponse, error) 
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67555,32 +67555,32 @@ func ParseGetSubscriptionResponse(rsp *http.Response) (*GetSubscriptionResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetSubscriptionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67605,38 +67605,38 @@ func ParseSubscribeResponse(rsp *http.Response) (*SubscribeResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SubscribeResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67661,38 +67661,38 @@ func ParseUpdateSubscriptionResponse(rsp *http.Response) (*UpdateSubscriptionRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateSubscriptionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67717,38 +67717,38 @@ func ParseListSubtasksResponse(rsp *http.Response) (*ListSubtasksResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListSubtasksResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67773,44 +67773,44 @@ func ParseCreateSubtaskResponse(rsp *http.Response) (*CreateSubtaskResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateSubtaskResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67835,32 +67835,32 @@ func ParseGetRecordingTimesheetResponse(rsp *http.Response) (*GetRecordingTimesh
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetRecordingTimesheetResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67885,38 +67885,38 @@ func ParseCreateTimesheetEntryResponse(rsp *http.Response) (*CreateTimesheetEntr
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTimesheetEntryResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67944,25 +67944,25 @@ func ParseDisableToolResponse(rsp *http.Response) (*DisableToolResponse, error) 
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -67990,31 +67990,31 @@ func ParseEnableToolResponse(rsp *http.Response) (*EnableToolResponse, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68042,31 +68042,31 @@ func ParseRepositionToolResponse(rsp *http.Response) (*RepositionToolResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68091,32 +68091,32 @@ func ParseListGaugesResponse(rsp *http.Response) (*ListGaugesResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListGaugesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68141,32 +68141,32 @@ func ParseGetProgressReportResponse(rsp *http.Response) (*GetProgressReportRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetProgressReportResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68191,38 +68191,38 @@ func ParseGetUpcomingScheduleResponse(rsp *http.Response) (*GetUpcomingScheduleR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetUpcomingScheduleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68247,38 +68247,38 @@ func ParseGetTimesheetReportResponse(rsp *http.Response) (*GetTimesheetReportRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTimesheetReportResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68303,32 +68303,32 @@ func ParseListAssignablePeopleResponse(rsp *http.Response) (*ListAssignablePeopl
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListAssignablePeopleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68353,38 +68353,38 @@ func ParseGetAssignedTodosResponse(rsp *http.Response) (*GetAssignedTodosRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetAssignedTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68409,32 +68409,32 @@ func ParseGetOverdueTodosResponse(rsp *http.Response) (*GetOverdueTodosResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetOverdueTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68459,38 +68459,38 @@ func ParseGetPersonProgressResponse(rsp *http.Response) (*GetPersonProgressRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetPersonProgressResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68515,32 +68515,32 @@ func ParseGetScheduleEntryResponse(rsp *http.Response) (*GetScheduleEntryRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetScheduleEntryResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68565,38 +68565,38 @@ func ParseReplaceScheduleEntryResponse(rsp *http.Response) (*ReplaceScheduleEntr
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ReplaceScheduleEntryResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68621,32 +68621,32 @@ func ParseGetScheduleEntryOccurrenceResponse(rsp *http.Response) (*GetScheduleEn
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetScheduleEntryOccurrenceResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68671,32 +68671,32 @@ func ParseGetScheduleResponse(rsp *http.Response) (*GetScheduleResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetScheduleResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68721,38 +68721,38 @@ func ParseUpdateScheduleSettingsResponse(rsp *http.Response) (*UpdateScheduleSet
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateScheduleSettingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68777,32 +68777,32 @@ func ParseListScheduleEntriesResponse(rsp *http.Response) (*ListScheduleEntriesR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListScheduleEntriesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68827,38 +68827,38 @@ func ParseCreateScheduleEntryResponse(rsp *http.Response) (*CreateScheduleEntryR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateScheduleEntryResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68883,32 +68883,32 @@ func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SearchResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68933,32 +68933,32 @@ func ParseGetSearchMetadataResponse(rsp *http.Response) (*GetSearchMetadataRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetSearchMetadataResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -68983,32 +68983,32 @@ func ParseListFoldersResponse(rsp *http.Response) (*ListFoldersResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListFoldersResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69033,44 +69033,44 @@ func ParseCreateFolderResponse(rsp *http.Response) (*CreateFolderResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateFolderResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69098,25 +69098,25 @@ func ParseDeleteFolderResponse(rsp *http.Response) (*DeleteFolderResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69141,38 +69141,38 @@ func ParseGetFolderResponse(rsp *http.Response) (*GetFolderResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetFolderResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69197,38 +69197,38 @@ func ParseUpdateFolderResponse(rsp *http.Response) (*UpdateFolderResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateFolderResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest FieldValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69256,25 +69256,25 @@ func ParseDeleteSubtaskResponse(rsp *http.Response) (*DeleteSubtaskResponse, err
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69299,32 +69299,32 @@ func ParseGetSubtaskResponse(rsp *http.Response) (*GetSubtaskResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetSubtaskResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69349,38 +69349,38 @@ func ParseUpdateSubtaskResponse(rsp *http.Response) (*UpdateSubtaskResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateSubtaskResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69408,25 +69408,25 @@ func ParseUncompleteSubtaskResponse(rsp *http.Response) (*UncompleteSubtaskRespo
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69454,31 +69454,31 @@ func ParseCompleteSubtaskResponse(rsp *http.Response) (*CompleteSubtaskResponse,
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69506,31 +69506,31 @@ func ParseRepositionSubtaskResponse(rsp *http.Response) (*RepositionSubtaskRespo
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69555,32 +69555,32 @@ func ParseGetTemplateLibraryCardTablesResponse(rsp *http.Response) (*GetTemplate
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTemplateLibraryCardTablesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69605,38 +69605,38 @@ func ParseCreateTemplateLibraryCardTableResponse(rsp *http.Response) (*CreateTem
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTemplateLibraryCardTableResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69661,44 +69661,44 @@ func ParseCreateTemplateLibraryCopyResponse(rsp *http.Response) (*CreateTemplate
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTemplateLibraryCopyResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest PeopleConfirmationRequiredErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69723,38 +69723,38 @@ func ParseGetTemplateLibraryCopyResponse(rsp *http.Response) (*GetTemplateLibrar
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTemplateLibraryCopyResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69779,32 +69779,32 @@ func ParseGetTemplateLibraryTodolistsResponse(rsp *http.Response) (*GetTemplateL
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTemplateLibraryTodolistsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69829,38 +69829,38 @@ func ParseCreateTemplateLibraryTodolistResponse(rsp *http.Response) (*CreateTemp
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTemplateLibraryTodolistResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69885,32 +69885,32 @@ func ParseListTemplatesResponse(rsp *http.Response) (*ListTemplatesResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListTemplatesResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69935,38 +69935,38 @@ func ParseCreateTemplateResponse(rsp *http.Response) (*CreateTemplateResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTemplateResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -69994,25 +69994,25 @@ func ParseDeleteTemplateResponse(rsp *http.Response) (*DeleteTemplateResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70037,32 +70037,32 @@ func ParseGetTemplateResponse(rsp *http.Response) (*GetTemplateResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTemplateResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70087,38 +70087,38 @@ func ParseUpdateTemplateResponse(rsp *http.Response) (*UpdateTemplateResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateTemplateResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70143,38 +70143,38 @@ func ParseCreateProjectFromTemplateResponse(rsp *http.Response) (*CreateProjectF
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateProjectFromTemplateResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70199,32 +70199,32 @@ func ParseGetProjectConstructionResponse(rsp *http.Response) (*GetProjectConstru
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetProjectConstructionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70252,31 +70252,31 @@ func ParseDestroyTimesheetEntryResponse(rsp *http.Response) (*DestroyTimesheetEn
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70301,32 +70301,32 @@ func ParseGetTimesheetEntryResponse(rsp *http.Response) (*GetTimesheetEntryRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTimesheetEntryResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70351,38 +70351,38 @@ func ParseUpdateTimesheetEntryResponse(rsp *http.Response) (*UpdateTimesheetEntr
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateTimesheetEntryResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70410,31 +70410,31 @@ func ParseRepositionTodolistGroupResponse(rsp *http.Response) (*RepositionTodoli
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70459,32 +70459,32 @@ func ParseGetTodolistOrGroupResponse(rsp *http.Response) (*GetTodolistOrGroupRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTodolistOrGroupResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70509,38 +70509,38 @@ func ParseUpdateTodolistOrGroupResponse(rsp *http.Response) (*UpdateTodolistOrGr
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateTodolistOrGroupResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70565,32 +70565,32 @@ func ParseListTodolistGroupsResponse(rsp *http.Response) (*ListTodolistGroupsRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListTodolistGroupsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70615,38 +70615,38 @@ func ParseCreateTodolistGroupResponse(rsp *http.Response) (*CreateTodolistGroupR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTodolistGroupResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70674,31 +70674,31 @@ func ParseUngroupTodolistGroupResponse(rsp *http.Response) (*UngroupTodolistGrou
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70723,32 +70723,32 @@ func ParseListTodosResponse(rsp *http.Response) (*ListTodosResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70773,38 +70773,38 @@ func ParseCreateTodoResponse(rsp *http.Response) (*CreateTodoResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTodoResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70829,32 +70829,32 @@ func ParseGetEverythingCompletedTodosResponse(rsp *http.Response) (*GetEverythin
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingCompletedTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70879,32 +70879,32 @@ func ParseGetEverythingNoDueDateTodosResponse(rsp *http.Response) (*GetEverythin
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingNoDueDateTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70929,32 +70929,32 @@ func ParseGetEverythingOpenTodosResponse(rsp *http.Response) (*GetEverythingOpen
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingOpenTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -70979,32 +70979,32 @@ func ParseGetEverythingOverdueTodosResponse(rsp *http.Response) (*GetEverythingO
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingOverdueTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71029,32 +71029,32 @@ func ParseGetEverythingUnassignedTodosResponse(rsp *http.Response) (*GetEverythi
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetEverythingUnassignedTodosResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71079,32 +71079,32 @@ func ParseGetTodoResponse(rsp *http.Response) (*GetTodoResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTodoResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71129,38 +71129,38 @@ func ParseReplaceTodoResponse(rsp *http.Response) (*ReplaceTodoResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ReplaceTodoResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71188,25 +71188,25 @@ func ParseUncompleteTodoResponse(rsp *http.Response) (*UncompleteTodoResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71234,31 +71234,31 @@ func ParseCompleteTodoResponse(rsp *http.Response) (*CompleteTodoResponse, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71286,31 +71286,31 @@ func ParseRepositionTodoResponse(rsp *http.Response) (*RepositionTodoResponse, e
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71338,31 +71338,31 @@ func ParseRepositionTodolistResponse(rsp *http.Response) (*RepositionTodolistRes
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71387,32 +71387,32 @@ func ParseGetTodosetResponse(rsp *http.Response) (*GetTodosetResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTodosetResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71437,32 +71437,32 @@ func ParseGetHillChartResponse(rsp *http.Response) (*GetHillChartResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetHillChartResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71487,38 +71487,38 @@ func ParseUpdateHillChartSettingsResponse(rsp *http.Response) (*UpdateHillChartS
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateHillChartSettingsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71543,38 +71543,38 @@ func ParseListHillChartVersionsResponse(rsp *http.Response) (*ListHillChartVersi
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListHillChartVersionsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71599,44 +71599,44 @@ func ParseCreateHillChartVersionResponse(rsp *http.Response) (*CreateHillChartVe
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateHillChartVersionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71661,32 +71661,32 @@ func ParseGetHillChartVersionResponse(rsp *http.Response) (*GetHillChartVersionR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetHillChartVersionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71711,32 +71711,32 @@ func ParseListTodolistsResponse(rsp *http.Response) (*ListTodolistsResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListTodolistsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71761,38 +71761,38 @@ func ParseCreateTodolistResponse(rsp *http.Response) (*CreateTodolistResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateTodolistResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71817,32 +71817,32 @@ func ParseGetUploadResponse(rsp *http.Response) (*GetUploadResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetUploadResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71867,38 +71867,38 @@ func ParseUpdateUploadResponse(rsp *http.Response) (*UpdateUploadResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateUploadResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71923,32 +71923,32 @@ func ParseListUploadVersionsResponse(rsp *http.Response) (*ListUploadVersionsRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListUploadVersionsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -71973,50 +71973,50 @@ func ParseCreateUploadVersionResponse(rsp *http.Response) (*CreateUploadVersionR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateUploadVersionResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest StorageLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -72041,32 +72041,32 @@ func ParseGetVaultResponse(rsp *http.Response) (*GetVaultResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetVaultResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72091,38 +72091,38 @@ func ParseUpdateVaultResponse(rsp *http.Response) (*UpdateVaultResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateVaultResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72147,32 +72147,32 @@ func ParseListDocumentsResponse(rsp *http.Response) (*ListDocumentsResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListDocumentsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72197,38 +72197,38 @@ func ParseCreateDocumentResponse(rsp *http.Response) (*CreateDocumentResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateDocumentResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72253,32 +72253,32 @@ func ParseListUploadsResponse(rsp *http.Response) (*ListUploadsResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListUploadsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72303,50 +72303,50 @@ func ParseCreateUploadResponse(rsp *http.Response) (*CreateUploadResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateUploadResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest StorageLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 
@@ -72371,32 +72371,32 @@ func ParseListVaultsResponse(rsp *http.Response) (*ListVaultsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListVaultsResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72421,38 +72421,38 @@ func ParseCreateVaultResponse(rsp *http.Response) (*CreateVaultResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest CreateVaultResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest RateLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72480,25 +72480,25 @@ func ParseDeleteWebhookResponse(rsp *http.Response) (*DeleteWebhookResponse, err
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72523,32 +72523,32 @@ func ParseGetWebhookResponse(rsp *http.Response) (*GetWebhookResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetWebhookResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
@@ -72573,44 +72573,44 @@ func ParseUpdateWebhookResponse(rsp *http.Response) (*UpdateWebhookResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UpdateWebhookResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BareFieldBadRequestErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON401 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ForbiddenErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON500 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
 		var dest WebhookLimitErrorResponseContent
-		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
 		}
 

@@ -3,11 +3,12 @@
 #
 # Makes the generated ParseXxxResponse functions tolerant of malformed
 # error-status (4xx/5xx) JSON bodies. oapi-codegen's genResponseUnmarshal emits
-# a strict unmarshal for every declared response:
+# a strict unmarshal (through runtime.JSONUnmarshal, the codec runtime v1.9+
+# makes swappable; encoding/json by default) for every declared response:
 #
 #   case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 #       var dest FieldValidationErrorResponseContent
-#       if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+#       if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 #           return nil, err
 #       }
 #       response.JSON422 = &dest
@@ -22,7 +23,7 @@
 #
 #   case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 #       var dest FieldValidationErrorResponseContent
-#       if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+#       if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 #           response.JSON422 = &dest
 #       }
 #
@@ -73,8 +74,8 @@ BEGIN { state = 0; count = 0 }
         next
     }
     if (state == 2) {
-        if ($0 != "\t\tif err := json.Unmarshal(bodyBytes, &dest); err != nil {") fail("expected strict unmarshal if-line")
-        print "\t\tif err := json.Unmarshal(bodyBytes, &dest); err == nil {"
+        if ($0 != "\t\tif err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {") fail("expected strict unmarshal if-line")
+        print "\t\tif err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {"
         state = 3
         next
     }
