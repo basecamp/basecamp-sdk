@@ -327,6 +327,12 @@ internal class BasecampHttpClient(
                 duration = duration.millisToDuration(),
                 error = e,
             ))
+            // Raised before this attempt was sent (a configure refusal): past
+            // attempt 1, an earlier attempt went out with the call's key, and
+            // the error carries it (SPEC §13). On attempt 1 nothing went out.
+            if (keyed != null && attempt > 1 && e.idempotencyKey == null) {
+                e.idempotencyKey = keyed.mintedKey ?: keyed.callerKey
+            }
             throw e
         } catch (e: Exception) {
             // SPEC §9: projected once, before the request-end hook, so hooks

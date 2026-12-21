@@ -720,6 +720,7 @@ class IdempotencyKeyTest {
                 }
                 assertKeyRefusal(e, "$how/$honouredFirst")
                 assertEquals(0, posts.size, "$how/$honouredFirst: nothing reached the transport")
+                assertNull(e.idempotencyKey, "$how/$honouredFirst: no keyed request went out, so no key")
                 client.close()
             }
         }
@@ -753,6 +754,7 @@ class IdempotencyKeyTest {
         assertKeyRefusal(e, "the keyless resend")
         assertEquals(1, posts.size, "only the keyed first attempt went out")
         assertTrue(v7Key.matches(keyOf(posts[0])!!))
+        assertEquals(keyOf(posts[0]), e.idempotencyKey, "the refusal carries the key the first attempt sent")
         client.close()
     }
 
@@ -784,6 +786,7 @@ class IdempotencyKeyTest {
                 assertKeyRefusal(e, "$how/$failure")
                 assertEquals(1, posts.size, "$how/$failure: the retry never reached the transport")
                 assertTrue(v7Key.matches(keyOf(posts[0])!!), "$how/$failure: attempt 1 carried the SDK's key")
+                assertEquals(keyOf(posts[0]), e.idempotencyKey, "$how/$failure: the refusal carries the key attempt 1 sent")
                 client.close()
             }
         }
