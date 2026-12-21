@@ -3615,7 +3615,9 @@ it runs between a lost answer and the next attempt's `configure`, since it is wh
 attempt eligible, and it carries no key and creates nothing, so nothing follows the refusal. So every attempt the SDK sends carries
 the key it set, and the retry, probe and resend rules above never have to ask which key an
 attempt actually sent. A caller who wants their own key passes it as a caller header (above),
-which every attempt then carries. Likewise a read is cache-only (§13 "Cache Policy and Reactive Reads") by the request as
+which every attempt then carries. Where an SDK's errors carry the key (below), the `usage`
+error carries it only if a request carrying that key already went out in this call: none on
+attempt 1, and on a later attempt or the keyless resend the key the earlier attempt sent. Likewise a read is cache-only (§13 "Cache Policy and Reactive Reads") by the request as
 `configure` left it: a hook that adds `Cache-Control: only-if-cached` makes the answer capture
 no token, change no support and confirm no `require`. A client on an app executor
 refuses `configure`, so this arises only on the SDK's own stack.
