@@ -78,7 +78,7 @@ internal open class RetryingExecutor(
 
     override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
         val policy = policyOf(request)
-        val cacheOnly = isCacheOnly(request.requestOptions, request.headers)
+        val cacheOnly = isCacheOnly(request.method, request.requestOptions, request.headers)
         val maxAttempts = if (request.idempotent && !cacheOnly) policy.maxAttempts.coerceAtLeast(1) else 1
 
         // Each attempt is one send: a wrapped DefaultExecutor must not run its

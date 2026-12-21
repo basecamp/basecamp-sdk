@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.util.AttributeKey
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -113,14 +114,17 @@ internal fun carriesOnlyIfCached(headers: Headers): Boolean =
 
 /**
  * Whether a request is cache-only (SPEC.md §13 "Cache Policy and Reactive
- * Reads"), judged as it was sent: its options' [CachePolicy.CacheOnly], or
- * `Cache-Control: only-if-cached` on its [sent] headers, whatever put it
- * there (the policy, the caller's header, a `configure` hook). Its answer
- * came from a store: it captures no token, says nothing about key support and
- * never confirms `require`. The one judgment every one of those reads.
+ * Reads"), judged as it was sent: a GET or HEAD under its options'
+ * [CachePolicy.CacheOnly], or carrying `Cache-Control: only-if-cached` on its
+ * [sent] headers, whatever put it there (the policy, the caller's header, a
+ * `configure` hook). Its answer came from a store: it captures no token, says
+ * nothing about key support and never confirms `require`. A write is never
+ * cache-only, whatever its headers say: it reached the origin, so its answer's
+ * token and key support count. The one judgment every one of those reads.
  */
-internal fun isCacheOnly(requestOptions: RequestOptions?, sent: Headers): Boolean =
-    requestOptions?.get(CachePolicy.Key) == CachePolicy.CacheOnly || carriesOnlyIfCached(sent)
+internal fun isCacheOnly(method: HttpMethod, requestOptions: RequestOptions?, sent: Headers): Boolean =
+    (method == HttpMethod.Get || method == HttpMethod.Head) &&
+        (requestOptions?.get(CachePolicy.Key) == CachePolicy.CacheOnly || carriesOnlyIfCached(sent))
 
 /**
  * Records, for one [BasecampClient.observe] or [BasecampClient.observePages]

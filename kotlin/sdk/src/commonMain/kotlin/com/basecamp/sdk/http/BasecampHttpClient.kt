@@ -262,7 +262,7 @@ internal class BasecampHttpClient(
                 { response ->
                     observeResponse(
                         response.request.url.toString(), response.status.value, response.headers,
-                        cacheOnly = isCacheOnly(response.request.attributes.getOrNull(RequestOptions.Key), response.request.headers),
+                        cacheOnly = isCacheOnly(response.request.method, response.request.attributes.getOrNull(RequestOptions.Key), response.request.headers),
                         supportOnly = probing,
                     )
                 }
@@ -754,7 +754,7 @@ internal class BasecampHttpClient(
         // above, so a write's 2xx withdraws support whatever the executor set.
         observeResponse(
             response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.status, response.headers,
-            cacheOnly = isCacheOnly(request.requestOptions, request.headers),
+            cacheOnly = isCacheOnly(request.method, request.requestOptions, request.headers),
             revalidated = revalidated,
         )
         recorder?.record(revalidated)
@@ -1265,7 +1265,7 @@ internal class BasecampHttpClient(
             // URL), is unknown whatever it says (SPEC §13). Cache-only as the
             // request was sent, after configure: a store's answer to it
             // confirms nothing, whatever asked for it.
-            val freshness = if (isCacheOnly(requestOptions, response.request.headers) ||
+            val freshness = if (isCacheOnly(method, requestOptions, response.request.headers) ||
                 !isSameOrigin(response.request.url.toString(), config.baseUrl)
             ) {
                 null

@@ -377,6 +377,78 @@ class FreshAfterTest {
         }
     }
 
+    // Only a GET or HEAD can be cache-only (SPEC §13): a write carrying a
+    // caller's only-if-cached still reached the origin, so its answer's token
+    // is captured and its 2xx says what it says about key support. The
+    // header still goes out as the caller set it.
+    private val writeTodoJson = """{
+        "id": 7, "content": "T", "completed": false,
+        "status": "active", "title": "T", "type": "Todo",
+        "visible_to_clients": false, "inherits_status": true,
+        "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
+        "url": "https://3.basecampapi.com/12345/buckets/1/todos/7.json",
+        "app_url": "https://3.basecamp.com/12345/buckets/1/todos/7",
+        "creator": {"id": 1, "name": "Test", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z"},
+        "bucket": {"id": 1, "name": "Project", "type": "Project"},
+        "parent": {"id": 2, "title": "Todolist", "type": "Todolist", "url": "https://3.basecampapi.com/12345/buckets/1/todolists/2.json", "app_url": "https://3.basecamp.com/12345/buckets/1/todolists/2"},
+        "description_attachments": []
+    }"""
+
+    /** Sends a PUT, then two POSTs (the first answered honoured, the second not), each with a caller's only-if-cached. */
+    private suspend fun writesWithOnlyIfCached(client: BasecampClient, sentCacheControl: () -> List<String?>) {
+        val account = client.forAccount("12345")
+        val options = RequestOptions.Default.withHeader("Cache-Control", "only-if-cached")
+        account.projects.update(1, UpdateProjectBody(name = "P"), options)
+        assertEquals(listOf("v1.put"), client.freshAfter.tokens(), "a PUT's token is captured whatever its Cache-Control")
+        account.todos.create(2, CreateTodoBody(content = "T"), options)
+        assertEquals(listOf("v1.put", "v1.post1"), client.freshAfter.tokens(), "so is a POST's")
+        assertTrue(account.httpClient.idempotency.honoured, "an honoured header on a write's answer counts")
+        account.todos.create(2, CreateTodoBody(content = "T"), options)
+        assertEquals(IdempotencySupport.State.NotHonoured, account.httpClient.idempotency.current, "and a write's 2xx without it withdraws support")
+        assertEquals(listOf("only-if-cached", "only-if-cached", "only-if-cached"), sentCacheControl(), "the caller's header goes out unchanged")
+    }
+
+    private fun writeAnswer(method: HttpMethod, posts: Int): Pair<String, List<Pair<String, String>>> = when {
+        method == HttpMethod.Put -> projectJson() to listOf("Fresh-After" to "v1.put")
+        posts == 1 -> writeTodoJson to listOf("Fresh-After" to "v1.post1", "Idempotency-Key-Honored" to "?1")
+        else -> writeTodoJson to emptyList()
+    }
+
+    @Test
+    fun aWriteCarryingACallersOnlyIfCachedStillCapturesItsTokenAndKeySupport() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var posts = 0
+        val client = client { request ->
+            sent += request
+            if (request.method == HttpMethod.Post) posts++
+            val (body, extra) = writeAnswer(request.method, posts)
+            respond(body, if (request.method == HttpMethod.Post) HttpStatusCode.Created else HttpStatusCode.OK, headers(*extra.toTypedArray()))
+        }
+        writesWithOnlyIfCached(client) { sent.map { it.headers[HttpHeaders.CacheControl] } }
+        client.close()
+    }
+
+    @Test
+    fun underAnAppExecutorAWriteCarryingACallersOnlyIfCachedStillCapturesItsTokenAndKeySupport() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        var posts = 0
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                if (request.method == HttpMethod.Post) posts++
+                val (body, extra) = writeAnswer(request.method, posts)
+                ExecutorResponse(
+                    if (request.method == HttpMethod.Post) 201 else 200,
+                    headers(*extra.toTypedArray()),
+                    body.encodeToByteArray(),
+                )
+            }
+        }
+        writesWithOnlyIfCached(client) { seen.map { it.headers[HttpHeaders.CacheControl] } }
+        client.close()
+    }
+
     @Test
     fun aReadWhoseOnlyIfCachedComesFromConfigureIsCacheOnly() = runTest {
         // Cache-only as the request was sent (SPEC §13): the stub stands in for
