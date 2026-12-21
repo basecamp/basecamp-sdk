@@ -13,7 +13,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::error::{Error, ErrorCode};
-use crate::generated::types::Filing;
+use crate::generated::types::{Filing, FilingStatus};
 
 /// The kind of container a move or copy files a recording into. Every kind but
 /// [`FilingContainer::Todolist`] is a tool on a project's dock, and [`FilingContainer::dock_name`]
@@ -202,9 +202,9 @@ where
             .unwrap_or(DEFAULT_WAIT);
     let mut delay = FIRST_POLL;
     loop {
-        match filing.status.as_str() {
-            "completed" if filing.destination_recording.is_some() => return Ok(filing),
-            "failed" => return Err(FilingError::Failed(filing).into_error()),
+        match filing.status {
+            FilingStatus::Completed if filing.destination_recording.is_some() => return Ok(filing),
+            FilingStatus::Failed => return Err(FilingError::Failed(filing).into_error()),
             _ => {}
         }
 

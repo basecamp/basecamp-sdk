@@ -8112,7 +8112,9 @@ They are composites in §18's sense, held to its rules: every request is a
 generated operation under its own hook identity (1, 3), composition only (2),
 fixture coverage (4) in `conformance/tests/recordings_filing_wait.json`,
 executed by every runner, and placement in each SDK's hand-written layer (5);
-rule 6 does not arise. The waits are wall-clock bounded and cannot be
+rule 6 does not arise. The caller's request options reach the start and every
+poll (7), unchanged: a poll follows the write rather than preceding one, so the
+revalidating-read override does not apply. The waits are wall-clock bounded and cannot be
 expressed as a static fixture, so the wait-ends case is pinned in each SDK's
 native tests rather than the fixture. In Go the context bounds a GetFiling in
 flight as well; elsewhere the bound is checked between polls, and a poll
@@ -8132,7 +8134,7 @@ it as `filing_unsettled`.
 | Ruby | `recordings.move_and_wait` / `copy_and_wait` (prepended in `recordings_extensions.rb`, loop in `Basecamp::FilingWait`), `timeout:` in seconds; raises a `Basecamp::FilingError` subclass, outside `Basecamp::Error`, with the cause as `cause`; `Basecamp::FilingWait.container_for` |
 | Python | `recordings.move_and_wait` / `copy_and_wait`, sync and async (`python/src/basecamp/services/filing_wait.py`), `timeout=` in seconds; raises a `FilingError` subclass, outside `BasecampError`, with the cause as `__cause__`; `filing_container_for` |
 | Kotlin | `recordings.moveAndWait` / `copyAndWait` (`services/FilingWait.kt`), `timeout: Duration?`; throws `BasecampException.FilingFailure`, whose `reason` is the vocabulary — a subclass because the hierarchy is sealed, as `RecordingSummaryFailure` is; `FilingContainer.of` |
-| Swift | `recordings.moveAndWait` / `copyAndWait` (`swift/Sources/Basecamp/FilingWait.swift`), `timeout: TimeInterval?`; throws `FilingError` (`refused`, `mayHaveStarted`, `failed`, `unsettled`), not a `BasecampError`; `FilingContainer.of` |
+| Swift | `recordings.moveAndWait` / `copyAndWait` (`swift/Sources/Basecamp/FilingWait.swift`, in the `BasecampRecordings` target), `timeout: TimeInterval?`; throws `FilingError` (`refused`, `mayHaveStarted`, `failed`, `unsettled`), not a `BasecampError`; `FilingContainer.of` |
 | Rust | `RecordingsService::move_and_wait` / `copy_and_wait` (`services/filing_wait.rs`), `FilingWaitOptions`; an `Error` carrying a `FilingError`, matched with `FilingError::of`, whose only exposed source is a refusal; `FilingContainer::of` |
 
 ### Retry Strategy (§7)

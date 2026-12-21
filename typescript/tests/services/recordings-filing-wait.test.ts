@@ -29,7 +29,7 @@ describe("RecordingsService.copyAndWait", () => {
         starts++;
         return HttpResponse.json(filing("pending"), { status: 201 });
       }),
-      http.get(`${BASE_URL}/filings/4`, () => HttpResponse.json(filing("processing"))),
+      http.get(`${BASE_URL}/filings/4.json`, () => HttpResponse.json(filing("processing"))),
     );
 
     const err = await recordings()
@@ -46,7 +46,7 @@ describe("RecordingsService.copyAndWait", () => {
       http.post(`${BASE_URL}/recordings/3001/copies.json`, () =>
         HttpResponse.json(filing("pending"), { status: 201 }),
       ),
-      http.get(`${BASE_URL}/filings/4`, () =>
+      http.get(`${BASE_URL}/filings/4.json`, () =>
         HttpResponse.json({ status: 404, error: "Not Found" }, { status: 404 }),
       ),
     );
@@ -59,13 +59,42 @@ describe("RecordingsService.copyAndWait", () => {
   });
 });
 
+describe("RecordingsService.moveAndWait request options", () => {
+  it("reach the move and every poll", async () => {
+    const seen: (string | null)[] = [];
+    let polls = 0;
+    server.use(
+      http.post(`${BASE_URL}/recordings/3001/moves.json`, ({ request }) => {
+        seen.push(request.headers.get("X-Trace"));
+        return HttpResponse.json(filing("pending"), { status: 201 });
+      }),
+      http.get(`${BASE_URL}/filings/4.json`, ({ request }) => {
+        seen.push(request.headers.get("X-Trace"));
+        polls++;
+        return HttpResponse.json(
+          polls < 2
+            ? filing("processing")
+            : { ...filing("completed"), destination_recording: { id: 900, type: "Message" } },
+        );
+      }),
+    );
+
+    const done = await createBasecampClient({ accountId: "12345", accessToken: "test-token" })
+      .recordings.moveAndWait(3001, { filingDestinationId: 789 }, undefined, {
+        headers: { "X-Trace": "t1" },
+      });
+    expect(done.status).toBe("completed");
+    expect(seen).toEqual(["t1", "t1", "t1"]);
+  });
+});
+
 describe("RecordingsService.copyAndWait with a malformed poll", () => {
   it("keeps the filing it last read", async () => {
     server.use(
       http.post(`${BASE_URL}/recordings/3001/copies.json`, () =>
         HttpResponse.json(filing("pending"), { status: 201 }),
       ),
-      http.get(`${BASE_URL}/filings/4`, () => HttpResponse.json([])),
+      http.get(`${BASE_URL}/filings/4.json`, () => HttpResponse.json([])),
     );
 
     const err = await createBasecampClient({ accountId: "12345", accessToken: "test-token" })

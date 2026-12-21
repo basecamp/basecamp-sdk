@@ -12,6 +12,7 @@ from basecamp import (
     FilingMayHaveStartedError,
     FilingRefusedError,
     FilingUnsettledError,
+    RequestOptions,
     filing_container_for,
     filing_container_takes_folders,
 )
@@ -39,7 +40,7 @@ class TestCopyAndWait:
         start = respx.post(f"{BASE}/recordings/456/copies.json").mock(
             return_value=httpx.Response(201, json=filing("pending"))
         )
-        respx.get(f"{BASE}/filings/4").mock(
+        respx.get(f"{BASE}/filings/4.json").mock(
             side_effect=[
                 httpx.Response(200, json=filing("processing")),
                 httpx.Response(200, json=filing("completed", True)),
@@ -54,7 +55,7 @@ class TestCopyAndWait:
     @respx.mock
     def test_failed(self):
         respx.post(f"{BASE}/recordings/456/moves.json").mock(return_value=httpx.Response(201, json=filing("pending")))
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(200, json=filing("failed")))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=filing("failed")))
         client, account = make_account()
         with pytest.raises(FilingFailedError) as raised:
             account.recordings.move_and_wait(recording_id=456, filing_destination_id=789)
@@ -66,7 +67,7 @@ class TestCopyAndWait:
         start = respx.post(f"{BASE}/recordings/456/copies.json").mock(
             return_value=httpx.Response(201, json=filing("pending"))
         )
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(200, json=filing("processing")))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=filing("processing")))
         client, account = make_account()
         with pytest.raises(FilingUnsettledError) as raised:
             account.recordings.copy_and_wait(recording_id=456, filing_destination_id=789, timeout=0.6)
@@ -77,7 +78,7 @@ class TestCopyAndWait:
     @respx.mock
     def test_poll_failure_is_unsettled(self):
         respx.post(f"{BASE}/recordings/456/copies.json").mock(return_value=httpx.Response(201, json=filing("pending")))
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(404, json={"error": "Not Found"}))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(404, json={"error": "Not Found"}))
         client, account = make_account()
         with pytest.raises(FilingUnsettledError) as raised:
             account.recordings.copy_and_wait(recording_id=456, filing_destination_id=789)
@@ -87,7 +88,7 @@ class TestCopyAndWait:
     @respx.mock
     def test_malformed_poll_keeps_the_filing(self):
         respx.post(f"{BASE}/recordings/456/copies.json").mock(return_value=httpx.Response(201, json=filing("pending")))
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(200, json=[]))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=[]))
         client, account = make_account()
         with pytest.raises(FilingUnsettledError) as raised:
             account.recordings.copy_and_wait(recording_id=456, filing_destination_id=789)
@@ -97,7 +98,7 @@ class TestCopyAndWait:
     @respx.mock
     def test_async_malformed_poll_keeps_the_filing(self):
         respx.post(f"{BASE}/recordings/456/copies.json").mock(return_value=httpx.Response(201, json=filing("pending")))
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(200, json=[]))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=[]))
 
         async def run():
             async with AsyncClient(access_token="test-token") as client:
@@ -132,7 +133,7 @@ class TestCopyAndWait:
     @respx.mock
     def test_async_polls_until_completed(self):
         respx.post(f"{BASE}/recordings/456/copies.json").mock(return_value=httpx.Response(201, json=filing("pending")))
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(200, json=filing("completed", True)))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=filing("completed", True)))
 
         async def run():
             async with AsyncClient(access_token="test-token") as client:
@@ -141,6 +142,50 @@ class TestCopyAndWait:
                 )
 
         assert asyncio.run(run())["destination_recording"]["id"] == 900
+
+    @respx.mock
+    def test_request_options_reach_the_start_and_every_poll(self):
+        start = respx.post(f"{BASE}/recordings/456/moves.json").mock(
+            return_value=httpx.Response(201, json=filing("pending"))
+        )
+        poll = respx.get(f"{BASE}/filings/4.json").mock(
+            side_effect=[
+                httpx.Response(200, json=filing("processing")),
+                httpx.Response(200, json=filing("completed", True)),
+            ]
+        )
+        client, account = make_account()
+        account.recordings.move_and_wait(
+            recording_id=456,
+            filing_destination_id=789,
+            request_options=RequestOptions(headers={"X-Request-Tag": "t"}),
+        )
+        client.close()
+        sent = [call.request for call in start.calls] + [call.request for call in poll.calls]
+        assert len(sent) == 3
+        assert all(request.headers.get("X-Request-Tag") == "t" for request in sent)
+
+    @respx.mock
+    def test_async_request_options_reach_the_start_and_every_poll(self):
+        start = respx.post(f"{BASE}/recordings/456/copies.json").mock(
+            return_value=httpx.Response(201, json=filing("pending"))
+        )
+        poll = respx.get(f"{BASE}/filings/4.json").mock(
+            return_value=httpx.Response(200, json=filing("completed", True))
+        )
+
+        async def run():
+            async with AsyncClient(access_token="test-token") as client:
+                await client.for_account("12345").recordings.copy_and_wait(
+                    recording_id=456,
+                    filing_destination_id=789,
+                    request_options=RequestOptions(headers={"X-Request-Tag": "t"}),
+                )
+
+        asyncio.run(run())
+        sent = [call.request for call in start.calls] + [call.request for call in poll.calls]
+        assert len(sent) == 2
+        assert all(request.headers.get("X-Request-Tag") == "t" for request in sent)
 
 
 @pytest.mark.parametrize(

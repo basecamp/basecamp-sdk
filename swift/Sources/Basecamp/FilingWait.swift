@@ -1,4 +1,7 @@
+// Hand-written filing waits for RecordingsService (SPEC Appendix F, Filing Waits).
 import Foundation
+import BasecampSDKCore
+import BasecampSharedFilingStatus
 
 /// The kind of container a move or copy files a recording into (SPEC.md
 /// Appendix F, Filing Waits). Every kind but ``todolist`` is a tool on a
@@ -95,24 +98,34 @@ extension RecordingsService {
     /// Basecamp to finish it, polling ``getFiling(filingId:)`` with backoff.
     /// Returns the completed filing, whose `destinationRecording` is the moved
     /// recording; otherwise throws a ``FilingError`` saying how far it got.
-    /// `timeout` is in seconds and defaults to a minute.
+    /// `timeout` is in seconds and defaults to a minute. `requestOptions` reach
+    /// the move and every poll (SPEC §18 rule 7).
     public func moveAndWait(
-        recordingId: Int, req: MoveRecordingRequest, timeout: TimeInterval? = nil
+        recordingId: Int, req: MoveRecordingRequest, timeout: TimeInterval? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws -> Filing {
-        try await fileAndWait(timeout: timeout, start: { try await self.move(recordingId: recordingId, req: req) })
+        try await fileAndWait(
+            timeout: timeout, requestOptions: requestOptions,
+            start: { try await self.move(recordingId: recordingId, req: req, requestOptions: requestOptions) }
+        )
     }
 
     /// Starts a copy once, as ``copy(recordingId:req:)`` does, and waits for
     /// Basecamp to finish it. Only after ``FilingError/refused(_:)`` is copying
-    /// again safe; anything else may already have made a copy.
+    /// again safe; anything else may already have made a copy. `requestOptions`
+    /// reach the copy and every poll (SPEC §18 rule 7).
     public func copyAndWait(
-        recordingId: Int, req: CopyRecordingRequest, timeout: TimeInterval? = nil
+        recordingId: Int, req: CopyRecordingRequest, timeout: TimeInterval? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws -> Filing {
-        try await fileAndWait(timeout: timeout, start: { try await self.copy(recordingId: recordingId, req: req) })
+        try await fileAndWait(
+            timeout: timeout, requestOptions: requestOptions,
+            start: { try await self.copy(recordingId: recordingId, req: req, requestOptions: requestOptions) }
+        )
     }
 
     private func fileAndWait(
-        timeout: TimeInterval?, start: () async throws -> Filing
+        timeout: TimeInterval?, requestOptions: RequestOptions, start: () async throws -> Filing
     ) async throws -> Filing {
         var filing: Filing
         do {
@@ -134,8 +147,8 @@ extension RecordingsService {
         let waitSeconds = (timeout ?? 0) > 0 ? timeout! : 60
         let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(waitSeconds * 1_000_000_000)
         var delay: UInt64 = 250_000_000
-        while filing.status != "completed" || filing.destinationRecording == nil {
-            if filing.status == "failed" { throw FilingError.failed(filing) }
+        while filing.status != .completed || filing.destinationRecording == nil {
+            if filing.status == .failed { throw FilingError.failed(filing) }
             let now = DispatchTime.now().uptimeNanoseconds
             let remaining = deadline > now ? deadline - now : 0
             // A cancellation during a sleep is unsettled too, carrying the
@@ -146,7 +159,7 @@ extension RecordingsService {
                     throw FilingError.unsettled(filing, cause: nil)
                 }
                 try await Task.sleep(nanoseconds: delay)
-                filing = try await getFiling(filingId: filing.id)
+                filing = try await getFiling(filingId: filing.id, requestOptions: requestOptions)
             } catch let error as FilingError {
                 throw error
             } catch {

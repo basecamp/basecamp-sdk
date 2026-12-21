@@ -1336,12 +1336,14 @@ class OperationMapper
     when "RecordingsMoveAndWait"
       @account.recordings.move_and_wait(
         recording_id: path_params["recordingId"],
-        filing_destination_id: body["filing_destination_id"]
+        filing_destination_id: body["filing_destination_id"],
+        request_options: request_options
       )
     when "RecordingsCopyAndWait"
       @account.recordings.copy_and_wait(
         recording_id: path_params["recordingId"],
-        filing_destination_id: body["filing_destination_id"]
+        filing_destination_id: body["filing_destination_id"],
+        request_options: request_options
       )
     when "CommentsCreateWithMentions"
       # "mentions" is the fixture's spelling of the person ids; the SDK calls

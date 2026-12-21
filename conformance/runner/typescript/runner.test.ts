@@ -2140,16 +2140,22 @@ async function executeOperation(
 
       case "RecordingsMoveAndWait":
         return {
-          result: await client.recordings.moveAndWait(Number(params.recordingId), {
-            filingDestinationId: Number(body.filing_destination_id),
-          }),
+          result: await client.recordings.moveAndWait(
+            Number(params.recordingId),
+            { filingDestinationId: Number(body.filing_destination_id) },
+            undefined,
+            requestOptionsOf(tc),
+          ),
         };
 
       case "RecordingsCopyAndWait":
         return {
-          result: await client.recordings.copyAndWait(Number(params.recordingId), {
-            filingDestinationId: Number(body.filing_destination_id),
-          }),
+          result: await client.recordings.copyAndWait(
+            Number(params.recordingId),
+            { filingDestinationId: Number(body.filing_destination_id) },
+            undefined,
+            requestOptionsOf(tc),
+          ),
         };
 
       case "CommentsCreateWithMentions": {

@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.generated.models.Filing
+import com.basecamp.sdk.generated.models.FilingStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
@@ -102,8 +103,8 @@ internal suspend fun fileAndWait(
     val deadline = TimeSource.Monotonic.markNow() + (timeout?.takeIf { it.isPositive() } ?: DEFAULT_WAIT)
     var last = filing
     var wait = FIRST_POLL
-    while (last.status != "completed" || last.destinationRecording == null) {
-        if (last.status == "failed") {
+    while (last.status != FilingStatus.COMPLETED || last.destinationRecording == null) {
+        if (last.status == FilingStatus.FAILED) {
             throw BasecampException.FilingFailure(BasecampException.FILING_FAILED, "filing ${last.id} failed", last)
         }
         val remaining = -deadline.elapsedNow()

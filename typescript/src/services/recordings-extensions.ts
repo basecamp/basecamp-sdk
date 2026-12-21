@@ -1353,28 +1353,39 @@ export class RecordingsService extends GeneratedRecordingsService {
    * polling `getFiling` with backoff. Resolves to the completed filing, whose
    * `destination_recording` is the moved recording; otherwise rejects with a
    * `FilingError` whose `kind` says how far it got (SPEC Appendix F, Filing
-   * Waits).
+   * Waits). `requestOptions` reach the move and every poll (SPEC §18 rule 7).
    */
   async moveAndWait(
     recordingId: number,
     req: MoveRecordingRequest,
     opts?: FilingWaitOptions,
+    requestOptions?: RequestOptions,
   ): Promise<Filing> {
-    return fileAndWait(() => this.move(recordingId, req), (id) => this.getFiling(id), opts);
+    return fileAndWait(
+      () => this.move(recordingId, req, requestOptions),
+      (id) => this.getFiling(id, requestOptions),
+      opts,
+    );
   }
 
   /**
    * Starts a copy once, as `copy` does, and waits for Basecamp to finish it.
    * Resolves to the completed filing, whose `destination_recording` is the
    * copy. Only a `FilingRefusedError` is safe to copy again after: anything
-   * else may already have made a copy.
+   * else may already have made a copy. `requestOptions` reach the copy and
+   * every poll (SPEC §18 rule 7).
    */
   async copyAndWait(
     recordingId: number,
     req: CopyRecordingRequest,
     opts?: FilingWaitOptions,
+    requestOptions?: RequestOptions,
   ): Promise<Filing> {
-    return fileAndWait(() => this.copy(recordingId, req), (id) => this.getFiling(id), opts);
+    return fileAndWait(
+      () => this.copy(recordingId, req, requestOptions),
+      (id) => this.getFiling(id, requestOptions),
+      opts,
+    );
   }
 
   /**

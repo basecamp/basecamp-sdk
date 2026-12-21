@@ -64,25 +64,29 @@ class RecordingsService(private val account: AccountClient) :
      * `destinationRecording` is the moved recording; otherwise throws a
      * [BasecampException.FilingFailure] whose `reason` says how far it got
      * (SPEC.md Appendix F, Filing Waits). [timeout] defaults to a minute.
+     * [requestOptions] reach the move and every poll (SPEC.md §18 rule 7).
      */
     suspend fun moveAndWait(
         recordingId: Long,
         body: com.basecamp.sdk.generated.services.MoveRecordingBody,
         timeout: kotlin.time.Duration? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): com.basecamp.sdk.generated.models.Filing =
-        fileAndWait(timeout, { move(recordingId, body) }, { getFiling(it) })
+        fileAndWait(timeout, { move(recordingId, body, requestOptions) }, { getFiling(it, requestOptions) })
 
     /**
      * Starts a copy once, as [copy] does, and waits for Basecamp to finish it.
      * Only after a `filing_refused` failure is copying again safe; anything
-     * else may already have made a copy.
+     * else may already have made a copy. [requestOptions] reach the copy and
+     * every poll (SPEC.md §18 rule 7).
      */
     suspend fun copyAndWait(
         recordingId: Long,
         body: com.basecamp.sdk.generated.services.CopyRecordingBody,
         timeout: kotlin.time.Duration? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): com.basecamp.sdk.generated.models.Filing =
-        fileAndWait(timeout, { copy(recordingId, body) }, { getFiling(it) })
+        fileAndWait(timeout, { copy(recordingId, body, requestOptions) }, { getFiling(it, requestOptions) })
 
     /**
      * Resolves a recording pointer into a [RecordingSummary] through the typed

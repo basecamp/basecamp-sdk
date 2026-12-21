@@ -569,13 +569,15 @@ class RecordingsService(_GeneratedRecordingsService):
         destination_project_id: int | None = None,
         parent_id: int | None = None,
         timeout: float | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start a move once, as ``move`` does, and wait for Basecamp to finish it.
 
         Returns the completed filing, whose ``destination_recording`` is the
         moved recording. Otherwise raises a ``FilingError`` subclass saying how
         far it got (SPEC Appendix F, Filing Waits). ``timeout`` is in seconds and
-        defaults to a minute.
+        defaults to a minute. ``request_options`` reach the move and every poll
+        (SPEC §18 rule 7).
         """
         return file_and_wait(
             lambda: self.move(
@@ -583,8 +585,9 @@ class RecordingsService(_GeneratedRecordingsService):
                 filing_destination_id=filing_destination_id,
                 destination_project_id=destination_project_id,
                 parent_id=parent_id,
+                request_options=request_options,
             ),
-            lambda filing_id: self.get_filing(filing_id=filing_id),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
             timeout,
         )
 
@@ -597,6 +600,7 @@ class RecordingsService(_GeneratedRecordingsService):
         parent_id: int | None = None,
         include_comments: bool | None = None,
         timeout: float | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start a copy once, as ``copy`` does, and wait for Basecamp to finish it.
 
@@ -611,8 +615,9 @@ class RecordingsService(_GeneratedRecordingsService):
                 destination_project_id=destination_project_id,
                 parent_id=parent_id,
                 include_comments=include_comments,
+                request_options=request_options,
             ),
-            lambda filing_id: self.get_filing(filing_id=filing_id),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
             timeout,
         )
 
@@ -785,13 +790,15 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
         destination_project_id: int | None = None,
         parent_id: int | None = None,
         timeout: float | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start a move once, as ``move`` does, and wait for Basecamp to finish it.
 
         Returns the completed filing, whose ``destination_recording`` is the
         moved recording. Otherwise raises a ``FilingError`` subclass saying how
         far it got (SPEC Appendix F, Filing Waits). ``timeout`` is in seconds and
-        defaults to a minute.
+        defaults to a minute. ``request_options`` reach the move and every poll
+        (SPEC §18 rule 7).
         """
         return await async_file_and_wait(
             lambda: self.move(
@@ -799,8 +806,9 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
                 filing_destination_id=filing_destination_id,
                 destination_project_id=destination_project_id,
                 parent_id=parent_id,
+                request_options=request_options,
             ),
-            lambda filing_id: self.get_filing(filing_id=filing_id),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
             timeout,
         )
 
@@ -813,6 +821,7 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
         parent_id: int | None = None,
         include_comments: bool | None = None,
         timeout: float | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start a copy once, as ``copy`` does, and wait for Basecamp to finish it.
 
@@ -827,8 +836,9 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
                 destination_project_id=destination_project_id,
                 parent_id=parent_id,
                 include_comments=include_comments,
+                request_options=request_options,
             ),
-            lambda filing_id: self.get_filing(filing_id=filing_id),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
             timeout,
         )
 

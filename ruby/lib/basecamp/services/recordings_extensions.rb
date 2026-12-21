@@ -154,13 +154,15 @@ module Basecamp
       #
       # @param timeout [Numeric, nil] seconds to wait after the start; a minute
       #   when nil
+      # @param request_options [Basecamp::RequestOptions, nil] reach the move and
+      #   every poll (SPEC.md §18 rule 7)
       # @return [Hash] the completed filing; +destination_recording+ is the
       #   moved recording
       # @raise [Basecamp::FilingError] a subclass saying how far it got
-      def move_and_wait(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, timeout: nil)
+      def move_and_wait(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, timeout: nil, request_options: nil)
         FilingWait.run(
-          start: -> { move(recording_id: recording_id, filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id) },
-          get_filing: ->(id) { get_filing(filing_id: id) },
+          start: -> { move(recording_id: recording_id, filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, request_options: request_options) },
+          get_filing: ->(id) { get_filing(filing_id: id, request_options: request_options) },
           timeout: timeout
         )
       end
@@ -171,10 +173,10 @@ module Basecamp
       #
       # @return [Hash] the completed filing; +destination_recording+ is the copy
       # @raise [Basecamp::FilingError] a subclass saying how far it got
-      def copy_and_wait(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, include_comments: nil, timeout: nil)
+      def copy_and_wait(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, include_comments: nil, timeout: nil, request_options: nil)
         FilingWait.run(
-          start: -> { copy(recording_id: recording_id, filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, include_comments: include_comments) },
-          get_filing: ->(id) { get_filing(filing_id: id) },
+          start: -> { copy(recording_id: recording_id, filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, include_comments: include_comments, request_options: request_options) },
+          get_filing: ->(id) { get_filing(filing_id: id, request_options: request_options) },
           timeout: timeout
         )
       end

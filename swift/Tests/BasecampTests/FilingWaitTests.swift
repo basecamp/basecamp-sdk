@@ -1,5 +1,7 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampSDKCore
+@testable import BasecampRecordings
 
 /// The filing waits (SPEC Appendix F, Filing Waits): a move or copy started
 /// once and polled until it settles.
@@ -50,6 +52,22 @@ final class FilingWaitTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 3)
     }
 
+    func testRequestOptionsReachTheStartAndEveryPoll() async throws {
+        let transport = Self.transport(
+            start: (201, Self.filing("pending")),
+            polls: [Self.filing("processing"), Self.filing("completed", destination: true)])
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.recordings.moveAndWait(
+            recordingId: 456, req: MoveRecordingRequest(filingDestinationId: 789),
+            requestOptions: RequestOptions(headers: ["X-Request-Tag": "t"]))
+
+        XCTAssertEqual(transport.requests.count, 3)
+        XCTAssertEqual(
+            transport.requests.map { $0.request.value(forHTTPHeaderField: "X-Request-Tag") },
+            ["t", "t", "t"])
+    }
+
     func testMoveAndWaitReportsAFailedFiling() async throws {
         let transport = Self.transport(start: (201, Self.filing("pending")), polls: [Self.filing("failed")])
         let account = makeTestAccountClient(transport: transport)
@@ -72,7 +90,7 @@ final class FilingWaitTests: XCTestCase {
                 recordingId: 456, req: CopyRecordingRequest(filingDestinationId: 789), timeout: 0.6)
             XCTFail("Expected the wait to end")
         } catch FilingError.unsettled(let filing, let cause) {
-            XCTAssertEqual(filing.status, "processing")
+            XCTAssertEqual(filing.status, .processing)
             XCTAssertNil(cause)
         }
         XCTAssertEqual(posts(transport), 1)

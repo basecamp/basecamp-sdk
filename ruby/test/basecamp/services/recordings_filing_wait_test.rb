@@ -23,7 +23,7 @@ class RecordingsFilingWaitTest < Minitest::Test
 
   def test_polls_until_completed
     start = stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(201, filing("pending")))
-    stub_request(:get, "#{BASE}/filings/4").to_return(json(200, filing("processing")), json(200, filing("completed", destination: true)))
+    stub_request(:get, "#{BASE}/filings/4.json").to_return(json(200, filing("processing")), json(200, filing("completed", destination: true)))
 
     result = @account.recordings.copy_and_wait(recording_id: 456, filing_destination_id: 789)
 
@@ -31,9 +31,22 @@ class RecordingsFilingWaitTest < Minitest::Test
     assert_requested start, times: 1
   end
 
+  def test_request_options_reach_the_start_and_every_poll
+    start = stub_request(:post, "#{BASE}/recordings/456/moves.json").with(headers: { "X-Trace" => "t1" })
+      .to_return(json(201, filing("pending")))
+    poll = stub_request(:get, "#{BASE}/filings/4.json").with(headers: { "X-Trace" => "t1" })
+      .to_return(json(200, filing("processing")), json(200, filing("completed", destination: true)))
+    options = Basecamp::RequestOptions.new(headers: { "X-Trace" => "t1" })
+
+    @account.recordings.move_and_wait(recording_id: 456, filing_destination_id: 789, request_options: options)
+
+    assert_requested start, times: 1
+    assert_requested poll, times: 2
+  end
+
   def test_failed
     stub_request(:post, "#{BASE}/recordings/456/moves.json").to_return(json(201, filing("pending")))
-    stub_request(:get, "#{BASE}/filings/4").to_return(json(200, filing("failed")))
+    stub_request(:get, "#{BASE}/filings/4.json").to_return(json(200, filing("failed")))
 
     error = assert_raises(Basecamp::FilingFailedError) do
       @account.recordings.move_and_wait(recording_id: 456, filing_destination_id: 789)
@@ -43,7 +56,7 @@ class RecordingsFilingWaitTest < Minitest::Test
 
   def test_wait_ends_while_processing
     start = stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(201, filing("pending")))
-    stub_request(:get, "#{BASE}/filings/4").to_return(json(200, filing("processing")))
+    stub_request(:get, "#{BASE}/filings/4.json").to_return(json(200, filing("processing")))
 
     error = assert_raises(Basecamp::FilingUnsettledError) do
       @account.recordings.copy_and_wait(recording_id: 456, filing_destination_id: 789, timeout: 0.6)
@@ -55,7 +68,7 @@ class RecordingsFilingWaitTest < Minitest::Test
 
   def test_poll_failure_is_unsettled
     stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(201, filing("pending")))
-    stub_request(:get, "#{BASE}/filings/4").to_return(json(404, { "error" => "Not Found" }))
+    stub_request(:get, "#{BASE}/filings/4.json").to_return(json(404, { "error" => "Not Found" }))
 
     error = assert_raises(Basecamp::FilingUnsettledError) do
       @account.recordings.copy_and_wait(recording_id: 456, filing_destination_id: 789)
@@ -65,7 +78,7 @@ class RecordingsFilingWaitTest < Minitest::Test
 
   def test_malformed_poll_keeps_the_filing
     stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(201, filing("pending")))
-    stub_request(:get, "#{BASE}/filings/4").to_return(json(200, []))
+    stub_request(:get, "#{BASE}/filings/4.json").to_return(json(200, []))
 
     error = assert_raises(Basecamp::FilingUnsettledError) do
       @account.recordings.copy_and_wait(recording_id: 456, filing_destination_id: 789)

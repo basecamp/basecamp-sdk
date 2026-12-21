@@ -55,6 +55,30 @@ class FilingWaitTest {
     }
 
     @Test
+    fun requestOptionsReachTheStartAndEveryPoll() = runTest {
+        val tags = mutableListOf<String?>()
+        var polls = 0
+        val client = mockClient { request ->
+            tags += request.headers["X-Request-Tag"]
+            if (request.method == HttpMethod.Post) {
+                respond(filing("pending"), HttpStatusCode.Created, jsonHeaders())
+            } else {
+                polls++
+                respond(filing(if (polls < 2) "processing" else "completed", polls >= 2), HttpStatusCode.OK, jsonHeaders())
+            }
+        }
+
+        client.forAccount("12345").recordings.moveAndWait(
+            456,
+            MoveRecordingBody(filingDestinationId = 789),
+            requestOptions = RequestOptions.Default.withHeader("X-Request-Tag", "t"),
+        )
+
+        assertEquals(listOf<String?>("t", "t", "t"), tags)
+        client.close()
+    }
+
+    @Test
     fun moveAndWaitReportsAFailedFiling() = runTest {
         val client = mockClient { request ->
             if (request.method == HttpMethod.Post) {
@@ -90,7 +114,7 @@ class FilingWaitTest {
             )
         }
         assertEquals(BasecampException.FILING_UNSETTLED, error.reason)
-        assertEquals("processing", error.filing?.status)
+        assertEquals("processing", error.filing?.status?.value)
         assertFalse(error.retryable)
         assertEquals(1, starts)
         client.close()

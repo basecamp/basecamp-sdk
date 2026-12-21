@@ -8,9 +8,11 @@ mod support;
 
 use std::time::Duration;
 
-use basecamp_sdk::models::{CopyRecordingRequestContent, MoveRecordingRequestContent};
+use basecamp_sdk::models::{
+    CopyRecordingRequestContent, FilingStatus, MoveRecordingRequestContent,
+};
 use basecamp_sdk::services::filing_wait::{FilingContainer, FilingError, FilingWaitOptions};
-use basecamp_sdk::{Error, ErrorCode};
+use basecamp_sdk::{Error, ErrorCode, RequestOptions};
 use support::account;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -60,13 +62,13 @@ async fn polls_until_the_copy_completes() {
     completed["destination_recording"] =
         serde_json::json!({"id": 900, "type": "Message", "url": "u", "app_url": "a"});
     Mock::given(method("GET"))
-        .and(path("/999/filings/4"))
+        .and(path("/999/filings/4.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(filing("processing")))
         .up_to_n_times(1)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/999/filings/4"))
+        .and(path("/999/filings/4.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(completed))
         .mount(&server)
         .await;
@@ -90,7 +92,7 @@ async fn a_failed_move_is_failed() {
     )
     .await;
     Mock::given(method("GET"))
-        .and(path("/999/filings/4"))
+        .and(path("/999/filings/4.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(filing("failed")))
         .mount(&server)
         .await;
@@ -118,7 +120,7 @@ async fn the_wait_ends_while_processing() {
     )
     .await;
     Mock::given(method("GET"))
-        .and(path("/999/filings/4"))
+        .and(path("/999/filings/4.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(filing("processing")))
         .mount(&server)
         .await;
@@ -127,7 +129,7 @@ async fn the_wait_ends_while_processing() {
     let error = copy_and_wait(&server, Some(&options)).await.unwrap_err();
     assert!(matches!(
         FilingError::of(&error),
-        Some(FilingError::Unsettled { filing, cause: None }) if filing.status == "processing"
+        Some(FilingError::Unsettled { filing, cause: None }) if filing.status == FilingStatus::Processing
     ));
     assert!(!error.is_retryable());
 }
@@ -143,7 +145,7 @@ async fn a_failed_poll_is_unsettled_not_refused() {
     )
     .await;
     Mock::given(method("GET"))
-        .and(path("/999/filings/4"))
+        .and(path("/999/filings/4.json"))
         .respond_with(
             ResponseTemplate::new(404).set_body_json(serde_json::json!({"error": "Not Found"})),
         )
@@ -231,5 +233,48 @@ fn filing_containers() {
         if let Some(container) = got {
             assert_eq!(container.takes_folders(), want == Some("vault"));
         }
+    }
+}
+
+#[tokio::test]
+async fn scoped_request_options_reach_the_start_and_every_poll() {
+    let server = MockServer::start().await;
+    mount_start(
+        &server,
+        "/999/recordings/456/moves.json",
+        201,
+        filing("pending"),
+    )
+    .await;
+    let mut completed = filing("completed");
+    completed["destination_recording"] =
+        serde_json::json!({"id": 900, "type": "Message", "url": "u", "app_url": "a"});
+    Mock::given(method("GET"))
+        .and(path("/999/filings/4.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(filing("processing")))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/999/filings/4.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(completed))
+        .mount(&server)
+        .await;
+
+    let body = MoveRecordingRequestContent {
+        filing_destination_id: Some(789),
+        ..Default::default()
+    };
+    account(&server)
+        .with_request_options(RequestOptions::new().header("X-Trace", "abc"))
+        .recordings()
+        .move_and_wait(456, &body, None)
+        .await
+        .unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 3);
+    for request in &requests {
+        assert_eq!(request.headers.get("x-trace").unwrap(), "abc");
     }
 }
