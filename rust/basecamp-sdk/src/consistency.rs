@@ -1941,4 +1941,196 @@ mod client_tests {
             "a create's 2xx withdrew it, its not_modified mark ignored"
         );
     }
+
+    /// A configure hook that keeps the planned key on the first attempt and does `retry`
+    /// to it on every later one.
+    fn changes_the_key_on_a_retry(retry: Option<&'static str>) -> RequestOptions {
+        let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        RequestOptions::new().configure(move |request| {
+            if attempts.fetch_add(1, Ordering::SeqCst) > 0 {
+                match retry {
+                    Some(key) => {
+                        request
+                            .headers_mut()
+                            .insert(IDEMPOTENCY_KEY, HeaderValue::from_static(key));
+                    }
+                    None => {
+                        request.headers_mut().remove(IDEMPOTENCY_KEY);
+                    }
+                }
+            }
+        })
+    }
+
+    fn posts(sent: &[Sent]) -> Vec<&Sent> {
+        sent.iter()
+            .filter(|request| request.method == Method::POST)
+            .collect()
+    }
+
+    /// SPEC §13 "Idempotency Keys": a hook that changes or removes the key only on a retry
+    /// ends the call there. The changed retry is never sent, and the call fails with the
+    /// previous attempt's error, as it would have surfaced unretried, naming that attempt's
+    /// key.
+    #[tokio::test(start_paused = true)]
+    async fn a_retry_whose_key_configure_changed_is_never_sent() {
+        let clock = ManualClock::new();
+        for retry in [Some("\"other\""), None] {
+            let script = Script::new(vec![
+                (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+                (
+                    503,
+                    vec![("Idempotency-Key-Honored", "?1")],
+                    r#"{"error": "first attempt busy"}"#,
+                ),
+                (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            ]);
+            let account = client(script.clone(), &clock).for_account("999");
+            get(&account, 1).await.unwrap();
+            let error =
+                create_todo(&account.with_request_options(changes_the_key_on_a_retry(retry)))
+                    .await
+                    .unwrap_err();
+            let sent = script.sent();
+            let posts = posts(&sent);
+            assert_eq!(posts.len(), 1, "the changed retry was sent: {retry:?}");
+            let first = posts[0].header("idempotency-key");
+            assert!(first.is_some(), "{retry:?}");
+            assert_eq!(error.http_status(), Some(503), "{retry:?}");
+            assert!(
+                error.message().contains("first attempt busy"),
+                "{retry:?}: {}",
+                error.message()
+            );
+            assert_eq!(error.idempotency_key(), first.as_deref(), "{retry:?}");
+        }
+    }
+
+    /// The replay after a refreshed 401 is a resend too: a hook that changes the key on it
+    /// ends the call with the 401, naming the key the first attempt carried.
+    #[tokio::test]
+    async fn a_401_replay_whose_key_configure_changed_is_never_sent() {
+        let script = Script::new(vec![(401, vec![], "{}"), (201, vec![], "{}")]);
+        let account = Client::builder(config())
+            .token_provider(Refreshing(AtomicBool::new(false)))
+            .http_client(script.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        let error = create_todo(
+            &account.with_request_options(changes_the_key_on_a_retry(Some("\"other\""))),
+        )
+        .await
+        .unwrap_err();
+        let sent = script.sent();
+        assert_eq!(posts(&sent).len(), 1, "the changed replay was sent");
+        assert_eq!(error.http_status(), Some(401));
+        assert_eq!(
+            error.idempotency_key(),
+            sent[0].header("idempotency-key").as_deref()
+        );
+    }
+
+    /// SPEC §13 "Cache Policy and Reactive Reads": a read is cache-only by the request as
+    /// configured, not only by the caller's headers. A hook adding `only-if-cached` makes the
+    /// answer a store's (here a transport stub stands in for one): it captures no token,
+    /// leaves support as it was, and never confirms `require`.
+    #[tokio::test]
+    async fn a_read_configure_made_cache_only_captures_changes_and_confirms_nothing() {
+        let stored: Answer = (
+            200,
+            vec![
+                ("Fresh-After", "v1.cached"),
+                ("Freshness", "fresh"),
+                ("Idempotency-Key-Honored", "?1"),
+            ],
+            "{}",
+        );
+        let script = Script::new(vec![(201, vec![], "{}"), stored.clone(), stored]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        // A live 2xx without the header: support withdrawn.
+        create_todo(&account).await.unwrap();
+        let support = &account.shared().idempotency;
+        assert!(!support.honoured() && !support.unknown());
+        account.fresh_after().absorb("v1.a").unwrap();
+        let cache_only = RequestOptions::new().configure(|request| {
+            request.headers_mut().insert(
+                crate::http::header::CACHE_CONTROL,
+                HeaderValue::from_static("only-if-cached"),
+            );
+        });
+        get(&account.with_request_options(cache_only.clone()), 1)
+            .await
+            .unwrap();
+        assert_eq!(account.fresh_after().tokens(), ["v1.a"]);
+        assert!(!support.honoured() && !support.unknown());
+        let error = get(
+            &account.with_request_options(cache_only.freshness(FreshnessMode::Require)),
+            1,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::NotConfirmed);
+        assert_eq!(error.freshness(), Some(Freshness::Unknown));
+        assert_eq!(account.fresh_after().tokens(), ["v1.a"]);
+        assert!(!support.honoured() && !support.unknown());
+        assert_eq!(script.sent().len(), 3);
+    }
+
+    const BLOB: &str = "https://3.basecampapi.com/999/blobs/abcd/download/logo.png";
+
+    /// SPEC §13 "Support, per origin": a download's hop 1 is an API-origin response like any
+    /// other. `?1` at any status grants support; a 2xx without it withdraws it.
+    #[tokio::test]
+    async fn a_download_hop_one_answer_updates_support() {
+        let script = Script::new(vec![
+            (404, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (200, vec![("Content-Type", "image/png")], "pixels"),
+        ]);
+        let clock = ManualClock::new();
+        let account = client(script, &clock).for_account("999");
+        let support = &account.shared().idempotency;
+        assert!(support.unknown());
+        let error = account.download_url(BLOB).await.unwrap_err();
+        assert_eq!(error.http_status(), Some(404));
+        assert!(support.honoured(), "an error status advertising grants");
+        account.download_url(BLOB).await.unwrap();
+        assert!(
+            !support.honoured() && !support.unknown(),
+            "a 2xx without the header withdraws"
+        );
+    }
+
+    /// The same through an app executor, whose resolved 304 (a 2xx marked `not_modified`)
+    /// replays old headers and so never withdraws.
+    #[tokio::test]
+    async fn a_download_hop_one_answer_updates_support_through_an_executor() {
+        let app = Arc::new(Marks {
+            answers: Mutex::new(
+                vec![
+                    (404, vec![("Idempotency-Key-Honored", "?1")], false),
+                    (200, vec![], true),
+                    (200, vec![], false),
+                ]
+                .into(),
+            ),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(app)
+            .build()
+            .unwrap()
+            .for_account("999");
+        let support = &account.shared().idempotency;
+        account.download_url(BLOB).await.unwrap_err();
+        assert!(support.honoured(), "an error status advertising grants");
+        account.download_url(BLOB).await.unwrap();
+        assert!(support.honoured(), "a resolved 304 never withdraws");
+        account.download_url(BLOB).await.unwrap();
+        assert!(
+            !support.honoured() && !support.unknown(),
+            "a live 2xx without the header withdraws"
+        );
+    }
 }
