@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, NewType, NotRequired, Optional, TypeAlias, TypedDict
+from typing import Any, Literal, NewType, NotRequired, Optional, TypeAlias, TypedDict
 
 
 DateTimeString: TypeAlias = str
@@ -3187,7 +3187,7 @@ class UpdateLineupMarkerRequestContent(TypedDict):
 
 
 class UpdateMessageRequestContent(TypedDict):
-    category_id: NotRequired[int]
+    category_id: NotRequired[int | Literal[""]]
     content: NotRequired[str]
     content_version: NotRequired[str]
     status: NotRequired[str]

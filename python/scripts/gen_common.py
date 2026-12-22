@@ -33,6 +33,23 @@ def escape_py_string(value: str) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", value)
 
 
+def is_clearable_id(where: str, schema: dict, *, required: bool) -> bool:
+    """Whether a request member needs a type wider than its schema's to spell
+    the ``""`` that clears it: an integer marked ``x-basecamp-clearable``
+    (SPEC.md section 18). A clearable string (a date) already takes ``""``.
+
+    Fails generation, naming ``where``, for a clearable member of any other
+    type, and for a required one, which could never be left alone.
+    """
+    if "x-basecamp-clearable" not in schema:
+        return False
+    if required:
+        raise ValueError(f"{where}: x-basecamp-clearable on a required member, which can never be left alone")
+    if schema.get("type") not in ("string", "integer"):
+        raise ValueError(f"{where}: x-basecamp-clearable is supported on a string or an integer only")
+    return schema["type"] == "integer"
+
+
 # --- Path Item walking (basecamp-sdk#925) -----------------------------------
 #
 # A Path Item Object is read by EXCLUSION. Its non-operation fields are a

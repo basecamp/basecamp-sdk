@@ -21,7 +21,13 @@ from pathlib import Path
 # Make the shared generator helper importable whether this file is run as a
 # script (its dir is already sys.path[0]) or loaded via importlib in tests.
 sys.path.insert(0, str(Path(__file__).parent))
-from gen_common import collapse_open_enums, escape_py_string, generated_verbs, iter_operations  # noqa: E402
+from gen_common import (  # noqa: E402
+    collapse_open_enums,
+    escape_py_string,
+    generated_verbs,
+    is_clearable_id,
+    iter_operations,
+)
 
 # Discovery is total (see gen_common.iter_operations, which reads a path item by
 # excluding its closed set of non-operation fields). EMITTABLE_METHODS bounds
@@ -420,6 +426,7 @@ def extract_body_params(
         return []
 
     required_fields = set(schema.get("required", []))
+    schema_name = schema_ref.get("$ref", "request body").rsplit("/", 1)[-1]
     params = []
     for name, prop in schema["properties"].items():
         # A bare `$ref` property carries no description of its own — read it
@@ -439,6 +446,7 @@ def extract_body_params(
             "schema_type": (resolved or {}).get("type"),
             "required": name in required_fields,
             "description": description,
+            "clearable_id": is_clearable_id(f"{schema_name}.{name}", prop, required=name in required_fields),
         })
     return params
 
@@ -898,6 +906,10 @@ def _fallback_param_doc(python_name: str) -> str:
     return f"The {python_name.rstrip('_').replace('_', ' ')}."
 
 
+#: What a clearable id's three spellings do, appended to its Args entry.
+CLEARABLE_ID_DOC = 'Unset leaves it unchanged, an id sets it, and "" removes it.'
+
+
 def build_params(op: dict) -> list[dict]:
     """Build the keyword-only parameter list for a method.
 
@@ -944,7 +956,12 @@ def build_params(op: dict) -> list[dict]:
             add(f"{b['python_name']}: {hint}", b["python_name"], b.get("description"))
         for b in optional:
             hint = python_type_hint(b["type"])
-            add(f"{b['python_name']}: {hint} | None = None", b["python_name"], b.get("description"))
+            description = b.get("description")
+            if b.get("clearable_id"):
+                # The "" that clears the id (SPEC.md section 18); _compact keeps it.
+                hint += ' | Literal[""]'
+                description = f"{description or _fallback_param_doc(b['python_name'])} {CLEARABLE_ID_DOC}"
+            add(f"{b['python_name']}: {hint} | None = None", b["python_name"], description)
 
     # Query params
     required_qp = [q for q in op["query_params"] if q["required"]]
@@ -1562,7 +1579,9 @@ def generate_service_file(service: dict) -> str:
         "",
         "from __future__ import annotations",
         "",
-        "from typing import Any",
+        "from typing import Any, Literal"
+        if any(b.get("clearable_id") for op in service["operations"] for b in op["body_params"])
+        else "from typing import Any",
         "",
         SERVICE_MODULE_BASE_IMPORT,
         "from basecamp.generated.services._async_base import AsyncBaseService",

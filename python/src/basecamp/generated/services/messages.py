@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
@@ -143,7 +143,7 @@ class MessagesService(BaseService):
         subject: str | None = None,
         content: str | None = None,
         status: str | None = None,
-        category_id: int | None = None,
+        category_id: int | Literal[""] | None = None,
         content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
@@ -154,7 +154,8 @@ class MessagesService(BaseService):
             subject: The subject.
             content: The content.
             status: active|drafted
-            category_id: The category id.
+            category_id: The category id. Unset leaves it unchanged, an id sets it, and "" removes
+                it.
             content_version: The `content_version` of the read this update is based on. When the
                 message's subject or content has been edited since, Basecamp answers 409
                 (ContentVersionConflictError) and saves nothing. Send the version you read, never
@@ -337,7 +338,7 @@ class AsyncMessagesService(AsyncBaseService):
         subject: str | None = None,
         content: str | None = None,
         status: str | None = None,
-        category_id: int | None = None,
+        category_id: int | Literal[""] | None = None,
         content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
@@ -348,7 +349,8 @@ class AsyncMessagesService(AsyncBaseService):
             subject: The subject.
             content: The content.
             status: active|drafted
-            category_id: The category id.
+            category_id: The category id. Unset leaves it unchanged, an id sets it, and "" removes
+                it.
             content_version: The `content_version` of the read this update is based on. When the
                 message's subject or content has been edited since, Basecamp answers 409
                 (ContentVersionConflictError) and saves nothing. Send the version you read, never
