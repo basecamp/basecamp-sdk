@@ -41,12 +41,8 @@ models the endpoint as it is after both:
 - **BC3 #15220** (merged as `b62025e004b`): adds `since` and `until`, and documents every parameter but
   `filter`.
 
-**Neither was in production when this was written (2026-12-22).** Until #15220 deploys
-the server ignores `since` and `until` and answers a range with today's events
-and a 200, so a caller can't tell. Until #15219 deploys, omitted lists still
-fall back to the caller's saved web filters. Don't release an SDK with this
-change before both are in production. The provenance pin is not moved for them;
-it moves at the next sync past their merges.
+Both have been in production since 2026-12-22. The provenance pin is not moved
+for them; it moves at the next sync past their merges.
 
 What the endpoint does after both:
 
@@ -93,7 +89,6 @@ What the two PRs do, documented on `GET /reports/progress.json` in
 
 ## Implementation notes for BC3
 
-- Merge and deploy #15219, then #15220.
 - `filter` stays undocumented there. Either make `starred_projects` narrow the
   JSON feed or leave it out of the docs, since it does nothing today.
 
@@ -118,4 +113,3 @@ modelled and only its query parameters are new.
 - Tests assert the decoded wire query in Go, TypeScript, Ruby, Python, Rust,
   Kotlin and Swift, and that an unfiltered call sends no query.
   `conformance/tests/timeline_read.json` holds the range and the single day.
-- When both PRs are in production, drop the note above that says they aren't.
