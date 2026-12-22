@@ -1711,6 +1711,7 @@ async fn reports_progress_sends_date_and_filters_as_bc3_reads_them() {
             people_ids: Some(vec![49_285_301]),
             filter: Some("everything".into()),
             page: Some(2),
+            ..Default::default()
         })
         .await
         .unwrap();
@@ -1726,6 +1727,43 @@ async fn reports_progress_sends_date_and_filters_as_bc3_reads_them() {
             pair("people_ids[]", "49285301"),
             pair("filter", "everything"),
             pair("page", "2"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn reports_progress_sends_a_range_of_days() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/reports/progress.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(3)
+        .mount(&server)
+        .await;
+    let account = account(&server);
+    let range = basecamp_sdk::services::reports::GetProgressReportParams {
+        since: Some("2026-08-01".into()),
+        until: Some("2026-08-30".into()),
+        ..Default::default()
+    };
+    account.reports().progress(&range).await.unwrap();
+    account.reports().progress_page(&range, None).await.unwrap();
+    account
+        .reports()
+        .progress(&basecamp_sdk::services::reports::GetProgressReportParams {
+            until: None,
+            ..range
+        })
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let queries: Vec<_> = requests.iter().map(|r| r.url.query()).collect();
+    assert_eq!(
+        queries,
+        [
+            Some("since=2026-08-01&until=2026-08-30"),
+            Some("since=2026-08-01&until=2026-08-30"),
+            Some("since=2026-08-01"),
         ]
     );
 }

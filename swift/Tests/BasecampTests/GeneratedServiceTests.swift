@@ -1130,6 +1130,21 @@ final class GeneratedServiceTests: XCTestCase {
         ])
     }
 
+    func testProgressSendsARangeOfDays() async throws {
+        let transport = MockTransport(statusCode: 200, data: Data("[]".utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.reports.progress(options: ProgressReportOptions(since: "2026-08-01", until: "2026-08-30"))
+        XCTAssertEqual(transport.lastRequest!.request.url!.query, "since=2026-08-01&until=2026-08-30")
+
+        _ = try await account.reports.progressPage(
+            options: ProgressPageReportOptions(since: "2026-08-01", until: "2026-08-30"))
+        XCTAssertEqual(transport.lastRequest!.request.url!.query, "since=2026-08-01&until=2026-08-30")
+
+        _ = try await account.reports.progress(options: ProgressReportOptions(since: "2026-08-01"))
+        XCTAssertEqual(transport.lastRequest!.request.url!.query, "since=2026-08-01")
+    }
+
     func testProgressSendsNoQueryWhenUnfiltered() async throws {
         let transport = MockTransport(statusCode: 200, data: Data("[]".utf8))
         let account = makeTestAccountClient(transport: transport)

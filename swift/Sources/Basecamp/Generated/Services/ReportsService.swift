@@ -61,8 +61,12 @@ public struct PersonProgressPageReportOptions: Sendable {
 }
 
 public struct ProgressReportOptions: Sendable {
-    /// The day to read (YYYY-MM-DD), from midnight to midnight UTC. The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.
+    /// The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today.
     public var date: String?
+    /// The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`.
+    public var since: String?
+    /// The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday.
+    public var until: String?
     /// Only events in these projects. When omitted, events from every project the caller can access. Projects the caller can't access are left out, so if they can't access any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.
     public var projectIds: [Int]?
     /// Only events created by these people. When omitted, events by everyone. People the caller can't see are left out, so if they can't see any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.
@@ -75,6 +79,8 @@ public struct ProgressReportOptions: Sendable {
 
     public init(
         date: String? = nil,
+        since: String? = nil,
+        until: String? = nil,
         projectIds: [Int]? = nil,
         peopleIds: [Int]? = nil,
         filter: String? = nil,
@@ -82,6 +88,8 @@ public struct ProgressReportOptions: Sendable {
         maxItems: Int? = nil
     ) {
         self.date = date
+        self.since = since
+        self.until = until
         self.projectIds = projectIds
         self.peopleIds = peopleIds
         self.filter = filter
@@ -91,8 +99,12 @@ public struct ProgressReportOptions: Sendable {
 }
 
 public struct ProgressPageReportOptions: Sendable {
-    /// The day to read (YYYY-MM-DD), from midnight to midnight UTC. The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.
+    /// The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today.
     public var date: String?
+    /// The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`.
+    public var since: String?
+    /// The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday.
+    public var until: String?
     /// Only events in these projects. When omitted, events from every project the caller can access. Projects the caller can't access are left out, so if they can't access any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.
     public var projectIds: [Int]?
     /// Only events created by these people. When omitted, events by everyone. People the caller can't see are left out, so if they can't see any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.
@@ -104,12 +116,16 @@ public struct ProgressPageReportOptions: Sendable {
 
     public init(
         date: String? = nil,
+        since: String? = nil,
+        until: String? = nil,
         projectIds: [Int]? = nil,
         peopleIds: [Int]? = nil,
         filter: String? = nil,
         page: Int? = nil
     ) {
         self.date = date
+        self.since = since
+        self.until = until
         self.projectIds = projectIds
         self.peopleIds = peopleIds
         self.filter = filter
@@ -395,6 +411,12 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         if let date = options?.date {
             queryItems.append(URLQueryItem(name: "date", value: date))
         }
+        if let since = options?.since {
+            queryItems.append(URLQueryItem(name: "since", value: since))
+        }
+        if let until = options?.until {
+            queryItems.append(URLQueryItem(name: "until", value: until))
+        }
         if let projectIds = options?.projectIds {
             for item in projectIds {
                 queryItems.append(URLQueryItem(name: "project_ids[]", value: String(item)))
@@ -432,6 +454,12 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         var queryItems: [URLQueryItem] = []
         if let date = options?.date {
             queryItems.append(URLQueryItem(name: "date", value: date))
+        }
+        if let since = options?.since {
+            queryItems.append(URLQueryItem(name: "since", value: since))
+        }
+        if let until = options?.until {
+            queryItems.append(URLQueryItem(name: "until", value: until))
         }
         if let projectIds = options?.projectIds {
             for item in projectIds {

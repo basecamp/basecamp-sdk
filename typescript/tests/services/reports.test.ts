@@ -405,6 +405,27 @@ describe("ReportsService.progress", () => {
     expect(query?.has("people_ids")).toBe(false);
   });
 
+  it("sends a range of days", async () => {
+    const queries: string[] = [];
+    server.use(
+      http.get(`${BASE_URL}/reports/progress.json`, ({ request }) => {
+        queries.push(new URL(request.url).search);
+        return HttpResponse.json([]);
+      }),
+    );
+
+    const range = { since: "2026-08-01", until: "2026-08-30" };
+    await client.reports.progress(range);
+    await client.reports.progressPage(range);
+    await client.reports.progress({ since: "2026-08-01" });
+
+    expect(queries).toEqual([
+      "?since=2026-08-01&until=2026-08-30",
+      "?since=2026-08-01&until=2026-08-30",
+      "?since=2026-08-01",
+    ]);
+  });
+
   it("sends no query when unfiltered", async () => {
     let search: string | undefined;
     server.use(

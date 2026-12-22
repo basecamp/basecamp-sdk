@@ -48,6 +48,8 @@ class ReportsService(BaseService):
         self,
         *,
         date: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
         filter: str | None = None,
@@ -58,9 +60,20 @@ class ReportsService(BaseService):
         """Get account-wide activity feed (progress report).
 
         Args:
-            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. The feed serves one
-                day per request and defaults to today, so step this back a day at a time to read
-                history; `page` pages within the day. The server reads an unparseable date as today.
+            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today;
+                `page` pages within the day. To read several days, send `since` instead. The server
+                reads an unparseable date as today.
+            since: The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both
+                ends are included in full, from midnight to midnight UTC, and `page` pages across
+                the whole range, newest events first. The range can span up to three months; to go
+                further back, read one range at a time. The server answers 400 when `since` or
+                `until` isn't a real date, when `since` is after `until`, when they're more than
+                three months apart, or when either is sent with `date`.
+            until: The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today;
+                the server answers 400 when it's sent without `since`. New events go at the top of
+                the feed, so while you page through a range that includes today, an event can move
+                to the next page and show up twice: skip IDs you've already seen, or end the range
+                yesterday.
             project_ids: Only events in these projects. When omitted, events from every project the
                 caller can access. Projects the caller can't access are left out, so if they can't
                 access any of these the response is empty. A filter saved on the web's activity page
@@ -89,6 +102,8 @@ class ReportsService(BaseService):
                 k: v
                 for k, v in {
                     "date": date,
+                    "since": since,
+                    "until": until,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
                     "filter": filter,
@@ -105,6 +120,8 @@ class ReportsService(BaseService):
         self,
         *,
         date: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
         filter: str | None = None,
@@ -121,9 +138,20 @@ class ReportsService(BaseService):
         first page, where a positive ``page`` starts the reads.
 
         Args:
-            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. The feed serves one
-                day per request and defaults to today, so step this back a day at a time to read
-                history; `page` pages within the day. The server reads an unparseable date as today.
+            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today;
+                `page` pages within the day. To read several days, send `since` instead. The server
+                reads an unparseable date as today.
+            since: The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both
+                ends are included in full, from midnight to midnight UTC, and `page` pages across
+                the whole range, newest events first. The range can span up to three months; to go
+                further back, read one range at a time. The server answers 400 when `since` or
+                `until` isn't a real date, when `since` is after `until`, when they're more than
+                three months apart, or when either is sent with `date`.
+            until: The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today;
+                the server answers 400 when it's sent without `since`. New events go at the top of
+                the feed, so while you page through a range that includes today, an event can move
+                to the next page and show up twice: skip IDs you've already seen, or end the range
+                yesterday.
             project_ids: Only events in these projects. When omitted, events from every project the
                 caller can access. Projects the caller can't access are left out, so if they can't
                 access any of these the response is empty. A filter saved on the web's activity page
@@ -155,6 +183,8 @@ class ReportsService(BaseService):
                 k: v
                 for k, v in {
                     "date": date,
+                    "since": since,
+                    "until": until,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
                     "filter": filter,
@@ -348,6 +378,8 @@ class AsyncReportsService(AsyncBaseService):
         self,
         *,
         date: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
         filter: str | None = None,
@@ -358,9 +390,20 @@ class AsyncReportsService(AsyncBaseService):
         """Get account-wide activity feed (progress report).
 
         Args:
-            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. The feed serves one
-                day per request and defaults to today, so step this back a day at a time to read
-                history; `page` pages within the day. The server reads an unparseable date as today.
+            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today;
+                `page` pages within the day. To read several days, send `since` instead. The server
+                reads an unparseable date as today.
+            since: The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both
+                ends are included in full, from midnight to midnight UTC, and `page` pages across
+                the whole range, newest events first. The range can span up to three months; to go
+                further back, read one range at a time. The server answers 400 when `since` or
+                `until` isn't a real date, when `since` is after `until`, when they're more than
+                three months apart, or when either is sent with `date`.
+            until: The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today;
+                the server answers 400 when it's sent without `since`. New events go at the top of
+                the feed, so while you page through a range that includes today, an event can move
+                to the next page and show up twice: skip IDs you've already seen, or end the range
+                yesterday.
             project_ids: Only events in these projects. When omitted, events from every project the
                 caller can access. Projects the caller can't access are left out, so if they can't
                 access any of these the response is empty. A filter saved on the web's activity page
@@ -389,6 +432,8 @@ class AsyncReportsService(AsyncBaseService):
                 k: v
                 for k, v in {
                     "date": date,
+                    "since": since,
+                    "until": until,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
                     "filter": filter,
@@ -405,6 +450,8 @@ class AsyncReportsService(AsyncBaseService):
         self,
         *,
         date: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
         project_ids: list[int] | None = None,
         people_ids: list[int] | None = None,
         filter: str | None = None,
@@ -421,9 +468,20 @@ class AsyncReportsService(AsyncBaseService):
         first page, where a positive ``page`` starts the reads.
 
         Args:
-            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. The feed serves one
-                day per request and defaults to today, so step this back a day at a time to read
-                history; `page` pages within the day. The server reads an unparseable date as today.
+            date: The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today;
+                `page` pages within the day. To read several days, send `since` instead. The server
+                reads an unparseable date as today.
+            since: The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both
+                ends are included in full, from midnight to midnight UTC, and `page` pages across
+                the whole range, newest events first. The range can span up to three months; to go
+                further back, read one range at a time. The server answers 400 when `since` or
+                `until` isn't a real date, when `since` is after `until`, when they're more than
+                three months apart, or when either is sent with `date`.
+            until: The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today;
+                the server answers 400 when it's sent without `since`. New events go at the top of
+                the feed, so while you page through a range that includes today, an event can move
+                to the next page and show up twice: skip IDs you've already seen, or end the range
+                yesterday.
             project_ids: Only events in these projects. When omitted, events from every project the
                 caller can access. Projects the caller can't access are left out, so if they can't
                 access any of these the response is empty. A filter saved on the web's activity page
@@ -455,6 +513,8 @@ class AsyncReportsService(AsyncBaseService):
                 k: v
                 for k, v in {
                     "date": date,
+                    "since": since,
+                    "until": until,
                     "project_ids[]": project_ids,
                     "people_ids[]": people_ids,
                     "filter": filter,

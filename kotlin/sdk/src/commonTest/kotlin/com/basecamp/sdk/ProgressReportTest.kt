@@ -2,6 +2,8 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.reports
 import com.basecamp.sdk.generated.services.GetProgressReportOptions
+import com.basecamp.sdk.generated.services.GetProgressReportPageOptions
+import com.basecamp.sdk.services.ReportsService
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
@@ -12,7 +14,9 @@ import kotlin.test.assertNull
 
 class ProgressReportTest {
 
-    private suspend fun capture(options: GetProgressReportOptions): HttpRequestData {
+    private suspend fun capture(options: GetProgressReportOptions): HttpRequestData = capture { it.progress(options) }
+
+    private suspend fun capture(read: suspend (ReportsService) -> Unit): HttpRequestData {
         var captured: HttpRequestData? = null
         val client = testBasecampClient {
             accessToken("test-token")
@@ -25,7 +29,7 @@ class ProgressReportTest {
                 )
             }
         }
-        client.forAccount("12345").reports.progress(options)
+        read(client.forAccount("12345").reports)
         client.close()
         return captured!!
     }
@@ -49,6 +53,19 @@ class ProgressReportTest {
         assertEquals("2", params["page"])
         assertNull(params.getAll("project_ids"))
         assertNull(params.getAll("people_ids"))
+    }
+
+    @Test
+    fun progressSendsARangeOfDays() = runTest {
+        assertEquals(
+            "since=2026-08-01&until=2026-08-30",
+            capture(GetProgressReportOptions(since = "2026-08-01", until = "2026-08-30")).url.encodedQuery,
+        )
+        assertEquals(
+            "since=2026-08-01&until=2026-08-30",
+            capture { it.progressPage(GetProgressReportPageOptions(since = "2026-08-01", until = "2026-08-30")) }.url.encodedQuery,
+        )
+        assertEquals("since=2026-08-01", capture(GetProgressReportOptions(since = "2026-08-01")).url.encodedQuery)
     }
 
     @Test
