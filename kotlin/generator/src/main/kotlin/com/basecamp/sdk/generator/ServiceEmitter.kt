@@ -984,6 +984,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         "Boolean" -> "kotlinx.serialization.json.JsonPrimitive($accessor)"
         "Double" -> "kotlinx.serialization.json.JsonPrimitive($accessor)"
         "JsonObject" -> "$accessor"
+        ID_CHANGE_TYPE -> "$accessor.toJson()"
         // An open enum sends its raw string, known or not (SPEC.md §10).
         in openEnumNames -> "kotlinx.serialization.json.JsonPrimitive($accessor.value)"
         else -> {

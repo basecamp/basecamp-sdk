@@ -11,14 +11,15 @@ import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
 public struct UpdateMessageRequest: Codable, Sendable {
-    public var categoryId: Int?
+    /// Unset leaves it unchanged, ``IdChange/to(_:)`` sets it, and ``IdChange/clear`` removes it.
+    public var categoryId: IdChange?
     public var content: String?
     public var contentVersion: String?
     public var status: String?
     public var subject: String?
 
     public init(
-        categoryId: Int? = nil,
+        categoryId: IdChange? = nil,
         content: String? = nil,
         contentVersion: String? = nil,
         status: String? = nil,
@@ -29,5 +30,23 @@ public struct UpdateMessageRequest: Codable, Sendable {
         self.contentVersion = contentVersion
         self.status = status
         self.subject = subject
+    }
+
+    /// Takes `categoryId` as a plain id: an id sets it, and nil leaves it unchanged.
+    @_disfavoredOverload
+    public init(
+        categoryId: Int?,
+        content: String? = nil,
+        contentVersion: String? = nil,
+        status: String? = nil,
+        subject: String? = nil
+    ) {
+        self.init(
+            categoryId: categoryId.map(IdChange.to),
+            content: content,
+            contentVersion: contentVersion,
+            status: status,
+            subject: subject
+        )
     }
 }

@@ -178,6 +178,32 @@ func schemaToSwiftType(_ schema: [String: Any], typedDates: Bool = true) -> Stri
     }
 }
 
+/// The SDK type of a clearable id (IdChange.swift): set to an id, or cleared.
+let idChangeTypeName = "IdChange"
+
+/// The Swift type of a request body's member. A clearable integer
+/// (`x-basecamp-clearable`, SPEC §18) is an `IdChange`, since an `Int?` can
+/// leave or set the id but can't spell the `""` that clears it. A clearable
+/// string (a date) already can, and keeps its type.
+func requestMemberSwiftType(_ schema: [String: Any], at member: String, required: Bool) -> String {
+    if let refusal = clearableRefusal(schema, at: member, required: required) { fatalError(refusal) }
+    if schema["x-basecamp-clearable"] != nil, schema["type"] as? String == "integer" { return idChangeTypeName }
+    return schemaToSwiftType(schema, typedDates: false)
+}
+
+/// Why a member marked `x-basecamp-clearable` can't be given a type that says
+/// leave, set and clear, or nil when it can (or isn't marked).
+func clearableRefusal(_ schema: [String: Any], at member: String, required: Bool) -> String? {
+    guard schema["x-basecamp-clearable"] != nil else { return nil }
+    if required {
+        return "\(member): x-basecamp-clearable on a required member, which can never be left alone"
+    }
+    guard ["string", "integer"].contains(schema["type"] as? String) else {
+        return "\(member): x-basecamp-clearable is supported on a string or an integer only"
+    }
+    return nil
+}
+
 /// The Swift type of a `type: string` schema: read from `format`, never from a
 /// member name's suffix (SPEC §10). A date-or-instant member carries no
 /// `format`; its `x-basecamp-date-or-date-time` makes it a `FlexibleTime`.

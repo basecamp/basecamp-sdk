@@ -2207,6 +2207,8 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		req := &basecamp.UpdateMessageRequest{
 			Subject:        getStringParam(tc.RequestBody, "subject"),
 			Content:        getStringParam(tc.RequestBody, "content"),
+			CategoryID:     getInt64Param(tc.RequestBody, "category_id"),
+			ClearCategory:  explicitEmpty(tc.RequestBody, "category_id"),
 			ContentVersion: getStringParam(tc.RequestBody, "content_version"),
 		}
 		_, err := account.Messages().Update(ctx, getInt64Param(tc.PathParams, "messageId"), req)

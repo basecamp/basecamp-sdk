@@ -16,6 +16,7 @@ import * as path from "path";
 import { pathToFileURL } from "url";
 import { generatedVerbs, operationsOf } from "./path-items.js";
 import { collapseOpenEnums } from "./open-enum-collapse.js";
+import { isClearableId } from "./patch-clearable-ids.js";
 
 // =============================================================================
 // Types
@@ -97,6 +98,7 @@ interface Schema {
   "x-go-type"?: string;
   deprecated?: boolean;
   "x-deprecated-reason"?: string;
+  "x-basecamp-clearable"?: unknown;
 }
 
 interface ParsedOperation {
@@ -167,6 +169,8 @@ interface BodyProperty {
   description?: string;
   formatHint?: string;
   schema?: Schema;
+  /** An `x-basecamp-clearable` integer: typed `number | ""`, "" being the clear (SPEC.md section 18). */
+  clearableId?: boolean;
 }
 
 interface ServiceDefinition {
@@ -906,13 +910,16 @@ function parseOperation(
         // Python generator does. A sibling description still wins.
         const description =
           prop.description ?? (prop.$ref ? globalSchemas[resolveRef(prop.$ref)]?.description : undefined);
+        const clearableId = isClearableId(bodySchemaRef!, name, prop, required.includes(name));
+        const type = enumUnion || schemaToTsType(prop, true); // forInterface=true to use full schema refs
         return {
           name,
-          type: enumUnion || schemaToTsType(prop, true), // forInterface=true to use full schema refs
+          type: clearableId ? `${type} | ""` : type,
           required: required.includes(name),
           description,
           formatHint: getFormatHint(prop),
           schema: prop, // preserve original schema/$ref for example rendering
+          clearableId,
         };
       });
     }
@@ -1456,7 +1463,8 @@ function generateRequestInterfaces(service: ServiceDefinition): string[] {
         // Use human-readable name when description is a pipe enum (type already shows the values)
         const desc = isPipeEnum ? capitalize(toHumanReadable(prop.name)) : (prop.description || PROPERTY_HINTS[prop.name] || capitalize(toHumanReadable(prop.name)));
         const format = prop.formatHint ? ` (${prop.formatHint})` : "";
-        lines.push(`  /** ${desc}${format} */`);
+        const clear = prop.clearableId ? `. Unset leaves it unchanged, an id sets it, and "" removes it.` : "";
+        lines.push(`  /** ${clear ? desc.replace(/\.$/, "") : desc}${format}${clear} */`);
         lines.push(`  ${toCamelCase(prop.name)}${optional}: ${mapPropertyType(prop.type)};`);
       }
 

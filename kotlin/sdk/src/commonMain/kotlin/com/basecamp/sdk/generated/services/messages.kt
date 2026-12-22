@@ -233,7 +233,7 @@ class MessagesService(client: AccountClient) : BaseService(client), MessagesApi 
                 body.subject?.let { put("subject", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.categoryId?.let { put("category_id", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.categoryId?.let { put("category_id", it.toJson()) }
                 body.contentVersion?.let { put("content_version", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
