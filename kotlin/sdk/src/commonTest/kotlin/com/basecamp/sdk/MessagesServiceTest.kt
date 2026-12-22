@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.messages
 import com.basecamp.sdk.generated.services.CreateMessageBody
+import com.basecamp.sdk.generated.services.UpdateMessageBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -83,5 +84,57 @@ class MessagesServiceTest {
         assertTrue(obj.containsKey("visible_to_clients"))
         assertEquals(false, obj["visible_to_clients"]!!.jsonPrimitive.content.toBoolean())
         client.close()
+    }
+
+    // category_id is clearable (SPEC.md section 18): null leaves the category,
+    // an id sets it, and IdChange.Clear removes it with "", never null.
+
+    /** The whole body an update sends, so a dropped or null category fails. */
+    private suspend fun sentUpdate(body: UpdateMessageBody): String {
+        var capturedBody: String? = null
+        val engine = MockEngine { request ->
+            capturedBody = request.body.toByteArray().decodeToString()
+            respond(messageJson(99), HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        }
+        val client = testBasecampClient { accessToken("test-token"); this.engine = engine }
+        client.forAccount("12345").messages.update(messageId = 99, body = body)
+        client.close()
+        return capturedBody!!
+    }
+
+    @Test
+    fun updateLeavesTheCategoryWhenUnset() = runTest {
+        assertEquals("""{"subject":"Hello"}""", sentUpdate(UpdateMessageBody(subject = "Hello")))
+    }
+
+    @Test
+    fun updateSetsTheCategoryToAnId() = runTest {
+        assertEquals(
+            """{"subject":"Hello","category_id":7}""",
+            sentUpdate(UpdateMessageBody(subject = "Hello", categoryId = IdChange.To(7))),
+        )
+    }
+
+    @Test
+    fun updateRemovesTheCategoryWithAClear() = runTest {
+        assertEquals(
+            """{"subject":"Hello","category_id":""}""",
+            sentUpdate(UpdateMessageBody(subject = "Hello", categoryId = IdChange.Clear)),
+        )
+    }
+
+    /** The calls that compiled while categoryId was a `Long?` still do, and still mean the same. */
+    @Test
+    fun updateBodyStillTakesAPlainCategoryId() {
+        val id = 7L
+        val some: Long? = 7L
+        val none: Long? = null
+        val set = UpdateMessageBody(subject = "Hello", categoryId = IdChange.To(7))
+        assertEquals(set, UpdateMessageBody(subject = "Hello", categoryId = 7))
+        assertEquals(set, UpdateMessageBody(subject = "Hello", categoryId = id))
+        assertEquals(set, UpdateMessageBody(subject = "Hello", categoryId = some))
+        assertEquals(set, UpdateMessageBody("Hello", null, null, id))
+        assertEquals(UpdateMessageBody(subject = "Hello"), UpdateMessageBody(subject = "Hello", categoryId = none))
     }
 }
