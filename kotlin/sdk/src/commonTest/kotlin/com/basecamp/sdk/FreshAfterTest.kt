@@ -1282,6 +1282,102 @@ class IdempotencyKeyTest {
         client.close()
     }
 
+    // A keyed create's 2xx whose body fails to decode is a lost answer (SPEC
+    // §13 "The key on an ambiguous failure"): the create may have happened, so
+    // its error names the key its request carried, to resend under it.
+    private val malformed = "{\"id\": \"not a todo\""
+
+    @Test
+    fun aKeyedCreatesMalformed201CarriesTheKeyItsRequestCarried() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            respond(malformed, HttpStatusCode.Created, h())
+        }
+        val minted = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertTrue(minted.decodeFailure != null, "a malformed body: $minted")
+        assertTrue(v7Key.matches(keyOf(sent[0])!!))
+        assertEquals(keyOf(sent[0]), minted.idempotencyKey)
+        val callers = assertFailsWith<BasecampException.Api> {
+            client.forAccount("1").todos.create(2, body, requestOptions = RequestOptions.Default.withHeader("Idempotency-Key", "\"mine\""))
+        }
+        assertEquals("\"mine\"", callers.idempotencyKey)
+        assertEquals(2, sent.size, "a malformed 2xx is never resent")
+        client.close()
+    }
+
+    @Test
+    fun underAnAppExecutorAKeyedCreatesMalformed201CarriesTheKeyItsRequestCarried() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                ExecutorResponse(201, h(), malformed.encodeToByteArray())
+            }
+        }
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertTrue(e.decodeFailure != null, "a malformed body: $e")
+        assertTrue(v7Key.matches(seen.single().headers["Idempotency-Key"]!!))
+        assertEquals(seen.single().headers["Idempotency-Key"], e.idempotencyKey)
+        client.close()
+    }
+
+    @Test
+    fun theKeylessResendsMalformed201CarriesNoKey() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            if (keyOf(request) != null) {
+                respond(refusal("idempotency_unsupported"), HttpStatusCode.BadRequest, h())
+            } else {
+                respond(malformed, HttpStatusCode.Created, h())
+            }
+        }
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertTrue(e.decodeFailure != null, "a malformed body: $e")
+        assertEquals(2, sent.size)
+        assertNull(keyOf(sent[1]))
+        assertNull(e.idempotencyKey, "the answer is the keyless resend's own")
+        client.close()
+    }
+
+    @Test
+    fun underAnAppExecutorTheKeylessResendsMalformed201CarriesNoKey() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                if (request.headers["Idempotency-Key"] != null) {
+                    ExecutorResponse(400, h(), refusal("idempotency_unsupported").encodeToByteArray())
+                } else {
+                    ExecutorResponse(201, h(), malformed.encodeToByteArray())
+                }
+            }
+        }
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertTrue(e.decodeFailure != null, "a malformed body: $e")
+        assertEquals(2, seen.size)
+        assertNull(seen[1].headers["Idempotency-Key"])
+        assertNull(e.idempotencyKey, "the answer is the keyless resend's own")
+        client.close()
+    }
+
+    @Test
+    fun aPutsMalformed2xxCarriesNoKey() = runTest {
+        val client = client { _ -> respond(malformed, HttpStatusCode.OK, h()) }
+        // A caller's Idempotency-Key on a PUT does not make it a keyed create.
+        val put = assertFailsWith<BasecampException.Api> {
+            client.forAccount("1").projects.update(
+                3, UpdateProjectBody(name = "P"), requestOptions = RequestOptions.Default.withHeader("Idempotency-Key", "k"),
+            )
+        }
+        assertTrue(put.decodeFailure != null, "a malformed body: $put")
+        assertNull(put.idempotencyKey)
+        client.close()
+    }
+
     @Test
     fun outcomeUnknownRefusalsFailWithTheKey() = runTest {
         for ((status, code) in listOf(
