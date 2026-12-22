@@ -138,6 +138,12 @@ type Document struct {
 	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
 	// label.
 	Color *string `json:"color,omitempty"`
+	// ContentVersion identifies the current title and content: it changes when
+	// either is edited, and not for a comment, boost, pin, or a change of
+	// subscribers or status. Set it on an update made from this read, and
+	// Basecamp refuses the update if someone edited the document in between.
+	// Opaque: compare for equality only. Empty when the server sent none.
+	ContentVersion string `json:"content_version,omitempty"`
 }
 
 // Upload represents a Basecamp uploaded file in a vault.
@@ -1532,6 +1538,7 @@ func documentFromGenerated(gd generated.Document) Document {
 		Content:          deref(gd.Content),
 		CreatedAt:        gd.CreatedAt,
 		UpdatedAt:        gd.UpdatedAt,
+		ContentVersion:   deref(gd.ContentVersion),
 	}
 
 	if gd.Id != 0 {

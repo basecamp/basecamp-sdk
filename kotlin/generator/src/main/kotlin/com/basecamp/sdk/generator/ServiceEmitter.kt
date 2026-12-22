@@ -933,10 +933,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
         // on the server clearing what a body omits. A body with a required
         // member always has one set; without one, a call that set nothing is
         // sent as is (an empty body stays the server's to refuse), so the fill
-        // is guarded on any member being set.
+        // is guarded on any member being set. content_version is a
+        // precondition, not something to write, so alone it fills nothing.
         val guarded = op.explicitClears.isNotEmpty() && props.none { it.required }
         if (guarded) {
-            val anySet = props.joinToString(" || ") { "body.${it.name.snakeToCamelCase()} != null" }
+            val anySet = props.filter { it.name != "content_version" }.joinToString(" || ") { "body.${it.name.snakeToCamelCase()} != null" }
             sb.appendLine("                val fillClears = $anySet")
         }
         for (p in props) {

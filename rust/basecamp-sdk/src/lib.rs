@@ -125,7 +125,8 @@ pub use resolve::web_origin_refusal;
 pub use resolve::{ResolvedUrl, ResourceKind, ResourceParam, ResourceParamValue, ResourceRef};
 pub use security::{ConfigRefusal, development_http_host_refusal};
 pub use types::{
-    AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, FlexibleTimeValue, SensitiveString,
+    AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, FlexibleTimeValue, IdChange,
+    SensitiveString,
 };
 pub use version::{API_VERSION, VERSION};
 

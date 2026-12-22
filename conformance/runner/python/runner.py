@@ -1605,7 +1605,12 @@ class OperationMapper:
                 # composite, one PUT of the fields the fixture sets.
                 return self._account.documents.update(
                     document_id=path_params["documentId"],
-                    **{k: body[k] for k in _DOCUMENT_WRITE_FIELDS if k in body},
+                    **{k: body[k] for k in (*_DOCUMENT_WRITE_FIELDS, "content_version") if k in body},
+                )
+            case "UpdateMessage":
+                return self._account.messages.update(
+                    message_id=path_params["messageId"],
+                    **{k: body[k] for k in ("subject", "content", "content_version") if k in body},
                 )
             case "EditDocument":
                 # Synthetic scenario key (not a wire op): drive the edit
@@ -1633,7 +1638,7 @@ class OperationMapper:
                 # an unset title or content as "".
                 return self._account.documents.replace(
                     document_id=path_params["documentId"],
-                    **{k: body[k] for k in _DOCUMENT_WRITE_FIELDS if k in body},
+                    **{k: body[k] for k in (*_DOCUMENT_WRITE_FIELDS, "content_version") if k in body},
                 )
             case "GetTimesheetEntry":
                 return self._account.timesheets.get(entry_id=path_params["entryId"])
@@ -2779,6 +2784,8 @@ def _get_error_field(error: Exception, field_path: str) -> Any:
         case "confirmationPeople.0.id":
             people = getattr(error, "people", None)
             return people[0]["id"] if people else None
+        case "contentVersion":
+            return getattr(error, "content_version", None)
         case _:
             return None
 

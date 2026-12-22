@@ -446,11 +446,13 @@ BC3's `DocumentsController#update` reads `params.fetch(:document, {}).permit(:ti
 
 **Read-side, `title` is required.** `Document.title` is `@required` on the response schema and BC3 can never render it blank, so an absent or null `title` in a 2xx body is a **malformed response**. Kotlin, Swift and Rust refuse it in the decoder. Go's typed decode reads it as `""`, which no write carries back: `Edit` sends only what its callback set. `content` is optional on the response schema.
 
+**Content version.** `update` and `replace` take an optional `content_version` and send it only when the caller sets it; `replace` never fills it in as a clear. `edit` always sends the one its GET answered with, when there was one, and `DocumentFields` doesn't carry it. The version covers the title and content together, so an edit someone saves to either between `edit`'s GET and its PUT refuses the PUT, whichever field the callback assigned: `edit` reports the conflict instead of merging. It doesn't run the callback again. See §6 "Content Version Conflicts".
+
 **Subscribers are never addressed.** No document write here names `subscriptions` or `notify`, and BC3's `Recording::DraftSubscribers` (#12494, #12501) changes a draft's subscriber list only when a request addresses one of them, so every update keeps the list. The list is unreadable over the API (only `subscription_url` is emitted), so nothing could preserve it by resending.
 
 **Publishing a draft is not modeled.** Setting `status: "active"` is how a draft is published. `status` is on `CreateDocument` but not on `ReplaceDocument`; a caller who needs to publish sends it through the raw HTTP surface. Modelling it is deferred rather than declined.
 
-Conformance: `conformance/tests/documents_write.json` (`update-single-request`, `edit-clear`, `edit-sparse`, `replace-omission-clears`).
+Conformance: `conformance/tests/documents_write.json` (`update-single-request`, `update-version`, `update-stale`, `replace-version`, `replace-stale`, `edit-clear`, `edit-sparse`, `edit-version`, `edit-stale`, `replace-omission-clears`).
 
 ### Write Surface (Schedule Entries)
 
@@ -715,6 +717,22 @@ exposes `BasecampError.peopleConfirmationRequired` plus the
 The typed list is available only when every person entry satisfies that shape.
 A different or malformed `people` member remains a canonical validation error,
 so unrelated validation bodies retain the shared error taxonomy.
+
+### Content Version Conflicts `[conformance]`
+
+An update to a message or document may carry the `content_version` of the read it is based on. When the subject or title, or the content, has been edited since, Basecamp answers `409` with `{ error, content_version }` and saves nothing (basecamp/bc3#15108). It exists so that an API update can't silently erase an edit someone saved in the browser after the client read.
+
+For `status == 409` only: when the body is an object whose `"content_version"` is a non-empty string, the error is the public content-version-conflict error carrying that version. It keeps the canonical `api_error` code, status 409, `retryable: false`, message, hint, request ID and `Retry-After`. TypeScript, Python and Ruby raise `ContentVersionConflictError`, Go returns `*ContentVersionConflictError` (which unwraps to `*Error`), Kotlin throws `BasecampException.ContentVersionConflict`, Swift throws `BasecampError.contentVersionConflict`, and Rust's `Error` answers `conflicting_content_version()`. Any other 409, the event feed's included, stays a plain `api_error`.
+
+Three rules hold in every SDK, because breaking any of them restores the overwrite:
+
+1. **The version is the caller's.** `update` and `replace` send the version they are given and never fetch one. A version read only to be sent always matches.
+2. **The conflict always reaches the caller.** The SDK never resends an update after this 409, with the new version or without one. A client that wants to go on reads again and reapplies its change to what is there now.
+3. **`edit` sends the version its own read answered with** (§5 "Write Surface (Documents)").
+
+The version is opaque: compare it for equality only. `SearchResult` does not model the `content_version` BC3 renders on a result, because a result carries no content for it to vouch for.
+
+Conformance: `update-version`, `update-stale`, `replace-version`, `replace-stale`, `edit-version` and `edit-stale` in `documents_write.json`; `update-unversioned`, `update-version` and `update-stale` in `messages_write.json`.
 
 ### Retry-After Parsing Algorithm `[conformance]`
 
@@ -4858,7 +4876,7 @@ Current composites:
 - **Reports** `upcomingMerged` and `myUpcomingScheduleMerged` — one generated read of the upcoming schedule, its entries and recurring occurrences merged into one list in bc3's upcoming-first order; see "Merged Upcoming Schedule" below.
 - **Uploads** `download` — composes the generated `get` (GetUpload) with the client-level `downloadURL` primitive (§14), erroring when the upload carries no `download_url`; the result's filename prefers the upload metadata's `filename`.
 
-**Body compaction is not relaxed for composites.** A composite never sends `{"field": null}` to express "clear" (§18 rule). Where a server accepts a blank-cast — as BC3 does for `due_on`, which it casts to nil and which a server test pins — the **empty string** is the clear encoding, and it is the only one all seven SDKs can express identically: six strip nulls structurally before the wire (Python `_compact`, Ruby `compact_params`, Kotlin `?.let`, TypeScript's `JSON.stringify` dropping `undefined`, Swift `encodeIfPresent`, Rust `skip_serializing_if = "Option::is_none"`), but none of them strip `""`. The spec marks each request member that takes this clear on a partial update with `@basecampClearable` (`x-basecamp-clearable` in OpenAPI): today the `due_on` of `UpdateCard`, `UpdateCardStep` and `UpdateSubtask`. A generator whose type for such a member cannot spell `""` gives it a type that can; Rust's is `DateChange`, so its generated requests send the clear themselves and need no hand-marshaled body.
+**Body compaction is not relaxed for composites.** A composite never sends `{"field": null}` to express "clear" (§18 rule). Where a server accepts a blank-cast — as BC3 does for `due_on`, which it casts to nil and which a server test pins — the **empty string** is the clear encoding, and it is the only one all seven SDKs can express identically: six strip nulls structurally before the wire (Python `_compact`, Ruby `compact_params`, Kotlin `?.let`, TypeScript's `JSON.stringify` dropping `undefined`, Swift `encodeIfPresent`, Rust `skip_serializing_if = "Option::is_none"`), but none of them strip `""`. The spec marks each request member that takes this clear on a partial update with `@basecampClearable` (`x-basecamp-clearable` in OpenAPI): today the `due_on` of `UpdateCard`, `UpdateCardStep` and `UpdateSubtask`, and the `category_id` of `UpdateMessage`, which BC3 reads as blank and so removes the category. A generator whose type for such a member cannot spell `""` gives it a type that can; Rust's are `DateChange` for a date and `IdChange` for an id, so its generated requests send the clear themselves and need no hand-marshaled body.
 
 Omission is **not** a clear encoding. It once was for `due_on`, when BC3 merged card params over `{ due_on: nil }`; basecamp/bc3#12521 removed that default, so an absent key now means "leave unchanged" and an omission-encoded clear silently no-ops.
 
@@ -4867,7 +4885,7 @@ Omission is **not** a clear encoding. It once was for `due_on`, when BC3 merged 
 Every JSON update BC3 serves keeps an omitted key and clears with `""`, `[]` or `false` (basecamp/bc3#15113, following cards). A replace has to say what it clears:
 
 - **`replace`** sends an explicit clear for each listed field the caller leaves unset, so it keeps meaning "fields you don't set are cleared". The fields are declared on the operation, `explicitClears` on `@basecampWriteSemantics` (carried into `x-basecamp-write-semantics` and the `write` clause of `behavior-model.json`), and each generator spells the clear from the member's type: `""` for a string or date, `[]` for a list, `false` for a boolean, never `null`. The declarations: `ReplaceTodo` `description`, `assignee_ids`, `completion_subscriber_ids`, `due_on`, `starts_on`; `UpdateTodolistOrGroup` `description`; `ReplaceDocument` `title`, `content`; `ReplaceScheduleEntry` `summary`, `description`, `all_day`.
-- **Never filled:** a required member, a field the replace leaves as it is (a to-do's repetition schedule, a list's `track_todolist`, an entry's participants, join link and highlight), and a send directive such as `notify`. A request that sets no member at all is sent as it is, so a body the server refuses stays refused rather than becoming a clear of every field.
+- **Never filled:** a required member, a field the replace leaves as it is (a to-do's repetition schedule, a list's `track_todolist`, an entry's participants, join link and highlight), and a send directive such as `notify`. A request that sets no member at all is sent as it is, so a body the server refuses stays refused rather than becoming a clear of every field. `content_version` (§6 "Content Version Conflicts") is a precondition, not something to write, so a request that sets only that is sent as it is too.
 - **`explicitClearDefaults`** names a field whose value stands in for a clear. `ReplaceTodo` maps `due_on` to `starts_on`: BC3 assigns `starts_on` before `due_on`, and `Todo#starts_on=` fills a blank due date with the start date, so a replace naming only a start date has always stored that day as its due date too. An explicit `due_on: ""` would clear both, so an unset due date beside a set start date is sent as the start date.
 - **The partial sibling.** For each operation that declares `explicitClears`, every generator but Go's emits a non-public sibling of the public method (`replacePartial`, `replaceEntryPartial`, in each language's spelling and visibility) that sends exactly the members it is given: no clears, no `explicitClearDefaults` fill and no required-member check, under the same operation name, hooks and retry policy. It is how `update` and `edit` (§5 "Partial Updates") send a partial body through a generated wire method. It is not on Swift's `<Name>ServiceProtocol` or Kotlin's `<Name>Api`. Go's `Update` marshals the partial body through the operation's generated `*WithBody` variant instead (rule 1).
 - **What BC3 stores.** `""` is the stored blank for a cleared text field (an empty rich-text body for rich text); a date cast from `""` is `NULL`; `[]` leaves an empty id list; `all_day` stores `false`, its column default. BC3 counts a blank and `NULL` as the same value when it decides whether a recording changed (basecamp/bc3#15116), so clearing a field that is already blank records no event.
@@ -5065,6 +5083,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | cards-write | `cards_write.json` | §5 Write Surface (Cards), §18 Hand-Written Composite Methods |
 | cloud-files-write | `cloud_files_write.json` | §5 Cloud Files and Google Documents |
 | documents-write | `documents_write.json` | §5 Write Surface (Documents), §18 Hand-Written Composite Methods |
+| messages-write | `messages_write.json` | §6 Content Version Conflicts |
 | doors | `doors.json` | §3 Client Architecture (account path construction, a flat path beside a bucket-scoped one), §6 Error Taxonomy, §7 Retry (Gate 2: creating a link is attempted once), §11 Response Semantics |
 | embeds | `embeds.json` | §6 Error Taxonomy, §7 Retry (Gate 3: a declared `retry_on` without 429), §11 Response Semantics |
 | downloads | `downloads.json` | §14 Download |
@@ -8213,7 +8232,8 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `uploads_write.json` | 507 → limit_exceeded, not retried | §6 |
 | `uploads_write.json` | create-upload publishes a staged attachment; its 404 and 507 keep their status; a 503 and a lost answer are attempted once | §6, §7 (Gate 2), §18 (Attachment Uploads) |
 | `todos_write.json` | update-single-request / edit-clear / edit-sparse / edit-noop / edit-in-place / update-repetition / edit-repetition / update-dates / edit-dates / replace-omission-clears / replace-repetition / uncomplete-todo / reposition-todo | §5 (Todos), §18 |
-| `documents_write.json` | update-single-request / edit-clear / edit-sparse / replace-omission-clears | §5 (Documents), §18 |
+| `documents_write.json` | update-single-request / update-version / update-stale / replace-version / replace-stale / edit-clear / edit-sparse / edit-version / edit-stale / replace-omission-clears | §5 (Documents), §6 (Content Version Conflicts), §18 |
+| `messages_write.json` | update-unversioned / update-version / update-stale | §6 (Content Version Conflicts) |
 | `cloud_files_write.json` | update-sparse: an unset title or description stays off the wire (2 cases) | §5 (Cloud Files and Google Documents) |
 | `google_documents_write.json` | update-sparse: an unset title or description stays off the wire (2 cases) | §5 (Cloud Files and Google Documents) |
 | `todolists_write.json` | update-single-request / update-track / edit-clear / edit-sparse / edit-track / replace-omission-clears / replace-track / create-todolist / reposition-todolist / create-group / update-group-color / reposition-group | §5 (Todolists), §18 |

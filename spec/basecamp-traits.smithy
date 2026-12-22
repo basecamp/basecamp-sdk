@@ -161,7 +161,8 @@ structure basecampWriteSemantics {
     /// which is not stored state. A field the replace leaves as it is when
     /// unset (a to-do's repetition schedule, a list's track_todolist, an
     /// entry's participants, join link and highlight) is simply not listed. A
-    /// request that sets no member at all is sent as it is, so a body the
+    /// request that sets no member at all, or only a content_version (a
+    /// precondition, not something to write), is sent as it is, so a body the
     /// server refuses stays refused.
     ///
     /// Each generator also emits a non-public sibling of the replace that
@@ -288,8 +289,8 @@ structure basecampAuthRoutableUrl {}
 /// unchanged, and sending an explicit empty value (`""`) clears it, which
 /// BC3 casts to nil. An explicit `null` is never sent (SPEC.md §18 body
 /// compaction). A generator whose type for the member cannot spell `""`
-/// (a typed date, for one) must give it a type that can say all three:
-/// leave, set, clear.
+/// (a typed date or an integer id, for two) must give it a type that can
+/// say all three: leave, set, clear.
 ///
 /// Emits x-basecamp-clearable extension to OpenAPI for SDK code generators.
 @trait(selector: "structure > member")

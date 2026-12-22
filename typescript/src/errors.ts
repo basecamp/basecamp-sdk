@@ -371,6 +371,29 @@ export class PeopleConfirmationRequiredError extends BasecampError {
 }
 
 /**
+ * An update carried the `content_version` of a read, and the message or
+ * document has been edited since (HTTP 409, BC3 #15108). Nothing was saved.
+ *
+ * Read the record again, reapply the change to what is there now, and send that
+ * read's version. Do not resend the same update with {@link contentVersion}:
+ * that overwrites the edit the conflict protected.
+ */
+export class ContentVersionConflictError extends BasecampError {
+  /** The version Basecamp holds now. */
+  readonly contentVersion: string;
+
+  constructor(message: string, contentVersion: string, options?: Omit<BasecampErrorOptions, "retryable">) {
+    super("api_error", message, { httpStatus: 409, ...options, retryable: false });
+    this.name = "ContentVersionConflictError";
+    this.contentVersion = contentVersion;
+  }
+
+  override toJSON(): Record<string, unknown> {
+    return { ...super.toJSON(), contentVersion: this.contentVersion };
+  }
+}
+
+/**
  * Factory functions for creating common error types.
  *
  * @example
@@ -605,6 +628,15 @@ function mapStatus(response: Response, body: unknown, requestId: string | undefi
         });
       }
       return new BasecampError("validation", message, { httpStatus, hint, requestId, fieldErrors, retryAfter });
+    case 409: {
+      // Another endpoint's 409 (the event feed's) names no content_version and
+      // stays a plain api_error.
+      const contentVersion = parseContentVersion(body);
+      if (contentVersion !== undefined) {
+        return new ContentVersionConflictError(message, contentVersion, { httpStatus, hint, requestId, retryAfter });
+      }
+      return new BasecampError("api_error", message, { httpStatus, retryable: false, hint, requestId, retryAfter });
+    }
     case 507:
       // A 5xx status carrying a client fact: the account is out of storage, or
       // at its webhook ceiling. Retrying cannot satisfy it, so this must be
@@ -644,6 +676,12 @@ function mapStatus(response: Response, body: unknown, requestId: string | undefi
         retryAfter,
       });
   }
+}
+
+function parseContentVersion(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const version = (body as { content_version?: unknown }).content_version;
+  return typeof version === "string" && version.length > 0 ? version : undefined;
 }
 
 function parseTemplateLibraryConfirmationPeople(

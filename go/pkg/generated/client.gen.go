@@ -1350,6 +1350,17 @@ type CommentOriginal struct {
 	Url  string         `json:"url"`
 }
 
+// ContentVersionConflictErrorResponseContent 409 from UpdateMessage and ReplaceDocument: the message or document was
+// edited after the read whose `content_version` the update carried, and nothing
+// was saved (BC3 #15108). Read it again, reapply the change to what is there
+// now, and send that read's version. Resending the same body with the version
+// below overwrites the edit the conflict protected.
+type ContentVersionConflictErrorResponseContent struct {
+	// ContentVersion The version Basecamp holds now.
+	ContentVersion string `json:"content_version"`
+	Error          string `json:"error"`
+}
+
 // CopyRecordingRequestContent defines model for CopyRecordingRequestContent.
 type CopyRecordingRequestContent struct {
 	// DestinationProjectId The project to copy a dock tool to. Applies to tools only, and wins over
@@ -2442,12 +2453,19 @@ type Document struct {
 	CommentsUrl        *string              `json:"comments_url,omitempty"`
 	Content            *string              `json:"content,omitempty"`
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
-	CreatedAt          time.Time            `json:"created_at"`
-	Creator            Person               `json:"creator"`
-	Id                 int64                `json:"id"`
-	InheritsStatus     bool                 `json:"inherits_status"`
-	Parent             RecordingParent      `json:"parent"`
-	Position           *int32               `json:"position,omitempty"`
+
+	// ContentVersion Identifies the document's current title and content: it changes when
+	// either is edited, and not for a comment, boost, pin, or a change of
+	// subscribers or status. Send it back with an update to have
+	// Basecamp refuse the update if someone edited the document in between
+	// (BC3 #15108). Opaque: compare for equality only.
+	ContentVersion *string         `json:"content_version,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Creator        Person          `json:"creator"`
+	Id             int64           `json:"id"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Parent         RecordingParent `json:"parent"`
+	Position       *int32          `json:"position,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -2669,8 +2687,11 @@ type EverythingFile struct {
 	Content            *string              `json:"content,omitempty"`
 	ContentAttachments []RichTextAttachment `json:"content_attachments,omitempty"`
 	ContentType        *string              `json:"content_type,omitempty"`
-	CreatedAt          *time.Time           `json:"created_at,omitempty"`
-	Creator            *Person              `json:"creator,omitempty"`
+
+	// ContentVersion Present on a document (BC3 #15108): see `Document.content_version`.
+	ContentVersion *string    `json:"content_version,omitempty"`
+	CreatedAt      *time.Time `json:"created_at,omitempty"`
+	Creator        *Person    `json:"creator,omitempty"`
 
 	// Description Rich-text description (upload/document variants).
 	Description            *string              `json:"description,omitempty"`
@@ -3966,11 +3987,18 @@ type Message struct {
 	CommentsUrl        *string              `json:"comments_url,omitempty"`
 	Content            string               `json:"content"`
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
-	CreatedAt          time.Time            `json:"created_at"`
-	Creator            Person               `json:"creator"`
-	Id                 int64                `json:"id"`
-	InheritsStatus     bool                 `json:"inherits_status"`
-	Parent             RecordingParent      `json:"parent"`
+
+	// ContentVersion Identifies the message's current subject and content: it changes when
+	// either is edited, and not for a comment, boost, pin, or a change of
+	// subscribers, status or category. Send it back with an update to have
+	// Basecamp refuse the update if someone edited the message in between
+	// (BC3 #15108). Opaque: compare for equality only.
+	ContentVersion *string         `json:"content_version,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Creator        Person          `json:"creator"`
+	Id             int64           `json:"id"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Parent         RecordingParent `json:"parent"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -5145,8 +5173,12 @@ type Recording struct {
 	// webhook-sourced recording (base partial) carries neither. Optional (no
 	// `@required`), non-nullable.
 	ContentAttachments []RichTextAttachment `json:"content_attachments,omitempty"`
-	CreatedAt          time.Time            `json:"created_at"`
-	Creator            Person               `json:"creator"`
+
+	// ContentVersion Present on a message or document (BC3 #15108): see `Message.content_version`
+	// and `Document.content_version`.
+	ContentVersion *string   `json:"content_version,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	Creator        Person    `json:"creator"`
 
 	// Description Rich-text (HTML) description shown beneath an external link. Present only
 	// on `Door` recordings returned by the `type=Door` recordings query (the only
@@ -5334,15 +5366,24 @@ type ReorderUpNextRequestContent struct {
 // ReplaceDocumentRequestContent defines model for ReplaceDocumentRequestContent.
 type ReplaceDocumentRequestContent struct {
 	Content *string `json:"content,omitempty"`
-	Title   *string `json:"title,omitempty"`
+
+	// ContentVersion The `content_version` of the read this update is based on. When the
+	// document's title or content has been edited since, Basecamp answers 409
+	// (ContentVersionConflictError) and saves nothing. Send the version you read,
+	// never one fetched just to send: a fresh version always matches, and the
+	// update then erases the edit it should have stopped at. Omitted, the update
+	// goes through unchecked.
+	ContentVersion *string `json:"content_version,omitempty"`
+	Title          *string `json:"title,omitempty"`
 }
 
 // ReplaceDocumentPartialRequestContent is ReplaceDocumentRequestContent with every member optional: the body
 // of a partial update, which sends exactly the members set and leaves the
 // rest as Basecamp holds them. The SDK's Update sends it; callers use that.
 type ReplaceDocumentPartialRequestContent struct {
-	Content *string `json:"content,omitempty"`
-	Title   *string `json:"title,omitempty"`
+	Content        *string `json:"content,omitempty"`
+	ContentVersion *string `json:"content_version,omitempty"`
+	Title          *string `json:"title,omitempty"`
 }
 
 // ReplaceDocumentResponseContent defines model for ReplaceDocumentResponseContent.
@@ -5817,6 +5858,10 @@ type SearchResult struct {
 	// `nil` to strip the large HTML body out of the search payload. The key is
 	// therefore guaranteed present on every result — required — and its value is
 	// guaranteed null. Read `plain_text_content` instead.
+	//
+	// BC3 also renders `content_version` on a message or document result. It is
+	// left out here on purpose: a version vouches for the content read with it,
+	// and a result carries none. Read the message or document before updating it.
 	Content *string `json:"content"`
 
 	// ContentAttachments Rich-text companion arrays carried through the polymorphic search
@@ -7441,6 +7486,14 @@ type UpdateMessageRequestContent struct {
 	CategoryId *int64  `json:"category_id,omitempty"`
 	Content    *string `json:"content,omitempty"`
 
+	// ContentVersion The `content_version` of the read this update is based on. When the
+	// message's subject or content has been edited since, Basecamp answers 409
+	// (ContentVersionConflictError) and saves nothing. Send the version you read,
+	// never one fetched just to send: a fresh version always matches, and the
+	// update then erases the edit it should have stopped at. Omitted, the update
+	// goes through unchecked.
+	ContentVersion *string `json:"content_version,omitempty"`
+
 	// Status active|drafted
 	Status  *string `json:"status,omitempty"`
 	Subject *string `json:"subject,omitempty"`
@@ -8641,6 +8694,18 @@ type ListGaugesParams struct {
 
 // GetProgressReportParams defines parameters for GetProgressReport.
 type GetProgressReportParams struct {
+	// Date The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.
+	Date *string `form:"date,omitempty" json:"date,omitempty"`
+
+	// ProjectIds Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved "Starred projects" view makes the server ignore this list unless `filter=everything` is sent.
+	ProjectIds *[]int64 `form:"project_ids[],omitempty" json:"project_ids[],omitempty"`
+
+	// PeopleIds Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not "everyone". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned.
+	PeopleIds *[]int64 `form:"people_ids[],omitempty" json:"people_ids[],omitempty"`
+
+	// Filter The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`.
+	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
@@ -28900,6 +28965,70 @@ func NewGetProgressReportRequest(server string, accountId string, params *GetPro
 	if params != nil {
 		queryValues := queryURL.Query()
 
+		if params.Date != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "date", runtime.ParamLocationQuery, *params.Date); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.ProjectIds != nil && len(*params.ProjectIds) > 0 {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "project_ids[]", runtime.ParamLocationQuery, *params.ProjectIds); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.PeopleIds != nil && len(*params.PeopleIds) > 0 {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "people_ids[]", runtime.ParamLocationQuery, *params.PeopleIds); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Filter != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "filter", runtime.ParamLocationQuery, *params.Filter); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		if params.Page != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
@@ -41796,6 +41925,7 @@ type ReplaceDocumentResponse struct {
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON404      *NotFoundErrorResponseContent
+	JSON409      *ContentVersionConflictErrorResponseContent
 	JSON422      *ValidationErrorResponseContent
 	JSON500      *InternalServerErrorResponseContent
 }
@@ -42967,6 +43097,7 @@ type UpdateMessageResponse struct {
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON404      *NotFoundErrorResponseContent
+	JSON409      *ContentVersionConflictErrorResponseContent
 	JSON422      *ValidationErrorResponseContent
 	JSON500      *InternalServerErrorResponseContent
 }
@@ -59494,6 +59625,12 @@ func ParseReplaceDocumentResponse(rsp *http.Response) (*ReplaceDocumentResponse,
 			response.JSON404 = &dest
 		}
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ContentVersionConflictErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON409 = &dest
+		}
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
@@ -61310,6 +61447,12 @@ func ParseUpdateMessageResponse(rsp *http.Response) (*UpdateMessageResponse, err
 		var dest NotFoundErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ContentVersionConflictErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON409 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:

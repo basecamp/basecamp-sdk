@@ -124,6 +124,26 @@ func (e *PeopleConfirmationRequiredError) Unwrap() error {
 	return e.ValidationError
 }
 
+// ContentVersionConflictError is the 409 for an update that carried the
+// ContentVersion of a read, when the message or document has been edited since
+// (BC3 #15108). Nothing was saved.
+//
+// Read the record again, reapply the change to what is there now, and send that
+// read's ContentVersion. Do not resend the same request with ContentVersion
+// below: that overwrites the edit the conflict protected.
+type ContentVersionConflictError struct {
+	// Err is the canonical SDK error (code api_error, HTTPStatus 409).
+	Err *Error
+	// ContentVersion is the version Basecamp holds now.
+	ContentVersion string
+}
+
+// Error returns the server's message.
+func (e *ContentVersionConflictError) Error() string { return e.Err.Error() }
+
+// Unwrap exposes the canonical error for errors.Is and errors.As.
+func (e *ContentVersionConflictError) Unwrap() error { return e.Err }
+
 // Error implements the error interface.
 func (e *Error) Error() string {
 	if e.Hint != "" {

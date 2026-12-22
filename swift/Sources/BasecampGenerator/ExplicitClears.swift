@@ -140,7 +140,9 @@ func explicitClearFill(_ op: ParsedOperation, indent: String = "        ") -> (l
     var inner = indent
     let anyRequired = op.bodyProperties.contains { $0.required }
     if !anyRequired {
-        let anySet = op.bodyProperties.map { "req.\(toCamelCase($0.name)) != nil" }.joined(separator: " || ")
+        // content_version is a precondition, not something to write, so alone it fills nothing.
+        let anySet = op.bodyProperties.filter { $0.name != "content_version" }
+            .map { "req.\(toCamelCase($0.name)) != nil" }.joined(separator: " || ")
         lines.append("\(indent)if \(anySet) {")
         inner += "    "
     }

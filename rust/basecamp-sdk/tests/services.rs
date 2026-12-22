@@ -11,10 +11,11 @@ use basecamp_sdk::models::{
     CopyRecordingRequestContent, CreateDoorPayload, CreateDoorRequestContent,
     CreateHillChartVersionRequestContent, HillChartDotPosition, MoveRecordingRequestContent,
     RecordingType, SetClientVisibilityRequestContent, UpdateCardRequestContent,
-    UpdateCardStepRequestContent, UpdateDoorRequestContent, UpdateSubtaskRequestContent,
+    UpdateCardStepRequestContent, UpdateDoorRequestContent, UpdateMessageRequestContent,
+    UpdateSubtaskRequestContent,
 };
 use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
-use basecamp_sdk::{Date, DateChange};
+use basecamp_sdk::{Date, DateChange, IdChange};
 use support::account;
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -1694,6 +1695,42 @@ async fn reports_progress_reaches_the_wire() {
 }
 
 #[tokio::test]
+async fn reports_progress_sends_date_and_filters_as_bc3_reads_them() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/reports/progress.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .reports()
+        .progress(&basecamp_sdk::services::reports::GetProgressReportParams {
+            date: Some("2026-08-30".into()),
+            project_ids: Some(vec![27, 45_144_734]),
+            people_ids: Some(vec![49_285_301]),
+            filter: Some("everything".into()),
+            page: Some(2),
+        })
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let pairs: Vec<(String, String)> = requests[0].url.query_pairs().into_owned().collect();
+    let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+    assert_eq!(
+        pairs,
+        vec![
+            pair("date", "2026-08-30"),
+            pair("project_ids[]", "27"),
+            pair("project_ids[]", "45144734"),
+            pair("people_ids[]", "49285301"),
+            pair("filter", "everything"),
+            pair("page", "2"),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn schedules_get_entry_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -1860,10 +1897,24 @@ where
     F: FnOnce(basecamp_sdk::AccountClient) -> Fut,
     Fut: std::future::Future<Output = Result<T, basecamp_sdk::Error>>,
 {
+    put_body_answered(route, serde_json::json!({"app_url": "x", "bucket": {"id": 1, "name": "x", "type": "x"}, "created_at": "2025-01-01T00:00:00Z", "creator": {"id": 1, "name": "x"}, "description_attachments": [], "id": 1, "inherits_status": false, "parent": {"app_url": "x", "id": 1, "title": "x", "type": "x", "url": "x"}, "status": "x", "title": "x", "type": "x", "updated_at": "2025-01-01T00:00:00Z", "url": "x", "visible_to_clients": false}), call).await
+}
+
+/// The JSON body one call PUT to `route`, answered with `response`, which the call must
+/// decode.
+async fn put_body_answered<F, Fut, T>(
+    route: &str,
+    response: serde_json::Value,
+    call: F,
+) -> serde_json::Value
+where
+    F: FnOnce(basecamp_sdk::AccountClient) -> Fut,
+    Fut: std::future::Future<Output = Result<T, basecamp_sdk::Error>>,
+{
     let server = MockServer::start().await;
     Mock::given(method("PUT"))
         .and(path(route))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"app_url": "x", "bucket": {"id": 1, "name": "x", "type": "x"}, "created_at": "2025-01-01T00:00:00Z", "creator": {"id": 1, "name": "x"}, "description_attachments": [], "id": 1, "inherits_status": false, "parent": {"app_url": "x", "id": 1, "title": "x", "type": "x", "url": "x"}, "status": "x", "title": "x", "type": "x", "updated_at": "2025-01-01T00:00:00Z", "url": "x", "visible_to_clients": false})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response))
         .expect(1)
         .mount(&server)
         .await;
@@ -1917,6 +1968,42 @@ async fn cards_update_verbatim_leaves_clears_or_sets_the_due_date() {
         })
         .await;
         assert_eq!(body, wire, "{due_on:?}");
+    }
+}
+
+/// `category_id` is `x-basecamp-clearable`: no key leaves the category, `""` (never `null`)
+/// removes it, and an id files the message under that type. BC3 answers with the message,
+/// whose category it embeds as id, name and icon.
+#[tokio::test]
+async fn messages_update_leaves_clears_or_sets_the_category() {
+    let changes = [
+        (None, serde_json::json!({"subject": "x"})),
+        (
+            Some(IdChange::Clear),
+            serde_json::json!({"subject": "x", "category_id": ""}),
+        ),
+        (
+            Some(1_069_479_340.into()),
+            serde_json::json!({"subject": "x", "category_id": 1_069_479_340}),
+        ),
+    ];
+    let message: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/messages/get.json")).unwrap();
+    for (category_id, wire) in changes {
+        let body = put_body_answered(
+            "/999/messages/100.json",
+            message.clone(),
+            |account| async move {
+                let request = UpdateMessageRequestContent {
+                    subject: Some("x".into()),
+                    category_id,
+                    ..Default::default()
+                };
+                account.messages().update(100, &request).await
+            },
+        )
+        .await;
+        assert_eq!(body, wire, "{category_id:?}");
     }
 }
 

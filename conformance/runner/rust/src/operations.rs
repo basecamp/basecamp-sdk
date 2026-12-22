@@ -1027,8 +1027,18 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = UpdateDocumentRequest {
                 title: optional_string_param(body, "title"),
                 content: optional_string_param(body, "content"),
+                content_version: optional_string_param(body, "content_version"),
             };
             unit(account.documents().update(id("documentId"), &request).await)
+        }
+        "UpdateMessage" => {
+            let request = UpdateMessageRequestContent {
+                subject: optional_string_param(body, "subject"),
+                content: optional_string_param(body, "content"),
+                content_version: optional_string_param(body, "content_version"),
+                ..UpdateMessageRequestContent::default()
+            };
+            unit(account.messages().update(id("messageId"), &request).await)
         }
         "EditDocument" => {
             let title = optional_string_param(body, "title");
@@ -1227,6 +1237,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = ReplaceDocumentRequestContent {
                 title: optional_string_param(body, "title"),
                 content: optional_string_param(body, "content"),
+                content_version: optional_string_param(body, "content_version"),
             };
             unit(
                 account

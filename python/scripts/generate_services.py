@@ -1326,18 +1326,22 @@ def refused_when_none(op: dict) -> list[str]:
 
 ANY_MEMBER_SET = "any_member_set"
 
+# A precondition on the write, not something to write: alone it asks for no clears.
+CONTENT_VERSION = "content_version"
+
 
 def explicit_clear_lines(op: dict) -> list[str]:
     """Fill each `explicitClears` member the caller left unset, so the body sends
     the clear rather than leaving it to omission. A call that set no body member
-    at all sends its body as is."""
+    at all, or only a content version, sends its body as is."""
     fills = op.get("explicit_clears") or []
     if not fills:
         return []
     if any(b["python_name"] == ANY_MEMBER_SET for b in op["body_params"]):
         raise ValueError(f"{op['operation_id']}: a body member is named {ANY_MEMBER_SET!r}, the fill's own local")
-    members = ", ".join(b["python_name"] for b in op["body_params"])
-    if len(op["body_params"]) == 1:
+    written = [b["python_name"] for b in op["body_params"] if b["name"] != CONTENT_VERSION]
+    members = ", ".join(written)
+    if len(written) == 1:
         members += ","
     lines = [f"        {ANY_MEMBER_SET} = any(v is not None for v in ({members}))"]
     for fill in fills:

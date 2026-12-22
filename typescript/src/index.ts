@@ -102,6 +102,7 @@ export {
   BasecampError,
   OutcomeUnknownError,
   PeopleConfirmationRequiredError,
+  ContentVersionConflictError,
   Errors,
   errorFromParsedBody,
   errorFromResponse,

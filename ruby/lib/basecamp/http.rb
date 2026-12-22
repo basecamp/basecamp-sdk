@@ -2287,6 +2287,8 @@ module Basecamp
         else
           Basecamp::ValidationError.new(message, hint: hint, http_status: status, field_errors: field_errors)
         end
+      when 409
+        Basecamp.conflict_error_from(body, Basecamp.parse_error_message(body), hint: hint, retry_after: retry_after)
       when 507
         # A 5xx status carrying a client fact: the account is out of storage, or
         # at its webhook ceiling. Retrying cannot satisfy it, so this is decided

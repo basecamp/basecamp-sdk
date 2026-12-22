@@ -206,15 +206,16 @@ module Basecamp
       # is sent as its clear (<tt>""</tt>, <tt>[]</tt> or +false+), or, when
       # +defaults+ names a source key the caller did set, as that source's value.
       # Never nil. A caller-set key, empties and +false+ included, is sent as
-      # given. A body with no key set at all is returned as is: there is nothing
-      # to replace, and the server's answer to an empty body stands.
+      # given. A body with no key set at all, or only +content_version+ (a
+      # precondition, not something to write), is returned as is: there is
+      # nothing to replace, and the server's answer to it stands.
       #
       # @param body [Hash] the compacted body, keyed as +compact_params+ keys it
       # @param clears [Hash] key => the clear sent when that key is unset
       # @param defaults [Hash] key => source key whose value is sent instead, when set
       # @return [Hash] the body as sent
       def explicit_clears(body, clears:, defaults: {})
-        if body.empty?
+        if body.except(:content_version).empty?
           body
         else
           fills = clears.reject { |key, _| body.key?(key) }.to_h do |key, clear|

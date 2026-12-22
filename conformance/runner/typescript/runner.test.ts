@@ -18,6 +18,7 @@ import {
   NotConfirmedError,
   OutcomeUnknownError,
   PeopleConfirmationRequiredError,
+  ContentVersionConflictError,
   RecordingSummaryError,
   bookmarkLink,
   bubbleUpLink,
@@ -1644,7 +1645,17 @@ async function executeOperation(
           result: await client.documents.update(Number(params.documentId), {
             ...(body.title !== undefined ? { title: String(body.title) } : {}),
             ...(body.content !== undefined ? { content: String(body.content) } : {}),
+            ...(body.content_version !== undefined ? { contentVersion: String(body.content_version) } : {}),
           }, requestOptionsOf(tc)),
+        };
+
+      case "UpdateMessage":
+        return {
+          result: await client.messages.update(Number(params.messageId), {
+            ...(body.subject !== undefined ? { subject: String(body.subject) } : {}),
+            ...(body.content !== undefined ? { content: String(body.content) } : {}),
+            ...(body.content_version !== undefined ? { contentVersion: String(body.content_version) } : {}),
+          }),
         };
 
       case "EditDocument":
@@ -1683,6 +1694,7 @@ async function executeOperation(
         await client.documents.replace(Number(params.documentId), {
           ...(body.title !== undefined ? { title: String(body.title) } : {}),
           ...(body.content !== undefined ? { content: String(body.content) } : {}),
+          ...(body.content_version !== undefined ? { contentVersion: String(body.content_version) } : {}),
         });
         break;
 
@@ -3018,6 +3030,9 @@ function checkAssertions(
             // SPEC §13: the key a keyed create sent, on the outcome-unknown
             // error and on every other error it fails with.
             actual = err.idempotencyKey;
+            break;
+          case "contentVersion":
+            actual = err instanceof ContentVersionConflictError ? err.contentVersion : undefined;
             break;
           default:
             throw new Error(`[${tc.name}] unknown error field: ${fieldPath}`);

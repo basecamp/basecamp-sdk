@@ -2197,8 +2197,19 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			Content:      getStringParam(tc.RequestBody, "content"),
 			ClearTitle:   explicitEmpty(tc.RequestBody, "title"),
 			ClearContent: explicitEmpty(tc.RequestBody, "content"),
+
+			ContentVersion: getStringParam(tc.RequestBody, "content_version"),
 		}
 		_, err := account.Documents().Update(ctx, documentID, req)
+		return operationResult{err: err}
+
+	case "UpdateMessage":
+		req := &basecamp.UpdateMessageRequest{
+			Subject:        getStringParam(tc.RequestBody, "subject"),
+			Content:        getStringParam(tc.RequestBody, "content"),
+			ContentVersion: getStringParam(tc.RequestBody, "content_version"),
+		}
+		_, err := account.Messages().Update(ctx, getInt64Param(tc.PathParams, "messageId"), req)
 		return operationResult{err: err}
 
 	case "EditDocument":
@@ -2258,6 +2269,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			content := getStringParam(tc.RequestBody, "content")
 			req.Content = &content
 		}
+		req.ContentVersion = getStringParam(tc.RequestBody, "content_version")
 		_, err := account.Documents().Replace(ctx, documentID, req)
 		return operationResult{err: err}
 
@@ -2304,11 +2316,11 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		}
 
 	case "GetProgressReport":
-		var timelineOpts *basecamp.TimelineListOptions
+		var progressOpts *basecamp.ProgressOptions
 		if tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxItems > 0 {
-			timelineOpts = &basecamp.TimelineListOptions{Limit: tc.ConfigOverrides.MaxItems}
+			progressOpts = &basecamp.ProgressOptions{Limit: tc.ConfigOverrides.MaxItems}
 		}
-		result, err := account.Timeline().Progress(ctx, timelineOpts)
+		result, err := account.Timeline().Progress(ctx, progressOpts)
 		if err != nil {
 			return operationResult{err: err}
 		}
@@ -3339,6 +3351,12 @@ func checkAssertion(
 				return fail(tc, "Expected error.confirmationPeople.0.id, but confirmation people were absent")
 			}
 			actual = confirmationError.People[0].ID
+		} else if fieldPath == "contentVersion" {
+			var conflict *basecamp.ContentVersionConflictError
+			if !errors.As(sdkErr, &conflict) {
+				return fail(tc, fmt.Sprintf("Expected error.contentVersion, but the error is not a content version conflict: %v", sdkErr))
+			}
+			actual = conflict.ContentVersion
 		} else {
 			switch fieldPath {
 			case "httpStatus":

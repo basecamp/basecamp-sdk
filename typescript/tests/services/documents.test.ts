@@ -15,7 +15,7 @@ import { http, HttpResponse } from "msw";
 import type { JsonBodyType } from "msw";
 import { server } from "../setup.js";
 import type { DocumentsService } from "../../src/services/documents-extensions.js";
-import { BasecampError } from "../../src/errors.js";
+import { BasecampError, ContentVersionConflictError } from "../../src/errors.js";
 import { createBasecampClient } from "../../src/client.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
@@ -347,6 +347,65 @@ describe("DocumentsService", () => {
       capture();
       await hooked.documents.update(5001, { title: "observed" });
       expect(operations).toEqual(["ReplaceDocument"]);
+    });
+  });
+
+  describe("content_version", () => {
+    /** A read at one version, and a PUT refused because someone saved another since. */
+    const stale = () => {
+      const seen: unknown[] = [];
+      server.use(
+        http.get(`${BASE_URL}/documents/5001.json`, () => {
+          seen.push("GET");
+          return HttpResponse.json(sampleDocument(5001, { content_version: "1069479400" }));
+        }),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
+          seen.push(await request.json());
+          return HttpResponse.json({ error: "It changed.", content_version: "1069479412" }, { status: 409 });
+        }),
+      );
+      return seen;
+    };
+
+    it("update and replace send the version given, and none when none is given", async () => {
+      const { requests, bodies } = capture();
+      await service.update(5001, { content: "new", contentVersion: "1" });
+      await service.update(5001, { content: "new" });
+      await service.replace(5001, { title: "T", contentVersion: "1" });
+      expect(requests).toEqual(["PUT", "PUT", "PUT"]);
+      expect(bodies).toEqual([
+        { content: "new", content_version: "1" },
+        { content: "new" },
+        { title: "T", content: "", content_version: "1" },
+      ]);
+    });
+
+    it("replace given only a version clears nothing", async () => {
+      const { bodies } = capture();
+      await service.replace(5001, { contentVersion: "1" });
+      expect(bodies).toEqual([{ content_version: "1" }]);
+    });
+
+    it("a stale update rejects with the version Basecamp holds now, after one request", async () => {
+      const seen = stale();
+      const error = await service.update(5001, { content: "new", contentVersion: "1" }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ContentVersionConflictError);
+      expect(error).toMatchObject({ contentVersion: "1069479412", code: "api_error", httpStatus: 409, retryable: false });
+      expect(seen).toEqual([{ content: "new", content_version: "1" }]);
+    });
+
+    it("an edit saved between edit's read and its write is not overwritten", async () => {
+      const seen = stale();
+      await expect(service.edit(5001, (d) => { d.title = "New"; })).rejects.toBeInstanceOf(ContentVersionConflictError);
+      expect(seen).toEqual(["GET", { title: "New", content_version: "1069479400" }]);
+    });
+
+    it("a 409 that names no version stays a plain api_error", async () => {
+      server.use(http.put(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json({ error: "Someone is editing" }, { status: 409 })));
+      const error = await service.update(5001, { content: "new" }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect(error).not.toBeInstanceOf(ContentVersionConflictError);
+      expect(error).toMatchObject({ code: "api_error", httpStatus: 409 });
     });
   });
 

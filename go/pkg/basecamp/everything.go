@@ -102,6 +102,9 @@ type EverythingFile struct {
 	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
 	// label; attachments never have one.
 	Color *string `json:"color,omitempty"`
+	// ContentVersion is present on the Document variant only: see
+	// Document.ContentVersion.
+	ContentVersion *string `json:"content_version,omitempty"`
 }
 
 // UnmarshalJSON routes decoding through the generated EverythingFile so the
@@ -147,6 +150,7 @@ func everythingFileFromGenerated(gf generated.EverythingFile) EverythingFile {
 		AppDownloadURL:   gf.AppDownloadUrl,
 		Description:      gf.Description,
 		Content:          gf.Content,
+		ContentVersion:   gf.ContentVersion,
 	}
 	if gf.Width != nil {
 		w := int32(*gf.Width)

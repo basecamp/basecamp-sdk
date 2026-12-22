@@ -125,6 +125,7 @@ struct Inner {
     request_id: Option<String>,
     field_errors: Option<BTreeMap<String, Vec<String>>>,
     confirmation_people: Option<Vec<TemplateLibraryConfirmationPerson>>,
+    content_version: Option<String>,
     response_too_large: bool,
     deadline_exceeded: bool,
     timeout: bool,
@@ -159,6 +160,7 @@ impl Error {
                 request_id: None,
                 field_errors: None,
                 confirmation_people: None,
+                content_version: None,
                 response_too_large: false,
                 deadline_exceeded: false,
                 timeout: false,
@@ -434,6 +436,15 @@ impl Error {
             (422, Some(value)) => confirmation_people_of(value),
             _ => None,
         };
+        // Another endpoint's 409 (the event feed's) names no content_version.
+        let content_version = match (status_code, &parsed) {
+            (409, Some(value)) => value
+                .get("content_version")
+                .and_then(Value::as_str)
+                .filter(|version| !version.is_empty())
+                .map(str::to_string),
+            _ => None,
+        };
 
         let mut error = Error::new(code, truncate(&message))
             .retryable(retryable)
@@ -446,6 +457,7 @@ impl Error {
             .map(truncate);
         error.inner.field_errors = field_errors;
         error.inner.confirmation_people = confirmation_people;
+        error.inner.content_version = content_version;
         if !body.is_empty() {
             let kept = body.len().min(MAX_ERROR_BODY_BYTES);
             error.inner.body = Some(Box::from(&body[..kept]));
@@ -514,6 +526,7 @@ impl Error {
                 request_id: self.inner.request_id.clone(),
                 field_errors: self.inner.field_errors.clone(),
                 confirmation_people: self.inner.confirmation_people.clone(),
+                content_version: self.inner.content_version.clone(),
                 response_too_large: self.inner.response_too_large,
                 deadline_exceeded: self.inner.deadline_exceeded,
                 timeout: self.inner.timeout,
@@ -642,6 +655,17 @@ impl Error {
     /// every error of any other request.
     pub fn idempotency_key(&self) -> Option<&str> {
         self.inner.idempotency_key.as_deref()
+    }
+
+    /// The version Basecamp holds now, when this is the 409 for an update that carried the
+    /// `content_version` of a read and the message or document has been edited since (BC3
+    /// #15108). `None` for every other error. Nothing was saved.
+    ///
+    /// Read the record again, reapply the change to what is there now, and send that read's
+    /// version. Resending the same update with this one overwrites the edit the conflict
+    /// protected.
+    pub fn conflicting_content_version(&self) -> Option<&str> {
+        self.inner.content_version.as_deref()
     }
 
     /// The process exit status a command should end with.

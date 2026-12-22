@@ -21,11 +21,17 @@ module Basecamp
       # @param document_id [Integer] document id ID
       # @param title [String, nil] title
       # @param content [String, nil] content
+      # @param content_version [String, nil] The `content_version` of the read this update is based on. When the
+      #   document's title or content has been edited since, Basecamp answers 409
+      #   (ContentVersionConflictError) and saves nothing. Send the version you read,
+      #   never one fetched just to send: a fresh version always matches, and the
+      #   update then erases the edit it should have stopped at. Omitted, the update
+      #   goes through unchecked.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def replace(document_id:, title: nil, content: nil, request_options: nil)
+      def replace(document_id:, title: nil, content: nil, content_version: nil, request_options: nil)
         with_operation(service: "documents", operation: "replace", is_mutation: true, resource_id: document_id) do
-          http_put("/documents/#{document_id}.json", body: explicit_clears(compact_params(title: title, content: content), clears: { title: "", content: "" }), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
+          http_put("/documents/#{document_id}.json", body: explicit_clears(compact_params(title: title, content: content, content_version: content_version), clears: { title: "", content: "" }), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
         end
       end
 
@@ -36,11 +42,17 @@ module Basecamp
       # @param document_id [Integer] document id ID
       # @param title [String, nil] title
       # @param content [String, nil] content
+      # @param content_version [String, nil] The `content_version` of the read this update is based on. When the
+      #   document's title or content has been edited since, Basecamp answers 409
+      #   (ContentVersionConflictError) and saves nothing. Send the version you read,
+      #   never one fetched just to send: a fresh version always matches, and the
+      #   update then erases the edit it should have stopped at. Omitted, the update
+      #   goes through unchecked.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      private def replace_partial(document_id:, title: nil, content: nil, request_options: nil)
+      private def replace_partial(document_id:, title: nil, content: nil, content_version: nil, request_options: nil)
         with_operation(service: "documents", operation: "replace", is_mutation: true, resource_id: document_id) do
-          http_put("/documents/#{document_id}.json", body: compact_params(title: title, content: content), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
+          http_put("/documents/#{document_id}.json", body: compact_params(title: title, content: content, content_version: content_version), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
         end
       end
 

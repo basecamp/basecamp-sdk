@@ -147,7 +147,8 @@ When the outcome can't be known, the SDK says so instead of guessing:
 - Any other error a create fails with keeps its type and carries the key it
   sent (`idempotencyKey`, `IdempotencyKey`, `idempotency_key`), so a person or
   agent can resend under it. Not in Swift, whose closed `BasecampError` can't
-  gain a member: pass your own key there.
+  gain a member: pass your own key there. Nor in Go when a create's answer
+  isn't the JSON expected: that stays `encoding/json`'s own error.
 
 To resend a create after a restart (an outbox), mint a UUIDv7 at the write's
 first send, persist it with the pending record, and pass it as the caller
@@ -179,6 +180,75 @@ entry, or one that keeps `Freshness` or `Fresh-After` from a stored response.
 The checklist under "App executors" above says what to do. An executor that
 stores nothing passes.
 
+### Message and document updates can refuse to overwrite a newer edit (every SDK)
+
+Messages and documents now read back a `content_version`, and their updates
+take it (basecamp/bc3#15108). Send the version you read, and if someone has
+edited the record since, in the browser say, Basecamp answers 409, saves
+nothing, and the SDK reports a content version conflict carrying the version
+Basecamp holds now. Without it, an update still overwrites that edit without
+telling anyone.
+
+```ts
+const doc = await client.documents.get(123);
+const content = await rework(doc.content); // may take minutes
+await client.documents.update(123, { content, contentVersion: doc.content_version });
+```
+
+On a conflict, read the record again and reapply your change to what is there
+now. Don't resend the same update with the version from the error, and don't
+read a version just to send it: both always match, and both erase the edit.
+
+**What changes without you asking:**
+
+- **Documents `edit` can now fail with that conflict.** It sends the version its
+  own read answered with. An edit saved to the title or content between `edit`'s
+  read and its write used to be overwritten if it touched the same field, and
+  kept if it didn't. Now `edit` saves nothing in either case. Call it again to
+  run your callback on the document as it is now.
+- **Swift and Kotlin: the error type has a new case.** An exhaustive `switch`
+  over `BasecampError` needs an arm for `contentVersionConflict`, and an
+  exhaustive `when` over `BasecampException` needs one for
+  `ContentVersionConflict`, unless it has a `default` or `else`.
+- **Rust: `UpdateDocumentRequest` and the generated `UpdateMessageRequestContent`
+  and `ReplaceDocumentRequestContent` have a new `content_version` field.** A
+  struct literal that names every field needs it, or `..Default::default()`.
+
+### Activity feed: read any day, and filter by project and person
+
+Basecamp's account-wide activity feed (`GetProgressReport`) serves one day
+per request, today unless told otherwise, and pages within that day. The SDKs
+could send only `page`, so no caller could read past midnight. Every SDK now
+sends `date`, `project_ids[]` and `people_ids[]`; read history by stepping
+`date` back a day at a time. `GetProjectTimeline` and `GetPersonProgress` do
+not take them, because Basecamp ignores them there.
+
+Two server behaviours to know before you send the ID lists. An omitted list
+is not "all": Basecamp applies the projects or people the user last picked in
+the web's activity view. And a list naming no ID the user can see returns no
+events and clears that saved web filter, so send only IDs the API just gave
+you.
+
+The feed also takes `filter`, which overrides the saved web view's mode for
+one request. Send `filter=everything` with `project_ids[]`: a user whose web
+view is set to "Starred projects" otherwise gets only starred projects,
+whatever IDs you send.
+
+Go's `TimelineService.Progress` takes `*ProgressOptions` instead of
+`*TimelineListOptions`, which breaks source that passes options. Rename the
+type: `Limit` and `Page` mean what they did. `ProgressOptions` adds `Date`,
+`ProjectIDs`, `PeopleIDs` and `Filter`, and `Progress` refuses an impossible
+`Date`, a non-positive ID or an unknown `Filter` with a usage error rather
+than sending it. Its single-page sibling, `ProgressPage`, takes
+`*ProgressOptions` for the same reason and breaks the same way; passing `nil`
+still compiles.
+
+Rust's `GetProgressReportParams` gains four public fields, so a struct
+literal that names only `page`, such as `GetProgressReportParams { page:
+Some(2) }`, stops compiling. Add `..Default::default()` or set `date`,
+`project_ids`, `people_ids` and `filter`. `&Default::default()` is
+unaffected. The other SDKs only gain optional parameters.
+
 ### The executor conformance suite checks a late 304 (every SDK)
 
 The executor conformance suite in every SDK has a new case, `late-304`
@@ -196,6 +266,15 @@ regardless of what was stored meanwhile, or holds it for a walk's commit.
 Hold or store a 304's refresh only while the stored entry still carries the
 ETag the request sent. An executor that stores nothing, or sends no
 validators, passes.
+
+### Rust: a message update can clear the category
+
+`UpdateMessageRequestContent.category_id` was `Option<i64>`, which can leave
+a message's category alone or set one but never send the `"category_id": ""`
+that removes it. It is now `Option<IdChange>`, which breaks source that sets
+it. Write `Some(id.into())` where you wrote `Some(id)`, and clear with
+`Some(IdChange::Clear)`. `IdChange` is at `basecamp_sdk::IdChange`. `None`
+still leaves the category unchanged.
 
 ---
 

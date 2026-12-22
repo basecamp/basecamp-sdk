@@ -46,6 +46,7 @@
     "can_manage_projects": true,
     "can_manage_people": true
   },
+  "content_version": "1069479400",
   "content": "<div>This document contains the project overview and key milestones.</div>",
   "content_attachments": [],
   "color": "green"
