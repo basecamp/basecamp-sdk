@@ -1117,9 +1117,9 @@ func (b *partwayBody) Close() error { return nil }
 
 // SPEC §13 "Support, per origin": a response whose body fails is an answer
 // lost, so a keyed create's 201 whose body fails to read carries the key its
-// request sent, as the network error a lost response is; one whose body fails
-// to decode carries it on an api_error. Either keeps the original as its
-// cause. Only a request that carried the key yields it: the keyless resend's
+// request sent, as the network error a lost response is, the original kept as
+// its cause; one whose body fails to decode keeps the decoder's own error,
+// type and all, which has no member for a key. Only a request that carried the key yields it: the keyless resend's
 // own 201, a PUT and an idempotent POST carrying a caller's key, stay keyless.
 func TestIdempotencyKey_OnAKeyedCreatesBodyFailure(t *testing.T) {
 	const malformed = `{"id": "not a number"}`
@@ -1131,6 +1131,13 @@ func TestIdempotencyKey_OnAKeyedCreatesBodyFailure(t *testing.T) {
 		}
 		if errors.Unwrap(e) == nil {
 			t.Fatal("the body's own failure is not kept as the cause")
+		}
+	}
+
+	checkDecoder := func(t *testing.T, err error) {
+		t.Helper()
+		if _, ok := err.(*json.UnmarshalTypeError); !ok { //nolint:errorlint // the point is its own type, not one it wraps
+			t.Fatalf("err %#v, want the decoder's own error, unwrapped", err)
 		}
 	}
 
@@ -1146,7 +1153,7 @@ func TestIdempotencyKey_OnAKeyedCreatesBodyFailure(t *testing.T) {
 			status(w, http.StatusCreated, malformed)
 		}))
 		_, err := createTodo(client, "1")
-		checkKeyed(t, err, CodeAPI, srv.requests()[0].header.Get("Idempotency-Key"))
+		checkDecoder(t, err)
 	})
 	t.Run("executor: read", func(t *testing.T) {
 		client, seen := executorClient(func(_ int, _ *ExecutorRequest) (*http.Response, error) {
@@ -1162,7 +1169,10 @@ func TestIdempotencyKey_OnAKeyedCreatesBodyFailure(t *testing.T) {
 			return executorResponse(http.StatusCreated, malformed), nil
 		})
 		_, err := createTodo(client, "1")
-		checkKeyed(t, err, CodeAPI, (*seen)[0].Header.Get("Idempotency-Key"))
+		checkDecoder(t, err)
+		if len(*seen) != 1 {
+			t.Fatalf("%d executes, want the create sent once", len(*seen))
+		}
 	})
 
 	t.Run("the caller's deadline while reading", func(t *testing.T) {

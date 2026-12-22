@@ -933,16 +933,15 @@ class WriteConsistencyTest < Minitest::Test
     assert_match KEY_FORM, error.idempotency_key
   end
 
-  def test_a_keyed_creates_201_that_is_not_json_carries_the_key_as_an_api_error
+  def test_a_keyed_creates_201_that_is_not_json_keeps_its_parser_error_and_carries_the_key
     account = create_account_client
     stub_raw(:post, todos_url, { status: 201, body: "{" })
     options = Basecamp::RequestOptions.new(headers: { "Idempotency-Key" => "k-1" })
 
-    error = assert_raises(Basecamp::ApiError) do
+    error = assert_raises(JSON::ParserError) do
       account.todos.create(todolist_id: 9, content: "x", request_options: options)
     end
-    assert_equal "k-1", (error.idempotency_key if error.respond_to?(:idempotency_key))
-    assert_kind_of JSON::ParserError, error.cause
+    assert_equal "k-1", error.idempotency_key
   end
 
   def test_an_app_executors_keyed_create_undecodable_201_carries_the_key

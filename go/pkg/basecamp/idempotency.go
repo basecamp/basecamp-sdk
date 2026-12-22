@@ -322,13 +322,13 @@ func keyedTransportErrorFor(ctx context.Context, key string, err error) error {
 // decoded. For a keyed create's answer it carries the key that request sent
 // (SPEC §13 "Support, per origin": a response whose body fails is an answer
 // lost): a read failure is the lost response keyedTransportError makes of a
-// transport's failure, and a decode failure the api_error of a malformed
-// answer, err kept as the cause either way. Any other answer's, and the
-// keyless resend's, fail with err as it is. It carries the key alone: no
-// probe, retry or resend follows from it.
+// transport's failure, err kept as its cause, and an SDK error gains the key.
+// A body that isn't the JSON expected fails with the decoder's own error, as
+// it does on every call: that has no member for a key, and wrapping it would
+// change its type. Any other answer's, and the keyless resend's, fail with
+// err as it is. No probe, retry or resend follows from any of them.
 func keyedResponseError(ctx context.Context, rsp *http.Response, err error, bodyFailed bool) error {
 	key := sentIdempotencyKey(rsp.Request)
-	var sdkErr *Error
 	switch {
 	case key == "":
 		return err
@@ -337,16 +337,8 @@ func keyedResponseError(ctx context.Context, rsp *http.Response, err error, body
 		// cancels that one itself once a body under its client timeout
 		// fails, which is no cancellation of the caller's.
 		return withIdempotencyKey(keyedTransportErrorFor(ctx, key, err), key)
-	case errors.As(err, &sdkErr):
+	default:
 		return withIdempotencyKey(err, key)
-	}
-	return &Error{
-		Code:           CodeAPI,
-		Message:        "Failed to decode response: " + err.Error(),
-		Hint:           "The create may have happened: check, or resend it under the same Idempotency-Key",
-		HTTPStatus:     rsp.StatusCode,
-		Cause:          err,
-		IdempotencyKey: key,
 	}
 }
 

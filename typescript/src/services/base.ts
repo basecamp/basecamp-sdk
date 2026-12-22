@@ -1088,7 +1088,9 @@ export abstract class BaseService {
       // A keyed create's body that failed to read or decode after its 2xx
       // (SPEC §13 "The key on an ambiguous failure"). The key is the one the
       // answering request sent, so the keyless resend's answer carries none.
-      const key = answered?.ok ? idempotencyKeyOf(answered) : undefined;
+      // A body nothing read did not fail: that is a caller's middleware
+      // throwing, and its error is its own.
+      const key = answered?.ok && answered.bodyUsed ? idempotencyKeyOf(answered) : undefined;
       const err = key ? keyedBodyFailure(thrown, key, requestOptions?.signal) : thrown;
       const failed = this.operationError(err);
       if (failed) result.error = failed;

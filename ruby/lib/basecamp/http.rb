@@ -2570,6 +2570,13 @@ module Basecamp
     # @return [String, nil]
     attr_reader :url
 
+    # Gives JSON's own parse error the +idempotency_key+ reader every
+    # Basecamp::Error has, for a keyed create's answer that is not JSON.
+    # @api private
+    module KeyedDecodeError
+      attr_reader :idempotency_key
+    end
+
     # The Idempotency-Key the keyed create this answers went out with: an
     # error decoding the body carries it ({#json}). nil on every other
     # response.
@@ -2596,9 +2603,8 @@ module Basecamp
     #   sites to decode; nil decodes none
     # @return [Hash, Array]
     # @raise [ApiError] when a person id at one of the operation's sites
-    #   cannot be decoded, and on a keyed create's answer that fails to
-    #   decode at all, carrying the key it sent
-    # @raise [JSON::ParserError] when any other body is not JSON
+    #   cannot be decoded
+    # @raise [JSON::ParserError] when the body is not JSON
     def json(operation: nil)
       @json ||= begin
         Security.check_body_size!(@body, Security::MAX_RESPONSE_BODY_BYTES)
@@ -2608,11 +2614,9 @@ module Basecamp
       end
       PersonIdSites.decode!(@json, operation)
     rescue JSON::ParserError => e
-      # Only a keyed create's error can carry its key, and JSON's error has
-      # no slot for one: there it is an ApiError keeping the parser's as its
-      # cause, as a page's is ({Http#parse_page}). Any other stays as it was.
-      raise @idempotency_key ? keyed(ApiError.new("Failed to parse response: #{Security.truncate(e.message)}", \
-        http_status: @status, cause: e)) : e
+      # JSON's error stays one, and on a keyed create's answer it gains a
+      # reader for the key.
+      raise @idempotency_key ? keyed(e.extend(KeyedDecodeError)) : e
     rescue Basecamp::Error => e
       raise keyed(e)
     end

@@ -637,13 +637,12 @@ describe("a keyed create whose 2xx body fails carries the key it sent", () => {
     return { client, sent: server.sent };
   };
 
-  it("a 201 that is not JSON: not retryable, and it carries the key", async () => {
+  it("a 201 that is not JSON keeps its SyntaxError, and it carries the key", async () => {
     const { client, sent } = rawClient([{ status: 201, body: BAD_JSON }]);
     const error = (await failure(create(client))) as BasecampError;
     expect(error.idempotencyKey).toBe(sent[0]!.headers.get("Idempotency-Key"));
-    expect(error).toBeInstanceOf(BasecampError);
-    expect(error.code).toBe("api_error");
-    expect(error.retryable).toBe(false);
+    expect(error).not.toBeInstanceOf(BasecampError);
+    expect(error.name).toBe("SyntaxError");
     expect(sent).toHaveLength(1);
   });
 
@@ -666,8 +665,14 @@ describe("a keyed create whose 2xx body fails carries the key it sent", () => {
     const client = createBasecampClient({ accountId: "999", baseUrl: BASE, executor });
     const error = (await failure(create(client))) as BasecampError;
     expect(error.idempotencyKey).toBe(seen[0]!.headers.get("Idempotency-Key"));
-    expect(error).toBeInstanceOf(BasecampError);
-    expect(error.code).toBe("api_error");
+    expect(error.name).toBe("SyntaxError");
+  });
+
+  it("a caller's middleware that throws on a create's 201 fails the call with its own error", async () => {
+    const { client } = rawClient([{ status: 201, body: '{"id": 7}' }]);
+    const mine = new Error("mine");
+    client.use({ onResponse() { throw mine; } });
+    expect(await failure(create(client))).toBe(mine);
   });
 
   it("the keyless resend's own 201 that is not JSON carries no key", async () => {

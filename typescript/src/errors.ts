@@ -330,21 +330,16 @@ export function keyedTransportError(error: unknown, key: string | null, callerSi
 /**
  * A keyed create's failure after its 2xx arrived, as the error carrying the
  * key that request sent (SPEC §13 "Support, per origin": a response whose
- * body fails is an answer lost). A body that would not parse is the
- * malformed-response `api_error`, not retryable, its parse error kept as the
- * cause; a body that failed partway is a lost answer, as
+ * body fails is an answer lost). A body that would not parse keeps the
+ * parser's own SyntaxError, as on every other call, with the key added as
+ * its `idempotencyKey`; a body that failed partway is a lost answer, as
  * {@link keyedTransportError} gives it; the SDK's own error (a decode
  * refusal) gains the key. Nothing is resent or probed for: only the key is
  * carried.
  */
 export function keyedBodyFailure(error: unknown, key: string, callerSignal: AbortSignal | undefined): unknown {
   if (typeof error === "object" && error !== null && (error as { name?: unknown }).name === "SyntaxError") {
-    return new BasecampError("api_error", truncateErrorMessage(`Failed to parse response: ${(error as Error).message}`), {
-      cause: error as Error,
-      retryable: false,
-      idempotencyKey: key,
-      hint: "The create may have happened: check, or resend it under the same Idempotency-Key",
-    });
+    return Object.assign(error, { idempotencyKey: key });
   }
   return keyedTransportError(error, key, callerSignal);
 }
