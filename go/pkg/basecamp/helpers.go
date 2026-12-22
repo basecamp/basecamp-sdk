@@ -78,10 +78,10 @@ func optionalRequestDate(field, s string) (*types.Date, error) {
 // §18 body-compaction rule. For the two due_on clears the "" spelling is the
 // one all six SDKs send identically (five strip nulls before the wire). The
 // category_id clear follows the same rule: the spec marks it
-// x-basecamp-clearable, Rust's generated request spells it, and the other
-// generated SDKs still type it as an integer. BC3 blank-casts "" to nil in
-// both cases (basecamp/bc3#12521). TestDatePointerCannotSpellEmptyDueOnClear
-// proves that exhaustion for the date clears.
+// x-basecamp-clearable, and the other six SDKs' generated requests spell it.
+// BC3 blank-casts "" to nil in both cases (basecamp/bc3#12521).
+// TestDatePointerCannotSpellEmptyDueOnClear proves that exhaustion for the
+// date clears.
 //
 // Every other caller builds its generated request type (marshalJSON), a
 // partial update its generated <Op>PartialRequestContent; a new caller needs

@@ -11,6 +11,49 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### A message update can remove the category (TypeScript, Python, Ruby, Kotlin, Swift)
+
+Basecamp keeps a message's category when an update leaves `category_id` out,
+and removes it when the update sends `"category_id": ""`. These five SDKs could
+only leave or set it. They can now remove it too, as Go and Rust already could.
+Leaving it unset still keeps the category, and an id still sets it.
+
+| SDK | Removes the category |
+|-----|----------------------|
+| TypeScript | `client.messages.update(id, { categoryId: "" })` |
+| Python | `account.messages.update(message_id=id, category_id="")` |
+| Ruby | `account.messages.update(message_id: id, category_id: "")` |
+| Kotlin | `account.messages.update(id, UpdateMessageBody(categoryId = IdChange.Clear))` |
+| Swift | `account.messages.update(messageId: id, req: UpdateMessageRequest(categoryId: .clear))` |
+
+What breaks, all of it at compile time or in a type checker:
+
+- **TypeScript**: `UpdateMessageRequest["categoryId"]` is now
+  `number | "" | undefined`, as is `category_id` on the raw client's
+  `UpdateMessageRequestContent`. Code that reads either as a number must
+  handle `""`. Code that only sets it is unaffected.
+- **Python**: nothing at runtime. `category_id` is typed
+  `int | Literal[""] | None` on both clients, and `int | Literal[""]` on the
+  `UpdateMessageRequestContent` `TypedDict`. A type checker flags a subclass or
+  fake that overrides `update` with the old type, and code that reads the
+  `TypedDict` member as an `int`.
+- **Ruby**: nothing. Only the documented type changed.
+- **Kotlin**: `UpdateMessageBody.categoryId` is an `IdChange?`, not a `Long?`.
+  Building one with a `Long` or a `Long?` still compiles, through a second
+  constructor. Three uses don't: a literal `null` for the category (name the
+  arguments and leave that one out), `copy(categoryId = id)` (write
+  `IdChange.To(id)`), and reading the member as a `Long?`.
+- **Swift**: `UpdateMessageRequest.categoryId` is an `IdChange?`, not an `Int?`.
+  Building one with an `Int`, an `Int?`, a literal or `nil` still compiles,
+  through a second initializer. Two uses don't: assigning an `Int` variable to
+  the property (write `request.categoryId = .to(id)`; a literal still works),
+  and reading it as an `Int?`. JSON you encoded from the old type still
+  decodes.
+
+---
+
 # v0.62.0
 
 ### Read-your-writes tokens and idempotency keys (breaking)
