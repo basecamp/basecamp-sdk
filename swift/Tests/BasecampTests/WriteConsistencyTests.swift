@@ -1482,3 +1482,88 @@ final class WriteConsistencyRoundSevenTests: XCTestCase {
         XCTAssertEqual(wrapped.freshAfter.tokens(), ["v1.wrapped"])
     }
 }
+
+/// Answers every request with the status and headers it was built with, as an app's executor.
+private struct AnsweringExecutor: RequestExecutor {
+    let status: Int
+    let headers: [String: String]
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        ExecutorResponse(
+            status: status, headers: headers.merging(["Content-Type": "application/json"]) { a, _ in a },
+            body: Data(project().utf8), url: request.url)
+    }
+}
+
+/// Round-7 class A: only a GET or HEAD can be cache-only. A write carrying a
+/// caller's only-if-cached is still answered by the origin, so its token is
+/// captured and its answer read for key support, on every path.
+final class WriteConsistencyRoundSevenCacheOnlyWriteTests: XCTestCase {
+    private let onlyIfCached = RequestOptions(headers: ["Cache-Control": "only-if-cached"])
+
+    private func status(_ client: BasecampClient) -> IdempotencySupport.State {
+        client.httpClient.idempotencySupport.state
+    }
+
+    func testAWriteCarryingOnlyIfCachedCapturesEachAttemptsToken() async throws {
+        let transport = scripted([(503, ["Fresh-After": "v1.attempt", "Retry-After": "0"], "{}"), (200, [:], project())])
+        let client = makeTestClient(transport: transport, enableRetry: true)
+        _ = try await client.forAccount(account).projects.update(
+            projectId: 1, req: UpdateProjectRequest(name: "c"), requestOptions: onlyIfCached)
+        XCTAssertEqual(transport.requests.map { header($0, "Cache-Control") }, ["only-if-cached", "only-if-cached"],
+                       "the caller's header goes out as given")
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.attempt"])
+
+        let single = makeTestClient(transport: scripted([(200, ["Fresh-After": "v1.w"], project())]))
+        _ = try await single.forAccount(account).projects.update(
+            projectId: 1, req: UpdateProjectRequest(name: "c"), requestOptions: onlyIfCached)
+        XCTAssertEqual(single.freshAfter.tokens(), ["v1.w"])
+    }
+
+    func testACreateCarryingOnlyIfCachedIsReadForKeySupport() async throws {
+        let withdrawing = makeTestClient(transport: scripted([
+            (200, ["Idempotency-Key-Honored": "?1"], project()), (201, [:], project()),
+        ]))
+        let projects = withdrawing.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        XCTAssertEqual(status(withdrawing), .honoured)
+        _ = try await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: onlyIfCached)
+        XCTAssertEqual(status(withdrawing), .notHonoured, "the create's 2xx without the header withdraws support")
+
+        let setting = makeTestClient(transport: scripted([(201, ["Idempotency-Key-Honored": "?1"], project())]))
+        _ = try await setting.forAccount(account).projects.create(
+            req: CreateProjectRequest(name: "a"), requestOptions: onlyIfCached)
+        XCTAssertEqual(status(setting), .honoured, "the create's ?1 sets support")
+    }
+
+    func testAnAppExecutorsWriteCarryingOnlyIfCachedIsCapturedAndReadForKeySupport() async throws {
+        let config = BasecampConfig(baseURL: "https://3.basecampapi.com")
+        let tokened = try BasecampClient(
+            executor: AnsweringExecutor(status: 200, headers: ["Fresh-After": "v1.app"]), userAgent: "t", config: config)
+        _ = try await tokened.forAccount(account).projects.update(
+            projectId: 1, req: UpdateProjectRequest(name: "c"), requestOptions: onlyIfCached)
+        XCTAssertEqual(tokened.freshAfter.tokens(), ["v1.app"])
+
+        let setting = try BasecampClient(
+            executor: AnsweringExecutor(status: 201, headers: ["Idempotency-Key-Honored": "?1"]), userAgent: "t", config: config)
+        _ = try await setting.forAccount(account).projects.create(
+            req: CreateProjectRequest(name: "a"), requestOptions: onlyIfCached)
+        XCTAssertEqual(status(setting), .honoured)
+
+        let withdrawing = try BasecampClient(
+            executor: AnsweringExecutor(status: 201, headers: [:]), userAgent: "t", config: config)
+        withdrawing.httpClient.idempotencySupport.observe(status: 200, honoredHeader: "?1")
+        _ = try await withdrawing.forAccount(account).projects.create(
+            req: CreateProjectRequest(name: "a"), requestOptions: onlyIfCached)
+        XCTAssertEqual(status(withdrawing), .notHonoured)
+
+        // A wrapped DefaultExecutor: the wrapping client settles and captures.
+        let wrapped = try BasecampClient(
+            executor: DefaultExecutor(
+                accessToken: "t", userAgent: "t",
+                transport: scripted([(200, ["Fresh-After": "v1.wrapped"], project())])),
+            userAgent: "t", config: config)
+        _ = try await wrapped.forAccount(account).projects.update(
+            projectId: 1, req: UpdateProjectRequest(name: "c"), requestOptions: onlyIfCached)
+        XCTAssertEqual(wrapped.freshAfter.tokens(), ["v1.wrapped"])
+    }
+}

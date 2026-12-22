@@ -288,12 +288,16 @@ final class SentRequest: @unchecked Sendable {
     private let lock = NSLock()
     private var onlyIfCached = false
 
-    /// Whether `request`, as prepared after `configure`, carries
+    /// Whether `request`, as prepared after `configure`, is a read carrying
     /// `Cache-Control: only-if-cached`, recorded as the call's last attempt.
     /// The one place an attempt's cache-only is judged: its token capture,
     /// support observation and the call's settlement all read this answer.
+    /// Only a GET or HEAD can be answered by a store: a write carrying the
+    /// header still reaches the origin, whose token and word on key support
+    /// count. The header itself goes out as the caller left it.
     static func cacheOnly(_ request: URLRequest) -> Bool {
-        let cacheOnly = BasecampError.directivesIncludeOnlyIfCached(request.value(forHTTPHeaderField: "Cache-Control"))
+        let cacheOnly = HTTPClient.isRead(request.httpMethod ?? "GET")
+            && BasecampError.directivesIncludeOnlyIfCached(request.value(forHTTPHeaderField: "Cache-Control"))
         if let current { current.lock.withLock { current.onlyIfCached = cacheOnly } }
         return cacheOnly
     }
@@ -496,10 +500,16 @@ extension HTTPClient {
     /// captured, confirmed, nor read for key support. One configure adds is
     /// read off the request as sent (`SentRequest.cacheOnly`).
     static func isCacheOnly(_ request: ExecutorRequest) -> Bool {
-        let method = request.method.uppercased()
-        guard method == "GET" || method == "HEAD" else { return false }
-        return method == "GET" && request.requestOptions[CachePolicy.Key.self] == .cacheOnly
+        guard isRead(request.method) else { return false }
+        return request.method.uppercased() == "GET" && request.requestOptions[CachePolicy.Key.self] == .cacheOnly
             || BasecampError.carriesOnlyIfCached(request.headers)
+    }
+
+    /// Whether a method is a read, the only kind a store can answer: GET or
+    /// HEAD. Every cache-only judgment of a request goes through it.
+    static func isRead(_ method: String) -> Bool {
+        let method = method.uppercased()
+        return method == "GET" || method == "HEAD"
     }
 
     /// Whether a response is one the ETag store must not keep: a 2xx (or a
