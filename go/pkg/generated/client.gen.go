@@ -36983,7 +36983,7 @@ func parseResponse[T any](ctx context.Context, ci ClientInterface, rsp *http.Res
 	if c == nil || c.ResponseError == nil {
 		return parse(rsp)
 	}
-	body := &readFailureBody{ReadCloser: rsp.Body}
+	body := &readFailureBody{rc: rsp.Body}
 	rsp.Body = body
 	parsed, err := parse(rsp)
 	if err != nil {
@@ -36995,17 +36995,19 @@ func parseResponse[T any](ctx context.Context, ci ClientInterface, rsp *http.Res
 // readFailureBody records whether reading a response body failed: an error
 // other than io.EOF.
 type readFailureBody struct {
-	io.ReadCloser
+	rc     io.ReadCloser
 	failed bool
 }
 
 func (b *readFailureBody) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
+	n, err := b.rc.Read(p)
 	if err != nil && err != io.EOF {
 		b.failed = true
 	}
 	return n, err
 }
+
+func (b *readFailureBody) Close() error { return b.rc.Close() }
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
