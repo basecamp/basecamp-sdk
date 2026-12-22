@@ -80,6 +80,12 @@ extension Optional where Wrapped == [String: JSON] {
         return narrowed
     }
 
+    /// A clearable id: `""` clears it, an integer sets it.
+    func optIdChange(_ key: String) throws -> IdChange? {
+        if self?[key]?.stringValue == "" { return .clear }
+        return try optLong(key).map(IdChange.to)
+    }
+
     /// A to-do's `repetition_schedule_attributes`, decoded into the SDK's typed
     /// value through its own decoder. The typed value must re-encode to exactly
     /// what the fixture wrote: a key the type doesn't carry would otherwise be
@@ -915,6 +921,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.messages.update(
             messageId: pathParams.longParam("messageId"),
             req: UpdateMessageRequest(
+                categoryId: rb.optIdChange("category_id"),
                 content: rb.optString("content"),
                 contentVersion: rb.optString("content_version"),
                 subject: rb.optString("subject")))

@@ -1,5 +1,6 @@
 package com.basecamp.sdk.generated.services
 
+import com.basecamp.sdk.IdChange
 import com.basecamp.sdk.PaginationOptions
 import com.basecamp.sdk.generated.models.AdmissionsPolicy
 import com.basecamp.sdk.generated.models.DevicePlatform
@@ -1190,9 +1191,19 @@ data class UpdateMessageBody(
     val subject: String? = null,
     val content: String? = null,
     val status: String? = null,
-    val categoryId: Long? = null,
+    /** Unset leaves it unchanged, [IdChange.To] sets it, and [IdChange.Clear] removes it. */
+    val categoryId: IdChange? = null,
     val contentVersion: String? = null
-)
+) {
+    /** Takes [categoryId] as a plain id: an id sets it, and null leaves it unchanged. */
+    constructor(
+        subject: String? = null,
+        content: String? = null,
+        status: String? = null,
+        categoryId: Long?,
+        contentVersion: String? = null
+    ) : this(subject, content, status, categoryId?.let { IdChange.To(it) }, contentVersion)
+}
 
 /** Options for ListMyCompletedAssignings. */
 data class ListMyCompletedAssigningsOptions(

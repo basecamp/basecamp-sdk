@@ -53,6 +53,9 @@ class TypeEmitter(
 
         sb.appendLine("package com.basecamp.sdk.generated.services")
         sb.appendLine()
+        if (services.values.any { s -> s.operations.any { op -> op.bodyProperties.any { it.type == ID_CHANGE_TYPE } } }) {
+            sb.appendLine("import com.basecamp.sdk.$ID_CHANGE_TYPE")
+        }
         sb.appendLine("import com.basecamp.sdk.PaginationOptions")
         // Open enums a request body names (ProjectPurpose, FirstWeekDay, ...).
         val enumImports = services.values
@@ -162,7 +165,12 @@ class TypeEmitter(
             val optional = partial || !p.required
             val nullable = if (optional) "?" else ""
             val default = if (optional) " = null" else ""
-            lines += "    val $camelName: $type$nullable$default"
+            val doc = if (p.type == ID_CHANGE_TYPE) {
+                "    /** Unset leaves it unchanged, [IdChange.To] sets it, and [IdChange.Clear] removes it. */\n"
+            } else {
+                ""
+            }
+            lines += "$doc    val $camelName: $type$nullable$default"
         }
 
         sb.appendLine(lines.joinToString(",\n"))
@@ -171,15 +179,45 @@ class TypeEmitter(
         val rendered = op.bodyProperties.map {
             RenderedMember(it.name.snakeToCamelCase(), it.redacted, nullable = partial || !it.required, deprecated = false)
         }
-        val toString = redactedToString(className, rendered)
-        if (toString == null) {
+        val members = listOfNotNull(
+            if (partial) null else plainIdConstructor(op),
+            redactedToString(className, rendered),
+        )
+        if (members.isEmpty()) {
             sb.appendLine(")")
         } else {
             sb.appendLine(") {")
-            sb.appendLine(toString)
+            sb.appendLine(members.joinToString("\n\n"))
             sb.appendLine("}")
         }
         return sb.toString()
+    }
+
+    /**
+     * A second constructor taking each clearable id as a plain `Long?`, for the
+     * callers written before the member was an [ID_CHANGE_TYPE]. The id has no
+     * default there, so a call that leaves it out resolves to the primary
+     * constructor. Null when the body has no clearable id.
+     */
+    private fun plainIdConstructor(op: ParsedOperation): String? {
+        val ids = op.bodyProperties.filter { it.type == ID_CHANGE_TYPE }.map { it.name.snakeToCamelCase() }
+        if (ids.isEmpty()) return null
+        val params = op.bodyProperties.joinToString(",\n") { p ->
+            val name = p.name.snakeToCamelCase()
+            when {
+                name in ids -> "        $name: Long?"
+                p.required -> "        $name: ${mapBodyPropertyType(p)}"
+                else -> "        $name: ${mapBodyPropertyType(p)}? = null"
+            }
+        }
+        val args = op.bodyProperties.joinToString(", ") { p ->
+            val name = p.name.snakeToCamelCase()
+            if (name in ids) "$name?.let { $ID_CHANGE_TYPE.To(it) }" else name
+        }
+        return """
+            |    /** Takes ${ids.joinToString(" and ") { "[$it]" }} as a plain id: an id sets it, and null leaves it unchanged. */
+            |    constructor(
+        """.trimMargin() + "\n$params\n    ) : this($args)"
     }
 
     private fun generateOptionsClass(
@@ -253,6 +291,7 @@ class TypeEmitter(
         "Double" -> "Double"
         "String" -> "String"
         "JsonObject" -> "JsonObject"
+        ID_CHANGE_TYPE -> ID_CHANGE_TYPE
         "List<Long>" -> "List<Long>"
         "List<Int>" -> "List<Int>"
         "List<String>" -> "List<String>"

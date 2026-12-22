@@ -11568,7 +11568,7 @@ export interface components {
             /** @description active|drafted */
             status?: string;
             /** Format: int64 */
-            category_id?: number;
+            category_id?: number | "";
             /**
              * @description The `content_version` of the read this update is based on. When the
              *     message's subject or content has been edited since, Basecamp answers 409

@@ -1654,6 +1654,9 @@ async function executeOperation(
           result: await client.messages.update(Number(params.messageId), {
             ...(body.subject !== undefined ? { subject: String(body.subject) } : {}),
             ...(body.content !== undefined ? { content: String(body.content) } : {}),
+            ...(body.category_id !== undefined
+              ? { categoryId: body.category_id === "" ? "" as const : Number(body.category_id) }
+              : {}),
             ...(body.content_version !== undefined ? { contentVersion: String(body.content_version) } : {}),
           }),
         };

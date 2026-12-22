@@ -2259,6 +2259,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.messages.update(tc.pathParams.longParam("messageId"), UpdateMessageBody(
                 subject = rb?.get("subject")?.jsonPrimitive?.contentOrNull,
                 content = rb?.get("content")?.jsonPrimitive?.contentOrNull,
+                categoryId = rb?.get("category_id")?.jsonPrimitive?.let {
+                    if (it.isString && it.content.isEmpty()) IdChange.Clear else IdChange.To(it.long)
+                },
                 contentVersion = rb?.get("content_version")?.jsonPrimitive?.contentOrNull,
             ))
             DispatchResult()

@@ -1610,7 +1610,7 @@ class OperationMapper:
             case "UpdateMessage":
                 return self._account.messages.update(
                     message_id=path_params["messageId"],
-                    **{k: body[k] for k in ("subject", "content", "content_version") if k in body},
+                    **{k: body[k] for k in ("subject", "content", "category_id", "content_version") if k in body},
                 )
             case "EditDocument":
                 # Synthetic scenario key (not a wire op): drive the edit

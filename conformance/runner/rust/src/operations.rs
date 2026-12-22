@@ -29,8 +29,8 @@ use basecamp_sdk::services::{
     timeline, timesheets, todolist_groups, todos,
 };
 use basecamp_sdk::{
-    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, ListResult, Page,
-    PageRead,
+    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, IdChange,
+    ListResult, Page, PageRead,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -1035,6 +1035,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = UpdateMessageRequestContent {
                 subject: optional_string_param(body, "subject"),
                 content: optional_string_param(body, "content"),
+                category_id: id_change_param(body, "category_id")?,
                 content_version: optional_string_param(body, "content_version"),
                 ..UpdateMessageRequestContent::default()
             };
@@ -2119,6 +2120,19 @@ fn date_change_param(params: &Params, key: &str) -> Result<Option<DateChange>, E
         })
         .transpose()
 }
+
+/// An id the fixture carries for an `x-basecamp-clearable` member: absent leaves it alone,
+/// `""` clears it, an integer sets it, and anything else is a harness error.
+fn id_change_param(params: &Params, key: &str) -> Result<Option<IdChange>, Error> {
+    params
+        .get(key)
+        .map(|value| {
+            serde_json::from_value(value.clone())
+                .map_err(|error| harness(format!("{key}={value} is not an id change ({error})")))
+        })
+        .transpose()
+}
+
 /// A to-do's repetition schedule the fixture carries, decoded into the typed value the
 /// request sends: absent stays absent, and a shape the type cannot hold is a harness error
 /// rather than a silent drop.

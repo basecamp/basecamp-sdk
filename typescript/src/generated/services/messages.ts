@@ -65,8 +65,8 @@ export interface UpdateMessageRequest {
   content?: string;
   /** Status */
   status?: "active" | "drafted";
-  /** Category id */
-  categoryId?: number;
+  /** Category id. Unset leaves it unchanged, an id sets it, and "" removes it. */
+  categoryId?: number | "";
   /** The `content_version` of the read this update is based on. When the
 message's subject or content has been edited since, Basecamp answers 409
 (ContentVersionConflictError) and saves nothing. Send the version you read,

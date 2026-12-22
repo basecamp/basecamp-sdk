@@ -179,7 +179,8 @@ def schema_to_type(schema: dict, schemas: dict, *, optional: bool = False) -> st
         inner = schema_to_type(items, schemas)
         t = f"list[{inner}]"
     elif schema.get("type") == "integer":
-        t = "int"
+        # A clearable id also takes the "" that clears it (SPEC.md section 18).
+        t = 'int | Literal[""]' if "x-basecamp-clearable" in schema else "int"
     elif schema.get("type") == "number":
         t = "float"
     elif schema.get("type") == "boolean":
@@ -207,7 +208,7 @@ def schema_to_type(schema: dict, schemas: dict, *, optional: bool = False) -> st
 
 # The names the generated module imports from typing. A deprecated alias may not
 # rebind one of them.
-TYPING_IMPORTS = ("Any", "NewType", "NotRequired", "Optional", "TypeAlias", "TypedDict")
+TYPING_IMPORTS = ("Any", "Literal", "NewType", "NotRequired", "Optional", "TypeAlias", "TypedDict")
 
 # Dates stay the JSON string a read returns (SPEC.md §10, Date/Time Fields);
 # these aliases of str carry the wire format into the TypedDict annotations.
