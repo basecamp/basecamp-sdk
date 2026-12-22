@@ -317,6 +317,39 @@ func keyedTransportErrorFor(ctx context.Context, key string, err error) error {
 	return mapped
 }
 
+// keyedResponseError is the error a generated call fails with when its
+// response arrived but its body could not be read whole (bodyFailed) or
+// decoded. For a keyed create's answer it carries the key that request sent
+// (SPEC §13 "Support, per origin": a response whose body fails is an answer
+// lost): a read failure is the lost response keyedTransportError makes of a
+// transport's failure, and a decode failure the api_error of a malformed
+// answer, err kept as the cause either way. Any other answer's, and the
+// keyless resend's, fail with err as it is. It carries the key alone: no
+// probe, retry or resend follows from it.
+func keyedResponseError(ctx context.Context, rsp *http.Response, err error, bodyFailed bool) error {
+	key := sentIdempotencyKey(rsp.Request)
+	var sdkErr *Error
+	switch {
+	case key == "":
+		return err
+	case bodyFailed:
+		// The call's context, not the response's request's: net/http
+		// cancels that one itself once a body under its client timeout
+		// fails, which is no cancellation of the caller's.
+		return withIdempotencyKey(keyedTransportErrorFor(ctx, key, err), key)
+	case errors.As(err, &sdkErr):
+		return withIdempotencyKey(err, key)
+	}
+	return &Error{
+		Code:           CodeAPI,
+		Message:        "Failed to decode response: " + err.Error(),
+		Hint:           "The create may have happened: check, or resend it under the same Idempotency-Key",
+		HTTPStatus:     rsp.StatusCode,
+		Cause:          err,
+		IdempotencyKey: key,
+	}
+}
+
 // ambiguousFailure reports whether an attempt's response was lost: a
 // transport error once the request may have been sent (not one that failed to
 // connect). A status, 5xx included, is an answer: an honoured origin resends

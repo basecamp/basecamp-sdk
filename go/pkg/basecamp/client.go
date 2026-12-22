@@ -779,6 +779,9 @@ func (c *Client) initGeneratedClient() {
 			// SPEC §7 Gate 2: every create carries an Idempotency-Key, and
 			// retries while its origin honours keys.
 			generated.WithRetryGate(idempotencyGate{c: c}),
+			// SPEC §13: a keyed create's answer whose body fails is an
+			// answer lost, and its error carries the key.
+			generated.WithResponseError(keyedResponseError),
 			// The path probe runs first, so a probed request stops before
 			// authentication can fetch or refresh a token for it.
 			generated.WithRequestEditorFn(pathProbeEditor),

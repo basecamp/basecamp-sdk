@@ -1092,3 +1092,133 @@ func TestIdempotencyDefaultExecutor_LostResponseUnderTheWrappersOwnContext(t *te
 		t.Fatalf("an idempotent POST's lost response: %#v, want retryable and keyless", e)
 	}
 }
+
+// truncated answers with a 201 whose body stops short of its Content-Length:
+// the body fails partway, after the headers arrived.
+func truncated(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", "100")
+	w.WriteHeader(http.StatusCreated)
+	_, _ = io.WriteString(w, `{"id": 1, `)
+}
+
+// partwayBody is an executor's response body that fails partway.
+type partwayBody struct{ read bool }
+
+func (b *partwayBody) Read(p []byte) (int, error) {
+	if !b.read {
+		b.read = true
+		return copy(p, `{"id": 1, `), nil
+	}
+	return 0, io.ErrUnexpectedEOF
+}
+
+func (b *partwayBody) Close() error { return nil }
+
+// SPEC §13 "Support, per origin": a response whose body fails is an answer
+// lost, so a keyed create's 201 whose body fails to read carries the key its
+// request sent, as the network error a lost response is; one whose body fails
+// to decode carries it on an api_error. Either keeps the original as its
+// cause. Only a request that carried the key yields it: the keyless resend's
+// own 201, a PUT and an idempotent POST carrying a caller's key, stay keyless.
+func TestIdempotencyKey_OnAKeyedCreatesBodyFailure(t *testing.T) {
+	const malformed = `{"id": "not a number"}`
+	checkKeyed := func(t *testing.T, err error, code, sent string) {
+		t.Helper()
+		e := sdkErrorOf(t, err)
+		if e.Code != code || e.Retryable || sent == "" || e.IdempotencyKey != sent {
+			t.Fatalf("err %#v, want a non-retryable %s carrying the key sent %q", e, code, sent)
+		}
+		if errors.Unwrap(e) == nil {
+			t.Fatal("the body's own failure is not kept as the cause")
+		}
+	}
+
+	t.Run("client stack: read", func(t *testing.T) {
+		srv := &idemServer{}
+		client, _ := rywClient(t, srv.handler(func(_ int, w http.ResponseWriter, _ *http.Request) { truncated(w) }))
+		_, err := createTodo(client, "1")
+		checkKeyed(t, err, CodeNetwork, srv.requests()[0].header.Get("Idempotency-Key"))
+	})
+	t.Run("client stack: decode", func(t *testing.T) {
+		srv := &idemServer{}
+		client, _ := rywClient(t, srv.handler(func(_ int, w http.ResponseWriter, _ *http.Request) {
+			status(w, http.StatusCreated, malformed)
+		}))
+		_, err := createTodo(client, "1")
+		checkKeyed(t, err, CodeAPI, srv.requests()[0].header.Get("Idempotency-Key"))
+	})
+	t.Run("executor: read", func(t *testing.T) {
+		client, seen := executorClient(func(_ int, _ *ExecutorRequest) (*http.Response, error) {
+			resp := executorResponse(http.StatusCreated, "")
+			resp.Body = &partwayBody{}
+			return resp, nil
+		})
+		_, err := createTodo(client, "1")
+		checkKeyed(t, err, CodeNetwork, (*seen)[0].Header.Get("Idempotency-Key"))
+	})
+	t.Run("executor: decode", func(t *testing.T) {
+		client, seen := executorClient(func(_ int, _ *ExecutorRequest) (*http.Response, error) {
+			return executorResponse(http.StatusCreated, malformed), nil
+		})
+		_, err := createTodo(client, "1")
+		checkKeyed(t, err, CodeAPI, (*seen)[0].Header.Get("Idempotency-Key"))
+	})
+
+	t.Run("the caller's deadline while reading", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Content-Length", "100")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"id": 1, `)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		})
+		_, err := createTodoCtx(ctx, client)
+		if !errors.Is(err, context.DeadlineExceeded) || errorKeyOf(err) != "" {
+			t.Fatalf("err %#v, want the caller's deadline as it is", err)
+		}
+	})
+
+	refuse := `{"error": "Idempotency refusal", "code": "idempotency_unsupported"}`
+	t.Run("the keyless resend's own 201", func(t *testing.T) {
+		for name, answer := range map[string]func(http.ResponseWriter){
+			"read":   truncated,
+			"decode": func(w http.ResponseWriter) { status(w, http.StatusCreated, malformed) },
+		} {
+			srv := &idemServer{}
+			client, _ := rywClient(t, srv.handler(func(n int, w http.ResponseWriter, _ *http.Request) {
+				if n == 1 {
+					status(w, http.StatusBadRequest, refuse)
+					return
+				}
+				answer(w)
+			}))
+			_, err := createTodo(client, "1")
+			if reqs := srv.requests(); len(reqs) != 2 || reqs[1].header.Get("Idempotency-Key") != "" {
+				t.Fatalf("%s: %d requests, want the keyed create and its keyless resend", name, len(reqs))
+			}
+			if err == nil || errorKeyOf(err) != "" {
+				t.Fatalf("%s: err %#v, want the resend's failure, which sent no key", name, err)
+			}
+		}
+	})
+	t.Run("a PUT's and an idempotent POST's", func(t *testing.T) {
+		client, _ := rywClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			status(w, http.StatusOK, `{"id": "not a number", "name": 7`)
+		})
+		callerKey := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"Idempotency-Key": {`"k"`}}})
+		_, err := client.ForAccount("1").Projects().Update(callerKey, 7, &UpdateProjectRequest{Name: "P"})
+		if err == nil || errorKeyOf(err) != "" {
+			t.Fatalf("a PUT's malformed answer: %#v, want an error carrying no key", err)
+		}
+		_, err = client.ForAccount("1").Embeds().Create(callerKey, "https://example.com")
+		if err == nil || errorKeyOf(err) != "" {
+			t.Fatalf("an idempotent POST's malformed answer: %#v, want an error carrying no key", err)
+		}
+	})
+}

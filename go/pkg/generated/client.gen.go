@@ -9303,6 +9303,14 @@ type Client struct {
 	// operation that is not idempotent is retry-eligible (SPEC §7 Gate 2).
 	RetryGate RetryGate
 
+	// ResponseError, when set, is handed the failure of a WithResponse call
+	// whose response arrived but could not be read whole or decoded, and
+	// returns the error the call fails with instead. ctx is the call's.
+	// bodyFailed is true when reading the body failed, false when decoding
+	// what was read did. The response's Request is the request that answer
+	// went to.
+	ResponseError func(ctx context.Context, rsp *http.Response, err error, bodyFailed bool) error
+
 	// Logger for debug output (optional)
 	Logger *slog.Logger
 }
@@ -9413,6 +9421,14 @@ func WithRetryConfig(cfg RetryConfig) ClientOption {
 func WithLogger(logger *slog.Logger) ClientOption {
 	return func(c *Client) error {
 		c.Logger = logger
+		return nil
+	}
+}
+
+// WithResponseError sets the client's ResponseError.
+func WithResponseError(fn func(ctx context.Context, rsp *http.Response, err error, bodyFailed bool) error) ClientOption {
+	return func(c *Client) error {
+		c.ResponseError = fn
 		return nil
 	}
 }
@@ -36956,6 +36972,37 @@ func WithBaseURL(baseURL string) ClientOption {
 	}
 }
 
+// parseResponse parses rsp with parse, and hands a failure to read or decode
+// it to the client's ResponseError, when it has one, telling it which failed.
+func parseResponse[T any](ctx context.Context, ci ClientInterface, rsp *http.Response, parse func(*http.Response) (T, error)) (T, error) {
+	c, _ := ci.(*Client)
+	if c == nil || c.ResponseError == nil {
+		return parse(rsp)
+	}
+	body := &readFailureBody{ReadCloser: rsp.Body}
+	rsp.Body = body
+	parsed, err := parse(rsp)
+	if err != nil {
+		return parsed, c.ResponseError(ctx, rsp, err, body.failed)
+	}
+	return parsed, nil
+}
+
+// readFailureBody records whether reading a response body failed: an error
+// other than io.EOF.
+type readFailureBody struct {
+	io.ReadCloser
+	failed bool
+}
+
+func (b *readFailureBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && err != io.EOF {
+		b.failed = true
+	}
+	return n, err
+}
+
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 	// GetAccountWithResponse request
@@ -49923,7 +49970,7 @@ func (c *ClientWithResponses) GetAccountWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetAccountResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetAccountResponse)
 }
 
 // RemoveAccountLogoWithResponse request returning *RemoveAccountLogoResponse
@@ -49932,7 +49979,7 @@ func (c *ClientWithResponses) RemoveAccountLogoWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseRemoveAccountLogoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRemoveAccountLogoResponse)
 }
 
 // UpdateAccountLogoWithBodyWithResponse request with arbitrary body returning *UpdateAccountLogoResponse
@@ -49941,7 +49988,7 @@ func (c *ClientWithResponses) UpdateAccountLogoWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateAccountLogoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateAccountLogoResponse)
 }
 
 // UpdateAccountNameWithBodyWithResponse request with arbitrary body returning *UpdateAccountNameResponse
@@ -49950,7 +49997,7 @@ func (c *ClientWithResponses) UpdateAccountNameWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateAccountNameResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateAccountNameResponse)
 }
 
 func (c *ClientWithResponses) UpdateAccountNameWithResponse(ctx context.Context, accountId string, body UpdateAccountNameJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAccountNameResponse, error) {
@@ -49958,7 +50005,7 @@ func (c *ClientWithResponses) UpdateAccountNameWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateAccountNameResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateAccountNameResponse)
 }
 
 // CreateAttachmentWithBodyWithResponse request with arbitrary body returning *CreateAttachmentResponse
@@ -49967,7 +50014,7 @@ func (c *ClientWithResponses) CreateAttachmentWithBodyWithResponse(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateAttachmentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateAttachmentResponse)
 }
 
 // CreateDirectUploadWithBodyWithResponse request with arbitrary body returning *CreateDirectUploadResponse
@@ -49976,7 +50023,7 @@ func (c *ClientWithResponses) CreateDirectUploadWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDirectUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDirectUploadResponse)
 }
 
 func (c *ClientWithResponses) CreateDirectUploadWithResponse(ctx context.Context, accountId string, body CreateDirectUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDirectUploadResponse, error) {
@@ -49984,7 +50031,7 @@ func (c *ClientWithResponses) CreateDirectUploadWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDirectUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDirectUploadResponse)
 }
 
 // UploadDirectUploadWithBodyWithResponse request with arbitrary body returning *UploadDirectUploadResponse
@@ -49993,7 +50040,7 @@ func (c *ClientWithResponses) UploadDirectUploadWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUploadDirectUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUploadDirectUploadResponse)
 }
 
 // ListProjectAutocompletablesWithResponse request returning *ListProjectAutocompletablesResponse
@@ -50002,7 +50049,7 @@ func (c *ClientWithResponses) ListProjectAutocompletablesWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseListProjectAutocompletablesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListProjectAutocompletablesResponse)
 }
 
 // ListPingAutocompletablesWithResponse request returning *ListPingAutocompletablesResponse
@@ -50011,7 +50058,7 @@ func (c *ClientWithResponses) ListPingAutocompletablesWithResponse(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return ParseListPingAutocompletablesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListPingAutocompletablesResponse)
 }
 
 // DeleteBoostWithResponse request returning *DeleteBoostResponse
@@ -50020,7 +50067,7 @@ func (c *ClientWithResponses) DeleteBoostWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteBoostResponse)
 }
 
 // GetBoostWithResponse request returning *GetBoostResponse
@@ -50029,7 +50076,7 @@ func (c *ClientWithResponses) GetBoostWithResponse(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetBoostResponse)
 }
 
 // UpdateBoostWithBodyWithResponse request with arbitrary body returning *UpdateBoostResponse
@@ -50038,7 +50085,7 @@ func (c *ClientWithResponses) UpdateBoostWithBodyWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateBoostResponse)
 }
 
 func (c *ClientWithResponses) UpdateBoostWithResponse(ctx context.Context, accountId string, boostId int64, body UpdateBoostJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBoostResponse, error) {
@@ -50046,7 +50093,7 @@ func (c *ClientWithResponses) UpdateBoostWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateBoostResponse)
 }
 
 // SetCardColumnColorWithBodyWithResponse request with arbitrary body returning *SetCardColumnColorResponse
@@ -50055,7 +50102,7 @@ func (c *ClientWithResponses) SetCardColumnColorWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseSetCardColumnColorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSetCardColumnColorResponse)
 }
 
 func (c *ClientWithResponses) SetCardColumnColorWithResponse(ctx context.Context, accountId string, bucketId int64, columnId int64, body SetCardColumnColorJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCardColumnColorResponse, error) {
@@ -50063,7 +50110,7 @@ func (c *ClientWithResponses) SetCardColumnColorWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseSetCardColumnColorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSetCardColumnColorResponse)
 }
 
 // DisableCardColumnOnHoldWithResponse request returning *DisableCardColumnOnHoldResponse
@@ -50072,7 +50119,7 @@ func (c *ClientWithResponses) DisableCardColumnOnHoldWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseDisableCardColumnOnHoldResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDisableCardColumnOnHoldResponse)
 }
 
 // EnableCardColumnOnHoldWithResponse request returning *EnableCardColumnOnHoldResponse
@@ -50081,7 +50128,7 @@ func (c *ClientWithResponses) EnableCardColumnOnHoldWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseEnableCardColumnOnHoldResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseEnableCardColumnOnHoldResponse)
 }
 
 // DeleteWormholeWithResponse request returning *DeleteWormholeResponse
@@ -50090,7 +50137,7 @@ func (c *ClientWithResponses) DeleteWormholeWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteWormholeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteWormholeResponse)
 }
 
 // UpdateWormholeWithBodyWithResponse request with arbitrary body returning *UpdateWormholeResponse
@@ -50099,7 +50146,7 @@ func (c *ClientWithResponses) UpdateWormholeWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateWormholeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateWormholeResponse)
 }
 
 func (c *ClientWithResponses) UpdateWormholeWithResponse(ctx context.Context, accountId string, bucketId int64, wormholeId int64, body UpdateWormholeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWormholeResponse, error) {
@@ -50107,7 +50154,7 @@ func (c *ClientWithResponses) UpdateWormholeWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateWormholeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateWormholeResponse)
 }
 
 // CreateWormholeWithBodyWithResponse request with arbitrary body returning *CreateWormholeResponse
@@ -50116,7 +50163,7 @@ func (c *ClientWithResponses) CreateWormholeWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateWormholeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateWormholeResponse)
 }
 
 func (c *ClientWithResponses) CreateWormholeWithResponse(ctx context.Context, accountId string, bucketId int64, cardTableId int64, body CreateWormholeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWormholeResponse, error) {
@@ -50124,7 +50171,7 @@ func (c *ClientWithResponses) CreateWormholeWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateWormholeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateWormholeResponse)
 }
 
 // ListMessageTypesWithResponse request returning *ListMessageTypesResponse
@@ -50133,7 +50180,7 @@ func (c *ClientWithResponses) ListMessageTypesWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMessageTypesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMessageTypesResponse)
 }
 
 // CreateMessageTypeWithBodyWithResponse request with arbitrary body returning *CreateMessageTypeResponse
@@ -50142,7 +50189,7 @@ func (c *ClientWithResponses) CreateMessageTypeWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateMessageTypeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateMessageTypeResponse)
 }
 
 func (c *ClientWithResponses) CreateMessageTypeWithResponse(ctx context.Context, accountId string, bucketId int64, body CreateMessageTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMessageTypeResponse, error) {
@@ -50150,7 +50197,7 @@ func (c *ClientWithResponses) CreateMessageTypeWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateMessageTypeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateMessageTypeResponse)
 }
 
 // DeleteMessageTypeWithResponse request returning *DeleteMessageTypeResponse
@@ -50159,7 +50206,7 @@ func (c *ClientWithResponses) DeleteMessageTypeWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteMessageTypeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteMessageTypeResponse)
 }
 
 // GetMessageTypeWithResponse request returning *GetMessageTypeResponse
@@ -50168,7 +50215,7 @@ func (c *ClientWithResponses) GetMessageTypeWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMessageTypeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMessageTypeResponse)
 }
 
 // UpdateMessageTypeWithBodyWithResponse request with arbitrary body returning *UpdateMessageTypeResponse
@@ -50177,7 +50224,7 @@ func (c *ClientWithResponses) UpdateMessageTypeWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMessageTypeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMessageTypeResponse)
 }
 
 func (c *ClientWithResponses) UpdateMessageTypeWithResponse(ctx context.Context, accountId string, bucketId int64, typeId int64, body UpdateMessageTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMessageTypeResponse, error) {
@@ -50185,7 +50232,7 @@ func (c *ClientWithResponses) UpdateMessageTypeWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMessageTypeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMessageTypeResponse)
 }
 
 // ListChatbotsWithResponse request returning *ListChatbotsResponse
@@ -50194,7 +50241,7 @@ func (c *ClientWithResponses) ListChatbotsWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListChatbotsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListChatbotsResponse)
 }
 
 // CreateChatbotWithBodyWithResponse request with arbitrary body returning *CreateChatbotResponse
@@ -50203,7 +50250,7 @@ func (c *ClientWithResponses) CreateChatbotWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateChatbotResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateChatbotResponse)
 }
 
 func (c *ClientWithResponses) CreateChatbotWithResponse(ctx context.Context, accountId string, bucketId int64, campfireId int64, body CreateChatbotJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateChatbotResponse, error) {
@@ -50211,7 +50258,7 @@ func (c *ClientWithResponses) CreateChatbotWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateChatbotResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateChatbotResponse)
 }
 
 // DeleteChatbotWithResponse request returning *DeleteChatbotResponse
@@ -50220,7 +50267,7 @@ func (c *ClientWithResponses) DeleteChatbotWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteChatbotResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteChatbotResponse)
 }
 
 // GetChatbotWithResponse request returning *GetChatbotResponse
@@ -50229,7 +50276,7 @@ func (c *ClientWithResponses) GetChatbotWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetChatbotResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetChatbotResponse)
 }
 
 // UpdateChatbotWithBodyWithResponse request with arbitrary body returning *UpdateChatbotResponse
@@ -50238,7 +50285,7 @@ func (c *ClientWithResponses) UpdateChatbotWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateChatbotResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateChatbotResponse)
 }
 
 func (c *ClientWithResponses) UpdateChatbotWithResponse(ctx context.Context, accountId string, bucketId int64, campfireId int64, chatbotId int64, body UpdateChatbotJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateChatbotResponse, error) {
@@ -50246,7 +50293,7 @@ func (c *ClientWithResponses) UpdateChatbotWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateChatbotResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateChatbotResponse)
 }
 
 // ListClientApprovalsWithResponse request returning *ListClientApprovalsResponse
@@ -50255,7 +50302,7 @@ func (c *ClientWithResponses) ListClientApprovalsWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseListClientApprovalsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListClientApprovalsResponse)
 }
 
 // ListClientCorrespondencesWithResponse request returning *ListClientCorrespondencesResponse
@@ -50264,7 +50311,7 @@ func (c *ClientWithResponses) ListClientCorrespondencesWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseListClientCorrespondencesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListClientCorrespondencesResponse)
 }
 
 // ListClientRepliesWithResponse request returning *ListClientRepliesResponse
@@ -50273,7 +50320,7 @@ func (c *ClientWithResponses) ListClientRepliesWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseListClientRepliesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListClientRepliesResponse)
 }
 
 // GetClientReplyWithResponse request returning *GetClientReplyResponse
@@ -50282,7 +50329,7 @@ func (c *ClientWithResponses) GetClientReplyWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetClientReplyResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetClientReplyResponse)
 }
 
 // ListDoorsWithResponse request returning *ListDoorsResponse
@@ -50291,7 +50338,7 @@ func (c *ClientWithResponses) ListDoorsWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseListDoorsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListDoorsResponse)
 }
 
 // CreateDoorWithBodyWithResponse request with arbitrary body returning *CreateDoorResponse
@@ -50300,7 +50347,7 @@ func (c *ClientWithResponses) CreateDoorWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDoorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDoorResponse)
 }
 
 func (c *ClientWithResponses) CreateDoorWithResponse(ctx context.Context, accountId string, bucketId int64, body CreateDoorJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDoorResponse, error) {
@@ -50308,7 +50355,7 @@ func (c *ClientWithResponses) CreateDoorWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDoorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDoorResponse)
 }
 
 // CreateToolWithBodyWithResponse request with arbitrary body returning *CreateToolResponse
@@ -50317,7 +50364,7 @@ func (c *ClientWithResponses) CreateToolWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateToolResponse)
 }
 
 func (c *ClientWithResponses) CreateToolWithResponse(ctx context.Context, accountId string, bucketId int64, body CreateToolJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateToolResponse, error) {
@@ -50325,7 +50372,7 @@ func (c *ClientWithResponses) CreateToolWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateToolResponse)
 }
 
 // CreateTemplatificationWithBodyWithResponse request with arbitrary body returning *CreateTemplatificationResponse
@@ -50334,7 +50381,7 @@ func (c *ClientWithResponses) CreateTemplatificationWithBodyWithResponse(ctx con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplatificationResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplatificationResponse)
 }
 
 func (c *ClientWithResponses) CreateTemplatificationWithResponse(ctx context.Context, accountId string, bucketId int64, recordingId int64, body CreateTemplatificationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTemplatificationResponse, error) {
@@ -50342,7 +50389,7 @@ func (c *ClientWithResponses) CreateTemplatificationWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplatificationResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplatificationResponse)
 }
 
 // GetTemplatificationWithResponse request returning *GetTemplatificationResponse
@@ -50351,7 +50398,7 @@ func (c *ClientWithResponses) GetTemplatificationWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTemplatificationResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTemplatificationResponse)
 }
 
 // UnstarBucketWithResponse request returning *UnstarBucketResponse
@@ -50360,7 +50407,7 @@ func (c *ClientWithResponses) UnstarBucketWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnstarBucketResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnstarBucketResponse)
 }
 
 // StarBucketWithResponse request returning *StarBucketResponse
@@ -50369,7 +50416,7 @@ func (c *ClientWithResponses) StarBucketWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseStarBucketResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseStarBucketResponse)
 }
 
 // UpdateTodolistGroupWithBodyWithResponse request with arbitrary body returning *UpdateTodolistGroupResponse
@@ -50378,7 +50425,7 @@ func (c *ClientWithResponses) UpdateTodolistGroupWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTodolistGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTodolistGroupResponse)
 }
 
 func (c *ClientWithResponses) UpdateTodolistGroupWithResponse(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, body UpdateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTodolistGroupResponse, error) {
@@ -50386,7 +50433,7 @@ func (c *ClientWithResponses) UpdateTodolistGroupWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTodolistGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTodolistGroupResponse)
 }
 
 // ListTodosetTodosWithResponse request returning *ListTodosetTodosResponse
@@ -50395,7 +50442,7 @@ func (c *ClientWithResponses) ListTodosetTodosWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseListTodosetTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListTodosetTodosResponse)
 }
 
 // CreateTodosetTodoWithBodyWithResponse request with arbitrary body returning *CreateTodosetTodoResponse
@@ -50404,7 +50451,7 @@ func (c *ClientWithResponses) CreateTodosetTodoWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodosetTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodosetTodoResponse)
 }
 
 func (c *ClientWithResponses) CreateTodosetTodoWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, body CreateTodosetTodoJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodosetTodoResponse, error) {
@@ -50412,7 +50459,7 @@ func (c *ClientWithResponses) CreateTodosetTodoWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodosetTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodosetTodoResponse)
 }
 
 // CreateCloudFileWithBodyWithResponse request with arbitrary body returning *CreateCloudFileResponse
@@ -50421,7 +50468,7 @@ func (c *ClientWithResponses) CreateCloudFileWithBodyWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCloudFileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCloudFileResponse)
 }
 
 func (c *ClientWithResponses) CreateCloudFileWithResponse(ctx context.Context, accountId string, bucketId int64, vaultId int64, body CreateCloudFileJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCloudFileResponse, error) {
@@ -50429,7 +50476,7 @@ func (c *ClientWithResponses) CreateCloudFileWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCloudFileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCloudFileResponse)
 }
 
 // CreateGoogleDocumentWithBodyWithResponse request with arbitrary body returning *CreateGoogleDocumentResponse
@@ -50438,7 +50485,7 @@ func (c *ClientWithResponses) CreateGoogleDocumentWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateGoogleDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateGoogleDocumentResponse)
 }
 
 func (c *ClientWithResponses) CreateGoogleDocumentWithResponse(ctx context.Context, accountId string, bucketId int64, vaultId int64, body CreateGoogleDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGoogleDocumentResponse, error) {
@@ -50446,7 +50493,7 @@ func (c *ClientWithResponses) CreateGoogleDocumentWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateGoogleDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateGoogleDocumentResponse)
 }
 
 // ListWebhooksWithResponse request returning *ListWebhooksResponse
@@ -50455,7 +50502,7 @@ func (c *ClientWithResponses) ListWebhooksWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListWebhooksResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListWebhooksResponse)
 }
 
 // CreateWebhookWithBodyWithResponse request with arbitrary body returning *CreateWebhookResponse
@@ -50464,7 +50511,7 @@ func (c *ClientWithResponses) CreateWebhookWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateWebhookResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateWebhookResponse)
 }
 
 func (c *ClientWithResponses) CreateWebhookWithResponse(ctx context.Context, accountId string, bucketId int64, body CreateWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWebhookResponse, error) {
@@ -50472,7 +50519,7 @@ func (c *ClientWithResponses) CreateWebhookWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateWebhookResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateWebhookResponse)
 }
 
 // JoinProjectWithResponse request returning *JoinProjectResponse
@@ -50481,7 +50528,7 @@ func (c *ClientWithResponses) JoinProjectWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseJoinProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseJoinProjectResponse)
 }
 
 // GetCalendarWithResponse request returning *GetCalendarResponse
@@ -50490,7 +50537,7 @@ func (c *ClientWithResponses) GetCalendarWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCalendarResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCalendarResponse)
 }
 
 // UpdateCalendarWithBodyWithResponse request with arbitrary body returning *UpdateCalendarResponse
@@ -50499,7 +50546,7 @@ func (c *ClientWithResponses) UpdateCalendarWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCalendarResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCalendarResponse)
 }
 
 func (c *ClientWithResponses) UpdateCalendarWithResponse(ctx context.Context, accountId string, calendarId int64, body UpdateCalendarJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCalendarResponse, error) {
@@ -50507,7 +50554,7 @@ func (c *ClientWithResponses) UpdateCalendarWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCalendarResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCalendarResponse)
 }
 
 // GetCardWithResponse request returning *GetCardResponse
@@ -50516,7 +50563,7 @@ func (c *ClientWithResponses) GetCardWithResponse(ctx context.Context, accountId
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCardResponse)
 }
 
 // UpdateCardWithBodyWithResponse request with arbitrary body returning *UpdateCardResponse
@@ -50525,7 +50572,7 @@ func (c *ClientWithResponses) UpdateCardWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCardResponse)
 }
 
 func (c *ClientWithResponses) UpdateCardWithResponse(ctx context.Context, accountId string, cardId int64, body UpdateCardJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCardResponse, error) {
@@ -50533,7 +50580,7 @@ func (c *ClientWithResponses) UpdateCardWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCardResponse)
 }
 
 // AssignCardWithBodyWithResponse request with arbitrary body returning *AssignCardResponse
@@ -50542,7 +50589,7 @@ func (c *ClientWithResponses) AssignCardWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseAssignCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseAssignCardResponse)
 }
 
 func (c *ClientWithResponses) AssignCardWithResponse(ctx context.Context, accountId string, cardId int64, body AssignCardJSONRequestBody, reqEditors ...RequestEditorFn) (*AssignCardResponse, error) {
@@ -50550,7 +50597,7 @@ func (c *ClientWithResponses) AssignCardWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseAssignCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseAssignCardResponse)
 }
 
 // MoveCardWithBodyWithResponse request with arbitrary body returning *MoveCardResponse
@@ -50559,7 +50606,7 @@ func (c *ClientWithResponses) MoveCardWithBodyWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveCardResponse)
 }
 
 func (c *ClientWithResponses) MoveCardWithResponse(ctx context.Context, accountId string, cardId int64, body MoveCardJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveCardResponse, error) {
@@ -50567,7 +50614,7 @@ func (c *ClientWithResponses) MoveCardWithResponse(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveCardResponse)
 }
 
 // RepositionCardStepWithBodyWithResponse request with arbitrary body returning *RepositionCardStepResponse
@@ -50576,7 +50623,7 @@ func (c *ClientWithResponses) RepositionCardStepWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionCardStepResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionCardStepResponse)
 }
 
 func (c *ClientWithResponses) RepositionCardStepWithResponse(ctx context.Context, accountId string, cardId int64, body RepositionCardStepJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionCardStepResponse, error) {
@@ -50584,7 +50631,7 @@ func (c *ClientWithResponses) RepositionCardStepWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionCardStepResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionCardStepResponse)
 }
 
 // CreateCardStepWithBodyWithResponse request with arbitrary body returning *CreateCardStepResponse
@@ -50593,7 +50640,7 @@ func (c *ClientWithResponses) CreateCardStepWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCardStepResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCardStepResponse)
 }
 
 func (c *ClientWithResponses) CreateCardStepWithResponse(ctx context.Context, accountId string, cardId int64, body CreateCardStepJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCardStepResponse, error) {
@@ -50601,7 +50648,7 @@ func (c *ClientWithResponses) CreateCardStepWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCardStepResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCardStepResponse)
 }
 
 // GetCardColumnWithResponse request returning *GetCardColumnResponse
@@ -50610,7 +50657,7 @@ func (c *ClientWithResponses) GetCardColumnWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCardColumnResponse)
 }
 
 // UpdateCardColumnWithBodyWithResponse request with arbitrary body returning *UpdateCardColumnResponse
@@ -50619,7 +50666,7 @@ func (c *ClientWithResponses) UpdateCardColumnWithBodyWithResponse(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCardColumnResponse)
 }
 
 func (c *ClientWithResponses) UpdateCardColumnWithResponse(ctx context.Context, accountId string, columnId int64, body UpdateCardColumnJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCardColumnResponse, error) {
@@ -50627,7 +50674,7 @@ func (c *ClientWithResponses) UpdateCardColumnWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCardColumnResponse)
 }
 
 // ListCardsWithResponse request returning *ListCardsResponse
@@ -50636,7 +50683,7 @@ func (c *ClientWithResponses) ListCardsWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseListCardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListCardsResponse)
 }
 
 // CreateCardWithBodyWithResponse request with arbitrary body returning *CreateCardResponse
@@ -50645,7 +50692,7 @@ func (c *ClientWithResponses) CreateCardWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCardResponse)
 }
 
 func (c *ClientWithResponses) CreateCardWithResponse(ctx context.Context, accountId string, columnId int64, body CreateCardJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCardResponse, error) {
@@ -50653,7 +50700,7 @@ func (c *ClientWithResponses) CreateCardWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCardResponse)
 }
 
 // UnsubscribeFromCardColumnWithResponse request returning *UnsubscribeFromCardColumnResponse
@@ -50662,7 +50709,7 @@ func (c *ClientWithResponses) UnsubscribeFromCardColumnWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnsubscribeFromCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnsubscribeFromCardColumnResponse)
 }
 
 // SubscribeToCardColumnWithResponse request returning *SubscribeToCardColumnResponse
@@ -50671,7 +50718,7 @@ func (c *ClientWithResponses) SubscribeToCardColumnWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseSubscribeToCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSubscribeToCardColumnResponse)
 }
 
 // GetCardStepWithResponse request returning *GetCardStepResponse
@@ -50680,7 +50727,7 @@ func (c *ClientWithResponses) GetCardStepWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCardStepResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCardStepResponse)
 }
 
 // UpdateCardStepWithBodyWithResponse request with arbitrary body returning *UpdateCardStepResponse
@@ -50689,7 +50736,7 @@ func (c *ClientWithResponses) UpdateCardStepWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCardStepResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCardStepResponse)
 }
 
 func (c *ClientWithResponses) UpdateCardStepWithResponse(ctx context.Context, accountId string, stepId int64, body UpdateCardStepJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCardStepResponse, error) {
@@ -50697,7 +50744,7 @@ func (c *ClientWithResponses) UpdateCardStepWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCardStepResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCardStepResponse)
 }
 
 // SetCardStepCompletionWithBodyWithResponse request with arbitrary body returning *SetCardStepCompletionResponse
@@ -50706,7 +50753,7 @@ func (c *ClientWithResponses) SetCardStepCompletionWithBodyWithResponse(ctx cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseSetCardStepCompletionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSetCardStepCompletionResponse)
 }
 
 func (c *ClientWithResponses) SetCardStepCompletionWithResponse(ctx context.Context, accountId string, stepId int64, body SetCardStepCompletionJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCardStepCompletionResponse, error) {
@@ -50714,7 +50761,7 @@ func (c *ClientWithResponses) SetCardStepCompletionWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseSetCardStepCompletionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSetCardStepCompletionResponse)
 }
 
 // GetCardTableWithResponse request returning *GetCardTableResponse
@@ -50723,7 +50770,7 @@ func (c *ClientWithResponses) GetCardTableWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCardTableResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCardTableResponse)
 }
 
 // CreateCardColumnWithBodyWithResponse request with arbitrary body returning *CreateCardColumnResponse
@@ -50732,7 +50779,7 @@ func (c *ClientWithResponses) CreateCardColumnWithBodyWithResponse(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCardColumnResponse)
 }
 
 func (c *ClientWithResponses) CreateCardColumnWithResponse(ctx context.Context, accountId string, cardTableId int64, body CreateCardColumnJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCardColumnResponse, error) {
@@ -50740,7 +50787,7 @@ func (c *ClientWithResponses) CreateCardColumnWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCardColumnResponse)
 }
 
 // MoveCardColumnWithBodyWithResponse request with arbitrary body returning *MoveCardColumnResponse
@@ -50749,7 +50796,7 @@ func (c *ClientWithResponses) MoveCardColumnWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveCardColumnResponse)
 }
 
 func (c *ClientWithResponses) MoveCardColumnWithResponse(ctx context.Context, accountId string, cardTableId int64, body MoveCardColumnJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveCardColumnResponse, error) {
@@ -50757,7 +50804,7 @@ func (c *ClientWithResponses) MoveCardColumnWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveCardColumnResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveCardColumnResponse)
 }
 
 // GetEverythingCompletedCardsWithResponse request returning *GetEverythingCompletedCardsResponse
@@ -50766,7 +50813,7 @@ func (c *ClientWithResponses) GetEverythingCompletedCardsWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingCompletedCardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingCompletedCardsResponse)
 }
 
 // GetEverythingNoDueDateCardsWithResponse request returning *GetEverythingNoDueDateCardsResponse
@@ -50775,7 +50822,7 @@ func (c *ClientWithResponses) GetEverythingNoDueDateCardsWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingNoDueDateCardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingNoDueDateCardsResponse)
 }
 
 // GetEverythingNotNowCardsWithResponse request returning *GetEverythingNotNowCardsResponse
@@ -50784,7 +50831,7 @@ func (c *ClientWithResponses) GetEverythingNotNowCardsWithResponse(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingNotNowCardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingNotNowCardsResponse)
 }
 
 // GetEverythingOpenCardsWithResponse request returning *GetEverythingOpenCardsResponse
@@ -50793,7 +50840,7 @@ func (c *ClientWithResponses) GetEverythingOpenCardsWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingOpenCardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingOpenCardsResponse)
 }
 
 // GetEverythingOverdueCardsWithResponse request returning *GetEverythingOverdueCardsResponse
@@ -50802,7 +50849,7 @@ func (c *ClientWithResponses) GetEverythingOverdueCardsWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingOverdueCardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingOverdueCardsResponse)
 }
 
 // GetEverythingUnassignedCardsWithResponse request returning *GetEverythingUnassignedCardsResponse
@@ -50811,7 +50858,7 @@ func (c *ClientWithResponses) GetEverythingUnassignedCardsWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingUnassignedCardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingUnassignedCardsResponse)
 }
 
 // ListCampfiresWithResponse request returning *ListCampfiresResponse
@@ -50820,7 +50867,7 @@ func (c *ClientWithResponses) ListCampfiresWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseListCampfiresResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListCampfiresResponse)
 }
 
 // GetCampfireWithResponse request returning *GetCampfireResponse
@@ -50829,7 +50876,7 @@ func (c *ClientWithResponses) GetCampfireWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCampfireResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCampfireResponse)
 }
 
 // ListCampfireLinesWithResponse request returning *ListCampfireLinesResponse
@@ -50838,7 +50885,7 @@ func (c *ClientWithResponses) ListCampfireLinesWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseListCampfireLinesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListCampfireLinesResponse)
 }
 
 // CreateCampfireLineWithBodyWithResponse request with arbitrary body returning *CreateCampfireLineResponse
@@ -50847,7 +50894,7 @@ func (c *ClientWithResponses) CreateCampfireLineWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCampfireLineResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCampfireLineResponse)
 }
 
 func (c *ClientWithResponses) CreateCampfireLineWithResponse(ctx context.Context, accountId string, campfireId int64, body CreateCampfireLineJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCampfireLineResponse, error) {
@@ -50855,7 +50902,7 @@ func (c *ClientWithResponses) CreateCampfireLineWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCampfireLineResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCampfireLineResponse)
 }
 
 // DeleteCampfireLineWithResponse request returning *DeleteCampfireLineResponse
@@ -50864,7 +50911,7 @@ func (c *ClientWithResponses) DeleteCampfireLineWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteCampfireLineResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteCampfireLineResponse)
 }
 
 // GetCampfireLineWithResponse request returning *GetCampfireLineResponse
@@ -50873,7 +50920,7 @@ func (c *ClientWithResponses) GetCampfireLineWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCampfireLineResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCampfireLineResponse)
 }
 
 // UpdateCampfireLineWithBodyWithResponse request with arbitrary body returning *UpdateCampfireLineResponse
@@ -50882,7 +50929,7 @@ func (c *ClientWithResponses) UpdateCampfireLineWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCampfireLineResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCampfireLineResponse)
 }
 
 func (c *ClientWithResponses) UpdateCampfireLineWithResponse(ctx context.Context, accountId string, campfireId int64, lineId int64, body UpdateCampfireLineJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCampfireLineResponse, error) {
@@ -50890,7 +50937,7 @@ func (c *ClientWithResponses) UpdateCampfireLineWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCampfireLineResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCampfireLineResponse)
 }
 
 // ListCampfireUploadsWithResponse request returning *ListCampfireUploadsResponse
@@ -50899,7 +50946,7 @@ func (c *ClientWithResponses) ListCampfireUploadsWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseListCampfireUploadsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListCampfireUploadsResponse)
 }
 
 // CreateCampfireUploadWithBodyWithResponse request with arbitrary body returning *CreateCampfireUploadResponse
@@ -50908,7 +50955,7 @@ func (c *ClientWithResponses) CreateCampfireUploadWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCampfireUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCampfireUploadResponse)
 }
 
 // GetEverythingCheckinsWithResponse request returning *GetEverythingCheckinsResponse
@@ -50917,7 +50964,7 @@ func (c *ClientWithResponses) GetEverythingCheckinsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingCheckinsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingCheckinsResponse)
 }
 
 // ListPingsWithResponse request returning *ListPingsResponse
@@ -50926,7 +50973,7 @@ func (c *ClientWithResponses) ListPingsWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseListPingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListPingsResponse)
 }
 
 // CreatePingWithBodyWithResponse request with arbitrary body returning *CreatePingResponse
@@ -50935,7 +50982,7 @@ func (c *ClientWithResponses) CreatePingWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreatePingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreatePingResponse)
 }
 
 func (c *ClientWithResponses) CreatePingWithResponse(ctx context.Context, accountId string, body CreatePingJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePingResponse, error) {
@@ -50943,7 +50990,7 @@ func (c *ClientWithResponses) CreatePingWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreatePingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreatePingResponse)
 }
 
 // ListPingablePeopleWithResponse request returning *ListPingablePeopleResponse
@@ -50952,7 +50999,7 @@ func (c *ClientWithResponses) ListPingablePeopleWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseListPingablePeopleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListPingablePeopleResponse)
 }
 
 // GetPingWithResponse request returning *GetPingResponse
@@ -50961,7 +51008,7 @@ func (c *ClientWithResponses) GetPingWithResponse(ctx context.Context, accountId
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetPingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetPingResponse)
 }
 
 // GetClientApprovalWithResponse request returning *GetClientApprovalResponse
@@ -50970,7 +51017,7 @@ func (c *ClientWithResponses) GetClientApprovalWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetClientApprovalResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetClientApprovalResponse)
 }
 
 // GetClientCorrespondenceWithResponse request returning *GetClientCorrespondenceResponse
@@ -50979,7 +51026,7 @@ func (c *ClientWithResponses) GetClientCorrespondenceWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetClientCorrespondenceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetClientCorrespondenceResponse)
 }
 
 // GetCloudFileWithResponse request returning *GetCloudFileResponse
@@ -50988,7 +51035,7 @@ func (c *ClientWithResponses) GetCloudFileWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCloudFileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCloudFileResponse)
 }
 
 // UpdateCloudFileWithBodyWithResponse request with arbitrary body returning *UpdateCloudFileResponse
@@ -50997,7 +51044,7 @@ func (c *ClientWithResponses) UpdateCloudFileWithBodyWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCloudFileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCloudFileResponse)
 }
 
 func (c *ClientWithResponses) UpdateCloudFileWithResponse(ctx context.Context, accountId string, cloudFileId int64, body UpdateCloudFileJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCloudFileResponse, error) {
@@ -51005,7 +51052,7 @@ func (c *ClientWithResponses) UpdateCloudFileWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCloudFileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCloudFileResponse)
 }
 
 // GetEverythingCommentsWithResponse request returning *GetEverythingCommentsResponse
@@ -51014,7 +51061,7 @@ func (c *ClientWithResponses) GetEverythingCommentsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingCommentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingCommentsResponse)
 }
 
 // GetCommentWithResponse request returning *GetCommentResponse
@@ -51023,7 +51070,7 @@ func (c *ClientWithResponses) GetCommentWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetCommentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetCommentResponse)
 }
 
 // UpdateCommentWithBodyWithResponse request with arbitrary body returning *UpdateCommentResponse
@@ -51032,7 +51079,7 @@ func (c *ClientWithResponses) UpdateCommentWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCommentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCommentResponse)
 }
 
 func (c *ClientWithResponses) UpdateCommentWithResponse(ctx context.Context, accountId string, commentId int64, body UpdateCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCommentResponse, error) {
@@ -51040,7 +51087,7 @@ func (c *ClientWithResponses) UpdateCommentWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateCommentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateCommentResponse)
 }
 
 // DeleteDoorWithResponse request returning *DeleteDoorResponse
@@ -51049,7 +51096,7 @@ func (c *ClientWithResponses) DeleteDoorWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteDoorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteDoorResponse)
 }
 
 // GetDoorWithResponse request returning *GetDoorResponse
@@ -51058,7 +51105,7 @@ func (c *ClientWithResponses) GetDoorWithResponse(ctx context.Context, accountId
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetDoorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetDoorResponse)
 }
 
 // UpdateDoorWithBodyWithResponse request with arbitrary body returning *UpdateDoorResponse
@@ -51067,7 +51114,7 @@ func (c *ClientWithResponses) UpdateDoorWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateDoorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateDoorResponse)
 }
 
 func (c *ClientWithResponses) UpdateDoorWithResponse(ctx context.Context, accountId string, doorId int64, body UpdateDoorJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDoorResponse, error) {
@@ -51075,7 +51122,7 @@ func (c *ClientWithResponses) UpdateDoorWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateDoorResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateDoorResponse)
 }
 
 // DeleteToolWithResponse request returning *DeleteToolResponse
@@ -51084,7 +51131,7 @@ func (c *ClientWithResponses) DeleteToolWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteToolResponse)
 }
 
 // GetToolWithResponse request returning *GetToolResponse
@@ -51093,7 +51140,7 @@ func (c *ClientWithResponses) GetToolWithResponse(ctx context.Context, accountId
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetToolResponse)
 }
 
 // UpdateToolWithBodyWithResponse request with arbitrary body returning *UpdateToolResponse
@@ -51102,7 +51149,7 @@ func (c *ClientWithResponses) UpdateToolWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateToolResponse)
 }
 
 func (c *ClientWithResponses) UpdateToolWithResponse(ctx context.Context, accountId string, toolId int64, body UpdateToolJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateToolResponse, error) {
@@ -51110,7 +51157,7 @@ func (c *ClientWithResponses) UpdateToolWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateToolResponse)
 }
 
 // GetDocumentWithResponse request returning *GetDocumentResponse
@@ -51119,7 +51166,7 @@ func (c *ClientWithResponses) GetDocumentWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetDocumentResponse)
 }
 
 // ReplaceDocumentWithBodyWithResponse request with arbitrary body returning *ReplaceDocumentResponse
@@ -51128,7 +51175,7 @@ func (c *ClientWithResponses) ReplaceDocumentWithBodyWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseReplaceDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceDocumentResponse)
 }
 
 func (c *ClientWithResponses) ReplaceDocumentWithResponse(ctx context.Context, accountId string, documentId int64, body ReplaceDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceDocumentResponse, error) {
@@ -51136,7 +51183,7 @@ func (c *ClientWithResponses) ReplaceDocumentWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseReplaceDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceDocumentResponse)
 }
 
 // CreateEmbedWithBodyWithResponse request with arbitrary body returning *CreateEmbedResponse
@@ -51145,7 +51192,7 @@ func (c *ClientWithResponses) CreateEmbedWithBodyWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateEmbedResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateEmbedResponse)
 }
 
 func (c *ClientWithResponses) CreateEmbedWithResponse(ctx context.Context, accountId string, body CreateEmbedJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEmbedResponse, error) {
@@ -51153,7 +51200,7 @@ func (c *ClientWithResponses) CreateEmbedWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateEmbedResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateEmbedResponse)
 }
 
 // GetEmbedWithResponse request returning *GetEmbedResponse
@@ -51162,7 +51209,7 @@ func (c *ClientWithResponses) GetEmbedWithResponse(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEmbedResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEmbedResponse)
 }
 
 // PollEventsWithResponse request returning *PollEventsResponse
@@ -51171,7 +51218,7 @@ func (c *ClientWithResponses) PollEventsWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParsePollEventsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParsePollEventsResponse)
 }
 
 // CreateStreamTicketWithResponse request returning *CreateStreamTicketResponse
@@ -51180,7 +51227,7 @@ func (c *ClientWithResponses) CreateStreamTicketWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateStreamTicketResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateStreamTicketResponse)
 }
 
 // GetEverythingFilesWithResponse request returning *GetEverythingFilesResponse
@@ -51189,7 +51236,7 @@ func (c *ClientWithResponses) GetEverythingFilesWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingFilesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingFilesResponse)
 }
 
 // GetFilingWithResponse request returning *GetFilingResponse
@@ -51198,7 +51245,7 @@ func (c *ClientWithResponses) GetFilingWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetFilingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetFilingResponse)
 }
 
 // GetEverythingForwardsWithResponse request returning *GetEverythingForwardsResponse
@@ -51207,7 +51254,7 @@ func (c *ClientWithResponses) GetEverythingForwardsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingForwardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingForwardsResponse)
 }
 
 // DestroyGaugeNeedleWithResponse request returning *DestroyGaugeNeedleResponse
@@ -51216,7 +51263,7 @@ func (c *ClientWithResponses) DestroyGaugeNeedleWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseDestroyGaugeNeedleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDestroyGaugeNeedleResponse)
 }
 
 // GetGaugeNeedleWithResponse request returning *GetGaugeNeedleResponse
@@ -51225,7 +51272,7 @@ func (c *ClientWithResponses) GetGaugeNeedleWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetGaugeNeedleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetGaugeNeedleResponse)
 }
 
 // UpdateGaugeNeedleWithBodyWithResponse request with arbitrary body returning *UpdateGaugeNeedleResponse
@@ -51234,7 +51281,7 @@ func (c *ClientWithResponses) UpdateGaugeNeedleWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateGaugeNeedleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateGaugeNeedleResponse)
 }
 
 func (c *ClientWithResponses) UpdateGaugeNeedleWithResponse(ctx context.Context, accountId string, needleId int64, body UpdateGaugeNeedleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGaugeNeedleResponse, error) {
@@ -51242,7 +51289,7 @@ func (c *ClientWithResponses) UpdateGaugeNeedleWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateGaugeNeedleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateGaugeNeedleResponse)
 }
 
 // GetGoogleDocumentWithResponse request returning *GetGoogleDocumentResponse
@@ -51251,7 +51298,7 @@ func (c *ClientWithResponses) GetGoogleDocumentWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetGoogleDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetGoogleDocumentResponse)
 }
 
 // UpdateGoogleDocumentWithBodyWithResponse request with arbitrary body returning *UpdateGoogleDocumentResponse
@@ -51260,7 +51307,7 @@ func (c *ClientWithResponses) UpdateGoogleDocumentWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateGoogleDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateGoogleDocumentResponse)
 }
 
 func (c *ClientWithResponses) UpdateGoogleDocumentWithResponse(ctx context.Context, accountId string, googleDocumentId int64, body UpdateGoogleDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGoogleDocumentResponse, error) {
@@ -51268,7 +51315,7 @@ func (c *ClientWithResponses) UpdateGoogleDocumentWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateGoogleDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateGoogleDocumentResponse)
 }
 
 // GetHomeWithResponse request returning *GetHomeResponse
@@ -51277,7 +51324,7 @@ func (c *ClientWithResponses) GetHomeWithResponse(ctx context.Context, accountId
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetHomeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetHomeResponse)
 }
 
 // PollInboxWithResponse request returning *PollInboxResponse
@@ -51286,7 +51333,7 @@ func (c *ClientWithResponses) PollInboxWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParsePollInboxResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParsePollInboxResponse)
 }
 
 // GetForwardWithResponse request returning *GetForwardResponse
@@ -51295,7 +51342,7 @@ func (c *ClientWithResponses) GetForwardWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetForwardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetForwardResponse)
 }
 
 // ListForwardRepliesWithResponse request returning *ListForwardRepliesResponse
@@ -51304,7 +51351,7 @@ func (c *ClientWithResponses) ListForwardRepliesWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseListForwardRepliesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListForwardRepliesResponse)
 }
 
 // GetForwardReplyWithResponse request returning *GetForwardReplyResponse
@@ -51313,7 +51360,7 @@ func (c *ClientWithResponses) GetForwardReplyWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetForwardReplyResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetForwardReplyResponse)
 }
 
 // GetInboxWithResponse request returning *GetInboxResponse
@@ -51322,7 +51369,7 @@ func (c *ClientWithResponses) GetInboxWithResponse(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetInboxResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetInboxResponse)
 }
 
 // ListForwardsWithResponse request returning *ListForwardsResponse
@@ -51331,7 +51378,7 @@ func (c *ClientWithResponses) ListForwardsWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListForwardsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListForwardsResponse)
 }
 
 // CreateDeviceWithBodyWithResponse request with arbitrary body returning *CreateDeviceResponse
@@ -51340,7 +51387,7 @@ func (c *ClientWithResponses) CreateDeviceWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDeviceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDeviceResponse)
 }
 
 func (c *ClientWithResponses) CreateDeviceWithResponse(ctx context.Context, accountId string, body CreateDeviceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDeviceResponse, error) {
@@ -51348,7 +51395,7 @@ func (c *ClientWithResponses) CreateDeviceWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDeviceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDeviceResponse)
 }
 
 // DeleteDeviceWithResponse request returning *DeleteDeviceResponse
@@ -51357,7 +51404,7 @@ func (c *ClientWithResponses) DeleteDeviceWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteDeviceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteDeviceResponse)
 }
 
 // GetDeviceWithResponse request returning *GetDeviceResponse
@@ -51366,7 +51413,7 @@ func (c *ClientWithResponses) GetDeviceWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetDeviceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetDeviceResponse)
 }
 
 // UpdateDeviceWithBodyWithResponse request with arbitrary body returning *UpdateDeviceResponse
@@ -51375,7 +51422,7 @@ func (c *ClientWithResponses) UpdateDeviceWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateDeviceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateDeviceResponse)
 }
 
 func (c *ClientWithResponses) UpdateDeviceWithResponse(ctx context.Context, accountId string, deviceId int64, body UpdateDeviceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDeviceResponse, error) {
@@ -51383,7 +51430,7 @@ func (c *ClientWithResponses) UpdateDeviceWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateDeviceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateDeviceResponse)
 }
 
 // CreateReplyWithBodyWithResponse request with arbitrary body returning *CreateReplyResponse
@@ -51392,7 +51439,7 @@ func (c *ClientWithResponses) CreateReplyWithBodyWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateReplyResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateReplyResponse)
 }
 
 func (c *ClientWithResponses) CreateReplyWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateReplyResponse, error) {
@@ -51400,7 +51447,7 @@ func (c *ClientWithResponses) CreateReplyWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateReplyResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateReplyResponse)
 }
 
 // ListLineupMarkersWithResponse request returning *ListLineupMarkersResponse
@@ -51409,7 +51456,7 @@ func (c *ClientWithResponses) ListLineupMarkersWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseListLineupMarkersResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListLineupMarkersResponse)
 }
 
 // CreateLineupMarkerWithBodyWithResponse request with arbitrary body returning *CreateLineupMarkerResponse
@@ -51418,7 +51465,7 @@ func (c *ClientWithResponses) CreateLineupMarkerWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateLineupMarkerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateLineupMarkerResponse)
 }
 
 func (c *ClientWithResponses) CreateLineupMarkerWithResponse(ctx context.Context, accountId string, body CreateLineupMarkerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLineupMarkerResponse, error) {
@@ -51426,7 +51473,7 @@ func (c *ClientWithResponses) CreateLineupMarkerWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateLineupMarkerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateLineupMarkerResponse)
 }
 
 // DeleteLineupMarkerWithResponse request returning *DeleteLineupMarkerResponse
@@ -51435,7 +51482,7 @@ func (c *ClientWithResponses) DeleteLineupMarkerWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteLineupMarkerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteLineupMarkerResponse)
 }
 
 // UpdateLineupMarkerWithBodyWithResponse request with arbitrary body returning *UpdateLineupMarkerResponse
@@ -51444,7 +51491,7 @@ func (c *ClientWithResponses) UpdateLineupMarkerWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateLineupMarkerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateLineupMarkerResponse)
 }
 
 func (c *ClientWithResponses) UpdateLineupMarkerWithResponse(ctx context.Context, accountId string, markerId int64, body UpdateLineupMarkerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLineupMarkerResponse, error) {
@@ -51452,7 +51499,7 @@ func (c *ClientWithResponses) UpdateLineupMarkerWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateLineupMarkerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateLineupMarkerResponse)
 }
 
 // GetMessageBoardWithResponse request returning *GetMessageBoardResponse
@@ -51461,7 +51508,7 @@ func (c *ClientWithResponses) GetMessageBoardWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMessageBoardResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMessageBoardResponse)
 }
 
 // ListMessagesWithResponse request returning *ListMessagesResponse
@@ -51470,7 +51517,7 @@ func (c *ClientWithResponses) ListMessagesWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMessagesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMessagesResponse)
 }
 
 // CreateMessageWithBodyWithResponse request with arbitrary body returning *CreateMessageResponse
@@ -51479,7 +51526,7 @@ func (c *ClientWithResponses) CreateMessageWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateMessageResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateMessageResponse)
 }
 
 func (c *ClientWithResponses) CreateMessageWithResponse(ctx context.Context, accountId string, boardId int64, body CreateMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMessageResponse, error) {
@@ -51487,7 +51534,7 @@ func (c *ClientWithResponses) CreateMessageWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateMessageResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateMessageResponse)
 }
 
 // GetEverythingMessagesWithResponse request returning *GetEverythingMessagesResponse
@@ -51496,7 +51543,7 @@ func (c *ClientWithResponses) GetEverythingMessagesWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingMessagesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingMessagesResponse)
 }
 
 // GetMessageWithResponse request returning *GetMessageResponse
@@ -51505,7 +51552,7 @@ func (c *ClientWithResponses) GetMessageWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMessageResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMessageResponse)
 }
 
 // UpdateMessageWithBodyWithResponse request with arbitrary body returning *UpdateMessageResponse
@@ -51514,7 +51561,7 @@ func (c *ClientWithResponses) UpdateMessageWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMessageResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMessageResponse)
 }
 
 func (c *ClientWithResponses) UpdateMessageWithResponse(ctx context.Context, accountId string, messageId int64, body UpdateMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMessageResponse, error) {
@@ -51522,7 +51569,7 @@ func (c *ClientWithResponses) UpdateMessageWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMessageResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMessageResponse)
 }
 
 // ListMyAssigningsByProjectWithResponse request returning *ListMyAssigningsByProjectResponse
@@ -51531,7 +51578,7 @@ func (c *ClientWithResponses) ListMyAssigningsByProjectWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMyAssigningsByProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMyAssigningsByProjectResponse)
 }
 
 // ListMyCompletedAssigningsWithResponse request returning *ListMyCompletedAssigningsResponse
@@ -51540,7 +51587,7 @@ func (c *ClientWithResponses) ListMyCompletedAssigningsWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMyCompletedAssigningsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMyCompletedAssigningsResponse)
 }
 
 // ListMyOverdueAssigningsWithResponse request returning *ListMyOverdueAssigningsResponse
@@ -51549,7 +51596,7 @@ func (c *ClientWithResponses) ListMyOverdueAssigningsWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMyOverdueAssigningsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMyOverdueAssigningsResponse)
 }
 
 // GetMyAssignmentsWithResponse request returning *GetMyAssignmentsResponse
@@ -51558,7 +51605,7 @@ func (c *ClientWithResponses) GetMyAssignmentsWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyAssignmentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyAssignmentsResponse)
 }
 
 // ListMyAssignmentsByProjectWithResponse request returning *ListMyAssignmentsByProjectResponse
@@ -51567,7 +51614,7 @@ func (c *ClientWithResponses) ListMyAssignmentsByProjectWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMyAssignmentsByProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMyAssignmentsByProjectResponse)
 }
 
 // GetMyCompletedAssignmentsWithResponse request returning *GetMyCompletedAssignmentsResponse
@@ -51576,7 +51623,7 @@ func (c *ClientWithResponses) GetMyCompletedAssignmentsWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyCompletedAssignmentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyCompletedAssignmentsResponse)
 }
 
 // ListMyCompletedAssignmentsWithResponse request returning *ListMyCompletedAssignmentsResponse
@@ -51585,7 +51632,7 @@ func (c *ClientWithResponses) ListMyCompletedAssignmentsWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMyCompletedAssignmentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMyCompletedAssignmentsResponse)
 }
 
 // GetMyDueAssignmentsWithResponse request returning *GetMyDueAssignmentsResponse
@@ -51594,7 +51641,7 @@ func (c *ClientWithResponses) GetMyDueAssignmentsWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyDueAssignmentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyDueAssignmentsResponse)
 }
 
 // DeleteMyAvatarWithResponse request returning *DeleteMyAvatarResponse
@@ -51603,7 +51650,7 @@ func (c *ClientWithResponses) DeleteMyAvatarWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteMyAvatarResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteMyAvatarResponse)
 }
 
 // UpdateMyAvatarWithBodyWithResponse request with arbitrary body returning *UpdateMyAvatarResponse
@@ -51612,7 +51659,7 @@ func (c *ClientWithResponses) UpdateMyAvatarWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyAvatarResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyAvatarResponse)
 }
 
 // ListMyBookmarksWithResponse request returning *ListMyBookmarksResponse
@@ -51621,7 +51668,7 @@ func (c *ClientWithResponses) ListMyBookmarksWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMyBookmarksResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMyBookmarksResponse)
 }
 
 // BookmarkReadableWithResponse request returning *BookmarkReadableResponse
@@ -51630,7 +51677,7 @@ func (c *ClientWithResponses) BookmarkReadableWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseBookmarkReadableResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseBookmarkReadableResponse)
 }
 
 // ListMyDraftsWithResponse request returning *ListMyDraftsResponse
@@ -51639,7 +51686,7 @@ func (c *ClientWithResponses) ListMyDraftsWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListMyDraftsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListMyDraftsResponse)
 }
 
 // GetNavigationAssignmentsWithResponse request returning *GetNavigationAssignmentsResponse
@@ -51648,7 +51695,7 @@ func (c *ClientWithResponses) GetNavigationAssignmentsWithResponse(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetNavigationAssignmentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetNavigationAssignmentsResponse)
 }
 
 // GetNavigationPingsWithResponse request returning *GetNavigationPingsResponse
@@ -51657,7 +51704,7 @@ func (c *ClientWithResponses) GetNavigationPingsWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetNavigationPingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetNavigationPingsResponse)
 }
 
 // GetMyNoteWithResponse request returning *GetMyNoteResponse
@@ -51666,7 +51713,7 @@ func (c *ClientWithResponses) GetMyNoteWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyNoteResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyNoteResponse)
 }
 
 // UpdateMyNoteWithBodyWithResponse request with arbitrary body returning *UpdateMyNoteResponse
@@ -51675,7 +51722,7 @@ func (c *ClientWithResponses) UpdateMyNoteWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyNoteResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyNoteResponse)
 }
 
 func (c *ClientWithResponses) UpdateMyNoteWithResponse(ctx context.Context, accountId string, body UpdateMyNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyNoteResponse, error) {
@@ -51683,7 +51730,7 @@ func (c *ClientWithResponses) UpdateMyNoteWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyNoteResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyNoteResponse)
 }
 
 // DisableMyNotificationsWithResponse request returning *DisableMyNotificationsResponse
@@ -51692,7 +51739,7 @@ func (c *ClientWithResponses) DisableMyNotificationsWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseDisableMyNotificationsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDisableMyNotificationsResponse)
 }
 
 // GetMyNotificationSettingsWithResponse request returning *GetMyNotificationSettingsResponse
@@ -51701,7 +51748,7 @@ func (c *ClientWithResponses) GetMyNotificationSettingsWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyNotificationSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyNotificationSettingsResponse)
 }
 
 // EnableMyNotificationsWithResponse request returning *EnableMyNotificationsResponse
@@ -51710,7 +51757,7 @@ func (c *ClientWithResponses) EnableMyNotificationsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseEnableMyNotificationsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseEnableMyNotificationsResponse)
 }
 
 // UpdateMyNotificationSettingsWithBodyWithResponse request with arbitrary body returning *UpdateMyNotificationSettingsResponse
@@ -51719,7 +51766,7 @@ func (c *ClientWithResponses) UpdateMyNotificationSettingsWithBodyWithResponse(c
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyNotificationSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyNotificationSettingsResponse)
 }
 
 func (c *ClientWithResponses) UpdateMyNotificationSettingsWithResponse(ctx context.Context, accountId string, body UpdateMyNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error) {
@@ -51727,7 +51774,7 @@ func (c *ClientWithResponses) UpdateMyNotificationSettingsWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyNotificationSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyNotificationSettingsResponse)
 }
 
 // SnoozeMyNotificationsWithBodyWithResponse request with arbitrary body returning *SnoozeMyNotificationsResponse
@@ -51736,7 +51783,7 @@ func (c *ClientWithResponses) SnoozeMyNotificationsWithBodyWithResponse(ctx cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseSnoozeMyNotificationsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSnoozeMyNotificationsResponse)
 }
 
 func (c *ClientWithResponses) SnoozeMyNotificationsWithResponse(ctx context.Context, accountId string, body SnoozeMyNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*SnoozeMyNotificationsResponse, error) {
@@ -51744,7 +51791,7 @@ func (c *ClientWithResponses) SnoozeMyNotificationsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseSnoozeMyNotificationsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSnoozeMyNotificationsResponse)
 }
 
 // GetMyPreferencesWithResponse request returning *GetMyPreferencesResponse
@@ -51753,7 +51800,7 @@ func (c *ClientWithResponses) GetMyPreferencesWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyPreferencesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyPreferencesResponse)
 }
 
 // UpdateMyPreferencesWithBodyWithResponse request with arbitrary body returning *UpdateMyPreferencesResponse
@@ -51762,7 +51809,7 @@ func (c *ClientWithResponses) UpdateMyPreferencesWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyPreferencesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyPreferencesResponse)
 }
 
 func (c *ClientWithResponses) UpdateMyPreferencesWithResponse(ctx context.Context, accountId string, body UpdateMyPreferencesJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyPreferencesResponse, error) {
@@ -51770,7 +51817,7 @@ func (c *ClientWithResponses) UpdateMyPreferencesWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyPreferencesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyPreferencesResponse)
 }
 
 // PrioritizeAssignmentWithBodyWithResponse request with arbitrary body returning *PrioritizeAssignmentResponse
@@ -51779,7 +51826,7 @@ func (c *ClientWithResponses) PrioritizeAssignmentWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParsePrioritizeAssignmentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParsePrioritizeAssignmentResponse)
 }
 
 func (c *ClientWithResponses) PrioritizeAssignmentWithResponse(ctx context.Context, accountId string, body PrioritizeAssignmentJSONRequestBody, reqEditors ...RequestEditorFn) (*PrioritizeAssignmentResponse, error) {
@@ -51787,7 +51834,7 @@ func (c *ClientWithResponses) PrioritizeAssignmentWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParsePrioritizeAssignmentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParsePrioritizeAssignmentResponse)
 }
 
 // DeprioritizeAssignmentWithResponse request returning *DeprioritizeAssignmentResponse
@@ -51796,7 +51843,7 @@ func (c *ClientWithResponses) DeprioritizeAssignmentWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeprioritizeAssignmentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeprioritizeAssignmentResponse)
 }
 
 // ReorderUpNextWithBodyWithResponse request with arbitrary body returning *ReorderUpNextResponse
@@ -51805,7 +51852,7 @@ func (c *ClientWithResponses) ReorderUpNextWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseReorderUpNextResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReorderUpNextResponse)
 }
 
 func (c *ClientWithResponses) ReorderUpNextWithResponse(ctx context.Context, accountId string, body ReorderUpNextJSONRequestBody, reqEditors ...RequestEditorFn) (*ReorderUpNextResponse, error) {
@@ -51813,7 +51860,7 @@ func (c *ClientWithResponses) ReorderUpNextWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseReorderUpNextResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReorderUpNextResponse)
 }
 
 // GetMyProfileWithResponse request returning *GetMyProfileResponse
@@ -51822,7 +51869,7 @@ func (c *ClientWithResponses) GetMyProfileWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyProfileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyProfileResponse)
 }
 
 // UpdateMyProfileWithBodyWithResponse request with arbitrary body returning *UpdateMyProfileResponse
@@ -51831,7 +51878,7 @@ func (c *ClientWithResponses) UpdateMyProfileWithBodyWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyProfileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyProfileResponse)
 }
 
 func (c *ClientWithResponses) UpdateMyProfileWithResponse(ctx context.Context, accountId string, body UpdateMyProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyProfileResponse, error) {
@@ -51839,7 +51886,7 @@ func (c *ClientWithResponses) UpdateMyProfileWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateMyProfileResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateMyProfileResponse)
 }
 
 // GetQuestionRemindersWithResponse request returning *GetQuestionRemindersResponse
@@ -51848,7 +51895,7 @@ func (c *ClientWithResponses) GetQuestionRemindersWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetQuestionRemindersResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetQuestionRemindersResponse)
 }
 
 // GetMyNotificationsWithResponse request returning *GetMyNotificationsResponse
@@ -51857,7 +51904,7 @@ func (c *ClientWithResponses) GetMyNotificationsWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyNotificationsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyNotificationsResponse)
 }
 
 // GetBubbleUpsWithResponse request returning *GetBubbleUpsResponse
@@ -51866,7 +51913,7 @@ func (c *ClientWithResponses) GetBubbleUpsWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetBubbleUpsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetBubbleUpsResponse)
 }
 
 // ListRecentProjectsWithResponse request returning *ListRecentProjectsResponse
@@ -51875,7 +51922,7 @@ func (c *ClientWithResponses) ListRecentProjectsWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseListRecentProjectsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListRecentProjectsResponse)
 }
 
 // GetMyUpcomingScheduleWithResponse request returning *GetMyUpcomingScheduleResponse
@@ -51884,7 +51931,7 @@ func (c *ClientWithResponses) GetMyUpcomingScheduleWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMyUpcomingScheduleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyUpcomingScheduleResponse)
 }
 
 // GetMatchingPingGroupsWithResponse request returning *GetMatchingPingGroupsResponse
@@ -51893,7 +51940,7 @@ func (c *ClientWithResponses) GetMatchingPingGroupsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetMatchingPingGroupsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMatchingPingGroupsResponse)
 }
 
 // MarkAsReadWithBodyWithResponse request with arbitrary body returning *MarkAsReadResponse
@@ -51902,7 +51949,7 @@ func (c *ClientWithResponses) MarkAsReadWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseMarkAsReadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMarkAsReadResponse)
 }
 
 func (c *ClientWithResponses) MarkAsReadWithResponse(ctx context.Context, accountId string, body MarkAsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error) {
@@ -51910,7 +51957,7 @@ func (c *ClientWithResponses) MarkAsReadWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseMarkAsReadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMarkAsReadResponse)
 }
 
 // MarkReadableReadWithResponse request returning *MarkReadableReadResponse
@@ -51919,7 +51966,7 @@ func (c *ClientWithResponses) MarkReadableReadWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseMarkReadableReadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMarkReadableReadResponse)
 }
 
 // MarkReadableUnreadWithResponse request returning *MarkReadableUnreadResponse
@@ -51928,7 +51975,7 @@ func (c *ClientWithResponses) MarkReadableUnreadWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseMarkReadableUnreadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMarkReadableUnreadResponse)
 }
 
 // ListPeopleWithResponse request returning *ListPeopleResponse
@@ -51937,7 +51984,7 @@ func (c *ClientWithResponses) ListPeopleWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseListPeopleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListPeopleResponse)
 }
 
 // GetPersonWithResponse request returning *GetPersonResponse
@@ -51946,7 +51993,7 @@ func (c *ClientWithResponses) GetPersonWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetPersonResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetPersonResponse)
 }
 
 // DisableOutOfOfficeWithResponse request returning *DisableOutOfOfficeResponse
@@ -51955,7 +52002,7 @@ func (c *ClientWithResponses) DisableOutOfOfficeWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseDisableOutOfOfficeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDisableOutOfOfficeResponse)
 }
 
 // GetOutOfOfficeWithResponse request returning *GetOutOfOfficeResponse
@@ -51964,7 +52011,7 @@ func (c *ClientWithResponses) GetOutOfOfficeWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetOutOfOfficeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetOutOfOfficeResponse)
 }
 
 // EnableOutOfOfficeWithBodyWithResponse request with arbitrary body returning *EnableOutOfOfficeResponse
@@ -51973,7 +52020,7 @@ func (c *ClientWithResponses) EnableOutOfOfficeWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseEnableOutOfOfficeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseEnableOutOfOfficeResponse)
 }
 
 func (c *ClientWithResponses) EnableOutOfOfficeWithResponse(ctx context.Context, accountId string, personId int64, body EnableOutOfOfficeJSONRequestBody, reqEditors ...RequestEditorFn) (*EnableOutOfOfficeResponse, error) {
@@ -51981,7 +52028,7 @@ func (c *ClientWithResponses) EnableOutOfOfficeWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseEnableOutOfOfficeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseEnableOutOfOfficeResponse)
 }
 
 // ListProjectsWithResponse request returning *ListProjectsResponse
@@ -51990,7 +52037,7 @@ func (c *ClientWithResponses) ListProjectsWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListProjectsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListProjectsResponse)
 }
 
 // CreateProjectWithBodyWithResponse request with arbitrary body returning *CreateProjectResponse
@@ -51999,7 +52046,7 @@ func (c *ClientWithResponses) CreateProjectWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateProjectResponse)
 }
 
 func (c *ClientWithResponses) CreateProjectWithResponse(ctx context.Context, accountId string, body CreateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateProjectResponse, error) {
@@ -52007,7 +52054,7 @@ func (c *ClientWithResponses) CreateProjectWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateProjectResponse)
 }
 
 // ListProjectsDirectoryWithResponse request returning *ListProjectsDirectoryResponse
@@ -52016,7 +52063,7 @@ func (c *ClientWithResponses) ListProjectsDirectoryWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseListProjectsDirectoryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListProjectsDirectoryResponse)
 }
 
 // ListRecordingsWithResponse request returning *ListRecordingsResponse
@@ -52025,7 +52072,7 @@ func (c *ClientWithResponses) ListRecordingsWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseListRecordingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListRecordingsResponse)
 }
 
 // TrashProjectWithResponse request returning *TrashProjectResponse
@@ -52034,7 +52081,7 @@ func (c *ClientWithResponses) TrashProjectWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseTrashProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseTrashProjectResponse)
 }
 
 // GetProjectWithResponse request returning *GetProjectResponse
@@ -52043,7 +52090,7 @@ func (c *ClientWithResponses) GetProjectWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetProjectResponse)
 }
 
 // UpdateProjectWithBodyWithResponse request with arbitrary body returning *UpdateProjectResponse
@@ -52052,7 +52099,7 @@ func (c *ClientWithResponses) UpdateProjectWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectResponse)
 }
 
 func (c *ClientWithResponses) UpdateProjectWithResponse(ctx context.Context, accountId string, projectId int64, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectResponse, error) {
@@ -52060,7 +52107,7 @@ func (c *ClientWithResponses) UpdateProjectWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectResponse)
 }
 
 // DisableProjectClientsWithResponse request returning *DisableProjectClientsResponse
@@ -52069,7 +52116,7 @@ func (c *ClientWithResponses) DisableProjectClientsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseDisableProjectClientsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDisableProjectClientsResponse)
 }
 
 // EnableProjectClientsWithResponse request returning *EnableProjectClientsResponse
@@ -52078,7 +52125,7 @@ func (c *ClientWithResponses) EnableProjectClientsWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseEnableProjectClientsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseEnableProjectClientsResponse)
 }
 
 // ToggleGaugeWithBodyWithResponse request with arbitrary body returning *ToggleGaugeResponse
@@ -52087,7 +52134,7 @@ func (c *ClientWithResponses) ToggleGaugeWithBodyWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseToggleGaugeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseToggleGaugeResponse)
 }
 
 func (c *ClientWithResponses) ToggleGaugeWithResponse(ctx context.Context, accountId string, projectId int64, body ToggleGaugeJSONRequestBody, reqEditors ...RequestEditorFn) (*ToggleGaugeResponse, error) {
@@ -52095,7 +52142,7 @@ func (c *ClientWithResponses) ToggleGaugeWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseToggleGaugeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseToggleGaugeResponse)
 }
 
 // ListGaugeNeedlesWithResponse request returning *ListGaugeNeedlesResponse
@@ -52104,7 +52151,7 @@ func (c *ClientWithResponses) ListGaugeNeedlesWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseListGaugeNeedlesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListGaugeNeedlesResponse)
 }
 
 // CreateGaugeNeedleWithBodyWithResponse request with arbitrary body returning *CreateGaugeNeedleResponse
@@ -52113,7 +52160,7 @@ func (c *ClientWithResponses) CreateGaugeNeedleWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateGaugeNeedleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateGaugeNeedleResponse)
 }
 
 func (c *ClientWithResponses) CreateGaugeNeedleWithResponse(ctx context.Context, accountId string, projectId int64, body CreateGaugeNeedleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGaugeNeedleResponse, error) {
@@ -52121,7 +52168,7 @@ func (c *ClientWithResponses) CreateGaugeNeedleWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateGaugeNeedleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateGaugeNeedleResponse)
 }
 
 // RemoveProjectLogoWithResponse request returning *RemoveProjectLogoResponse
@@ -52130,7 +52177,7 @@ func (c *ClientWithResponses) RemoveProjectLogoWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseRemoveProjectLogoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRemoveProjectLogoResponse)
 }
 
 // UpdateProjectLogoWithBodyWithResponse request with arbitrary body returning *UpdateProjectLogoResponse
@@ -52139,7 +52186,7 @@ func (c *ClientWithResponses) UpdateProjectLogoWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectLogoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectLogoResponse)
 }
 
 // ListProjectPeopleWithResponse request returning *ListProjectPeopleResponse
@@ -52148,7 +52195,7 @@ func (c *ClientWithResponses) ListProjectPeopleWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseListProjectPeopleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListProjectPeopleResponse)
 }
 
 // UpdateProjectClientAccessWithBodyWithResponse request with arbitrary body returning *UpdateProjectClientAccessResponse
@@ -52157,7 +52204,7 @@ func (c *ClientWithResponses) UpdateProjectClientAccessWithBodyWithResponse(ctx 
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectClientAccessResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectClientAccessResponse)
 }
 
 func (c *ClientWithResponses) UpdateProjectClientAccessWithResponse(ctx context.Context, accountId string, projectId int64, body UpdateProjectClientAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectClientAccessResponse, error) {
@@ -52165,7 +52212,7 @@ func (c *ClientWithResponses) UpdateProjectClientAccessWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectClientAccessResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectClientAccessResponse)
 }
 
 // UpdateProjectAccessWithBodyWithResponse request with arbitrary body returning *UpdateProjectAccessResponse
@@ -52174,7 +52221,7 @@ func (c *ClientWithResponses) UpdateProjectAccessWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectAccessResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectAccessResponse)
 }
 
 func (c *ClientWithResponses) UpdateProjectAccessWithResponse(ctx context.Context, accountId string, projectId int64, body UpdateProjectAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectAccessResponse, error) {
@@ -52182,7 +52229,7 @@ func (c *ClientWithResponses) UpdateProjectAccessWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectAccessResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectAccessResponse)
 }
 
 // RecordProjectVisitWithResponse request returning *RecordProjectVisitResponse
@@ -52191,7 +52238,7 @@ func (c *ClientWithResponses) RecordProjectVisitWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseRecordProjectVisitResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRecordProjectVisitResponse)
 }
 
 // UnarchiveProjectWithResponse request returning *UnarchiveProjectResponse
@@ -52200,7 +52247,7 @@ func (c *ClientWithResponses) UnarchiveProjectWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnarchiveProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnarchiveProjectResponse)
 }
 
 // ArchiveProjectWithResponse request returning *ArchiveProjectResponse
@@ -52209,7 +52256,7 @@ func (c *ClientWithResponses) ArchiveProjectWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseArchiveProjectResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseArchiveProjectResponse)
 }
 
 // GetProjectTimelineWithResponse request returning *GetProjectTimelineResponse
@@ -52218,7 +52265,7 @@ func (c *ClientWithResponses) GetProjectTimelineWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetProjectTimelineResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetProjectTimelineResponse)
 }
 
 // GetProjectTimesheetWithResponse request returning *GetProjectTimesheetResponse
@@ -52227,7 +52274,7 @@ func (c *ClientWithResponses) GetProjectTimesheetWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetProjectTimesheetResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetProjectTimesheetResponse)
 }
 
 // RemoveProjectWallpaperWithResponse request returning *RemoveProjectWallpaperResponse
@@ -52236,7 +52283,7 @@ func (c *ClientWithResponses) RemoveProjectWallpaperWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseRemoveProjectWallpaperResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRemoveProjectWallpaperResponse)
 }
 
 // UpdateProjectWallpaperWithBodyWithResponse request with arbitrary body returning *UpdateProjectWallpaperResponse
@@ -52245,7 +52292,7 @@ func (c *ClientWithResponses) UpdateProjectWallpaperWithBodyWithResponse(ctx con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateProjectWallpaperResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateProjectWallpaperResponse)
 }
 
 // GetAnswerWithResponse request returning *GetAnswerResponse
@@ -52254,7 +52301,7 @@ func (c *ClientWithResponses) GetAnswerWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetAnswerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetAnswerResponse)
 }
 
 // UpdateAnswerWithBodyWithResponse request with arbitrary body returning *UpdateAnswerResponse
@@ -52263,7 +52310,7 @@ func (c *ClientWithResponses) UpdateAnswerWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateAnswerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateAnswerResponse)
 }
 
 func (c *ClientWithResponses) UpdateAnswerWithResponse(ctx context.Context, accountId string, answerId int64, body UpdateAnswerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAnswerResponse, error) {
@@ -52271,7 +52318,7 @@ func (c *ClientWithResponses) UpdateAnswerWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateAnswerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateAnswerResponse)
 }
 
 // GetQuestionnaireWithResponse request returning *GetQuestionnaireResponse
@@ -52280,7 +52327,7 @@ func (c *ClientWithResponses) GetQuestionnaireWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetQuestionnaireResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetQuestionnaireResponse)
 }
 
 // ListQuestionsWithResponse request returning *ListQuestionsResponse
@@ -52289,7 +52336,7 @@ func (c *ClientWithResponses) ListQuestionsWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseListQuestionsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListQuestionsResponse)
 }
 
 // CreateQuestionWithBodyWithResponse request with arbitrary body returning *CreateQuestionResponse
@@ -52298,7 +52345,7 @@ func (c *ClientWithResponses) CreateQuestionWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateQuestionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateQuestionResponse)
 }
 
 func (c *ClientWithResponses) CreateQuestionWithResponse(ctx context.Context, accountId string, questionnaireId int64, body CreateQuestionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateQuestionResponse, error) {
@@ -52306,7 +52353,7 @@ func (c *ClientWithResponses) CreateQuestionWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateQuestionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateQuestionResponse)
 }
 
 // GetQuestionWithResponse request returning *GetQuestionResponse
@@ -52315,7 +52362,7 @@ func (c *ClientWithResponses) GetQuestionWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetQuestionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetQuestionResponse)
 }
 
 // UpdateQuestionWithBodyWithResponse request with arbitrary body returning *UpdateQuestionResponse
@@ -52324,7 +52371,7 @@ func (c *ClientWithResponses) UpdateQuestionWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateQuestionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateQuestionResponse)
 }
 
 func (c *ClientWithResponses) UpdateQuestionWithResponse(ctx context.Context, accountId string, questionId int64, body UpdateQuestionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateQuestionResponse, error) {
@@ -52332,7 +52379,7 @@ func (c *ClientWithResponses) UpdateQuestionWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateQuestionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateQuestionResponse)
 }
 
 // ListAnswersWithResponse request returning *ListAnswersResponse
@@ -52341,7 +52388,7 @@ func (c *ClientWithResponses) ListAnswersWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseListAnswersResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListAnswersResponse)
 }
 
 // CreateAnswerWithBodyWithResponse request with arbitrary body returning *CreateAnswerResponse
@@ -52350,7 +52397,7 @@ func (c *ClientWithResponses) CreateAnswerWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateAnswerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateAnswerResponse)
 }
 
 func (c *ClientWithResponses) CreateAnswerWithResponse(ctx context.Context, accountId string, questionId int64, body CreateAnswerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAnswerResponse, error) {
@@ -52358,7 +52405,7 @@ func (c *ClientWithResponses) CreateAnswerWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateAnswerResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateAnswerResponse)
 }
 
 // ListQuestionAnswerersWithResponse request returning *ListQuestionAnswerersResponse
@@ -52367,7 +52414,7 @@ func (c *ClientWithResponses) ListQuestionAnswerersWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseListQuestionAnswerersResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListQuestionAnswerersResponse)
 }
 
 // GetAnswersByPersonWithResponse request returning *GetAnswersByPersonResponse
@@ -52376,7 +52423,7 @@ func (c *ClientWithResponses) GetAnswersByPersonWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetAnswersByPersonResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetAnswersByPersonResponse)
 }
 
 // UpdateQuestionNotificationSettingsWithBodyWithResponse request with arbitrary body returning *UpdateQuestionNotificationSettingsResponse
@@ -52385,7 +52432,7 @@ func (c *ClientWithResponses) UpdateQuestionNotificationSettingsWithBodyWithResp
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateQuestionNotificationSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateQuestionNotificationSettingsResponse)
 }
 
 func (c *ClientWithResponses) UpdateQuestionNotificationSettingsWithResponse(ctx context.Context, accountId string, questionId int64, body UpdateQuestionNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateQuestionNotificationSettingsResponse, error) {
@@ -52393,7 +52440,7 @@ func (c *ClientWithResponses) UpdateQuestionNotificationSettingsWithResponse(ctx
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateQuestionNotificationSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateQuestionNotificationSettingsResponse)
 }
 
 // ResumeQuestionWithResponse request returning *ResumeQuestionResponse
@@ -52402,7 +52449,7 @@ func (c *ClientWithResponses) ResumeQuestionWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseResumeQuestionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseResumeQuestionResponse)
 }
 
 // PauseQuestionWithResponse request returning *PauseQuestionResponse
@@ -52411,7 +52458,7 @@ func (c *ClientWithResponses) PauseQuestionWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParsePauseQuestionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParsePauseQuestionResponse)
 }
 
 // UnpinMessageWithResponse request returning *UnpinMessageResponse
@@ -52420,7 +52467,7 @@ func (c *ClientWithResponses) UnpinMessageWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnpinMessageResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnpinMessageResponse)
 }
 
 // PinMessageWithResponse request returning *PinMessageResponse
@@ -52429,7 +52476,7 @@ func (c *ClientWithResponses) PinMessageWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParsePinMessageResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParsePinMessageResponse)
 }
 
 // GetRecordingWithResponse request returning *GetRecordingResponse
@@ -52438,7 +52485,7 @@ func (c *ClientWithResponses) GetRecordingWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetRecordingResponse)
 }
 
 // DeleteBookmarkWithResponse request returning *DeleteBookmarkResponse
@@ -52447,7 +52494,7 @@ func (c *ClientWithResponses) DeleteBookmarkWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteBookmarkResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteBookmarkResponse)
 }
 
 // GetBookmarkWithResponse request returning *GetBookmarkResponse
@@ -52456,7 +52503,7 @@ func (c *ClientWithResponses) GetBookmarkWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetBookmarkResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetBookmarkResponse)
 }
 
 // CreateBookmarkWithResponse request returning *CreateBookmarkResponse
@@ -52465,7 +52512,7 @@ func (c *ClientWithResponses) CreateBookmarkWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateBookmarkResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateBookmarkResponse)
 }
 
 // ListRecordingBoostsWithResponse request returning *ListRecordingBoostsResponse
@@ -52474,7 +52521,7 @@ func (c *ClientWithResponses) ListRecordingBoostsWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseListRecordingBoostsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListRecordingBoostsResponse)
 }
 
 // CreateRecordingBoostWithBodyWithResponse request with arbitrary body returning *CreateRecordingBoostResponse
@@ -52483,7 +52530,7 @@ func (c *ClientWithResponses) CreateRecordingBoostWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateRecordingBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateRecordingBoostResponse)
 }
 
 func (c *ClientWithResponses) CreateRecordingBoostWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateRecordingBoostJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRecordingBoostResponse, error) {
@@ -52491,7 +52538,7 @@ func (c *ClientWithResponses) CreateRecordingBoostWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateRecordingBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateRecordingBoostResponse)
 }
 
 // DeleteBubbleUpWithResponse request returning *DeleteBubbleUpResponse
@@ -52500,7 +52547,7 @@ func (c *ClientWithResponses) DeleteBubbleUpWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteBubbleUpResponse)
 }
 
 // GetBubbleUpWithResponse request returning *GetBubbleUpResponse
@@ -52509,7 +52556,7 @@ func (c *ClientWithResponses) GetBubbleUpWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetBubbleUpResponse)
 }
 
 // CreateBubbleUpWithBodyWithResponse request with arbitrary body returning *CreateBubbleUpResponse
@@ -52518,7 +52565,7 @@ func (c *ClientWithResponses) CreateBubbleUpWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateBubbleUpResponse)
 }
 
 func (c *ClientWithResponses) CreateBubbleUpWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
@@ -52526,7 +52573,7 @@ func (c *ClientWithResponses) CreateBubbleUpWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateBubbleUpResponse)
 }
 
 // SetClientVisibilityWithBodyWithResponse request with arbitrary body returning *SetClientVisibilityResponse
@@ -52535,7 +52582,7 @@ func (c *ClientWithResponses) SetClientVisibilityWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseSetClientVisibilityResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSetClientVisibilityResponse)
 }
 
 func (c *ClientWithResponses) SetClientVisibilityWithResponse(ctx context.Context, accountId string, recordingId int64, body SetClientVisibilityJSONRequestBody, reqEditors ...RequestEditorFn) (*SetClientVisibilityResponse, error) {
@@ -52543,7 +52590,7 @@ func (c *ClientWithResponses) SetClientVisibilityWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseSetClientVisibilityResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSetClientVisibilityResponse)
 }
 
 // ListCommentsWithResponse request returning *ListCommentsResponse
@@ -52552,7 +52599,7 @@ func (c *ClientWithResponses) ListCommentsWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListCommentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListCommentsResponse)
 }
 
 // CreateCommentWithBodyWithResponse request with arbitrary body returning *CreateCommentResponse
@@ -52561,7 +52608,7 @@ func (c *ClientWithResponses) CreateCommentWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCommentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCommentResponse)
 }
 
 func (c *ClientWithResponses) CreateCommentWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCommentResponse, error) {
@@ -52569,7 +52616,7 @@ func (c *ClientWithResponses) CreateCommentWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateCommentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateCommentResponse)
 }
 
 // CopyRecordingWithBodyWithResponse request with arbitrary body returning *CopyRecordingResponse
@@ -52578,7 +52625,7 @@ func (c *ClientWithResponses) CopyRecordingWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCopyRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCopyRecordingResponse)
 }
 
 func (c *ClientWithResponses) CopyRecordingWithResponse(ctx context.Context, accountId string, recordingId int64, body CopyRecordingJSONRequestBody, reqEditors ...RequestEditorFn) (*CopyRecordingResponse, error) {
@@ -52586,7 +52633,7 @@ func (c *ClientWithResponses) CopyRecordingWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseCopyRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCopyRecordingResponse)
 }
 
 // ListEventsWithResponse request returning *ListEventsResponse
@@ -52595,7 +52642,7 @@ func (c *ClientWithResponses) ListEventsWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseListEventsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListEventsResponse)
 }
 
 // ListEventBoostsWithResponse request returning *ListEventBoostsResponse
@@ -52604,7 +52651,7 @@ func (c *ClientWithResponses) ListEventBoostsWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseListEventBoostsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListEventBoostsResponse)
 }
 
 // CreateEventBoostWithBodyWithResponse request with arbitrary body returning *CreateEventBoostResponse
@@ -52613,7 +52660,7 @@ func (c *ClientWithResponses) CreateEventBoostWithBodyWithResponse(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateEventBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateEventBoostResponse)
 }
 
 func (c *ClientWithResponses) CreateEventBoostWithResponse(ctx context.Context, accountId string, recordingId int64, eventId int64, body CreateEventBoostJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEventBoostResponse, error) {
@@ -52621,7 +52668,7 @@ func (c *ClientWithResponses) CreateEventBoostWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateEventBoostResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateEventBoostResponse)
 }
 
 // MoveRecordingToVaultWithBodyWithResponse request with arbitrary body returning *MoveRecordingToVaultResponse
@@ -52630,7 +52677,7 @@ func (c *ClientWithResponses) MoveRecordingToVaultWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveRecordingToVaultResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveRecordingToVaultResponse)
 }
 
 func (c *ClientWithResponses) MoveRecordingToVaultWithResponse(ctx context.Context, accountId string, recordingId int64, body MoveRecordingToVaultJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveRecordingToVaultResponse, error) {
@@ -52638,7 +52685,7 @@ func (c *ClientWithResponses) MoveRecordingToVaultWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveRecordingToVaultResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveRecordingToVaultResponse)
 }
 
 // MoveRecordingWithBodyWithResponse request with arbitrary body returning *MoveRecordingResponse
@@ -52647,7 +52694,7 @@ func (c *ClientWithResponses) MoveRecordingWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveRecordingResponse)
 }
 
 func (c *ClientWithResponses) MoveRecordingWithResponse(ctx context.Context, accountId string, recordingId int64, body MoveRecordingJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveRecordingResponse, error) {
@@ -52655,7 +52702,7 @@ func (c *ClientWithResponses) MoveRecordingWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseMoveRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMoveRecordingResponse)
 }
 
 // UnspotlightRecordingWithResponse request returning *UnspotlightRecordingResponse
@@ -52664,7 +52711,7 @@ func (c *ClientWithResponses) UnspotlightRecordingWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnspotlightRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnspotlightRecordingResponse)
 }
 
 // SpotlightRecordingWithResponse request returning *SpotlightRecordingResponse
@@ -52673,7 +52720,7 @@ func (c *ClientWithResponses) SpotlightRecordingWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseSpotlightRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSpotlightRecordingResponse)
 }
 
 // UnarchiveRecordingWithResponse request returning *UnarchiveRecordingResponse
@@ -52682,7 +52729,7 @@ func (c *ClientWithResponses) UnarchiveRecordingWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnarchiveRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnarchiveRecordingResponse)
 }
 
 // ArchiveRecordingWithResponse request returning *ArchiveRecordingResponse
@@ -52691,7 +52738,7 @@ func (c *ClientWithResponses) ArchiveRecordingWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseArchiveRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseArchiveRecordingResponse)
 }
 
 // TrashRecordingWithResponse request returning *TrashRecordingResponse
@@ -52700,7 +52747,7 @@ func (c *ClientWithResponses) TrashRecordingWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseTrashRecordingResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseTrashRecordingResponse)
 }
 
 // UnsubscribeWithResponse request returning *UnsubscribeResponse
@@ -52709,7 +52756,7 @@ func (c *ClientWithResponses) UnsubscribeWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnsubscribeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnsubscribeResponse)
 }
 
 // GetSubscriptionWithResponse request returning *GetSubscriptionResponse
@@ -52718,7 +52765,7 @@ func (c *ClientWithResponses) GetSubscriptionWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetSubscriptionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetSubscriptionResponse)
 }
 
 // SubscribeWithResponse request returning *SubscribeResponse
@@ -52727,7 +52774,7 @@ func (c *ClientWithResponses) SubscribeWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseSubscribeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSubscribeResponse)
 }
 
 // UpdateSubscriptionWithBodyWithResponse request with arbitrary body returning *UpdateSubscriptionResponse
@@ -52736,7 +52783,7 @@ func (c *ClientWithResponses) UpdateSubscriptionWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateSubscriptionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateSubscriptionResponse)
 }
 
 func (c *ClientWithResponses) UpdateSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error) {
@@ -52744,7 +52791,7 @@ func (c *ClientWithResponses) UpdateSubscriptionWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateSubscriptionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateSubscriptionResponse)
 }
 
 // ListSubtasksWithResponse request returning *ListSubtasksResponse
@@ -52753,7 +52800,7 @@ func (c *ClientWithResponses) ListSubtasksWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseListSubtasksResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListSubtasksResponse)
 }
 
 // CreateSubtaskWithBodyWithResponse request with arbitrary body returning *CreateSubtaskResponse
@@ -52762,7 +52809,7 @@ func (c *ClientWithResponses) CreateSubtaskWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateSubtaskResponse)
 }
 
 func (c *ClientWithResponses) CreateSubtaskWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateSubtaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSubtaskResponse, error) {
@@ -52770,7 +52817,7 @@ func (c *ClientWithResponses) CreateSubtaskWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateSubtaskResponse)
 }
 
 // GetRecordingTimesheetWithResponse request returning *GetRecordingTimesheetResponse
@@ -52779,7 +52826,7 @@ func (c *ClientWithResponses) GetRecordingTimesheetWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetRecordingTimesheetResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetRecordingTimesheetResponse)
 }
 
 // CreateTimesheetEntryWithBodyWithResponse request with arbitrary body returning *CreateTimesheetEntryResponse
@@ -52788,7 +52835,7 @@ func (c *ClientWithResponses) CreateTimesheetEntryWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTimesheetEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTimesheetEntryResponse)
 }
 
 func (c *ClientWithResponses) CreateTimesheetEntryWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateTimesheetEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTimesheetEntryResponse, error) {
@@ -52796,7 +52843,7 @@ func (c *ClientWithResponses) CreateTimesheetEntryWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTimesheetEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTimesheetEntryResponse)
 }
 
 // DisableToolWithResponse request returning *DisableToolResponse
@@ -52805,7 +52852,7 @@ func (c *ClientWithResponses) DisableToolWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseDisableToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDisableToolResponse)
 }
 
 // EnableToolWithResponse request returning *EnableToolResponse
@@ -52814,7 +52861,7 @@ func (c *ClientWithResponses) EnableToolWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseEnableToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseEnableToolResponse)
 }
 
 // RepositionToolWithBodyWithResponse request with arbitrary body returning *RepositionToolResponse
@@ -52823,7 +52870,7 @@ func (c *ClientWithResponses) RepositionToolWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionToolResponse)
 }
 
 func (c *ClientWithResponses) RepositionToolWithResponse(ctx context.Context, accountId string, toolId int64, body RepositionToolJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionToolResponse, error) {
@@ -52831,7 +52878,7 @@ func (c *ClientWithResponses) RepositionToolWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionToolResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionToolResponse)
 }
 
 // ListGaugesWithResponse request returning *ListGaugesResponse
@@ -52840,7 +52887,7 @@ func (c *ClientWithResponses) ListGaugesWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseListGaugesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListGaugesResponse)
 }
 
 // GetProgressReportWithResponse request returning *GetProgressReportResponse
@@ -52849,7 +52896,7 @@ func (c *ClientWithResponses) GetProgressReportWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetProgressReportResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetProgressReportResponse)
 }
 
 // GetUpcomingScheduleWithResponse request returning *GetUpcomingScheduleResponse
@@ -52858,7 +52905,7 @@ func (c *ClientWithResponses) GetUpcomingScheduleWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetUpcomingScheduleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetUpcomingScheduleResponse)
 }
 
 // GetTimesheetReportWithResponse request returning *GetTimesheetReportResponse
@@ -52867,7 +52914,7 @@ func (c *ClientWithResponses) GetTimesheetReportWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTimesheetReportResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTimesheetReportResponse)
 }
 
 // ListAssignablePeopleWithResponse request returning *ListAssignablePeopleResponse
@@ -52876,7 +52923,7 @@ func (c *ClientWithResponses) ListAssignablePeopleWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseListAssignablePeopleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListAssignablePeopleResponse)
 }
 
 // GetAssignedTodosWithResponse request returning *GetAssignedTodosResponse
@@ -52885,7 +52932,7 @@ func (c *ClientWithResponses) GetAssignedTodosWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetAssignedTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetAssignedTodosResponse)
 }
 
 // GetOverdueTodosWithResponse request returning *GetOverdueTodosResponse
@@ -52894,7 +52941,7 @@ func (c *ClientWithResponses) GetOverdueTodosWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetOverdueTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetOverdueTodosResponse)
 }
 
 // GetPersonProgressWithResponse request returning *GetPersonProgressResponse
@@ -52903,7 +52950,7 @@ func (c *ClientWithResponses) GetPersonProgressWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetPersonProgressResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetPersonProgressResponse)
 }
 
 // GetScheduleEntryWithResponse request returning *GetScheduleEntryResponse
@@ -52912,7 +52959,7 @@ func (c *ClientWithResponses) GetScheduleEntryWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetScheduleEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetScheduleEntryResponse)
 }
 
 // ReplaceScheduleEntryWithBodyWithResponse request with arbitrary body returning *ReplaceScheduleEntryResponse
@@ -52921,7 +52968,7 @@ func (c *ClientWithResponses) ReplaceScheduleEntryWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseReplaceScheduleEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceScheduleEntryResponse)
 }
 
 func (c *ClientWithResponses) ReplaceScheduleEntryWithResponse(ctx context.Context, accountId string, entryId int64, body ReplaceScheduleEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceScheduleEntryResponse, error) {
@@ -52929,7 +52976,7 @@ func (c *ClientWithResponses) ReplaceScheduleEntryWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseReplaceScheduleEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceScheduleEntryResponse)
 }
 
 // GetScheduleEntryOccurrenceWithResponse request returning *GetScheduleEntryOccurrenceResponse
@@ -52938,7 +52985,7 @@ func (c *ClientWithResponses) GetScheduleEntryOccurrenceWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetScheduleEntryOccurrenceResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetScheduleEntryOccurrenceResponse)
 }
 
 // GetScheduleWithResponse request returning *GetScheduleResponse
@@ -52947,7 +52994,7 @@ func (c *ClientWithResponses) GetScheduleWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetScheduleResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetScheduleResponse)
 }
 
 // UpdateScheduleSettingsWithBodyWithResponse request with arbitrary body returning *UpdateScheduleSettingsResponse
@@ -52956,7 +53003,7 @@ func (c *ClientWithResponses) UpdateScheduleSettingsWithBodyWithResponse(ctx con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateScheduleSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateScheduleSettingsResponse)
 }
 
 func (c *ClientWithResponses) UpdateScheduleSettingsWithResponse(ctx context.Context, accountId string, scheduleId int64, body UpdateScheduleSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateScheduleSettingsResponse, error) {
@@ -52964,7 +53011,7 @@ func (c *ClientWithResponses) UpdateScheduleSettingsWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateScheduleSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateScheduleSettingsResponse)
 }
 
 // ListScheduleEntriesWithResponse request returning *ListScheduleEntriesResponse
@@ -52973,7 +53020,7 @@ func (c *ClientWithResponses) ListScheduleEntriesWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseListScheduleEntriesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListScheduleEntriesResponse)
 }
 
 // CreateScheduleEntryWithBodyWithResponse request with arbitrary body returning *CreateScheduleEntryResponse
@@ -52982,7 +53029,7 @@ func (c *ClientWithResponses) CreateScheduleEntryWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateScheduleEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateScheduleEntryResponse)
 }
 
 func (c *ClientWithResponses) CreateScheduleEntryWithResponse(ctx context.Context, accountId string, scheduleId int64, body CreateScheduleEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScheduleEntryResponse, error) {
@@ -52990,7 +53037,7 @@ func (c *ClientWithResponses) CreateScheduleEntryWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateScheduleEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateScheduleEntryResponse)
 }
 
 // SearchWithResponse request returning *SearchResponse
@@ -52999,7 +53046,7 @@ func (c *ClientWithResponses) SearchWithResponse(ctx context.Context, accountId 
 	if err != nil {
 		return nil, err
 	}
-	return ParseSearchResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSearchResponse)
 }
 
 // GetSearchMetadataWithResponse request returning *GetSearchMetadataResponse
@@ -53008,7 +53055,7 @@ func (c *ClientWithResponses) GetSearchMetadataWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetSearchMetadataResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetSearchMetadataResponse)
 }
 
 // ListFoldersWithResponse request returning *ListFoldersResponse
@@ -53017,7 +53064,7 @@ func (c *ClientWithResponses) ListFoldersWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseListFoldersResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListFoldersResponse)
 }
 
 // CreateFolderWithBodyWithResponse request with arbitrary body returning *CreateFolderResponse
@@ -53026,7 +53073,7 @@ func (c *ClientWithResponses) CreateFolderWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateFolderResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateFolderResponse)
 }
 
 func (c *ClientWithResponses) CreateFolderWithResponse(ctx context.Context, accountId string, body CreateFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFolderResponse, error) {
@@ -53034,7 +53081,7 @@ func (c *ClientWithResponses) CreateFolderWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateFolderResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateFolderResponse)
 }
 
 // DeleteFolderWithResponse request returning *DeleteFolderResponse
@@ -53043,7 +53090,7 @@ func (c *ClientWithResponses) DeleteFolderWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteFolderResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteFolderResponse)
 }
 
 // GetFolderWithResponse request returning *GetFolderResponse
@@ -53052,7 +53099,7 @@ func (c *ClientWithResponses) GetFolderWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetFolderResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetFolderResponse)
 }
 
 // UpdateFolderWithBodyWithResponse request with arbitrary body returning *UpdateFolderResponse
@@ -53061,7 +53108,7 @@ func (c *ClientWithResponses) UpdateFolderWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateFolderResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateFolderResponse)
 }
 
 func (c *ClientWithResponses) UpdateFolderWithResponse(ctx context.Context, accountId string, folderId int64, body UpdateFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateFolderResponse, error) {
@@ -53069,7 +53116,7 @@ func (c *ClientWithResponses) UpdateFolderWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateFolderResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateFolderResponse)
 }
 
 // DeleteSubtaskWithResponse request returning *DeleteSubtaskResponse
@@ -53078,7 +53125,7 @@ func (c *ClientWithResponses) DeleteSubtaskWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteSubtaskResponse)
 }
 
 // GetSubtaskWithResponse request returning *GetSubtaskResponse
@@ -53087,7 +53134,7 @@ func (c *ClientWithResponses) GetSubtaskWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetSubtaskResponse)
 }
 
 // UpdateSubtaskWithBodyWithResponse request with arbitrary body returning *UpdateSubtaskResponse
@@ -53096,7 +53143,7 @@ func (c *ClientWithResponses) UpdateSubtaskWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateSubtaskResponse)
 }
 
 func (c *ClientWithResponses) UpdateSubtaskWithResponse(ctx context.Context, accountId string, subtaskId int64, body UpdateSubtaskJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubtaskResponse, error) {
@@ -53104,7 +53151,7 @@ func (c *ClientWithResponses) UpdateSubtaskWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateSubtaskResponse)
 }
 
 // UncompleteSubtaskWithResponse request returning *UncompleteSubtaskResponse
@@ -53113,7 +53160,7 @@ func (c *ClientWithResponses) UncompleteSubtaskWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseUncompleteSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUncompleteSubtaskResponse)
 }
 
 // CompleteSubtaskWithResponse request returning *CompleteSubtaskResponse
@@ -53122,7 +53169,7 @@ func (c *ClientWithResponses) CompleteSubtaskWithResponse(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	return ParseCompleteSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCompleteSubtaskResponse)
 }
 
 // RepositionSubtaskWithBodyWithResponse request with arbitrary body returning *RepositionSubtaskResponse
@@ -53131,7 +53178,7 @@ func (c *ClientWithResponses) RepositionSubtaskWithBodyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionSubtaskResponse)
 }
 
 func (c *ClientWithResponses) RepositionSubtaskWithResponse(ctx context.Context, accountId string, subtaskId int64, body RepositionSubtaskJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionSubtaskResponse, error) {
@@ -53139,7 +53186,7 @@ func (c *ClientWithResponses) RepositionSubtaskWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionSubtaskResponse)
 }
 
 // GetTemplateLibraryCardTablesWithResponse request returning *GetTemplateLibraryCardTablesResponse
@@ -53148,7 +53195,7 @@ func (c *ClientWithResponses) GetTemplateLibraryCardTablesWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTemplateLibraryCardTablesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTemplateLibraryCardTablesResponse)
 }
 
 // CreateTemplateLibraryCardTableWithBodyWithResponse request with arbitrary body returning *CreateTemplateLibraryCardTableResponse
@@ -53157,7 +53204,7 @@ func (c *ClientWithResponses) CreateTemplateLibraryCardTableWithBodyWithResponse
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateLibraryCardTableResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateLibraryCardTableResponse)
 }
 
 func (c *ClientWithResponses) CreateTemplateLibraryCardTableWithResponse(ctx context.Context, accountId string, body CreateTemplateLibraryCardTableJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTemplateLibraryCardTableResponse, error) {
@@ -53165,7 +53212,7 @@ func (c *ClientWithResponses) CreateTemplateLibraryCardTableWithResponse(ctx con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateLibraryCardTableResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateLibraryCardTableResponse)
 }
 
 // CreateTemplateLibraryCopyWithBodyWithResponse request with arbitrary body returning *CreateTemplateLibraryCopyResponse
@@ -53174,7 +53221,7 @@ func (c *ClientWithResponses) CreateTemplateLibraryCopyWithBodyWithResponse(ctx 
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateLibraryCopyResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateLibraryCopyResponse)
 }
 
 func (c *ClientWithResponses) CreateTemplateLibraryCopyWithResponse(ctx context.Context, accountId string, body CreateTemplateLibraryCopyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTemplateLibraryCopyResponse, error) {
@@ -53182,7 +53229,7 @@ func (c *ClientWithResponses) CreateTemplateLibraryCopyWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateLibraryCopyResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateLibraryCopyResponse)
 }
 
 // GetTemplateLibraryCopyWithResponse request returning *GetTemplateLibraryCopyResponse
@@ -53191,7 +53238,7 @@ func (c *ClientWithResponses) GetTemplateLibraryCopyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTemplateLibraryCopyResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTemplateLibraryCopyResponse)
 }
 
 // GetTemplateLibraryTodolistsWithResponse request returning *GetTemplateLibraryTodolistsResponse
@@ -53200,7 +53247,7 @@ func (c *ClientWithResponses) GetTemplateLibraryTodolistsWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTemplateLibraryTodolistsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTemplateLibraryTodolistsResponse)
 }
 
 // CreateTemplateLibraryTodolistWithBodyWithResponse request with arbitrary body returning *CreateTemplateLibraryTodolistResponse
@@ -53209,7 +53256,7 @@ func (c *ClientWithResponses) CreateTemplateLibraryTodolistWithBodyWithResponse(
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateLibraryTodolistResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateLibraryTodolistResponse)
 }
 
 func (c *ClientWithResponses) CreateTemplateLibraryTodolistWithResponse(ctx context.Context, accountId string, body CreateTemplateLibraryTodolistJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTemplateLibraryTodolistResponse, error) {
@@ -53217,7 +53264,7 @@ func (c *ClientWithResponses) CreateTemplateLibraryTodolistWithResponse(ctx cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateLibraryTodolistResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateLibraryTodolistResponse)
 }
 
 // ListTemplatesWithResponse request returning *ListTemplatesResponse
@@ -53226,7 +53273,7 @@ func (c *ClientWithResponses) ListTemplatesWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseListTemplatesResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListTemplatesResponse)
 }
 
 // CreateTemplateWithBodyWithResponse request with arbitrary body returning *CreateTemplateResponse
@@ -53235,7 +53282,7 @@ func (c *ClientWithResponses) CreateTemplateWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateResponse)
 }
 
 func (c *ClientWithResponses) CreateTemplateWithResponse(ctx context.Context, accountId string, body CreateTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTemplateResponse, error) {
@@ -53243,7 +53290,7 @@ func (c *ClientWithResponses) CreateTemplateWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTemplateResponse)
 }
 
 // DeleteTemplateWithResponse request returning *DeleteTemplateResponse
@@ -53252,7 +53299,7 @@ func (c *ClientWithResponses) DeleteTemplateWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteTemplateResponse)
 }
 
 // GetTemplateWithResponse request returning *GetTemplateResponse
@@ -53261,7 +53308,7 @@ func (c *ClientWithResponses) GetTemplateWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTemplateResponse)
 }
 
 // UpdateTemplateWithBodyWithResponse request with arbitrary body returning *UpdateTemplateResponse
@@ -53270,7 +53317,7 @@ func (c *ClientWithResponses) UpdateTemplateWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTemplateResponse)
 }
 
 func (c *ClientWithResponses) UpdateTemplateWithResponse(ctx context.Context, accountId string, templateId int64, body UpdateTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTemplateResponse, error) {
@@ -53278,7 +53325,7 @@ func (c *ClientWithResponses) UpdateTemplateWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTemplateResponse)
 }
 
 // CreateProjectFromTemplateWithBodyWithResponse request with arbitrary body returning *CreateProjectFromTemplateResponse
@@ -53287,7 +53334,7 @@ func (c *ClientWithResponses) CreateProjectFromTemplateWithBodyWithResponse(ctx 
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateProjectFromTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateProjectFromTemplateResponse)
 }
 
 func (c *ClientWithResponses) CreateProjectFromTemplateWithResponse(ctx context.Context, accountId string, templateId int64, body CreateProjectFromTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateProjectFromTemplateResponse, error) {
@@ -53295,7 +53342,7 @@ func (c *ClientWithResponses) CreateProjectFromTemplateWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateProjectFromTemplateResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateProjectFromTemplateResponse)
 }
 
 // GetProjectConstructionWithResponse request returning *GetProjectConstructionResponse
@@ -53304,7 +53351,7 @@ func (c *ClientWithResponses) GetProjectConstructionWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetProjectConstructionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetProjectConstructionResponse)
 }
 
 // DestroyTimesheetEntryWithResponse request returning *DestroyTimesheetEntryResponse
@@ -53313,7 +53360,7 @@ func (c *ClientWithResponses) DestroyTimesheetEntryWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseDestroyTimesheetEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDestroyTimesheetEntryResponse)
 }
 
 // GetTimesheetEntryWithResponse request returning *GetTimesheetEntryResponse
@@ -53322,7 +53369,7 @@ func (c *ClientWithResponses) GetTimesheetEntryWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTimesheetEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTimesheetEntryResponse)
 }
 
 // UpdateTimesheetEntryWithBodyWithResponse request with arbitrary body returning *UpdateTimesheetEntryResponse
@@ -53331,7 +53378,7 @@ func (c *ClientWithResponses) UpdateTimesheetEntryWithBodyWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTimesheetEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTimesheetEntryResponse)
 }
 
 func (c *ClientWithResponses) UpdateTimesheetEntryWithResponse(ctx context.Context, accountId string, entryId int64, body UpdateTimesheetEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTimesheetEntryResponse, error) {
@@ -53339,7 +53386,7 @@ func (c *ClientWithResponses) UpdateTimesheetEntryWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTimesheetEntryResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTimesheetEntryResponse)
 }
 
 // RepositionTodolistGroupWithBodyWithResponse request with arbitrary body returning *RepositionTodolistGroupResponse
@@ -53348,7 +53395,7 @@ func (c *ClientWithResponses) RepositionTodolistGroupWithBodyWithResponse(ctx co
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionTodolistGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionTodolistGroupResponse)
 }
 
 func (c *ClientWithResponses) RepositionTodolistGroupWithResponse(ctx context.Context, accountId string, groupId int64, body RepositionTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionTodolistGroupResponse, error) {
@@ -53356,7 +53403,7 @@ func (c *ClientWithResponses) RepositionTodolistGroupWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionTodolistGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionTodolistGroupResponse)
 }
 
 // GetTodolistOrGroupWithResponse request returning *GetTodolistOrGroupResponse
@@ -53365,7 +53412,7 @@ func (c *ClientWithResponses) GetTodolistOrGroupWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTodolistOrGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTodolistOrGroupResponse)
 }
 
 // UpdateTodolistOrGroupWithBodyWithResponse request with arbitrary body returning *UpdateTodolistOrGroupResponse
@@ -53374,7 +53421,7 @@ func (c *ClientWithResponses) UpdateTodolistOrGroupWithBodyWithResponse(ctx cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTodolistOrGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTodolistOrGroupResponse)
 }
 
 func (c *ClientWithResponses) UpdateTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, body UpdateTodolistOrGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTodolistOrGroupResponse, error) {
@@ -53382,7 +53429,7 @@ func (c *ClientWithResponses) UpdateTodolistOrGroupWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateTodolistOrGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateTodolistOrGroupResponse)
 }
 
 // ListTodolistGroupsWithResponse request returning *ListTodolistGroupsResponse
@@ -53391,7 +53438,7 @@ func (c *ClientWithResponses) ListTodolistGroupsWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseListTodolistGroupsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListTodolistGroupsResponse)
 }
 
 // CreateTodolistGroupWithBodyWithResponse request with arbitrary body returning *CreateTodolistGroupResponse
@@ -53400,7 +53447,7 @@ func (c *ClientWithResponses) CreateTodolistGroupWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodolistGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodolistGroupResponse)
 }
 
 func (c *ClientWithResponses) CreateTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodolistGroupResponse, error) {
@@ -53408,7 +53455,7 @@ func (c *ClientWithResponses) CreateTodolistGroupWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodolistGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodolistGroupResponse)
 }
 
 // UngroupTodolistGroupWithResponse request returning *UngroupTodolistGroupResponse
@@ -53417,7 +53464,7 @@ func (c *ClientWithResponses) UngroupTodolistGroupWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUngroupTodolistGroupResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUngroupTodolistGroupResponse)
 }
 
 // ListTodosWithResponse request returning *ListTodosResponse
@@ -53426,7 +53473,7 @@ func (c *ClientWithResponses) ListTodosWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseListTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListTodosResponse)
 }
 
 // CreateTodoWithBodyWithResponse request with arbitrary body returning *CreateTodoResponse
@@ -53435,7 +53482,7 @@ func (c *ClientWithResponses) CreateTodoWithBodyWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodoResponse)
 }
 
 func (c *ClientWithResponses) CreateTodoWithResponse(ctx context.Context, accountId string, todolistId int64, body CreateTodoJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodoResponse, error) {
@@ -53443,7 +53490,7 @@ func (c *ClientWithResponses) CreateTodoWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodoResponse)
 }
 
 // GetEverythingCompletedTodosWithResponse request returning *GetEverythingCompletedTodosResponse
@@ -53452,7 +53499,7 @@ func (c *ClientWithResponses) GetEverythingCompletedTodosWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingCompletedTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingCompletedTodosResponse)
 }
 
 // GetEverythingNoDueDateTodosWithResponse request returning *GetEverythingNoDueDateTodosResponse
@@ -53461,7 +53508,7 @@ func (c *ClientWithResponses) GetEverythingNoDueDateTodosWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingNoDueDateTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingNoDueDateTodosResponse)
 }
 
 // GetEverythingOpenTodosWithResponse request returning *GetEverythingOpenTodosResponse
@@ -53470,7 +53517,7 @@ func (c *ClientWithResponses) GetEverythingOpenTodosWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingOpenTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingOpenTodosResponse)
 }
 
 // GetEverythingOverdueTodosWithResponse request returning *GetEverythingOverdueTodosResponse
@@ -53479,7 +53526,7 @@ func (c *ClientWithResponses) GetEverythingOverdueTodosWithResponse(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingOverdueTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingOverdueTodosResponse)
 }
 
 // GetEverythingUnassignedTodosWithResponse request returning *GetEverythingUnassignedTodosResponse
@@ -53488,7 +53535,7 @@ func (c *ClientWithResponses) GetEverythingUnassignedTodosWithResponse(ctx conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetEverythingUnassignedTodosResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetEverythingUnassignedTodosResponse)
 }
 
 // GetTodoWithResponse request returning *GetTodoResponse
@@ -53497,7 +53544,7 @@ func (c *ClientWithResponses) GetTodoWithResponse(ctx context.Context, accountId
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTodoResponse)
 }
 
 // ReplaceTodoWithBodyWithResponse request with arbitrary body returning *ReplaceTodoResponse
@@ -53506,7 +53553,7 @@ func (c *ClientWithResponses) ReplaceTodoWithBodyWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseReplaceTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceTodoResponse)
 }
 
 func (c *ClientWithResponses) ReplaceTodoWithResponse(ctx context.Context, accountId string, todoId int64, body ReplaceTodoJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceTodoResponse, error) {
@@ -53514,7 +53561,7 @@ func (c *ClientWithResponses) ReplaceTodoWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseReplaceTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceTodoResponse)
 }
 
 // UncompleteTodoWithResponse request returning *UncompleteTodoResponse
@@ -53523,7 +53570,7 @@ func (c *ClientWithResponses) UncompleteTodoWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseUncompleteTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUncompleteTodoResponse)
 }
 
 // CompleteTodoWithResponse request returning *CompleteTodoResponse
@@ -53532,7 +53579,7 @@ func (c *ClientWithResponses) CompleteTodoWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseCompleteTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCompleteTodoResponse)
 }
 
 // RepositionTodoWithBodyWithResponse request with arbitrary body returning *RepositionTodoResponse
@@ -53541,7 +53588,7 @@ func (c *ClientWithResponses) RepositionTodoWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionTodoResponse)
 }
 
 func (c *ClientWithResponses) RepositionTodoWithResponse(ctx context.Context, accountId string, todoId int64, body RepositionTodoJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionTodoResponse, error) {
@@ -53549,7 +53596,7 @@ func (c *ClientWithResponses) RepositionTodoWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionTodoResponse)
 }
 
 // RepositionTodolistWithBodyWithResponse request with arbitrary body returning *RepositionTodolistResponse
@@ -53558,7 +53605,7 @@ func (c *ClientWithResponses) RepositionTodolistWithBodyWithResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionTodolistResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionTodolistResponse)
 }
 
 func (c *ClientWithResponses) RepositionTodolistWithResponse(ctx context.Context, accountId string, todolistId int64, body RepositionTodolistJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionTodolistResponse, error) {
@@ -53566,7 +53613,7 @@ func (c *ClientWithResponses) RepositionTodolistWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseRepositionTodolistResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseRepositionTodolistResponse)
 }
 
 // GetTodosetWithResponse request returning *GetTodosetResponse
@@ -53575,7 +53622,7 @@ func (c *ClientWithResponses) GetTodosetWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetTodosetResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTodosetResponse)
 }
 
 // GetHillChartWithResponse request returning *GetHillChartResponse
@@ -53584,7 +53631,7 @@ func (c *ClientWithResponses) GetHillChartWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetHillChartResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetHillChartResponse)
 }
 
 // UpdateHillChartSettingsWithBodyWithResponse request with arbitrary body returning *UpdateHillChartSettingsResponse
@@ -53593,7 +53640,7 @@ func (c *ClientWithResponses) UpdateHillChartSettingsWithBodyWithResponse(ctx co
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateHillChartSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateHillChartSettingsResponse)
 }
 
 func (c *ClientWithResponses) UpdateHillChartSettingsWithResponse(ctx context.Context, accountId string, todosetId int64, body UpdateHillChartSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHillChartSettingsResponse, error) {
@@ -53601,7 +53648,7 @@ func (c *ClientWithResponses) UpdateHillChartSettingsWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateHillChartSettingsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateHillChartSettingsResponse)
 }
 
 // ListHillChartVersionsWithResponse request returning *ListHillChartVersionsResponse
@@ -53610,7 +53657,7 @@ func (c *ClientWithResponses) ListHillChartVersionsWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseListHillChartVersionsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListHillChartVersionsResponse)
 }
 
 // CreateHillChartVersionWithBodyWithResponse request with arbitrary body returning *CreateHillChartVersionResponse
@@ -53619,7 +53666,7 @@ func (c *ClientWithResponses) CreateHillChartVersionWithBodyWithResponse(ctx con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateHillChartVersionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateHillChartVersionResponse)
 }
 
 func (c *ClientWithResponses) CreateHillChartVersionWithResponse(ctx context.Context, accountId string, todosetId int64, body CreateHillChartVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHillChartVersionResponse, error) {
@@ -53627,7 +53674,7 @@ func (c *ClientWithResponses) CreateHillChartVersionWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateHillChartVersionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateHillChartVersionResponse)
 }
 
 // GetHillChartVersionWithResponse request returning *GetHillChartVersionResponse
@@ -53636,7 +53683,7 @@ func (c *ClientWithResponses) GetHillChartVersionWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetHillChartVersionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetHillChartVersionResponse)
 }
 
 // ListTodolistsWithResponse request returning *ListTodolistsResponse
@@ -53645,7 +53692,7 @@ func (c *ClientWithResponses) ListTodolistsWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseListTodolistsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListTodolistsResponse)
 }
 
 // CreateTodolistWithBodyWithResponse request with arbitrary body returning *CreateTodolistResponse
@@ -53654,7 +53701,7 @@ func (c *ClientWithResponses) CreateTodolistWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodolistResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodolistResponse)
 }
 
 func (c *ClientWithResponses) CreateTodolistWithResponse(ctx context.Context, accountId string, todosetId int64, body CreateTodolistJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodolistResponse, error) {
@@ -53662,7 +53709,7 @@ func (c *ClientWithResponses) CreateTodolistWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateTodolistResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodolistResponse)
 }
 
 // GetUploadWithResponse request returning *GetUploadResponse
@@ -53671,7 +53718,7 @@ func (c *ClientWithResponses) GetUploadWithResponse(ctx context.Context, account
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetUploadResponse)
 }
 
 // UpdateUploadWithBodyWithResponse request with arbitrary body returning *UpdateUploadResponse
@@ -53680,7 +53727,7 @@ func (c *ClientWithResponses) UpdateUploadWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateUploadResponse)
 }
 
 func (c *ClientWithResponses) UpdateUploadWithResponse(ctx context.Context, accountId string, uploadId int64, body UpdateUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUploadResponse, error) {
@@ -53688,7 +53735,7 @@ func (c *ClientWithResponses) UpdateUploadWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateUploadResponse)
 }
 
 // ListUploadVersionsWithResponse request returning *ListUploadVersionsResponse
@@ -53697,7 +53744,7 @@ func (c *ClientWithResponses) ListUploadVersionsWithResponse(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return ParseListUploadVersionsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListUploadVersionsResponse)
 }
 
 // CreateUploadVersionWithBodyWithResponse request with arbitrary body returning *CreateUploadVersionResponse
@@ -53706,7 +53753,7 @@ func (c *ClientWithResponses) CreateUploadVersionWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateUploadVersionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateUploadVersionResponse)
 }
 
 func (c *ClientWithResponses) CreateUploadVersionWithResponse(ctx context.Context, accountId string, uploadId int64, body CreateUploadVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUploadVersionResponse, error) {
@@ -53714,7 +53761,7 @@ func (c *ClientWithResponses) CreateUploadVersionWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateUploadVersionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateUploadVersionResponse)
 }
 
 // GetVaultWithResponse request returning *GetVaultResponse
@@ -53723,7 +53770,7 @@ func (c *ClientWithResponses) GetVaultWithResponse(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetVaultResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetVaultResponse)
 }
 
 // UpdateVaultWithBodyWithResponse request with arbitrary body returning *UpdateVaultResponse
@@ -53732,7 +53779,7 @@ func (c *ClientWithResponses) UpdateVaultWithBodyWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateVaultResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateVaultResponse)
 }
 
 func (c *ClientWithResponses) UpdateVaultWithResponse(ctx context.Context, accountId string, vaultId int64, body UpdateVaultJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateVaultResponse, error) {
@@ -53740,7 +53787,7 @@ func (c *ClientWithResponses) UpdateVaultWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateVaultResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateVaultResponse)
 }
 
 // ListDocumentsWithResponse request returning *ListDocumentsResponse
@@ -53749,7 +53796,7 @@ func (c *ClientWithResponses) ListDocumentsWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseListDocumentsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListDocumentsResponse)
 }
 
 // CreateDocumentWithBodyWithResponse request with arbitrary body returning *CreateDocumentResponse
@@ -53758,7 +53805,7 @@ func (c *ClientWithResponses) CreateDocumentWithBodyWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDocumentResponse)
 }
 
 func (c *ClientWithResponses) CreateDocumentWithResponse(ctx context.Context, accountId string, vaultId int64, body CreateDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDocumentResponse, error) {
@@ -53766,7 +53813,7 @@ func (c *ClientWithResponses) CreateDocumentWithResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateDocumentResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDocumentResponse)
 }
 
 // ListUploadsWithResponse request returning *ListUploadsResponse
@@ -53775,7 +53822,7 @@ func (c *ClientWithResponses) ListUploadsWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseListUploadsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListUploadsResponse)
 }
 
 // CreateUploadWithBodyWithResponse request with arbitrary body returning *CreateUploadResponse
@@ -53784,7 +53831,7 @@ func (c *ClientWithResponses) CreateUploadWithBodyWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateUploadResponse)
 }
 
 func (c *ClientWithResponses) CreateUploadWithResponse(ctx context.Context, accountId string, vaultId int64, body CreateUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUploadResponse, error) {
@@ -53792,7 +53839,7 @@ func (c *ClientWithResponses) CreateUploadWithResponse(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateUploadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateUploadResponse)
 }
 
 // ListVaultsWithResponse request returning *ListVaultsResponse
@@ -53801,7 +53848,7 @@ func (c *ClientWithResponses) ListVaultsWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseListVaultsResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListVaultsResponse)
 }
 
 // CreateVaultWithBodyWithResponse request with arbitrary body returning *CreateVaultResponse
@@ -53810,7 +53857,7 @@ func (c *ClientWithResponses) CreateVaultWithBodyWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateVaultResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateVaultResponse)
 }
 
 func (c *ClientWithResponses) CreateVaultWithResponse(ctx context.Context, accountId string, vaultId int64, body CreateVaultJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateVaultResponse, error) {
@@ -53818,7 +53865,7 @@ func (c *ClientWithResponses) CreateVaultWithResponse(ctx context.Context, accou
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateVaultResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateVaultResponse)
 }
 
 // DeleteWebhookWithResponse request returning *DeleteWebhookResponse
@@ -53827,7 +53874,7 @@ func (c *ClientWithResponses) DeleteWebhookWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteWebhookResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteWebhookResponse)
 }
 
 // GetWebhookWithResponse request returning *GetWebhookResponse
@@ -53836,7 +53883,7 @@ func (c *ClientWithResponses) GetWebhookWithResponse(ctx context.Context, accoun
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetWebhookResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetWebhookResponse)
 }
 
 // UpdateWebhookWithBodyWithResponse request with arbitrary body returning *UpdateWebhookResponse
@@ -53845,7 +53892,7 @@ func (c *ClientWithResponses) UpdateWebhookWithBodyWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateWebhookResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateWebhookResponse)
 }
 
 func (c *ClientWithResponses) UpdateWebhookWithResponse(ctx context.Context, accountId string, webhookId int64, body UpdateWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWebhookResponse, error) {
@@ -53853,7 +53900,7 @@ func (c *ClientWithResponses) UpdateWebhookWithResponse(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateWebhookResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateWebhookResponse)
 }
 
 // UnstarBucketAtURLWithResponse sends the UnstarBucket request to target and returns *UnstarBucketResponse
@@ -53862,7 +53909,7 @@ func (c *ClientWithResponses) UnstarBucketAtURLWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnstarBucketResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnstarBucketResponse)
 }
 
 // StarBucketAtURLWithResponse sends the StarBucket request to target and returns *StarBucketResponse
@@ -53871,7 +53918,7 @@ func (c *ClientWithResponses) StarBucketAtURLWithResponse(ctx context.Context, t
 	if err != nil {
 		return nil, err
 	}
-	return ParseStarBucketResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseStarBucketResponse)
 }
 
 // BookmarkReadableAtURLWithResponse sends the BookmarkReadable request to target and returns *BookmarkReadableResponse
@@ -53880,7 +53927,7 @@ func (c *ClientWithResponses) BookmarkReadableAtURLWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseBookmarkReadableResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseBookmarkReadableResponse)
 }
 
 // MarkReadableReadAtURLWithResponse sends the MarkReadableRead request to target and returns *MarkReadableReadResponse
@@ -53889,7 +53936,7 @@ func (c *ClientWithResponses) MarkReadableReadAtURLWithResponse(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return ParseMarkReadableReadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMarkReadableReadResponse)
 }
 
 // MarkReadableUnreadAtURLWithResponse sends the MarkReadableUnread request to target and returns *MarkReadableUnreadResponse
@@ -53898,7 +53945,7 @@ func (c *ClientWithResponses) MarkReadableUnreadAtURLWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseMarkReadableUnreadResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseMarkReadableUnreadResponse)
 }
 
 // DeleteBookmarkAtURLWithResponse sends the DeleteBookmark request to target and returns *DeleteBookmarkResponse
@@ -53907,7 +53954,7 @@ func (c *ClientWithResponses) DeleteBookmarkAtURLWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteBookmarkResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteBookmarkResponse)
 }
 
 // GetBookmarkAtURLWithResponse sends the GetBookmark request to target and returns *GetBookmarkResponse
@@ -53916,7 +53963,7 @@ func (c *ClientWithResponses) GetBookmarkAtURLWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetBookmarkResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetBookmarkResponse)
 }
 
 // DeleteBubbleUpAtURLWithResponse sends the DeleteBubbleUp request to target and returns *DeleteBubbleUpResponse
@@ -53925,7 +53972,7 @@ func (c *ClientWithResponses) DeleteBubbleUpAtURLWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseDeleteBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseDeleteBubbleUpResponse)
 }
 
 // GetBubbleUpAtURLWithResponse sends the GetBubbleUp request to target and returns *GetBubbleUpResponse
@@ -53934,7 +53981,7 @@ func (c *ClientWithResponses) GetBubbleUpAtURLWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetBubbleUpResponse)
 }
 
 // CreateBubbleUpAtURLWithBodyWithResponse sends the CreateBubbleUp request to target and returns *CreateBubbleUpResponse
@@ -53943,7 +53990,7 @@ func (c *ClientWithResponses) CreateBubbleUpAtURLWithBodyWithResponse(ctx contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateBubbleUpResponse)
 }
 
 func (c *ClientWithResponses) CreateBubbleUpAtURLWithResponse(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
@@ -53951,7 +53998,7 @@ func (c *ClientWithResponses) CreateBubbleUpAtURLWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseCreateBubbleUpResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateBubbleUpResponse)
 }
 
 // UnsubscribeAtURLWithResponse sends the Unsubscribe request to target and returns *UnsubscribeResponse
@@ -53960,7 +54007,7 @@ func (c *ClientWithResponses) UnsubscribeAtURLWithResponse(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return ParseUnsubscribeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUnsubscribeResponse)
 }
 
 // GetSubscriptionAtURLWithResponse sends the GetSubscription request to target and returns *GetSubscriptionResponse
@@ -53969,7 +54016,7 @@ func (c *ClientWithResponses) GetSubscriptionAtURLWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetSubscriptionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetSubscriptionResponse)
 }
 
 // SubscribeAtURLWithResponse sends the Subscribe request to target and returns *SubscribeResponse
@@ -53978,7 +54025,7 @@ func (c *ClientWithResponses) SubscribeAtURLWithResponse(ctx context.Context, ta
 	if err != nil {
 		return nil, err
 	}
-	return ParseSubscribeResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseSubscribeResponse)
 }
 
 // UpdateSubscriptionAtURLWithBodyWithResponse sends the UpdateSubscription request to target and returns *UpdateSubscriptionResponse
@@ -53987,7 +54034,7 @@ func (c *ClientWithResponses) UpdateSubscriptionAtURLWithBodyWithResponse(ctx co
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateSubscriptionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateSubscriptionResponse)
 }
 
 func (c *ClientWithResponses) UpdateSubscriptionAtURLWithResponse(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error) {
@@ -53995,7 +54042,7 @@ func (c *ClientWithResponses) UpdateSubscriptionAtURLWithResponse(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateSubscriptionResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateSubscriptionResponse)
 }
 
 // UncompleteSubtaskAtURLWithResponse sends the UncompleteSubtask request to target and returns *UncompleteSubtaskResponse
@@ -54004,7 +54051,7 @@ func (c *ClientWithResponses) UncompleteSubtaskAtURLWithResponse(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return ParseUncompleteSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUncompleteSubtaskResponse)
 }
 
 // CompleteSubtaskAtURLWithResponse sends the CompleteSubtask request to target and returns *CompleteSubtaskResponse
@@ -54013,7 +54060,7 @@ func (c *ClientWithResponses) CompleteSubtaskAtURLWithResponse(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return ParseCompleteSubtaskResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCompleteSubtaskResponse)
 }
 
 // UncompleteTodoAtURLWithResponse sends the UncompleteTodo request to target and returns *UncompleteTodoResponse
@@ -54022,7 +54069,7 @@ func (c *ClientWithResponses) UncompleteTodoAtURLWithResponse(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return ParseUncompleteTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseUncompleteTodoResponse)
 }
 
 // CompleteTodoAtURLWithResponse sends the CompleteTodo request to target and returns *CompleteTodoResponse
@@ -54031,7 +54078,7 @@ func (c *ClientWithResponses) CompleteTodoAtURLWithResponse(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return ParseCompleteTodoResponse(rsp)
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCompleteTodoResponse)
 }
 
 // ParseGetAccountResponse parses an HTTP response from a GetAccountWithResponse call

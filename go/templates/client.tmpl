@@ -60,6 +60,14 @@ type {{ $clientTypeName }} struct {
 	// operation that is not idempotent is retry-eligible (SPEC §7 Gate 2).
 	RetryGate RetryGate
 
+	// ResponseError, when set, is handed the failure of a WithResponse call
+	// whose response arrived but could not be read whole or decoded, and
+	// returns the error the call fails with instead. ctx is the call's.
+	// bodyFailed is true when reading the body failed, false when decoding
+	// what was read did. The response's Request is the request that answer
+	// went to.
+	ResponseError func(ctx context.Context, rsp *http.Response, err error, bodyFailed bool) error
+
 	// Logger for debug output (optional)
 	Logger *slog.Logger
 }
@@ -170,6 +178,14 @@ func WithRetryConfig(cfg RetryConfig) ClientOption {
 func WithLogger(logger *slog.Logger) ClientOption {
 	return func(c *{{ $clientTypeName }}) error {
 		c.Logger = logger
+		return nil
+	}
+}
+
+// WithResponseError sets the client's ResponseError.
+func WithResponseError(fn func(ctx context.Context, rsp *http.Response, err error, bodyFailed bool) error) ClientOption {
+	return func(c *{{ $clientTypeName }}) error {
+		c.ResponseError = fn
 		return nil
 	}
 }
