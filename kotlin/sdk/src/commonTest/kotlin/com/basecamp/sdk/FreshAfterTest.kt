@@ -950,6 +950,62 @@ class IdempotencyKeyTest {
     }
 
     @Test
+    fun aWrapperOverTheDefaultExecutorSeesACreatesLostAnswerUnretryableWithItsKey() = runTest {
+        // A wrapper with its own resend rule reads the error before the client
+        // does: a retryable one here would have it send the create twice.
+        val posts = mutableListOf<HttpRequestData>()
+        val stack = DefaultExecutor {
+            accessToken("test-token")
+            timeout = kotlin.time.Duration.INFINITE
+            engine = MockEngine { request ->
+                if (request.method == HttpMethod.Post) posts += request
+                throw RuntimeException("connection reset")
+            }
+        }
+        val seen = mutableListOf<BasecampException.Network>()
+        val client = testBasecampClient {
+            enableRetry = false
+            executor = RequestExecutor { request ->
+                try {
+                    stack.execute(request)
+                } catch (e: BasecampException.Network) {
+                    seen += e
+                    if (e.retryable && request.method == HttpMethod.Post) stack.execute(request) else throw e
+                }
+            }
+        }
+        val account = client.forAccount("1")
+        val e = assertFailsWith<BasecampException.Network> { account.todos.create(2, body) }
+        assertEquals(1, posts.size, "the wrapper did not resend it")
+        assertEquals(false, seen.single().retryable)
+        assertEquals(keyOf(posts[0]), seen.single().idempotencyKey)
+        assertEquals(keyOf(posts[0]), e.idempotencyKey)
+        // A read's stays retryable and names no key.
+        assertFailsWith<BasecampException.Network> { account.projects.get(3) }
+        assertEquals(true, seen.last().retryable)
+        assertNull(seen.last().idempotencyKey)
+        client.close()
+        stack.close()
+    }
+
+    @Test
+    fun retryingOverTheDefaultExecutorResendsAnHonouredCreatesLostAnswerUnderItsKey() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val stack = DefaultExecutor {
+            accessToken("test-token")
+            timeout = kotlin.time.Duration.INFINITE
+            engine = MockEngine { request ->
+                sent += request
+                if (sent.size == 1) throw RuntimeException("connection reset")
+                created()
+            }
+        }
+        assertEquals(201, stack.retrying().execute(handBuiltKeyed(RequestOptions.Default)).status)
+        assertEquals(listOf<String?>("\"minted\"", "\"minted\""), sent.map(::keyOf))
+        stack.close()
+    }
+
+    @Test
     fun retryingOverTheDefaultExecutorRetriesAKeyedCreates409InProgressUnderItsKey() = runTest {
         val posts = mutableListOf<Pair<HttpRequestData, Long>>()
         val scheduler = testScheduler

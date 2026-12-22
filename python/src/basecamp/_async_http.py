@@ -278,6 +278,7 @@ class AsyncHttpClient:
             response = getattr(e, "_basecamp_response", None)
             if response is not None:
                 return response
+            _consistency.key_handed_error(e, request, self._metadata.get(operation or ""))
             raise
 
     async def close(self) -> None:

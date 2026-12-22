@@ -1348,7 +1348,19 @@ pub(crate) async fn execute_default(
         went_out: AtomicBool::new(false),
     };
     let deadline = Deadline::starting_now(None);
-    let response = shared.attempts(&plan, &deadline).await?;
+    // An app executor wrapping this one sees the error before the client above does, so a
+    // create's lost answer says here that it may not be resent blind, and names its key
+    // (SPEC §13 "The key on an ambiguous failure").
+    let response =
+        shared
+            .attempts(&plan, &deadline)
+            .await
+            .map_err(|error| match plan.keyed.as_ref() {
+                Some(keyed) if plan.went_out.load(Ordering::SeqCst) => {
+                    keyed_error(error, &keyed.key)
+                }
+                _ => error,
+            })?;
     Ok(ExecutorResponse::new(
         response.status,
         response.headers,
@@ -1748,6 +1760,9 @@ impl Shared {
                         in_progress =
                             error_body_code(&body).as_deref() == Some(REFUSAL_IN_PROGRESS);
                     }
+                    // Read again: another call's answer can have withdrawn the origin's
+                    // support while the 409's body arrived.
+                    let eligible = self.eligible(plan);
                     if eligible
                         && attempt < attempts(eligible)
                         && (retry.retry_on.contains(&status.as_u16()) || in_progress)

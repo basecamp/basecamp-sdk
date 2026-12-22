@@ -969,6 +969,64 @@ class TestConfigureMayNotTouchTheKeyOnTheDefaultExecutor:
         assert route.call_count == 1 and keys(route) == [CALLER_KEY]
 
 
+class TestALostCreateThroughTheDefaultExecutor:
+    """An app executor wrapping DefaultExecutor reads its error before the
+    client does: a retryable one would have it send the create twice."""
+
+    @staticmethod
+    def _request(*, idempotent, method="POST", url=TODOS, operation="CreateTodo"):
+        return ExecutorRequest(
+            method=method,
+            url=url,
+            headers={"Accept": "application/json", "Idempotency-Key": CALLER_KEY},
+            idempotent=idempotent,
+            operation_id=operation,
+            retry_policy=RetryPolicy(max_attempts=2, retry_on=frozenset({503}), base_delay_ms=1, backoff="constant"),
+        )
+
+    @pytest.mark.parametrize(("idempotent", "sends"), [(False, 1), (True, 2)])
+    def test_it_is_not_retryable_and_names_the_key(self, idempotent, sends):
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=httpx.ReadError("reset"))
+            with pytest.raises(NetworkError) as raised:
+                DefaultExecutor(access_token="t", config=config()).execute(self._request(idempotent=idempotent))
+        assert route.call_count == sends
+        assert raised.value.retryable is False and raised.value.idempotency_key == CALLER_KEY
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("idempotent", "sends"), [(False, 1), (True, 2)])
+    async def test_async_it_is_not_retryable_and_names_the_key(self, idempotent, sends):
+        with respx.mock:
+            route = respx.post(TODOS).mock(side_effect=httpx.ReadError("reset"))
+            with pytest.raises(NetworkError) as raised:
+                await AsyncDefaultExecutor(access_token="t", config=config()).execute(
+                    self._request(idempotent=idempotent)
+                )
+        assert route.call_count == sends
+        assert raised.value.retryable is False and raised.value.idempotency_key == CALLER_KEY
+
+    def test_a_reads_stays_retryable_and_names_none(self):
+        with respx.mock:
+            respx.get(PROJECT).mock(side_effect=httpx.ReadError("reset"))
+            with pytest.raises(NetworkError) as raised:
+                DefaultExecutor(access_token="t", config=config()).execute(
+                    self._request(idempotent=True, method="GET", url=PROJECT, operation="GetProject")
+                )
+        assert raised.value.retryable is True and raised.value.idempotency_key is None
+
+    def test_an_auth_failure_before_the_send_names_none(self):
+        class Down:
+            def authenticate(self, headers):
+                raise NetworkError("token endpoint down")
+
+        with respx.mock:
+            route = respx.post(TODOS).mock(return_value=created())
+            with pytest.raises(NetworkError) as raised:
+                DefaultExecutor(auth=Down(), config=config()).execute(self._request(idempotent=False))
+        assert route.call_count == 0
+        assert raised.value.retryable is True and raised.value.idempotency_key is None
+
+
 # -- an app executor ------------------------------------------------------------------
 
 

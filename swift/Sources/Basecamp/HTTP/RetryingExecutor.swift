@@ -18,7 +18,8 @@ extension RequestExecutor {
     ///   returned as it came.
     /// - A thrown error is resent while attempts remain when `isRetryable`
     ///   says so; by default, `ExecutorRetry/isNetworkFailure(_:)`. Anything
-    ///   else is thrown at once, as are `ExecutorError` and cancellation.
+    ///   else is thrown at once, as are `ExecutorError`, the SDK's `usage`
+    ///   refusal of a request it never sent, and cancellation.
     /// - A request that may not be resent (`idempotent` false) is sent once,
     ///   whatever its policy says, and so is a cache-only read, which reaches
     ///   no origin a resend could change.
@@ -95,6 +96,10 @@ struct RetryingExecutorCore: Sendable {
                                 $0.key.caseInsensitiveCompare("Retry-After") == .orderedSame
                             }?.value))
             } catch {
+                // A usage refusal was never sent (a configure that touched the
+                // Idempotency-Key, say): the call ends here, whatever the
+                // predicate says (SPEC §13).
+                if let sdkError = error as? BasecampError, case .usage = sdkError { throw error }
                 guard attempt < maxAttempts, !(error is ExecutorError), !HTTPClient.isCancellation(error),
                       isRetryable(error) else { throw error }
                 delay = HTTPClient.retryDelay(

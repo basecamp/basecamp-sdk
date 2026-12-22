@@ -453,11 +453,26 @@ def keyed_network_error(error: NetworkError, cause: BaseException, idempotency_k
     server that does not honour keys is the duplicate the key exists to
     prevent. Whether it reached the wire decides whether it can probe.
     """
+    setattr(error, UNSENT_ATTR, isinstance(cause, _UNSENT))
     if idempotency_key is None:
         return
     error.idempotency_key = idempotency_key
     error.retryable = False
-    setattr(error, UNSENT_ATTR, isinstance(cause, _UNSENT))
+
+
+def key_handed_error(error: BasecampError, request: Any, op_meta: Mapping[str, Any] | None) -> None:
+    """The default executor's error for a create that went out with a key and got no answer.
+
+    Set once its retry loop is done, which reads ``retryable``: an app executor
+    wrapping it sees the error before the client above does, and a retryable
+    one would have it send the create twice (SPEC section 13 "The key on an
+    ambiguous failure"). Only the request's own transport failure: a token
+    endpoint's is the auth strategy's.
+    """
+    key = header(request.headers, "idempotency-key")
+    if key is not None and hasattr(error, UNSENT_ATTR) and keyed_post(request.method, request.operation_id, op_meta):
+        error.idempotency_key = key
+        error.retryable = False
 
 
 #: Where a response carries the key of the keyed create it answered (None on

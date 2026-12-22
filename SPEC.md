@@ -3078,7 +3078,7 @@ Rule 2 hands an app executor the policy and leaves the resend to it. An app whos
 
 1. **Who is resent.** A request with `idempotent` false is sent once, whatever its policy (in Kotlin a hand-built request carrying `RetryPolicy.OPERATION_DEFAULT` gets its operation's declared policy first, as the default executor resolves it). So is a cache-only read (`only-if-cached`, or the cacheOnly policy): it reaches no origin, so a resend can't change its answer. Anything else gets `retryPolicy.maxAttempts` attempts, at least one.
 2. **Statuses.** A response whose status is in `retryOn` is resent while attempts remain; any other, and the last attempt's, is returned as it came, so the client maps it as §6 says.
-3. **Thrown errors.** Cancellation and the typed outcomes (`CacheMiss`, `Timeout`) are thrown at once. Any other error is resent while attempts remain when `isRetryable` says so, and thrown as it came otherwise. The default predicate, public as `ExecutorRetry.isNetworkFailure`, matches what the default executor resends: Swift's any `URLError` (cancellation aside) and the SDK's `network` error; Kotlin's an `IOException` and the SDK's `Network`, but not Ktor's `HttpRequestTimeoutException`, the whole request budget spent. An app error matches neither, so an app that wants its own failures resent passes a predicate that names them, and can call the default for the rest.
+3. **Thrown errors.** Cancellation, the typed outcomes (`CacheMiss`, `Timeout`) and the SDK's `usage` refusal of a request it never sent are thrown at once. Any other error is resent while attempts remain when `isRetryable` says so, and thrown as it came otherwise. The default predicate, public as `ExecutorRetry.isNetworkFailure`, matches what the default executor resends: Swift's any `URLError` (cancellation aside) and the SDK's `network` error; Kotlin's an `IOException` and the SDK's `Network`, but not Ktor's `HttpRequestTimeoutException`, the whole request budget spent. An app error matches neither, so an app that wants its own failures resent passes a predicate that names them, and can call the default for the rest.
 4. **The wait** before each resend is §7 step 3h's: the response's parsed `Retry-After` when it carries one, else the backoff (`baseDelayMs`, the policy's curve, the 30 s ceiling, up to 100 ms of jitter), from the default executor's own functions. A thrown error has no `Retry-After`. The wait ends with the caller's cancellation.
 5. **One send beneath.** Each attempt reaches the wrapped executor with a `retryPolicy` of one attempt (the rest of the policy unchanged), so wrapping the default executor doesn't multiply its loop.
 6. **The seam is kept.** The result forwards `supportsUploadProgress`, and implements `PageWalkStaging`, forwarding both calls, exactly when the wrapped executor does. Its attempts are invisible to the client: the request hooks still see one `execute` per call, and `onRetry` still never fires. A stream body is reopened for each attempt by the wrapped executor, as rule "Bodies" already requires.
@@ -3667,8 +3667,10 @@ refusals above, which no server sent before it honoured keys.
 error, a 5xx, retries exhausted) keeps its §6 type and code, and carries the key it sent as
 an added member, nil or absent on every other request. A keyed create's network error is not retryable
 (`retryable` false), since a blind resend duplicates on a server that doesn't honour keys;
-Swift's `BasecampError.network` derives `isRetryable` from its case and stays true. A person or agent retrying by hand
-within the window resends under it (the CLI prints it; an MCP tool returns it and takes it
+Swift's `BasecampError.network` derives `isRetryable` from its case and stays true. A default
+executor an app's executor wraps throws that same error, key and `retryable` both, once its
+own attempts are spent: the wrapper reads it before the client does, and may resend on it.
+A person or agent retrying by hand within the window resends under it (the CLI prints it; an MCP tool returns it and takes it
 back as an argument). Swift's `BasecampError` is a closed enum whose cases cannot gain a
 member without breaking every exhaustive `switch`, so a Swift caller that needs the key
 mints and passes its own.

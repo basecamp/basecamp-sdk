@@ -247,6 +247,13 @@ internal class BasecampHttpClient(
         observe: Boolean = true,
         /** The call's keyed state, for a POST of a create (SPEC §13 "Idempotency Keys"); null otherwise. */
         keyed: KeyedCall? = null,
+        /**
+         * The key a create handed to [executeOnStack] carries, for the error it
+         * may fail with; null otherwise. The client that built the request
+         * decides everything else about it, so this neither probes nor makes
+         * the request retry-eligible.
+         */
+        handedKey: String? = null,
         send: suspend () -> HttpResponse,
     ): HttpResponse {
         val info = RequestInfo(method = method.value, url = hookUrl, attempt = attempt)
@@ -330,8 +337,8 @@ internal class BasecampHttpClient(
             // Raised before this attempt was sent (a configure refusal): past
             // attempt 1, an earlier attempt went out with the call's key, and
             // the error carries it (SPEC §13). On attempt 1 nothing went out.
-            if (keyed != null && attempt > 1 && e.idempotencyKey == null) {
-                e.idempotencyKey = keyed.mintedKey ?: keyed.callerKey
+            if (attempt > 1 && e.idempotencyKey == null) {
+                e.idempotencyKey = keyed?.let { it.mintedKey ?: it.callerKey } ?: handedKey
             }
             throw e
         } catch (e: Exception) {
@@ -376,11 +383,11 @@ internal class BasecampHttpClient(
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt, backoff)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
                     kotlinx.coroutines.delay(delayMs)
-                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, handedKey, send)
                 }
                 // A create's lost answer carries the key it sent, and is not
                 // retryable: resent blind, it can create twice (SPEC §13).
-                val key = keyed?.sentKey
+                val key = keyed?.sentKey ?: handedKey
                 if (key != null) {
                     throw BasecampException.Network(wrapped.message ?: "Network error", wrapped.hint, outcome.cause, retryable = false)
                         .also { it.idempotencyKey = key }
@@ -413,7 +420,7 @@ internal class BasecampHttpClient(
             sentKey == keyed.mintedKey
         ) {
             keyed.resent = true
-            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, handedKey, send)
         }
         // A 409 `idempotency_in_progress` is the key's first attempt still
         // running, retried like a 503 (Retry-After honoured) on a call already
@@ -441,7 +448,7 @@ internal class BasecampHttpClient(
             ), delayMs)
 
             kotlinx.coroutines.delay(delayMs)
-            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, handedKey, send)
         }
 
         return response
@@ -908,6 +915,13 @@ internal class BasecampHttpClient(
             if (request.retryPolicy === RetryPolicy.OPERATION_DEFAULT) declaredPolicy(request) else request.retryPolicy,
             if (request.operation.operation == DOWNLOAD_OPERATION) displayUrl(request.url) else request.url,
             observe = false,
+            // An app executor wrapping this stack sees the error before the
+            // client above it does: a create's says there that it may not be
+            // resent blind (SPEC §13 "The key on an ambiguous failure").
+            handedKey = request.headers[IdempotencyKeys.HEADER].takeIf {
+                request.method == HttpMethod.Post &&
+                    Metadata.operations[request.operation.operation]?.idempotent == false
+            },
         ) { sendOnStack(request, client) }
 
     /** The operation's declared policy for [request], under this client's settings (SPEC §13 item 2). */

@@ -1413,6 +1413,96 @@ mod client_tests {
         assert_eq!(error.idempotency_key(), Some(keys[2].as_str()));
     }
 
+    /// An app executor reading the default stack's error before the client does, as one
+    /// with its own resend rule would.
+    struct ReadsErrors {
+        inner: crate::executor::DefaultExecutor,
+        seen: Mutex<Vec<(bool, Option<String>)>>,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for ReadsErrors {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let answered = self.inner.execute(request).await;
+            if let Err(ExecutorError::Other(error)) = &answered {
+                let error = error.downcast_ref::<Error>().unwrap();
+                self.seen.lock().unwrap().push((
+                    error.is_retryable(),
+                    error.idempotency_key().map(str::to_owned),
+                ));
+            }
+            answered
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wrapper_over_the_default_executor_sees_a_lost_create_unretryable_with_its_key() {
+        let script = Script::new(vec![(0, vec![], "")]);
+        let clock = ManualClock::new();
+        let wrapper = Arc::new(ReadsErrors {
+            inner: client(script.clone(), &clock).default_executor().unwrap(),
+            seen: Mutex::default(),
+        });
+        let account = Client::builder(config())
+            .executor(wrapper.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        let error = create_todo(&account).await.unwrap_err();
+        let key = script.sent()[0].header("idempotency-key");
+        assert!(key.is_some());
+        assert_eq!(script.sent().len(), 1);
+        assert_eq!(*wrapper.seen.lock().unwrap(), [(false, key.clone())]);
+        assert_eq!(error.idempotency_key(), key.as_deref());
+    }
+
+    /// Answers the create with a 409 `idempotency_in_progress` whose body, as it is read,
+    /// finds the origin's support withdrawn by another call.
+    struct WithdrawnMidBody {
+        caller: Mutex<Option<AccountClient>>,
+        sent: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait]
+    impl HttpClient for WithdrawnMidBody {
+        async fn send(&self, _request: Request<Bytes>) -> Result<HttpResponse<Body>, Error> {
+            self.sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let caller = self.caller.lock().unwrap().clone().unwrap();
+            let body = futures_util::stream::once(async move {
+                caller.shared().idempotency.observe(
+                    crate::http::StatusCode::OK,
+                    &crate::http::HeaderMap::new(),
+                    false,
+                );
+                Ok(Bytes::from_static(
+                    br#"{"error": "busy", "code": "idempotency_in_progress"}"#,
+                ))
+            });
+            let mut response = HttpResponse::new(Body::from_stream(body, None));
+            *response.status_mut() = crate::http::StatusCode::CONFLICT;
+            response
+                .headers_mut()
+                .insert("idempotency-key-honored", HeaderValue::from_static("?1"));
+            Ok(response)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn support_withdrawn_while_a_409s_body_arrives_stops_the_resend() {
+        let transport = Arc::new(WithdrawnMidBody {
+            caller: Mutex::new(None),
+            sent: Default::default(),
+        });
+        let account = client(transport.clone(), &ManualClock::new()).for_account("999");
+        *transport.caller.lock().unwrap() = Some(account.clone());
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.http_status(), Some(409));
+        assert_eq!(transport.sent.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
     fn keys(sent: &[Sent]) -> Vec<Option<String>> {
         sent.iter()
             .map(|request| request.header("idempotency-key"))

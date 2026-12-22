@@ -222,6 +222,34 @@ final class RetryingExecutorTests: XCTestCase {
         XCTAssertEqual(sleeps.seconds, [7], "after its Retry-After")
     }
 
+    // SPEC §13: a configure that touches the key ends the call, even under a
+    // predicate that would resend anything and a hook that touches it once.
+    func testAUsageRefusalIsNeverResentWhateverThePredicateSays() async throws {
+        let transport = MockTransport { request in
+            (projectBody, HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: true), transport: transport)
+        let calls = Counter()
+        let request = ExecutorRequest(
+            operation: OperationInfo(service: "Projects", operation: "CreateProject", resourceType: "project",
+                                     isMutation: true, projectId: nil, resourceId: nil),
+            method: "POST", url: URL(string: "https://3.basecampapi.com/1/projects.json")!,
+            headers: ["Idempotency-Key": "\"minted\""],
+            idempotent: true,
+            requestOptions: RequestOptions(configure: { request in
+                if calls.next() == 0 { request.setValue(nil, forHTTPHeaderField: "Idempotency-Key") }
+            }),
+            retryPolicy: RetryConfig(maxAttempts: 3, baseDelayMs: 1, backoff: .constant, retryOn: [503]))
+
+        do {
+            _ = try await retrying(inner, sleeps: Sleeps(), isRetryable: { _ in true }).execute(request)
+            XCTFail("expected the usage refusal")
+        } catch BasecampError.usage {}
+        XCTAssertEqual(transport.requests.count, 0, "nothing was sent")
+    }
+
     func testAnInProgress409ToAnUnkeyedPOSTIsReturned() async throws {
         let inner = TestExecutor { _ in
             ExecutorResponse(status: 409, body: Data(#"{"code": "idempotency_in_progress"}"#.utf8))
