@@ -1481,6 +1481,23 @@ final class WriteConsistencyRoundSevenTests: XCTestCase {
         XCTAssertFalse(enclosing.wasCacheOnly, "the wrapped stack wrote its cache-only onto the enclosing record")
         XCTAssertEqual(wrapped.freshAfter.tokens(), ["v1.wrapped"])
     }
+
+    // Class E: a DefaultExecutor an app calls directly, from a Task that
+    // inherited a call's record, leaves that record alone too.
+    func testADefaultExecutorCalledDirectlyLeavesAnEnclosingRecordAlone() async throws {
+        let executor = DefaultExecutor(
+            accessToken: "t", userAgent: "t", config: BasecampConfig(baseURL: "https://3.basecampapi.com"),
+            transport: tokened("v1.direct"))
+        let put = ExecutorRequest(
+            operation: OperationInfo(service: "Projects", operation: "UpdateProject", resourceType: "project",
+                                     isMutation: true, projectId: 1, resourceId: nil),
+            method: "PUT", url: URL(string: "\(api)/projects/1.json")!,
+            headers: ["Content-Type": "application/json"], idempotent: true,
+            retryPolicy: RetryConfig(maxAttempts: 1, baseDelayMs: 1, backoff: .constant, retryOn: []))
+        let enclosing = SentRequest()
+        _ = try await SentRequest.$current.withValue(enclosing) { try await executor.execute(put) }
+        XCTAssertFalse(enclosing.wasCaptured, "the executor's stack marked the enclosing record captured")
+    }
 }
 
 /// Answers every request with the status and headers it was built with, as an app's executor.
