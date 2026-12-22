@@ -1546,10 +1546,13 @@ final class WriteConsistencyRoundSevenCacheOnlyWriteTests: XCTestCase {
         _ = try await projects.create(req: CreateProjectRequest(name: "a"), requestOptions: onlyIfCached)
         XCTAssertEqual(status(withdrawing), .notHonoured, "the create's 2xx without the header withdraws support")
 
-        let setting = makeTestClient(transport: scripted([(201, ["Idempotency-Key-Honored": "?1"], project())]))
+        let setting = makeTestClient(transport: scripted([
+            (201, ["Idempotency-Key-Honored": "?1", "Fresh-After": "v1.created"], project()),
+        ]))
         _ = try await setting.forAccount(account).projects.create(
             req: CreateProjectRequest(name: "a"), requestOptions: onlyIfCached)
         XCTAssertEqual(status(setting), .honoured, "the create's ?1 sets support")
+        XCTAssertEqual(setting.freshAfter.tokens(), ["v1.created"])
     }
 
     func testAnAppExecutorsWriteCarryingOnlyIfCachedIsCapturedAndReadForKeySupport() async throws {
@@ -1561,10 +1564,12 @@ final class WriteConsistencyRoundSevenCacheOnlyWriteTests: XCTestCase {
         XCTAssertEqual(tokened.freshAfter.tokens(), ["v1.app"])
 
         let setting = try BasecampClient(
-            executor: AnsweringExecutor(status: 201, headers: ["Idempotency-Key-Honored": "?1"]), userAgent: "t", config: config)
+            executor: AnsweringExecutor(status: 201, headers: ["Idempotency-Key-Honored": "?1", "Fresh-After": "v1.created"]),
+            userAgent: "t", config: config)
         _ = try await setting.forAccount(account).projects.create(
             req: CreateProjectRequest(name: "a"), requestOptions: onlyIfCached)
         XCTAssertEqual(status(setting), .honoured)
+        XCTAssertEqual(setting.freshAfter.tokens(), ["v1.created"])
 
         let withdrawing = try BasecampClient(
             executor: AnsweringExecutor(status: 201, headers: [:]), userAgent: "t", config: config)
