@@ -1379,12 +1379,20 @@ extension HTTPClient {
     /// client was built on one, and otherwise the default stack, exactly as
     /// before the seam existed.
     package func send(_ request: ExecutorRequest) async throws -> (Data, HTTPURLResponse) {
-        let sent = SentRequest.current ?? SentRequest()
+        // Each call settles on a record of its own: one inherited from an
+        // enclosing call (a Task started from its hook carries its
+        // task-locals) speaks of that call's request, not this one's.
+        let sent = SentRequest()
         let (data, response) = if let appExecutor {
             // An app executor's retries are its own: it never sees a keyed
             // create as anything but the request it is, so a wrapped
-            // DefaultExecutor neither probes nor re-reads support.
-            try await executeOnApp(appExecutor, Self.unkeyed(request))
+            // DefaultExecutor neither probes nor re-reads support. Nothing
+            // beneath it writes to a record: a wrapped DefaultExecutor's
+            // client captures into its own jar, which is no capture of this
+            // call, so settlement here is this call's one capture.
+            try await SentRequest.$current.withValue(nil) {
+                try await executeOnApp(appExecutor, Self.unkeyed(request))
+            }
         } else {
             try await SentRequest.$current.withValue(sent) { try await perform(request) }
         }

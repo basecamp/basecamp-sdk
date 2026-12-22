@@ -1395,3 +1395,90 @@ final class WriteConsistencyRoundSixTests: XCTestCase {
         XCTAssertEqual(client.freshAfter.tokens(), ["v1.app"])
     }
 }
+
+/// Starts one call on another client from inside a hook, as an app's hook
+/// may: the Task it starts inherits the hook's task-locals.
+private final class SpawnOnce: BasecampHooks, @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+    private let onStart: Bool
+    private let call: @Sendable () async -> Void
+    init(onStart: Bool, _ call: @escaping @Sendable () async -> Void) {
+        self.onStart = onStart
+        self.call = call
+    }
+    private func spawn() {
+        lock.withLock {
+            if task == nil { task = Task { await call() } }
+        }
+    }
+    func onRequestStart(_ info: RequestInfo) { if onStart { spawn() } }
+    func onRequestEnd(_ info: RequestInfo, result: RequestResult) { if !onStart { spawn() } }
+    func wait() async { await lock.withLock { task }?.value }
+}
+
+/// Answers every request 200 with a project and a token, as an app's executor.
+private struct TokenedExecutor: RequestExecutor {
+    let token: String
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        ExecutorResponse(
+            status: 200, headers: ["Content-Type": "application/json", "Fresh-After": token],
+            body: Data(project().utf8), url: request.url)
+    }
+}
+
+/// Round-7 review threads on PR #1308: each test fails without its fix.
+final class WriteConsistencyRoundSevenTests: XCTestCase {
+    private func tokened(_ token: String) -> MockTransport {
+        scripted([(200, ["Fresh-After": token], project())])
+    }
+
+    // Class E: a call started from another call's hook settles on a record
+    // of its own, not the one it inherited, already marked captured.
+    func testACallStartedFromAHookCapturesItsOwnToken() async throws {
+        let inner = try BasecampClient(
+            executor: TokenedExecutor(token: "v1.inner"), userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        let spawn = SpawnOnce(onStart: false) {
+            _ = try? await inner.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "i"))
+        }
+        let outer = makeTestClient(transport: tokened("v1.outer"), hooks: spawn)
+        _ = try await outer.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "o"))
+        await spawn.wait()
+        XCTAssertEqual(outer.freshAfter.tokens(), ["v1.outer"])
+        XCTAssertEqual(inner.freshAfter.tokens(), ["v1.inner"], "the inner call's token is captured")
+    }
+
+    // Class E: a wrapped DefaultExecutor's client captures into its own jar;
+    // that is no capture of the outer client's call, whose settlement still
+    // captures into the outer jar.
+    func testAWrappedDefaultExecutorStartedFromAHookLeavesTheOuterCaptureToSettlement() async throws {
+        let wrapped = try BasecampClient(
+            executor: DefaultExecutor(accessToken: "t", userAgent: "t", transport: tokened("v1.wrapped")),
+            userAgent: "t", config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        let spawn = SpawnOnce(onStart: true) {
+            _ = try? await wrapped.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "w"))
+        }
+        let outer = makeTestClient(transport: tokened("v1.outer"), hooks: spawn)
+        _ = try await outer.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "o"))
+        await spawn.wait()
+        XCTAssertEqual(wrapped.freshAfter.tokens(), ["v1.wrapped"], "the wrapping client's jar gets the token")
+    }
+
+    // Class E: nothing beneath an app executor writes to a record it did
+    // not install: an enclosing call's record is left as it was.
+    func testAnAppExecutorsCallLeavesAnEnclosingRecordAlone() async throws {
+        let wrapped = try BasecampClient(
+            executor: DefaultExecutor(accessToken: "t", userAgent: "t", transport: tokened("v1.wrapped")),
+            userAgent: "t", config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        let enclosing = SentRequest()
+        try await SentRequest.$current.withValue(enclosing) {
+            _ = try await wrapped.forAccount(account).projects.update(projectId: 1, req: UpdateProjectRequest(name: "w"))
+            _ = try await wrapped.forAccount(account).projects.get(
+                projectId: 1, requestOptions: RequestOptions(headers: ["Cache-Control": "only-if-cached"]))
+        }
+        XCTAssertFalse(enclosing.wasCaptured, "the wrapped stack marked the enclosing record captured")
+        XCTAssertFalse(enclosing.wasCacheOnly, "the wrapped stack wrote its cache-only onto the enclosing record")
+        XCTAssertEqual(wrapped.freshAfter.tokens(), ["v1.wrapped"])
+    }
+}

@@ -401,8 +401,13 @@ public final class DefaultExecutor: RequestExecutor, PageWalkStaging {
         let log = Revalidation()
         let walkTags = WalkTags()
         do {
+            // No call's record either: whatever this stack captures goes into
+            // its own client's jar, and says nothing of a call above it (an
+            // app's Task started from a hook inherits that call's record).
             (data, response) = try await Revalidation.$current.withValue(log) {
-                try await WalkTags.$current.withValue(walkTags) { try await httpClient.perform(request) }
+                try await WalkTags.$current.withValue(walkTags) {
+                    try await SentRequest.$current.withValue(nil) { try await httpClient.perform(request) }
+                }
             }
         } catch let failure as AppAuthStrategy.Failure {
             // The app's auth strategy is the app's code: what it threw leaves
