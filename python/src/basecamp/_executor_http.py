@@ -527,6 +527,9 @@ class _ExecutorHttpBase:
                 cache_only=prepared.cache_only,
                 on_origin=answered_on_origin,
             )
+        # The key the request carried as a keyed create, for an answer whose
+        # body then fails to decode (SPEC section 13); None on the keyless resend.
+        _consistency.mark_key(response, prepared.idempotency_key)
         return response
 
     def _end(

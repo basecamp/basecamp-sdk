@@ -697,6 +697,9 @@ class AsyncHttpClient:
             safe_hook(
                 self._hooks.on_request_end, info, RequestResult(status_code=response.status_code, duration=duration)
             )
+            # The key this request was sent with as a keyed create, for an
+            # answer whose body then fails to decode (SPEC section 13).
+            _consistency.mark_key(response, idempotency_key)
             return response
 
         except BasecampError as e:

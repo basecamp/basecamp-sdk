@@ -1257,3 +1257,121 @@ class TestARefreshFailureDoesNotProbe:
         assert probe.call_count == 0
         assert create.call_count == 1
         assert raised.value is REFRESH_DOWN
+
+    @respx.mock
+    def test_control_a_replays_own_lost_response_still_probes(self):
+        # The gate is the refresh's failure, not the 401 before it: the
+        # replay a refresh made is the create's own request, and its lost
+        # response probes as any other does.
+        provider = _RefreshableProvider()
+        c = Client(token_provider=provider, config=config())
+        create = respx.post(TODOS).mock(side_effect=[httpx.Response(401), lost()])
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY))
+        with pytest.raises(NetworkError):
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert provider.refreshes == 1 and create.call_count == 2 and probe.call_count == 1
+
+
+# -- a 201 whose body cannot be decoded ---------------------------------------------------
+
+# SPEC section 13 "The key on an ambiguous failure": a keyed create answered
+# 201 whose body fails to decode surfaces the decoder's own error, which
+# carries the key the request sent. It is no lost response: nothing probes and
+# nothing is resent. The keyless resend's own reply, a PUT and an idempotent
+# POST carry none.
+UNDECODABLE = b'{"id": 111'
+BOOKMARK = f"{BASE}/999/recordings/5/bookmark.json"
+
+
+def undecodable(status=201) -> httpx.Response:
+    return httpx.Response(status, content=UNDECODABLE, headers={"Content-Type": "application/json"})
+
+
+def undecodable_reply(status=201) -> ExecutorResponse:
+    return ExecutorResponse(status=status, headers={"Content-Type": "application/json"}, body=UNDECODABLE)
+
+
+def carried(error: BaseException) -> str | None:
+    return getattr(error, "idempotency_key", None)
+
+
+class TestAnUndecodableCreatedBody:
+    @respx.mock
+    def test_carries_the_key_it_sent(self):
+        c = client()
+        create = respx.post(TODOS).mock(return_value=undecodable())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(ValueError) as raised:
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert carried(raised.value) == keys(create)[0]
+        assert V7.fullmatch(carried(raised.value) or "")
+        assert create.call_count == 1 and probe.call_count == 0
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_carries_the_key_it_sent(self):
+        c = aclient()
+        create = respx.post(TODOS).mock(return_value=undecodable())
+        probe = respx.get(PROFILE).mock(return_value=httpx.Response(200, json=PROFILE_BODY, headers=HONOURED))
+        with pytest.raises(ValueError) as raised:
+            await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert carried(raised.value) == keys(create)[0]
+        assert create.call_count == 1 and probe.call_count == 0
+
+    def test_through_an_app_executor_carries_the_key_it_sent(self):
+        ex = Recording(undecodable_reply())
+        with pytest.raises(ValueError) as raised:
+            Client(executor=ex, config=config()).for_account(999).todos.create(todolist_id=67890, content="a")
+        assert len(ex.requests) == 1
+        assert carried(raised.value) == sent_key(ex.requests[0])
+
+    @pytest.mark.asyncio
+    async def test_async_through_an_app_executor_carries_the_key_it_sent(self):
+        ex = AsyncRecording(undecodable_reply())
+        with pytest.raises(ValueError) as raised:
+            await (
+                AsyncClient(executor=ex, config=config()).for_account(999).todos.create(todolist_id=67890, content="a")
+            )
+        assert len(ex.requests) == 1
+        assert carried(raised.value) == sent_key(ex.requests[0])
+
+    def test_through_the_default_executor_carries_the_key_it_sent(self):
+        c = Client(executor=DefaultExecutor(access_token="t", config=config()), config=config())
+        with respx.mock:
+            create = respx.post(TODOS).mock(return_value=undecodable())
+            with pytest.raises(ValueError) as raised:
+                c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert carried(raised.value) == keys(create)[0]
+
+    @respx.mock
+    def test_the_keyless_resends_own_reply_carries_none(self):
+        c = client()
+        create = respx.post(TODOS).mock(side_effect=[refusal(400, "idempotency_unsupported"), undecodable()])
+        with pytest.raises(ValueError) as raised:
+            c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert keys(create)[1] is None
+        assert carried(raised.value) is None
+
+    def test_through_an_app_executor_the_keyless_resends_own_reply_carries_none(self):
+        ex = Recording(reply({"error": "no", "code": "idempotency_unsupported"}, 400), undecodable_reply())
+        with pytest.raises(ValueError) as raised:
+            Client(executor=ex, config=config()).for_account(999).todos.create(todolist_id=67890, content="a")
+        assert sent_key(ex.requests[1]) is None
+        assert carried(raised.value) is None
+
+    @respx.mock
+    def test_a_put_carries_none(self):
+        respx.put(PROJECT).mock(return_value=undecodable(200))
+        with pytest.raises(ValueError) as raised:
+            client().for_account(999).projects.update(project_id=12345, name="x")
+        assert carried(raised.value) is None
+
+    @respx.mock
+    def test_an_idempotent_post_with_a_callers_key_header_carries_none(self):
+        route = respx.post(BOOKMARK).mock(return_value=undecodable(200))
+        with pytest.raises(ValueError) as raised:
+            client().for_account(999).bookmarks.create_bookmark(
+                recording_id=5, request_options=RequestOptions(headers={"Idempotency-Key": CALLER_KEY})
+            )
+        assert route.calls.last.request.headers["idempotency-key"] == CALLER_KEY
+        assert carried(raised.value) is None

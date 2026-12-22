@@ -18,6 +18,7 @@ given and its response returned unchanged.
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import os
 import re
@@ -457,6 +458,41 @@ def keyed_network_error(error: NetworkError, cause: BaseException, idempotency_k
     error.idempotency_key = idempotency_key
     error.retryable = False
     setattr(error, UNSENT_ATTR, isinstance(cause, _UNSENT))
+
+
+#: Where a response carries the key of the keyed create it answered (None on
+#: every other response, the keyless resend's included).
+_KEY_EXTENSION = "basecamp.idempotency_key"
+
+
+def mark_key(response: httpx.Response, idempotency_key: str | None) -> None:
+    """Records on a response the key its request was sent with as a keyed create, or None.
+
+    Set by the request path that knows it (the key it sent), never read back
+    from the request's headers: a caller's ``Idempotency-Key`` on an
+    idempotent POST makes no keyed create.
+    """
+    response.extensions[_KEY_EXTENSION] = idempotency_key
+
+
+def carry_key(error: Exception, response: Any) -> None:
+    """A keyed create's answer that fails to decode carries the key its request sent.
+
+    SPEC section 13 "The key on an ambiguous failure": the create may have
+    committed, so the caller needs the key to resend by hand. The error keeps
+    its type (a decoder's own error stays one); only the key is added. Nothing
+    here probes or resends.
+    """
+    extensions = getattr(response, "extensions", None)
+    key = extensions.get(_KEY_EXTENSION) if isinstance(extensions, Mapping) else None
+    if key is None:
+        return
+    if isinstance(error, BasecampError):
+        if error.idempotency_key is None:
+            error.idempotency_key = key
+        return
+    with contextlib.suppress(AttributeError, TypeError):
+        setattr(error, "idempotency_key", key)  # noqa: B010 - not a declared member of a foreign error
 
 
 def account_of(url: str, base_url: str) -> str | None:
