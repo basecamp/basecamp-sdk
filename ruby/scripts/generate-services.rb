@@ -662,9 +662,11 @@ class ServiceGenerator
     return [] unless schema && schema['properties']
 
     required_fields = schema['required'] || []
+    schema_name = schema_ref['$ref']&.split('/')&.last || 'request body'
 
     schema['properties'].map do |name, prop|
       type = schema_to_ruby_type(prop)
+      clearable_id = clearable_id?("#{schema_name}.#{name}", prop, required: required_fields.include?(name))
       format_hint = extract_format_hint(prop)
       # A bare `$ref` member (an open enum such as ProjectPurpose) carries no
       # description of its own; read it off the referenced schema, as the
@@ -673,7 +675,8 @@ class ServiceGenerator
       description ||= resolve_schema_ref(prop)&.fetch('description', nil) if prop['$ref']
       {
         name: name,
-        type: type,
+        type: clearable_id ? "#{type}, String" : type,
+        clearable_id: clearable_id,
         # The member's own JSON type, unmapped: schema_to_ruby_type falls back
         # to String for anything it doesn't know, which would let an explicit
         # clear be spelled "" for a member that isn't a string.
@@ -683,6 +686,30 @@ class ServiceGenerator
         format_hint: format_hint
       }
     end
+  end
+
+  # Whether a request member is an integer marked x-basecamp-clearable, whose
+  # documented type needs a String beside the Integer for the "" that clears it
+  # (SPEC section 18). A clearable string (a date) already takes "". A clearable
+  # member of any other type, or a required one, which could never be left
+  # alone, stops the run naming it.
+  def clearable_id?(where, prop, required:)
+    return false unless prop.key?('x-basecamp-clearable')
+    raise "#{where}: x-basecamp-clearable on a required member, which can never be left alone" if required
+    unless %w[string integer].include?(prop['type'])
+      raise "#{where}: x-basecamp-clearable is supported on a string or an integer only"
+    end
+
+    prop['type'] == 'integer'
+  end
+
+  # What a clearable id's three spellings do, as the last line of its @param.
+  CLEARABLE_ID_DOC = 'Unset (nil) leaves it unchanged, an id sets it, and "" removes it.'
+
+  # The text of a body member's @param tag.
+  def body_param_description(body_param)
+    text = body_param[:description] || to_snake_case(body_param[:name]).gsub('_', ' ')
+    yard_param_description(body_param[:clearable_id] ? "#{text.chomp('.')}.\n#{CLEARABLE_ID_DOC}" : text)
   end
 
   # The clear each JSON type is spelled with (SPEC section 18, Explicit Clears).
@@ -964,7 +991,7 @@ class ServiceGenerator
     op[:body_params].each do |b|
       type = b[:type] || 'Object'
       type = "#{type}, nil" unless b[:required]
-      desc = yard_param_description(b[:description] || to_snake_case(b[:name]).gsub('_', ' '))
+      desc = body_param_description(b)
       format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
       lines << "      # @param #{to_snake_case(b[:name])} [#{type}] #{desc}#{format_hint}"
     end
@@ -1177,7 +1204,7 @@ class ServiceGenerator
         ruby_name = to_snake_case(b[:name])
         type = b[:type] || 'Object'
         type = "#{type}, nil" unless b[:required]
-        desc = yard_param_description(b[:description] || ruby_name.gsub('_', ' '))
+        desc = body_param_description(b)
         format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
         lines << "      # @param #{ruby_name} [#{type}] #{desc}#{format_hint}"
       end

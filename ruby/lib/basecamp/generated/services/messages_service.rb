@@ -75,7 +75,8 @@ module Basecamp
       # @param subject [String, nil] subject
       # @param content [String, nil] content
       # @param status [String, nil] active|drafted
-      # @param category_id [Integer, nil] category id
+      # @param category_id [Integer, String, nil] category id.
+      #   Unset (nil) leaves it unchanged, an id sets it, and "" removes it.
       # @param content_version [String, nil] The `content_version` of the read this update is based on. When the
       #   message's subject or content has been edited since, Basecamp answers 409
       #   (ContentVersionConflictError) and saves nothing. Send the version you read,
