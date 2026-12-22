@@ -179,6 +179,24 @@ describe("MessagesService", () => {
       });
       expect(message.id).toBe(messageId);
     });
+
+    it.each([
+      ["leaves the category when categoryId is unset", {}, {}],
+      ["sets the category to an id", { categoryId: 7 }, { category_id: 7 }],
+      ['removes the category with ""', { categoryId: "" as const }, { category_id: "" }],
+    ])("%s", async (_, category, sent) => {
+      let body: unknown;
+      server.use(
+        http.put(`${BASE_URL}/messages/42.json`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json(sampleMessage(42));
+        })
+      );
+
+      await client.messages.update(42, { subject: "Updated Subject", ...category });
+
+      expect(body).toEqual({ subject: "Updated Subject", ...sent });
+    });
   });
 
   describe("pin", () => {
