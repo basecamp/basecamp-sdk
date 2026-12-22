@@ -1222,3 +1222,68 @@ func TestIdempotencyKey_OnAKeyedCreatesBodyFailure(t *testing.T) {
 		}
 	})
 }
+
+// An upload handed to an app executor keeps a way to reopen its RequestBody,
+// so a 400 refusing the key it minted is resent once without it: the resend
+// hands over the caller's RequestBody itself, unopened and never buffered,
+// and the executor reads it through the body's own open. A body that can't
+// be reopened (a bare stream through the raw generated method) is sent once,
+// and its 400 is the call's answer.
+func TestIdempotencyResend_AnUploadUnderAnAppExecutor(t *testing.T) {
+	refuse := `{"error": "Idempotency refusal", "code": "idempotency_unsupported"}`
+	t.Run("a RequestBody", func(t *testing.T) {
+		var opens int
+		body := StreamBody("image/png", 3, func() (io.ReadCloser, error) {
+			opens++
+			return io.NopCloser(strings.NewReader("png")), nil
+		})
+		var sent []string
+		client, seen := executorClient(func(n int, req *ExecutorRequest) (*http.Response, error) {
+			rc, err := req.Body.Reader()
+			if err != nil {
+				return nil, err
+			}
+			b, _ := io.ReadAll(rc)
+			_ = rc.Close()
+			sent = append(sent, string(b))
+			if n == 1 {
+				return executorResponse(http.StatusBadRequest, refuse, "Idempotency-Key-Honored", "?1"), nil
+			}
+			return executorResponse(http.StatusCreated, `{"attachable_sgid": "sgid"}`), nil
+		})
+		got, err := client.ForAccount("1").Attachments().CreateFromBody(context.Background(), "a.png", body)
+		if err != nil {
+			t.Fatalf("the upload failed: %v", err)
+		}
+		if got.AttachableSGID != "sgid" {
+			t.Fatalf("sgid %q", got.AttachableSGID)
+		}
+		reqs := *seen
+		if len(reqs) != 2 || reqs[0].Header.Get("Idempotency-Key") == "" || reqs[1].Header.Get("Idempotency-Key") != "" {
+			t.Fatalf("%d executes; want the keyed upload and its keyless resend", len(reqs))
+		}
+		for i, er := range reqs {
+			if er.Body != body {
+				t.Fatalf("execute %d was handed %#v, want the caller's RequestBody itself", i+1, er.Body)
+			}
+		}
+		if opens != 2 || len(sent) != 2 || sent[0] != "png" || sent[1] != "png" {
+			t.Fatalf("opened %d times, sent %q; want each send read through the body's own open", opens, sent)
+		}
+	})
+	t.Run("a stream that can't be reopened", func(t *testing.T) {
+		client, seen := executorClient(func(_ int, _ *ExecutorRequest) (*http.Response, error) {
+			return executorResponse(http.StatusBadRequest, refuse, "Idempotency-Key-Honored", "?1"), nil
+		})
+		client.initGeneratedClient()
+		stream := struct{ io.Reader }{strings.NewReader("png")}
+		resp, err := client.gen.CreateAttachmentWithBodyWithResponse(context.Background(), "1",
+			&generated.CreateAttachmentParams{Name: "a.png"}, "image/png", stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode() != http.StatusBadRequest || len(*seen) != 1 {
+			t.Fatalf("status %d after %d executes; want the 400, sent once", resp.StatusCode(), len(*seen))
+		}
+	})
+}

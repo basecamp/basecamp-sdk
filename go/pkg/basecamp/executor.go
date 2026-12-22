@@ -788,6 +788,13 @@ func (c *Client) executorEditor(ctx context.Context, req *http.Request) error {
 	c.attachFreshAfter(req, callerHdr)
 	setIdempotencyKey(req)
 	setCallerHeaders(req, callerHdr)
+	// A RequestBody can be sent again (a keyless resend after a refused
+	// key): GetBody hands the generated retry loop a fresh, unopened reader
+	// over the same RequestBody, which execute hands the executor as it is.
+	// Nothing is opened or buffered here.
+	if rb := requestBodyOf(req.Body); rb != nil {
+		req.GetBody = func() (io.ReadCloser, error) { return newRequestBodyReader(rb), nil }
+	}
 	return nil
 }
 

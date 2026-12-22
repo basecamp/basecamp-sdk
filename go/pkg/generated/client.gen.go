@@ -9638,6 +9638,10 @@ type closeOnceBody struct {
 }
 
 func (b *closeOnceBody) Read(p []byte) (int, error) { return b.rc.Read(p) }
+
+// Unwrap returns the body installed, so a doer can still tell what it is: a
+// request executor hands a caller's upload on unopened rather than read whole.
+func (b *closeOnceBody) Unwrap() io.ReadCloser { return b.rc }
 func (b *closeOnceBody) Close() error {
 	if b.closed {
 		return nil
