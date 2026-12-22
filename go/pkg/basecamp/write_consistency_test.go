@@ -452,7 +452,7 @@ func TestFreshAfter_WriteCarryingOnlyIfCachedStillCaptures(t *testing.T) {
 			t.Fatal("a POST's 2xx without Idempotency-Key-Honored left support honoured")
 		}
 		client.idempotency.state.Store(supportUnknown)
-		advertise := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{
+		advertise := WithRequestOptions(onlyIfCached, RequestOptions{Header: http.Header{
 			"Cache-Control": {"only-if-cached"}, "X-Test-Advertise": {"1"},
 		}})
 		if _, err := account.Todos().Create(advertise, 5, &CreateTodoRequest{Content: "c"}); err != nil {
@@ -497,7 +497,7 @@ func TestFreshAfter_WriteCarryingOnlyIfCachedStillCaptures(t *testing.T) {
 			return executorResponse(code, body, kv...), nil
 		})
 		run(t, client, func() []http.Header {
-			var hs []http.Header
+			hs := make([]http.Header, 0, len(*seen))
 			for _, er := range *seen {
 				hs = append(hs, er.Header)
 			}

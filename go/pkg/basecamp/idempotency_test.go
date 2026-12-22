@@ -1067,7 +1067,7 @@ func TestIdempotencyDefaultExecutor_LostResponseUnderTheWrappersOwnContext(t *te
 		WithMaxRetries(1), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
 	var executed error
 	wrapper := ExecutorFunc(func(_ context.Context, req *ExecutorRequest) (*http.Response, error) {
-		resp, err := exec.Execute(context.Background(), req)
+		resp, err := exec.Execute(context.Background(), req) //nolint:contextcheck // a context of the wrapper's own is the case under test
 		executed = err
 		return resp, err
 	})
