@@ -1131,7 +1131,7 @@ class OperationMapper
       @account.documents.update(document_id: path_params["documentId"], **document_write_kwargs(body))
     when "UpdateMessage"
       @account.messages.update(message_id: path_params["messageId"],
-        **(body || {}).slice("subject", "content", "content_version").transform_keys(&:to_sym))
+        **(body || {}).slice("subject", "content", "category_id", "content_version").transform_keys(&:to_sym))
     when "EditDocument"
       @account.documents.edit(document_id: path_params["documentId"]) do |doc|
         (body || {}).each { |key, value| doc.public_send("#{key}=", value) }
