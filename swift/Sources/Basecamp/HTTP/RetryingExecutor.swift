@@ -12,11 +12,14 @@ extension RequestExecutor {
     ///
     /// - A status in `retryOn` is resent while attempts remain, after the
     ///   response's `Retry-After` when it carries one, else the policy's
-    ///   backoff (capped at 30 s, plus up to 100 ms of jitter). Any other
-    ///   status, and the last attempt's, is returned as it came.
+    ///   backoff (capped at 30 s, plus up to 100 ms of jitter). So is a 409
+    ///   `idempotency_in_progress` to a POST carrying an `Idempotency-Key`,
+    ///   under the same key. Any other status, and the last attempt's, is
+    ///   returned as it came.
     /// - A thrown error is resent while attempts remain when `isRetryable`
     ///   says so; by default, `ExecutorRetry/isNetworkFailure(_:)`. Anything
-    ///   else is thrown at once, as are `ExecutorError` and cancellation.
+    ///   else is thrown at once, as are `ExecutorError`, the SDK's `usage`
+    ///   refusal of a request it never sent, and cancellation.
     /// - A request that may not be resent (`idempotent` false) is sent once,
     ///   whatever its policy says, and so is a cache-only read, which reaches
     ///   no origin a resend could change.
@@ -82,7 +85,9 @@ struct RetryingExecutorCore: Sendable {
             let delay: TimeInterval
             do {
                 let response = try await inner.execute(single)
-                guard attempt < maxAttempts, policy.retryOn.contains(response.status) else { return response }
+                guard attempt < maxAttempts,
+                      policy.retryOn.contains(response.status) || Self.isInProgress(response, to: request)
+                else { return response }
                 delay = HTTPClient.retryDelay(
                     attempt: attempt, baseDelayMs: policy.baseDelayMs, backoff: policy.backoff,
                     retryAfter: BasecampError.parseRetryAfter(
@@ -91,6 +96,10 @@ struct RetryingExecutorCore: Sendable {
                                 $0.key.caseInsensitiveCompare("Retry-After") == .orderedSame
                             }?.value))
             } catch {
+                // A usage refusal was never sent (a configure that touched the
+                // Idempotency-Key, say): the call ends here, whatever the
+                // predicate says (SPEC §13).
+                if let sdkError = error as? BasecampError, case .usage = sdkError { throw error }
                 guard attempt < maxAttempts, !(error is ExecutorError), !HTTPClient.isCancellation(error),
                       isRetryable(error) else { throw error }
                 delay = HTTPClient.retryDelay(
@@ -99,6 +108,17 @@ struct RetryingExecutorCore: Sendable {
             try await sleep(delay)
             attempt += 1
         }
+    }
+
+    /// A 409 `idempotency_in_progress` to a keyed POST (SPEC §13 "Idempotency
+    /// Keys"): the server's first attempt is still running, so it is resent
+    /// like a 503, under the same key and attempt budget, after its
+    /// `Retry-After`, as `DefaultExecutor` resends it. The inner executor
+    /// gets one attempt per send, so this loop is the one that must.
+    static func isInProgress(_ response: ExecutorResponse, to request: ExecutorRequest) -> Bool {
+        response.status == 409 && request.method.uppercased() == "POST"
+            && request.header(IdempotencyKey.headerName) != nil
+            && IdempotencyKey.errorCode(response.body) == IdempotencyKey.inProgress
     }
 
     static let sleep: @Sendable (TimeInterval) async throws -> Void = { seconds in

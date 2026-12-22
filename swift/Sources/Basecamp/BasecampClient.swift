@@ -32,6 +32,14 @@ public final class BasecampClient: Sendable {
     /// state when false; progress may never fire.
     public var supportsUploadProgress: Bool { httpClient.supportsUploadProgress }
 
+    /// The client's read-your-writes tokens (SPEC §13 "Read-Your-Writes
+    /// Tokens"), shared by every account client it makes. The SDK captures a
+    /// write's `Fresh-After` token and sends it back on the reads that follow,
+    /// so the server answers them from data that reflects the write; this
+    /// handle is for traffic the SDK does not send. `tokens()` lists the live
+    /// ones, `absorb(_:)` adds one received elsewhere, `clear()` drops them.
+    public var freshAfter: FreshAfterJar { httpClient.freshAfter }
+
     /// State a target above core keeps for this client's lifetime, one value
     /// per type (the Campfire index, `CampfireIndex.swift`). Core cannot name
     /// those types, so it holds them by type here. Not part of the public surface.

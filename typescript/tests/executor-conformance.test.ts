@@ -17,11 +17,11 @@ beforeEach(() => {
 const base = defaultExecutor({ accessToken: "tok" });
 
 describe("runExecutorConformance", () => {
-  it("the default executor passes all fourteen cases", async () => {
+  it("the default executor passes all sixteen cases", async () => {
     const report = await runExecutorConformance(base);
     expect(report.cases.map((c) => c.name)).toEqual([...EXECUTOR_CONFORMANCE_CASES]);
     expect(report.cases.filter((c) => !c.passed)).toEqual([]);
-    expect(report.passed).toHaveLength(14);
+    expect(report.passed).toHaveLength(16);
   }, 60_000);
 
   it("runs the cases in order, the three redirect and store cases among them", () => {
@@ -38,6 +38,8 @@ describe("runExecutorConformance", () => {
       "cancellation",
       "page-walk-tag",
       "page-walk-staging",
+      "read-your-writes",
+      "fresh-after-store",
       "late-304",
       "errors-pass-through",
     ]);
@@ -298,8 +300,8 @@ describe("runExecutorConformance", () => {
     const WALK_CASES = ["page-walk-tag", "page-walk-staging"] as const;
     const model = (options: WalkingStoreOptions = {}) => walkingStore((r) => sendUnfollowed(r), options).executor;
 
-    it("run after cancellation, before late-304 and errors-pass-through", () => {
-      expect(EXECUTOR_CONFORMANCE_CASES.slice(-5)).toEqual(["cancellation", "page-walk-tag", "page-walk-staging", "late-304", "errors-pass-through"]);
+    it("run after cancellation, before read-your-writes, fresh-after-store, late-304 and errors-pass-through", () => {
+      expect(EXECUTOR_CONFORMANCE_CASES.slice(-7)).toEqual(["cancellation", "page-walk-tag", "page-walk-staging", "read-your-writes", "fresh-after-store", "late-304", "errors-pass-through"]);
     });
 
     it("a store that keeps tags and stages walks passes both", async () => {
@@ -910,3 +912,108 @@ function slowRetrying(inner: RequestExecutor) {
     settled: async () => { while (inFlight.size > 0) await Promise.all([...inFlight]); },
   };
 }
+
+describe("read-your-writes", () => {
+  /** An executor that stores every GET's 200 and answers cache-only reads from it, no-store and Freshness ignored. */
+  function storesEverything(): RequestExecutor {
+    const stored = new Map<string, { body: ArrayBuffer; headers: Headers }>();
+    return async (r) => {
+      if (r.method === "GET" && r.requestOptions?.values?.[CACHE_POLICY] === "cache-only") {
+        const hit = stored.get(r.url);
+        if (!hit) throw new CacheMissError();
+        return new Response(hit.body, { status: 200, headers: hit.headers });
+      }
+      const response = await base(r);
+      if (r.method === "GET" && response.ok) {
+        stored.set(r.url, { body: await response.clone().arrayBuffer(), headers: new Headers(response.headers) });
+      }
+      return response;
+    };
+  }
+
+  it("the default executor passes it", async () => {
+    const report = await runExecutorConformance(base, { only: ["read-your-writes"] });
+    expect(report.failed, report.cases[0]?.detail).toEqual([]);
+  });
+
+  it("an executor that stores the stale answer fails it by name", async () => {
+    const report = await runExecutorConformance(storesEverything(), { only: ["read-your-writes"] });
+    expect(report.failed).toEqual(["read-your-writes"]);
+    expect(report.cases[0]?.detail).toMatch(/stored an answer that said Freshness: stale/);
+  });
+
+  it("an executor that drops the SDK's Fresh-After fails it by name", async () => {
+    const dropping: RequestExecutor = async (r) => {
+      const headers = new Headers(r.headers);
+      headers.delete("Fresh-After");
+      return base({ ...r, headers });
+    };
+    const report = await runExecutorConformance(dropping, { only: ["read-your-writes"] });
+    expect(report.failed).toEqual(["read-your-writes"]);
+    expect(report.cases[0]?.detail).toMatch(/not v1\.conformance-ryw exactly once/);
+  });
+});
+
+describe("fresh-after-store", () => {
+  const store = (options: WalkingStoreOptions = {}) => walkingStore((r) => sendUnfollowed(r), { validates: true, ...options });
+  const run = async (executor: RequestExecutor) => {
+    const report = await runExecutorConformance(executor, { only: ["fresh-after-store"] });
+    return { failed: report.failed, detail: report.cases[0]?.detail?.split("\n") ?? [] };
+  };
+
+  it("runs after read-your-writes and before late-304", () => {
+    const at = EXECUTOR_CONFORMANCE_CASES.indexOf("fresh-after-store");
+    expect(EXECUTOR_CONFORMANCE_CASES.slice(at - 1, at + 2)).toEqual(["read-your-writes", "fresh-after-store", "late-304"]);
+  });
+
+  it("the default executor passes: it stores nothing", async () => {
+    expect(await run(base)).toEqual({ failed: [], detail: [] });
+  });
+
+  it("a store that revalidates and stores a GET carrying Fresh-After, keeping no freshness claim, passes", async () => {
+    const model = store();
+    expect(await run(model.executor)).toEqual({ failed: [], detail: [] });
+    // Step 6's bare 304 was answered from the entry step 4 stored.
+    expect(model.revalidated.count).toBe(2);
+  });
+
+  it("a store that answers a fresh copy from storage, but sends a GET carrying Fresh-After to the origin, passes", async () => {
+    expect(await run(store({ answersFresh: "conforming" }).executor)).toEqual({ failed: [], detail: [] });
+  });
+
+  it("a store that steps aside for a GET carrying Fresh-After fails: it keeps the body from before the write", async () => {
+    const { failed, detail } = await run(store({ skipsFreshAfter: true }).executor);
+    expect(failed).toEqual(["fresh-after-store"]);
+    expect(detail).toEqual([
+      'step 4: a GET carrying Fresh-After reached the server with If-None-Match none, not "fresh-after-store-1" as the networkOnly GET did: the store stepped aside for it',
+      "step 5: the cache-only GET after a GET carrying Fresh-After answered version 1, not version 2: the store did not store that GET's answer",
+    ]);
+  });
+
+  it("a store that keeps response headers whole fails: its stored answer and its 304's carry the old claims", async () => {
+    const { failed, detail } = await run(store({ keepsFreshnessClaims: true }).executor);
+    expect(failed).toEqual(["fresh-after-store"]);
+    expect(detail).toEqual([
+      "step 5: the cache-only GET carried Freshness: fresh and Fresh-After: v1.conformance-fas-minted: the store kept a freshness claim",
+      "step 6: the answer to a GET carrying Fresh-After, answered by a bare 304, carried Freshness: fresh and Fresh-After: v1.conformance-fas-minted: the store carried a stored freshness claim into it",
+    ]);
+  });
+
+  it("a store that strips the claims from the 200 it returns fails: capture and require read that answer", async () => {
+    const { failed, detail } = await run(store({ stripsClaimsFromAnswer: true }).executor);
+    expect(failed).toEqual(["fresh-after-store"]);
+    expect(detail).toEqual([
+      "step 4: the 200 for a GET carrying Fresh-After came back with Freshness absent and Fresh-After absent, not the server's fresh and v1.conformance-fas-minted: the store stripped them from the answer it returned",
+    ]);
+  });
+
+  it("a store that answers a default-policy GET carrying Fresh-After from a fresh copy, blind to its no-cache, fails", async () => {
+    const { failed, detail } = await run(store({ answersFresh: "ignoresFreshAfter" }).executor);
+    expect(failed).toEqual(["fresh-after-store"]);
+    expect(detail).toEqual([
+      "step 4: a GET carrying Fresh-After never reached the server: it was answered from storage",
+      "step 5: the cache-only GET after a GET carrying Fresh-After answered version 1, not version 2: the store did not store that GET's answer",
+      "step 6: a GET carrying Fresh-After and Cache-Control: no-cache never reached the server",
+    ]);
+  });
+});

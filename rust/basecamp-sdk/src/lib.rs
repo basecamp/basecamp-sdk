@@ -64,6 +64,7 @@ pub mod auth;
 mod checksum;
 pub mod client;
 pub mod config;
+pub mod consistency;
 mod deadline;
 pub mod download;
 pub mod error;
@@ -100,6 +101,7 @@ pub mod webhooks;
 pub use auth::{AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider};
 pub use client::{AccountClient, Client, ClientBuilder, Response};
 pub use config::Config;
+pub use consistency::{FreshAfterJar, Freshness, FreshnessMode};
 pub use download::DownloadResult;
 pub use error::{Error, ErrorCode};
 pub use executor::{

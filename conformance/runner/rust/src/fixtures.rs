@@ -39,6 +39,39 @@ pub struct TestCase {
     /// SPEC §24 link siblings only: the link handed to the sibling, a leading `{origin}`
     /// standing for the client's API origin.
     pub link: Option<String>,
+    /// Calls made in order on the same client before the case's own (SPEC §13: what one
+    /// call leaves on the client for the next). Their requests come first in the run.
+    pub prior_calls: Vec<PriorCall>,
+}
+
+/// One of a case's `priorCalls`: an operation dispatched as a case's own is, its result
+/// unasserted, a failure a fixture error.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PriorCall {
+    pub operation: String,
+    pub method: String,
+    pub path: String,
+    pub path_params: Params,
+    pub query_params: Params,
+    pub request_body: Params,
+    pub request_options: Option<RequestOptionsFixture>,
+}
+
+impl PriorCall {
+    /// The call as a case the dispatcher reads: only what it names, nothing else.
+    pub fn as_case(&self) -> TestCase {
+        TestCase {
+            name: format!("prior call {}", self.operation),
+            operation: self.operation.clone(),
+            method: self.method.clone(),
+            path: self.path.clone(),
+            path_params: self.path_params.clone(),
+            query_params: self.query_params.clone(),
+            request_body: self.request_body.clone(),
+            ..TestCase::default()
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -48,6 +81,8 @@ pub struct RequestOptionsFixture {
     pub headers: BTreeMap<String, String>,
     /// The opaque value the runner's probe transport reflects into `X-Conformance-Probe`.
     pub probe: Option<String>,
+    /// SPEC §13 "Freshness mode": `automatic`, `require` or `omit`.
+    pub freshness: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -70,6 +105,9 @@ pub struct ConfigOverrides {
     /// Web origins the client takes links on (SPEC §24), passed through
     /// `ClientBuilder::web_origins`.
     pub web_origins: Vec<String>,
+    /// Whether the SDK's `ETag` store is on. Read and ignored: this SDK has no store, so
+    /// every read reaches the transport whatever the case asks.
+    pub cache_enabled: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -94,6 +132,9 @@ pub struct Assertion {
     /// Which captured request the assertion reads. Defaults to the first; negative
     /// values count from the end.
     pub index: Option<i64>,
+    /// `requestHeaderSame` only: the second request compared, indexed as `index` is.
+    #[serde(rename = "otherIndex")]
+    pub other_index: Option<i64>,
     /// How `requestBodyRaw`'s `expected` spells the bytes: `utf8` (the default, also
     /// when empty) or `base64`.
     pub encoding: String,

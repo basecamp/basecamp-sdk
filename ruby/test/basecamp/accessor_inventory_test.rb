@@ -34,7 +34,9 @@ class AccessorInventoryTest < Minitest::Test
   # through here by the `recordings.summarize` composite; it delegates upward
   # like config/http/hooks and resolves to no service, as does `app_executor?`,
   # which tells that composite whether it may share those caches.
-  INFRASTRUCTURE_METHODS = %i[account_id config http hooks campfire_index app_executor? supports_upload_progress?].freeze
+  INFRASTRUCTURE_METHODS = %i[
+    account_id config http hooks campfire_index app_executor? supports_upload_progress? fresh_after
+  ].freeze
 
   # Non-vacuity floor. Every assertion below iterates a derived roster, so a
   # path change that yielded an empty roster would make all of them vacuously
@@ -93,7 +95,7 @@ class AccessorInventoryTest < Minitest::Test
   def test_no_accessor_without_a_generated_service
     # The other direction: an accessor left behind by a removed or renamed
     # service. Every service accessor is a zero-arity public method defined
-    # directly on AccountClient; the six infrastructure readers are the only
+    # directly on AccountClient; the infrastructure readers are the only
     # others, and they are named rather than derived so a new one has to be
     # acknowledged here.
     #

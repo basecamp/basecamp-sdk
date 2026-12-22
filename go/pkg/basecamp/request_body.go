@@ -222,8 +222,16 @@ func (r *requestBodyReader) Close() error {
 // requestBodyOf returns the RequestBody behind a request body the client
 // built from one, or nil.
 func requestBodyOf(body io.ReadCloser) *RequestBody {
-	if r, ok := body.(*requestBodyReader); ok {
-		return r.body
+	for body != nil {
+		switch b := body.(type) {
+		case *requestBodyReader:
+			return b.body
+		case interface{ Unwrap() io.ReadCloser }:
+			// The generated retry loop's replay of an earlier attempt's body.
+			body = b.Unwrap()
+		default:
+			return nil
+		}
 	}
 	return nil
 }

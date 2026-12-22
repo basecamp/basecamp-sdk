@@ -167,6 +167,10 @@ struct TestCase: Decodable {
     /// call, each with the previous page's `next` passed through its string
     /// form. Absent means none.
     let followNext: Int?
+    /// SPEC §19: calls made first, in order, on the same client, for what
+    /// one call leaves on the client for the next (§13: the read-your-writes
+    /// jar, the confirmed idempotency keys).
+    let priorCalls: [PriorCall]?
 
     var fixtureMethod: String { method ?? "" }
     var fixturePath: String { path ?? "" }
@@ -191,6 +195,47 @@ struct TestCase: Decodable {
 struct RequestOptionsFixture: Decodable {
     let headers: [String: String]?
     let probe: String?
+    /// SPEC §13 "Read-Your-Writes Tokens": automatic, require or omit.
+    let freshness: String?
+}
+
+/// One of a case's `priorCalls` (SPEC §19). Its result is not asserted; one
+/// that fails fails the case as a fixture error.
+struct PriorCall: Decodable {
+    let operation: String
+    let method: String?
+    let path: String?
+    let pathParams: [String: JSON]?
+    let queryParams: [String: JSON]?
+    let requestBody: [String: JSON]?
+    let requestOptions: RequestOptionsFixture?
+}
+
+extension TestCase {
+    /// A prior call as a case the dispatch table runs: its own operation,
+    /// parameters, body and options, under the case's config.
+    init(prior: PriorCall, of parent: TestCase) {
+        name = "\(parent.name) (prior \(prior.operation))"
+        operation = prior.operation
+        method = prior.method
+        path = prior.path
+        pathParams = prior.pathParams
+        queryParams = prior.queryParams
+        requestBody = prior.requestBody
+        link = nil
+        mockResponses = nil
+        assertions = nil
+        tags = nil
+        configOverrides = parent.configOverrides
+        requestOptions = prior.requestOptions
+        mode = nil
+        continuation = nil
+        followNext = nil
+        priorCalls = nil
+    }
+
+    /// The prior calls as cases, in order.
+    var priorCases: [TestCase] { (priorCalls ?? []).map { TestCase(prior: $0, of: self) } }
 }
 
 struct ConfigOverrides: Decodable {
@@ -209,6 +254,8 @@ struct ConfigOverrides: Decodable {
     /// Web origins links are taken on (SPEC §24), passed through
     /// `BasecampConfig.webOrigins`.
     let webOrigins: [String]?
+    /// Turn on the SDK's ETag store (SPEC §17) for the case.
+    let cacheEnabled: Bool?
 }
 
 struct MockResponse: Decodable, Sendable {
@@ -239,11 +286,13 @@ struct Assertion: Decodable {
     private let path: String?
     /// Request index for per-request assertions (0-based; negative = from end).
     private let index: Int?
+    /// `requestHeaderSame`'s second request.
+    let otherIndex: Int?
     /// requestBodyRaw's encoding of `expected`: "utf8" (default) or "base64".
     let encoding: String?
 
     private enum CodingKeys: String, CodingKey {
-        case type, expected, min, max, path, index, encoding
+        case type, expected, min, max, path, index, otherIndex, encoding
     }
 
     init(from decoder: Decoder) throws {
@@ -256,6 +305,7 @@ struct Assertion: Decodable {
         max = try container.decodeIfPresent(Double.self, forKey: .max)
         path = try container.decodeIfPresent(String.self, forKey: .path)
         index = try container.decodeIfPresent(Int.self, forKey: .index)
+        otherIndex = try container.decodeIfPresent(Int.self, forKey: .otherIndex)
         encoding = try container.decodeIfPresent(String.self, forKey: .encoding)
     }
 

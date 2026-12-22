@@ -42,6 +42,10 @@ type RequestOptions struct {
 	// any value not declared below. It is not a caller header: the directive
 	// it sets is the SDK's, and a Cache-Control in Header still wins.
 	CachePolicy CachePolicy
+	// Freshness is how the call's GETs use the client's read-your-writes
+	// tokens (SPEC §13 "Read-Your-Writes Tokens"); the zero value is
+	// FreshnessAutomatic, and so is any value not declared.
+	Freshness FreshnessMode
 }
 
 // CachePolicy is how a read uses what is stored, one request wide, with the
@@ -100,7 +104,7 @@ type requestOptionsKey struct{}
 // with it. It replaces any options an outer context carried. The header is
 // copied, so later changes to opts.Header do not reach calls already made.
 func WithRequestOptions(ctx context.Context, opts RequestOptions) context.Context {
-	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: opts.Header.Clone(), CachePolicy: opts.CachePolicy})
+	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: opts.Header.Clone(), CachePolicy: opts.CachePolicy, Freshness: opts.Freshness})
 }
 
 // sharesClientCaches reports whether a call made with ctx may share the
@@ -137,7 +141,7 @@ func RequestOptionsFromContext(ctx context.Context) (RequestOptions, bool) {
 	if !ok {
 		return RequestOptions{}, false
 	}
-	return RequestOptions{Header: opts.Header.Clone(), CachePolicy: opts.CachePolicy}, true
+	return RequestOptions{Header: opts.Header.Clone(), CachePolicy: opts.CachePolicy, Freshness: opts.Freshness}, true
 }
 
 // ownedRequestHeaders are the SPEC §13 required headers. The SDK sets them on
@@ -274,6 +278,19 @@ func validateRequestHeaders(h http.Header) error {
 				return ErrUsage("request options: header " + http.CanonicalHeaderKey(name) + " has a value containing a control character")
 			}
 		}
+		// SPEC §13 "Idempotency Keys": a caller's key is sent as given, but
+		// one no header can carry would leave the caller believing the create
+		// was keyed.
+		if canonical == "Idempotency-Key" {
+			if len(values) != 1 {
+				return ErrUsage("request options: header Idempotency-Key must carry exactly one value")
+			}
+			for _, v := range values {
+				if !validIdempotencyKey(v) {
+					return ErrUsage("request options: header Idempotency-Key must be 1 to 257 characters, each from 0x20 to 0x7E")
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -350,7 +367,7 @@ func mergeReadContext(ctx context.Context) context.Context {
 	// unless the caller set headers of their own.
 	h.Set("Cache-Control", "no-cache")
 	ctx = context.WithValue(ctx, mergeReadKey{}, len(opts.Header) > 0)
-	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: h, CachePolicy: CachePolicyNetworkOnly})
+	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: h, CachePolicy: CachePolicyNetworkOnly, Freshness: opts.Freshness})
 }
 
 // hasControlByte reports whether v holds a byte net/http refuses in a header

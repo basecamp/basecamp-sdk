@@ -80,8 +80,13 @@ type ExecutorRequest struct {
 	// Body is nil for a request without one. JSON bodies are bytes.
 	Body *RequestBody
 	// Idempotent reports whether resending the request after a lost answer is
-	// safe: GET, HEAD, PUT and DELETE, or an operation the spec marks
-	// idempotent.
+	// safe: GET, HEAD, PUT and DELETE, an operation the spec marks
+	// idempotent, or a create carrying an Idempotency-Key built while the
+	// client's API origin honours keys (SPEC §7 Gate 2, §13 "Idempotency
+	// Keys"), whose RetryPolicy is then its declared retry block. A resend
+	// of such a create must carry the same Idempotency-Key, as Header
+	// already does, and may also resend a 409 whose error body's code is
+	// idempotency_in_progress, as the default executor does.
 	Idempotent bool
 	// RetryPolicy is the operation's own SPEC §7 retry policy (§14's
 	// download set on download hop 1) under the calling client's retry
@@ -242,7 +247,13 @@ func (req *ExecutorRequest) isDownloadHop() bool {
 
 // NewHTTPRequest builds an *http.Request for req on ctx, with the body opened
 // from its start (reporting progress when the body's OnProgress is set) and a
-// GetBody that reopens it, for an executor that sends through net/http.
+// GetBody that reopens it, for an executor that sends through net/http. A
+// request that is not Idempotent but carries an Idempotency-Key is kept from
+// net/http's own resend after a reused connection fails, to an origin not
+// known to honour the key: it gets no GetBody, and a bodiless one carries its
+// key under the lowercase name "idempotency-key", which net/http's replay
+// check does not read (the wire is the same); req.Header still has it under
+// the canonical name.
 func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, error) {
 	if req.URL == nil {
 		return nil, errors.New("basecamp: ExecutorRequest has no URL")
@@ -279,6 +290,14 @@ func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, 
 		}
 		b := req.Body
 		hr.GetBody = func() (io.ReadCloser, error) { return b.Reader() }
+	}
+	// A request that is not Idempotent but carries an Idempotency-Key must
+	// not be resent by net/http on its own after a reused connection fails,
+	// to an origin not known to honour the key: with a body it gets no
+	// GetBody, and without one its key goes under the lowercase name net/http
+	// does not count (hideKeyFromReplay), the same bytes on the wire.
+	if !req.Idempotent && carriesKey(hr.Header) {
+		hideKeyFromReplay(hr)
 	}
 	return hr, nil
 }
@@ -469,11 +488,17 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 			_ = resp.Body.Close()
 		}
 		mapped := c.executorError(ctx, err, download)
+		if errors.Is(err, ErrExecutorTimeout) && !download {
+			// The SDK's own network error: a keyed POST's is its lost
+			// response, carrying its key and not retryable, as on the
+			// default stack (keyedTransportError).
+			mapped = keyedLostResponse(mapped, sentIdempotencyKey(req))
+		}
 		result.Error = mapped
 		return nil, mapped
 	}
 	if resp == nil {
-		mapped := ErrNetwork(errors.New("executor returned no response and no error"))
+		mapped := keyedLostResponse(ErrNetwork(errors.New("executor returned no response and no error")), sentIdempotencyKey(req))
 		result.Error = mapped
 		return nil, mapped
 	}
@@ -500,7 +525,17 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		moved.URL = resp.Request.URL
 		final = &moved
 	}
+	// A wrapped DefaultExecutor's 200 made of a 304 keeps its mark, so
+	// observeResponse reads it as the 304 it was rather than as a 2xx
+	// withdrawing key support.
+	revalidated := isRevalidated(resp)
 	resp.Request = final
+	if revalidated {
+		markRevalidated(resp) //nolint:contextcheck // the mark derives from the request's own context
+	}
+	// SPEC §13: what the response tells the client is read before anything
+	// decodes or maps it, whatever its status.
+	c.observeResponse(req, resp)
 	result.StatusCode = resp.StatusCode
 	result.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 	return resp, nil
@@ -666,7 +701,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		switch {
 		case err != nil:
 			if ctx.Err() != nil || !req.Idempotent {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, keyedTransportErrorFor(ctx, req.createKey(), err))
 			}
 			lastErr = err
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
@@ -686,7 +721,12 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			// Cache-Control may be the caller's rather than only-if-cached.
 			drainAndClose(resp)
 			return nil, ErrCacheMiss
-		case generated.IsCacheMissResponse(hr, resp) || !containsStatus(retryOn, resp.StatusCode) || !req.Idempotent:
+		case generated.IsCacheMissResponse(hr, resp) || !req.Idempotent ||
+			!containsStatus(retryOn, resp.StatusCode) && !retriesInProgress(hr, resp):
+			// A keyed create also retries a 409 whose error body's code is
+			// idempotency_in_progress: its first attempt is still running
+			// (SPEC §13 "Idempotency Keys"). Its Retry-After is honoured
+			// below.
 			return resp, nil
 		default:
 			lastErr = ErrAPI(resp.StatusCode, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode))
@@ -694,7 +734,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 
 		if attempt >= maxAttempts {
 			if err != nil {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, keyedTransportErrorFor(ctx, req.createKey(), err))
 			}
 			return resp, nil
 		}
@@ -745,7 +785,16 @@ func (c *Client) executorEditor(ctx context.Context, req *http.Request) error {
 	}
 	c.setDescriptiveHeaders(req)
 	setCachePolicyHeader(req)
+	c.attachFreshAfter(req, callerHdr)
+	setIdempotencyKey(req)
 	setCallerHeaders(req, callerHdr)
+	// A RequestBody can be sent again (a keyless resend after a refused
+	// key): GetBody hands the generated retry loop a fresh, unopened reader
+	// over the same RequestBody, which execute hands the executor as it is.
+	// Nothing is opened or buffered here.
+	if rb := requestBodyOf(req.Body); rb != nil {
+		req.GetBody = func() (io.ReadCloser, error) { return newRequestBodyReader(rb), nil }
+	}
 	return nil
 }
 

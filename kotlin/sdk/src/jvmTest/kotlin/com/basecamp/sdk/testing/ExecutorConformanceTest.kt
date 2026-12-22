@@ -250,9 +250,15 @@ class ExecutorConformanceTest {
      * An app executor with a store of its own, over a client that follows no
      * redirect. A GET under cacheOnly is answered from the store or misses;
      * under networkOnly it goes to the origin; under default the store answers
-     * when it holds the URL. What it stores is its [mode]'s.
+     * when it holds the URL, unless the GET carries `Fresh-After` (SPEC §13
+     * "Reads that carry `Fresh-After`"). What it stores is its [mode]'s, never
+     * a `Freshness` or `Fresh-After`.
      */
-    private inner class StoringExecutor(private val mode: Mode) : RequestExecutor {
+    private inner class StoringExecutor(
+        private val mode: Mode,
+        /** Wrong when true: the store answers a default-policy GET carrying `Fresh-After` from a fresh entry. */
+        private val answersFreshAfter: Boolean = false,
+    ) : RequestExecutor {
         private val client = rawClient()
         private val store = java.util.concurrent.ConcurrentHashMap<String, ExecutorResponse>()
         private val answered = Collections.synchronizedList(mutableListOf<String>())
@@ -263,7 +269,12 @@ class ExecutorConformanceTest {
         override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
             val get = request.method == HttpMethod.Get
             val policy = request.requestOptions[CachePolicy.Key] ?: CachePolicy.Default
-            val hit = if (get && policy != CachePolicy.NetworkOnly) store[request.url] else null
+            val freshAfter = request.headers["Fresh-After"] != null && !answersFreshAfter
+            val hit = if (get && policy == CachePolicy.CacheOnly || get && policy != CachePolicy.NetworkOnly && !freshAfter) {
+                store[request.url]
+            } else {
+                null
+            }
             if (hit != null) {
                 answered.add(java.net.URI(request.url).path)
                 return hit
@@ -271,15 +282,16 @@ class ExecutorConformanceTest {
             if (get && policy == CachePolicy.CacheOnly) throw ExecutorException.CacheMiss()
             val response = send(client, request)
             if (!get) return response
+            val kept = withoutClaims(response)
             // A 304 is no representation of the resource; this store keeps none.
-            val kept = response.status in 200..399 && response.status != 304
+            val keeps = response.status in 200..399 && response.status != 304
             when (mode) {
-                Mode.KeepsWhatTheOriginSent -> if (kept) store[request.url] = response
-                Mode.StoresEveryStatus -> store[request.url] = response
-                Mode.DropsOnError -> if (kept) store[request.url] = response else store.remove(request.url)
+                Mode.KeepsWhatTheOriginSent -> if (keeps) store[request.url] = kept
+                Mode.StoresEveryStatus -> store[request.url] = kept
+                Mode.DropsOnError -> if (keeps) store[request.url] = kept else store.remove(request.url)
                 Mode.KeepsRedirectsAs200 -> when (response.status) {
-                    in 200..299 -> store[request.url] = response
-                    in 300..399 -> store[request.url] = ExecutorResponse(200, response.headers, response.body)
+                    in 200..299 -> store[request.url] = kept
+                    in 300..399 -> store[request.url] = ExecutorResponse(200, kept.headers, response.body)
                 }
             }
             return response
@@ -776,11 +788,22 @@ class ExecutorConformanceTest {
             when {
                 response.status == 304 && stored != null && resolve304 ->
                     ExecutorResponse(stored.status, stored.headers, stored.body, stored.url, notModified = flag)
-                response.status == 200 && response.headers["ETag"] != null -> response.also { store[request.url] = it }
+                response.status == 200 && response.headers["ETag"] != null -> response.also { store[request.url] = withoutClaims(it) }
                 else -> response
             }
         }
     }
+
+    /** [response] as a store keeps it: without `Freshness` or `Fresh-After` (SPEC §13). */
+    private fun withoutClaims(response: ExecutorResponse) = ExecutorResponse(
+        response.status,
+        Headers.build {
+            response.headers.forEach { name, values ->
+                if (!name.equals("Freshness", true) && !name.equals("Fresh-After", true)) appendAll(name, values)
+            }
+        },
+        response.body, response.url, response.notModified, response.walkTag,
+    )
 
     @Test
     fun aPassThroughExecutorThatSendsNoValidatorsPassesRevalidation() {
@@ -841,8 +864,12 @@ class ExecutorConformanceTest {
             }
         }
         // Its store also answers a networkOnly read, so the 5xx never reaches
-        // the caller: error-keeps-stored catches that as well.
-        assertEquals(setOf("revalidation", "error-keeps-stored"), failed(report), report.toString())
+        // the caller: error-keeps-stored catches that as well. It keeps every
+        // 200 with an ETag, a Freshness: stale one too: read-your-writes. And
+        // it answers a read carrying Fresh-After from storage: fresh-after-store.
+        assertEquals(
+            setOf("revalidation", "error-keeps-stored", "read-your-writes", "fresh-after-store"), failed(report), report.toString(),
+        )
         assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("saw no request"), report.toString())
         assertTrue(detail(report, "error-keeps-stored").contains("the read answered 503 succeeded"), report.toString())
     }
@@ -850,7 +877,9 @@ class ExecutorConformanceTest {
     @Test
     fun anExecutorThatHandsBackTheRaw304IsCaught() {
         val report = run { baseUrl -> revalidating(default(baseUrl), resolve304 = false) }
-        assertEquals(setOf("revalidation"), failed(report), report.toString())
+        // fresh-after-store's step 6 is answered 304 too, and comes back raw.
+        assertEquals(setOf("revalidation", "fresh-after-store"), failed(report), report.toString())
+        assertTrue(detail(report, "fresh-after-store").contains("came back 304"), report.toString())
         assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("read 2 failed: Api"), report.toString())
     }
 
@@ -922,10 +951,13 @@ class ExecutorConformanceTest {
     fun errorsPassThroughRunsAfterCancellationAndPassesWhateverTheAppsExecutorDoes() {
         // The case checks the SDK side of the seam on an executor the suite
         // supplies: an app executor that breaks other cases does not fail it.
-        // Last, after cancellation, the page-walk cases and late-304 (SPEC §13's order).
+        // Last, after cancellation, the page-walk cases, read-your-writes, fresh-after-store and late-304 (SPEC §13's order).
         assertEquals(
-            listOf("cancellation", "page-walk-tag", "page-walk-staging", "late-304", "errors-pass-through"),
-            ExecutorConformance.cases.takeLast(5),
+            listOf(
+                "cancellation", "page-walk-tag", "page-walk-staging", "read-your-writes", "fresh-after-store", "late-304",
+                "errors-pass-through",
+            ),
+            ExecutorConformance.cases.takeLast(7),
         )
         val report = run { baseUrl ->
             val inner = default(baseUrl)
@@ -936,6 +968,146 @@ class ExecutorConformanceTest {
         }
         val case = report.results.single { it.name == "errors-pass-through" }
         assertTrue(case.passed, report.toString())
+    }
+
+    // -- read-your-writes (SPEC §13 "Read-Your-Writes Tokens") --
+
+    @Test
+    fun theDefaultExecutorPassesReadYourWrites() {
+        val report = run { baseUrl -> default(baseUrl) }
+        assertTrue(passed(report, "read-your-writes"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatDropsFreshAfterFailsReadYourWrites() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val response = inner.execute(request)
+                val headers = Headers.build {
+                    response.headers.entries().filterNot { it.key.equals("Fresh-After", ignoreCase = true) }
+                        .forEach { (name, values) -> appendAll(name, values) }
+                }
+                ExecutorResponse(response.status, headers, response.body, response.url, response.notModified)
+            }
+        }
+        assertFalse(passed(report, "read-your-writes"), report.toString())
+        assertTrue(detail(report, "read-your-writes").startsWith("the read after the update carried Fresh-After []"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatStoresAStaleReadFailsReadYourWrites() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            val store = java.util.concurrent.ConcurrentHashMap<String, ExecutorResponse>()
+            RequestExecutor { request ->
+                val get = request.method == HttpMethod.Get
+                if (get && request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) {
+                    store[request.url] ?: throw ExecutorException.CacheMiss()
+                } else {
+                    inner.execute(request).also { if (get && it.status == 200) store[request.url] = it }
+                }
+            }
+        }
+        assertFalse(passed(report, "read-your-writes"), report.toString())
+        assertTrue(detail(report, "read-your-writes").contains("Freshness: stale came back with the project"), report.toString())
+    }
+
+    // -- fresh-after-store (SPEC §13 "Reads that carry `Fresh-After`") --
+
+    @Test
+    fun theDefaultExecutorPassesFreshAfterStoreByStoringNothing() {
+        val report = run { baseUrl -> default(baseUrl) }
+        assertTrue(passed(report, "fresh-after-store"), report.toString())
+        assertEquals(
+            "stores nothing: both cache-only reads missed, and both reads carrying Fresh-After reached the server",
+            detail(report, "fresh-after-store"),
+        )
+    }
+
+    @Test
+    fun aConformingStorePassesEveryCase() {
+        // The baseline for the broken stores below: each fails fresh-after-store alone.
+        val report = run { baseUrl -> com.basecamp.sdk.StagingStore(send = default(baseUrl)::execute) }
+        assertTrue(report.passed, report.toString())
+        assertEquals(
+            "stored a read carrying Fresh-After without its freshness claims, and revalidated it",
+            detail(report, "fresh-after-store"),
+        )
+    }
+
+    @Test
+    fun aStoreThatStepsAsideForFreshAfterIsCaught() {
+        // bc3-ios's allowlisting store: a GET carrying Fresh-After sent no
+        // validator and stored nothing, so the store kept the pre-write body.
+        val report = run { baseUrl -> com.basecamp.sdk.StagingStore(skipsFreshAfter = true, send = default(baseUrl)::execute) }
+        assertEquals(setOf("fresh-after-store"), failed(report), report.toString())
+        val failures = detail(report, "fresh-after-store").split("; ")
+        assertTrue(failures.any { it.startsWith("(4)") && "the store stepped aside for it" in it }, report.toString())
+        assertTrue(
+            failures.any { it == "(5) a cache-only read after (4) answered version 1, not version 2: a GET carrying Fresh-After was not stored" },
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun aStoreThatKeepsFreshnessClaimsIsCaught() {
+        val report = run { baseUrl -> com.basecamp.sdk.StagingStore(keepsClaims = true, send = default(baseUrl)::execute) }
+        assertEquals(setOf("fresh-after-store"), failed(report), report.toString())
+        val failures = detail(report, "fresh-after-store").split("; ")
+        assertTrue(
+            failures.any { it == "(5) a cache-only read after (4) carried Freshness and Fresh-After: the store kept a freshness claim" },
+            report.toString(),
+        )
+        // The 304 merged with the stored headers: the answer carries what the server's did not.
+        assertTrue(failures.any { it.startsWith("(6)") && "a stored freshness claim" in it }, report.toString())
+    }
+
+    @Test
+    fun aStoreThatStripsTheClaimsFromTheAnswerItReturnsIsCaught() {
+        // Capture and require read the answer the executor returns: a store
+        // that keeps no claim must still hand back the server's.
+        val report = run { baseUrl ->
+            val store = com.basecamp.sdk.StagingStore(send = default(baseUrl)::execute)
+            object : RequestExecutor, com.basecamp.sdk.PageWalkStaging by store {
+                override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+                    val response = store.execute(request)
+                    if (request.method != HttpMethod.Get) return response
+                    val headers = Headers.build {
+                        response.headers.forEach { name, values ->
+                            val claim = name.equals("Fresh-After", true) ||
+                                name.equals("Freshness", true) && values.all { it.equals("fresh", true) }
+                            if (!claim) appendAll(name, values)
+                        }
+                    }
+                    return ExecutorResponse(response.status, headers, response.body, response.url, response.notModified, response.walkTag)
+                }
+            }
+        }
+        assertEquals(setOf("fresh-after-store"), failed(report), report.toString())
+        assertTrue(
+            detail(report, "fresh-after-store").startsWith("(4) a read carrying Fresh-After came back without"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun aStoreThatAnswersAReadCarryingFreshAfterFromAFreshEntryIsCaught() {
+        val conforming = run { StoringExecutor(Mode.KeepsWhatTheOriginSent) }
+        assertTrue(passed(conforming, "fresh-after-store"), conforming.toString())
+        assertEquals(
+            "stored a read carrying Fresh-After without its freshness claims (sends no validators)",
+            detail(conforming, "fresh-after-store"),
+        )
+        // It keys on the policy option alone and ignores the request's headers,
+        // so step 4's no-cache does not stop it answering from a fresh entry.
+        val report = run { StoringExecutor(Mode.KeepsWhatTheOriginSent, answersFreshAfter = true) }
+        assertEquals(failed(conforming) + "fresh-after-store", failed(report), report.toString())
+        assertTrue(
+            detail(report, "fresh-after-store")
+                .startsWith("(4) a read carrying Fresh-After never reached the server: it was answered from storage"),
+            report.toString(),
+        )
     }
 
     // -- page-walk-tag, page-walk-staging (SPEC §13 "Page walks") --

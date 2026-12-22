@@ -35,6 +35,12 @@ const (
 	// Cache-Control carried only-if-cached (SPEC §6, §13 "Request Executor").
 	// Not retryable — the request asked not to reach the origin.
 	CodeCacheMiss = "cache_miss"
+	// CodeOutcomeUnknown is a create the server refused to run under its
+	// Idempotency-Key because an earlier attempt's outcome is unknown, can't
+	// be replayed, or the key is older than the server's window (SPEC §13
+	// "Refusals"): it may or may not have happened. Never retryable; the
+	// error carries the key in IdempotencyKey. Not a §6 status mapping.
+	CodeOutcomeUnknown = "outcome_unknown"
 )
 
 // Exit codes for CLI tools.
@@ -93,6 +99,13 @@ type Error struct {
 	OAuthErrorDescription string
 	RequestID             string
 	Cause                 error
+	// IdempotencyKey is the Idempotency-Key a POST that is not idempotent
+	// sent, the caller's or the one the SDK minted, on the error it failed
+	// with: a person, an agent or an outbox resending the create by hand
+	// within the server's window resends it under this key (SPEC §13
+	// "Idempotency Keys"). Empty on every other request's error, and on an
+	// error an app's executor returned, which passes through as itself.
+	IdempotencyKey string
 }
 
 // PeopleConfirmationRequiredError reports the people who need destination-project access before a template copy can start.
@@ -212,6 +225,8 @@ func ExitCodeFor(code string) int {
 		return ExitLimit
 	case CodeCacheMiss:
 		return ExitCacheMiss
+	case CodeOutcomeUnknown:
+		return ExitAPI
 	default:
 		return ExitAPI
 	}

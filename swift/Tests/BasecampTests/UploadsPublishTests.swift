@@ -57,7 +57,10 @@ final class UploadsPublishTests: XCTestCase {
                 default: XCTFail("\(status) surfaced as \(error)")
                 }
             }
-            XCTAssertEqual(transport.requests.count, 1, "\(status) must not be resent")
+            let posts = transport.requests.filter { $0.request.httpMethod == "POST" }
+            XCTAssertEqual(posts.count, 1, "\(status) must not be resent")
+            // A status is an answer, not a lost response: no probe.
+            XCTAssertFalse(transport.requests.contains { $0.request.httpMethod == "GET" }, "\(status) sends no probe")
         }
     }
 
@@ -71,6 +74,9 @@ final class UploadsPublishTests: XCTestCase {
         } catch BasecampError.network {
             // Expected: the caller, not the SDK, decides whether to retry.
         }
-        XCTAssertEqual(transport.requests.count, 1)
+        // One attempt at the create, then the one probe a lost answer earns
+        // while support is unknown (SPEC §13); its own failure is discarded.
+        XCTAssertEqual(transport.requests.map { $0.request.httpMethod }, ["POST", "GET"])
+        XCTAssertEqual(transport.requests.last?.request.url?.path, "/999999999/my/profile.json")
     }
 }

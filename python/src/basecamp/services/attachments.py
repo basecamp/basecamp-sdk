@@ -28,7 +28,7 @@ from basecamp.executor import RequestBody
 from basecamp.generated.services.attachments import AsyncAttachmentsService as _GeneratedAsyncAttachmentsService
 from basecamp.generated.services.attachments import AttachmentsService as _GeneratedAttachmentsService
 from basecamp.hooks import safe_hook
-from basecamp.request_options import RequestOptions
+from basecamp.request_options import RequestOptions, with_headers
 
 __all__ = [
     "AsyncAttachmentsService",
@@ -162,7 +162,7 @@ def _put_options(options: RequestOptions | None, md5: str | None) -> RequestOpti
     headers["Content-MD5"] = md5
     if options is None:
         return RequestOptions(headers=headers)
-    return RequestOptions(values=options.values, headers=headers, configure=options.configure)
+    return with_headers(options, headers)
 
 
 def _content_type_for(filename: str) -> str:

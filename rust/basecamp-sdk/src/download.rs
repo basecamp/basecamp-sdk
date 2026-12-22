@@ -129,7 +129,12 @@ impl AccountClient {
     ) -> Result<HopOne, Error> {
         let shown = Url::parse(&redact_url(url)).unwrap_or_else(|_| url.clone());
         let hooks = self.shared().hooks.clone();
-        let request = hop_one_request(url, self.config().max_retries, &self.shared().user_agent)?;
+        let mut request =
+            hop_one_request(url, self.config().max_retries, &self.shared().user_agent)?;
+        // Hop 1 is an API read on the client's origin, so it carries the jar's live tokens
+        // and records what it earns (SPEC §13 "Read-Your-Writes Tokens"); hop 2 never does.
+        let jar = &self.shared().fresh_after;
+        jar.attach_to(&mut request.headers);
         let info = RequestInfo {
             method: crate::http::Method::GET,
             url: shown,
@@ -153,6 +158,20 @@ impl AccountClient {
                 let status = answer.status;
                 // SPEC §13 "Revalidated responses": hop one is a GET; read only on a 2xx.
                 from_cache = answer.not_modified && status.is_success();
+                // SPEC §13 "Capture" and "Support, per origin": only from the API origin.
+                // An executor that followed hop 1's redirect itself answers from the
+                // storage host, and says so. A resolved 304 replays old headers, so it can
+                // advertise support but never withdraw it.
+                if answer
+                    .url
+                    .as_ref()
+                    .is_none_or(|answered| crate::security::is_same_origin(answered, url))
+                {
+                    jar.record(&answer.headers);
+                    self.shared()
+                        .idempotency
+                        .observe(status, &answer.headers, from_cache);
+                }
                 let outcome = if let Err(error) = crate::executor::final_status(status) {
                     Err(error)
                 } else if status.is_success() {
@@ -196,6 +215,9 @@ impl AccountClient {
         let hooks = self.shared().hooks.clone();
         let mut attempt = 1;
         let mut refreshed = false;
+        // Hop 1 is an API read on the client's origin, so it carries the jar's live tokens
+        // and records what it earns (SPEC §13 "Read-Your-Writes Tokens"); hop 2 never does.
+        let jar = &self.shared().fresh_after;
         loop {
             let generation = self.shared().auth.generation();
             let mut request = Request::builder()
@@ -206,6 +228,7 @@ impl AccountClient {
             request
                 .headers_mut()
                 .insert(USER_AGENT, header_value(&self.shared().user_agent)?);
+            jar.attach_to(request.headers_mut());
             deadline
                 .bound(self.shared().auth.authenticate(&mut request))
                 .await?;
@@ -218,6 +241,14 @@ impl AccountClient {
             let started = Instant::now();
             let sent = deadline.bound(self.shared().http.send(request)).await;
             let duration = started.elapsed();
+            // Hop 1 goes out bare of caller options, so it is never cache-only: every
+            // answer is the API origin's, and leaves its token and its word on support.
+            if let Ok(response) = &sent {
+                jar.record(response.headers());
+                self.shared()
+                    .idempotency
+                    .observe(response.status(), response.headers(), false);
+            }
 
             // What this attempt failed with, if it failed; a status outside the retry set
             // is still a failure to the hooks, it is just not one that is retried. A

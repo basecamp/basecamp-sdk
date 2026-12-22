@@ -25,6 +25,17 @@ doesn't let the second read past the held one passes it.
 the suite's own executor, which raises an error of a type private to the suite,
 and passes only when the call surfaces that same instance, unwrapped. The
 executor under test is not called by it.
+
+``read-your-writes`` writes, then reads through one client: the read must carry
+the write's ``Fresh-After`` token, so the executor has to return the write's
+response headers, and its stale answer must not be stored, so a cache-only read
+after it is a miss.
+
+``fresh-after-store`` executes six GETs of one URL directly: a store must send a
+GET carrying ``Fresh-After`` to the origin, revalidating it and storing its
+2xx, and must never keep ``Freshness`` or ``Fresh-After`` or carry a stored one
+into a 304's answer. An executor with no store passes by missing its
+cache-only reads.
 """
 
 from __future__ import annotations
@@ -39,7 +50,7 @@ import socket
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -75,6 +86,8 @@ CASES = (
     "redirected-read-whole",
     "streaming-body",
     "cancellation",
+    "read-your-writes",
+    "fresh-after-store",
     "late-304",
     "errors-pass-through",
 )
@@ -138,6 +151,20 @@ _PROBE_PROJECT = 11
 _PROBE_ETAG = '"p1"'
 _PROBE_BODY = b'{"id": 11, "name": "probed"}'
 _PROBE_PATH = f"/{_ACCOUNT}/projects/{_PROBE_PROJECT}.json"
+#: read-your-writes (SPEC section 13 "Read-Your-Writes Tokens"): a project no
+#: other case reads. Its update is answered with a token; its read is answered
+#: stale, private and no-store; a cache-only read of it reaches the server
+#: only when the executor stored nothing.
+_RYW_PROJECT = 12
+_RYW_PATH = f"/{_ACCOUNT}/projects/{_RYW_PROJECT}.json"
+_RYW_TOKEN = "v1.conformance-ryw"  # noqa: S105 - a Fresh-After token, not a credential
+_RYW_NAME = "Stale replica"
+_RYW_BODY = (
+    b'{"id": 12, "status": "active", "created_at": "2025-01-01T00:00:00Z", '
+    b'"updated_at": "2025-01-01T00:00:00Z", "name": "Stale replica", '
+    b'"url": "https://3.basecampapi.com/1/projects/12.json", '
+    b'"app_url": "https://3.basecamp.com/1/projects/12"}'
+)
 _ETAGGED = {
     _ETAG_PROJECT: (_ETAG, _ETAG_BODY),
     _PROBE_PROJECT: (_PROBE_ETAG, _PROBE_BODY),
@@ -152,6 +179,11 @@ _LATE_PATH = "/late-304/plain.json"
 _LATE_WAIT_S = 5.0
 #: How long the server holds late-304's reply at most, released or not.
 _LATE_HOLD_S = 30.0
+#: fresh-after-store (SPEC section 13 "Reads that carry Fresh-After"): a URL no
+#: other case reads, fresh for an hour, and the token its tokened reads carry.
+_FAS_PATH = "/fresh-after-store/plain.json"
+_FAS_CACHE_CONTROL = "private, max-age=3600"
+_FAS_TOKEN = "v1.conformance-fas"  # noqa: S105 - a Fresh-After token, not a credential
 
 
 @dataclass(frozen=True)
@@ -221,6 +253,8 @@ class _State:
     #: The status every read of error-keeps-stored's resource is answered
     #: with, or None while it answers 200.
     failing_status: int | None = None
+    #: read-your-writes: every Fresh-After line each read of its project carried.
+    ryw_reads: list[list[str]] = field(default_factory=list)
     #: late-304: the version the server answers with, whether the next read
     #: carrying version 1's ETag is held, and its own hold: cancellation
     #: leaves ``release`` set.
@@ -228,6 +262,16 @@ class _State:
     late_hold_next: bool = False
     late_held: threading.Event = field(default_factory=threading.Event)
     late_release: threading.Event = field(default_factory=threading.Event)
+
+    #: fresh-after-store: the version the server answers with, and whether a
+    #: 200 carries Freshness: fresh and a Fresh-After token (step 4's alone).
+    fas_version: int = 1
+    fas_claims: bool = False
+
+    def fas_set(self, version: int, *, claims: bool) -> None:
+        with self.lock:
+            self.fas_version = version
+            self.fas_claims = claims
 
     def late_reset(self) -> None:
         with self.lock:
@@ -319,6 +363,23 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 # An origin has nothing cached: RFC 9111's answer for a miss.
                 self._reply(504, b"")
                 return
+            if path == _RYW_PATH:
+                if self.command == "GET":
+                    with state.lock:
+                        state.ryw_reads.append(list(self.headers.get_all("Fresh-After") or []))
+                    self._reply(
+                        200,
+                        _RYW_BODY,
+                        {
+                            "Content-Type": "application/json",
+                            "ETag": '"ryw1"',
+                            "Freshness": "stale",
+                            "Cache-Control": "private, no-store",
+                        },
+                    )
+                else:
+                    self._reply(200, _RYW_BODY, {"Content-Type": "application/json", "Fresh-After": _RYW_TOKEN})
+                return
             # write-redirect-not-followed: every write here is answered with a
             # same-origin redirect to _LANDED_PATH, which answers anything (so a
             # followed hop succeeds, and is counted there).
@@ -373,6 +434,9 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 return
             if path == _LATE_PATH:
                 self._late_reply()
+                return
+            if path == _FAS_PATH:
+                self._fas_reply()
                 return
             if path.startswith("/once/"):
                 self._reply(503, b'{"error": "unavailable"}', {"Content-Type": "application/json"})
@@ -429,6 +493,26 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
             body = f'{{"fetched": {version}}}'.encode()
             self._reply(200, body, {"Content-Type": "application/json", "ETag": _late_etag(version)})
 
+        def _fas_reply(self) -> None:
+            """fresh-after-store: a bare 304 to the current version's ETag, else
+            200 with it; only step 4's 200 carries the freshness claims."""
+            validator = (self.headers.get("If-None-Match") or "").strip()
+            with state.lock:
+                version = state.fas_version
+                claims = state.fas_claims
+            if validator == _fas_etag(version):
+                self._reply(304, b"", {"ETag": _fas_etag(version)})
+                return
+            headers = {
+                "Content-Type": "application/json",
+                "ETag": _fas_etag(version),
+                "Cache-Control": _FAS_CACHE_CONTROL,
+            }
+            if claims:
+                headers["Freshness"] = "fresh"
+                headers["Fresh-After"] = _FAS_TOKEN
+            self._reply(200, f'{{"fetched": {version}}}'.encode(), headers)
+
         def _status_reply(self, code: int) -> None:
             headers = {"Content-Type": "application/json"}
             if code == 429:
@@ -470,6 +554,10 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
 
 def _late_etag(version: int) -> str:
     return f'"late-304-{version}"'
+
+
+def _fas_etag(version: int) -> str:
+    return f'"fas-{version}"'
 
 
 def _status_for(path: str) -> int | None:
@@ -1017,6 +1105,33 @@ def _download_read_failures(request_url: str, read: int, answer: object, error: 
     return [f"{label}: returned {status}, not the redirect or the file"]
 
 
+def _ryw_read_failures(state: _State, project: object, error: BaseException | None) -> list[str]:
+    """read-your-writes' tokened read: carried the update's token once, and returned the stale body."""
+    if error is not None:
+        raise _Failed(f"the read after the update failed: {error!r}")
+    with state.lock:
+        reads = [list(r) for r in state.ryw_reads]
+    failures: list[str] = []
+    if reads != [[_RYW_TOKEN]]:
+        failures.append(
+            f"the read after the update reached the server with Fresh-After {reads!r}, not [{_RYW_TOKEN!r}] once: "
+            "the executor must return the update's Fresh-After and send the read's as given"
+        )
+    name = project.get("name") if isinstance(project, dict) else project
+    if name != _RYW_NAME:
+        failures.append(f"the stale read came back as {name!r}, not the body the server sent")
+    return failures
+
+
+def _ryw_cache_only_failures(error: BaseException | None, failures: list[str]) -> list[str]:
+    """read-your-writes' cache-only read must miss: the stale answer was never stored."""
+    if error is None:
+        failures.append("the cache-only read after the stale read hit: the executor stored a Freshness: stale answer")
+    elif not (isinstance(error, BasecampError) and error.code == "cache_miss"):
+        failures.append(f"the cache-only read after the stale read raised {error!r}, not cache_miss")
+    return failures
+
+
 # late-304: a 304 that arrives after a newer response was stored refreshes
 # only the entry its own request validated (SPEC section 13, "Page walks";
 # section 17 step 2), never writing the older entry back over the newer one.
@@ -1122,6 +1237,169 @@ def _retrieved(task: asyncio.Future[Any]) -> None:
     """Retrieve a finished task's outcome, so asyncio never reports it unretrieved."""
     if not task.cancelled():
         task.exception()
+
+
+# fresh-after-store: a GET carrying Fresh-After goes to the origin, is
+# revalidated and stored, and no freshness claim is stored (SPEC section 13
+# "Cache Policy and Reactive Reads", "Reads that carry Fresh-After"; section 17
+# ON REQUEST step 4). Six direct executes, each a step of the generator below,
+# which one driver per suite runs: it yields each request and is sent back
+# (answer, error).
+
+#: What one step's execute came back with.
+_Outcome = tuple[object, BaseException | None]
+#: A case's steps: each yields a request and is sent back its outcome.
+_Steps = Generator[ExecutorRequest, _Outcome, None]
+
+
+def _fas_get(base: str, headers: dict[str, str] | None = None, cache_control: str | None = None) -> ExecutorRequest:
+    """A GET of fresh-after-store's URL, a cache policy in its options when it has one, as a client call carries it."""
+    sent = {**(headers or {})}
+    if cache_control is not None:
+        sent["Cache-Control"] = cache_control
+    request = _get(base, _FAS_PATH, sent)
+    if cache_control is None:
+        return request
+    return dataclasses.replace(request, request_options=RequestOptions(headers={"Cache-Control": cache_control}))
+
+
+def _claims(answer: object) -> list[str]:
+    """The freshness claims an answer carries: Freshness and Fresh-After, by name."""
+    if not isinstance(answer, ExecutorResponse):
+        return []
+    names = _headers(answer)
+    return [n for n in ("Freshness", "Fresh-After") if n.lower() in names]
+
+
+def _fresh_after_store(base: str, state: _State) -> _Steps:  # noqa: C901 - six steps, one story
+    """The case's steps; each ``yield`` is one execute, answered with (answer, error)."""
+    state.fas_set(1, claims=False)
+    tokened = {"Fresh-After": _FAS_TOKEN}
+
+    def reached(before: int) -> list[str | None]:
+        """The If-None-Match of each request that reached the server since ``before`` (only-if-cached aside)."""
+        return state.sent(_FAS_PATH)[before:]
+
+    # (1) Version 1, ETag 1, fresh for an hour.
+    answer, error = yield _fas_get(base)
+    first = _late_read(answer, error)
+    _check(first == ("hit", "1"), f"step 1, a plain GET, {_described(first)}, not version 1")
+
+    # (2) networkOnly: whether the executor sends validators.
+    before = len(state.sent(_FAS_PATH))
+    yield _fas_get(base, cache_control="no-cache")
+    validates = _fas_etag(1) in reached(before)
+
+    # (3) cacheOnly: whether the executor has a store.
+    answer, error = yield _fas_get(base, cache_control="only-if-cached")
+    third = _late_read(answer, error)
+    _check(third[0] != "other", f"step 3, a cache-only GET, {third[1]}")
+    stores = third[0] == "hit"
+    _check(not stores or third == ("hit", "1"), f"step 3, a cache-only GET, {_described(third)}, not version 1")
+
+    failures: list[str] = []
+    # (4) Default policy, carrying Fresh-After and Cache-Control: no-cache, as
+    # the SDK sends it (no policy in its options): to the origin, revalidating.
+    state.fas_set(2, claims=True)
+    before = len(state.sent(_FAS_PATH))
+    bare = state.bare_count(_FAS_PATH)
+    answer, error = yield _fas_get(base, {**tokened, "Cache-Control": "no-cache"})
+    state.fas_set(2, claims=False)
+    sent = reached(before)
+    if state.bare_count(_FAS_PATH) == bare:
+        failures.append("step 4, a GET carrying Fresh-After, never reached the server: it was answered from the store")
+    elif validates and _fas_etag(1) not in sent:
+        failures.append(
+            "step 4, a GET carrying Fresh-After, reached the server without If-None-Match for the stored entry: "
+            "the store stepped aside for it"
+        )
+    fourth = _late_read(answer, error)
+    if fourth != ("hit", "2"):
+        failures.append(f"step 4, which the server answered with version 2, {_described(fourth)}")
+    else:
+        # Both headers come back with it: the SDK captures the token and judges require from them.
+        got = _headers(answer)  # type: ignore[arg-type]
+        missing = [
+            name
+            for name, value in (("Freshness", "fresh"), ("Fresh-After", _FAS_TOKEN))
+            if got.get(name.lower()) != value
+        ]
+        if missing:
+            failures.append(
+                f"step 4, answered 200 with Freshness: fresh and a Fresh-After token, came back without "
+                f"{' and '.join(missing)} as the server sent it"
+            )
+
+    # (5) cacheOnly: version 2, without the claims step 4's 200 carried.
+    answer, error = yield _fas_get(base, cache_control="only-if-cached")
+    fifth = _late_read(answer, error)
+    if stores and fifth != ("hit", "2"):
+        failures.append(f"step 5, a cache-only GET after step 4's 200, {_described(fifth)}, not version 2")
+    elif not stores and fifth[0] == "other":
+        failures.append(f"step 5, a cache-only GET, {fifth[1]}")
+    if fifth[0] == "hit" and _claims(answer):
+        failures.append(f"step 5, a cache-only GET, answered with a stored {' and '.join(_claims(answer))}")
+
+    # (6) networkOnly, carrying Fresh-After, as the SDK sends it: a bare 304
+    # to a matching validator; the answer carries no stored claim.
+    before = len(state.sent(_FAS_PATH))
+    bare = state.bare_count(_FAS_PATH)
+    answer, error = yield _fas_get(base, tokened, cache_control="no-cache")
+    if state.bare_count(_FAS_PATH) == bare:
+        failures.append(
+            "step 6, a GET carrying Fresh-After and no-cache, never reached the server: it was answered from the store"
+        )
+    elif validates and stores and _fas_etag(2) not in reached(before):
+        failures.append(
+            "step 6, a GET carrying Fresh-After and no-cache, reached the server without If-None-Match for version 2"
+        )
+    sixth = _late_read(answer, error)
+    if sixth != ("hit", "2"):
+        failures.append(f"step 6, which the server answered with version 2 or a 304 for it, {_described(sixth)}")
+    elif _claims(answer):
+        failures.append(
+            f"step 6, answered by a bare 304, came back carrying {' and '.join(_claims(answer))} the 304 did not have"
+        )
+    _check_none(failures)
+
+
+def _described(read: _LateRead) -> str:
+    kind, what = read
+    if kind == "miss":
+        return "missed"
+    if kind == "other":
+        return what
+    return f"answered version {what}"
+
+
+def _drive(steps: _Steps, execute: Callable[[ExecutorRequest], object]) -> None:
+    """Runs a case's steps with a sync executor."""
+    try:
+        request = next(steps)
+        while True:
+            outcome: _Outcome
+            try:
+                outcome = (execute(request), None)
+            except Exception as e:  # noqa: BLE001 - the case judges whatever came back
+                outcome = (None, e)
+            request = steps.send(outcome)
+    except StopIteration:
+        return
+
+
+async def _drive_async(steps: _Steps, execute: Callable[[ExecutorRequest], Any]) -> None:
+    """Runs a case's steps with an async executor."""
+    try:
+        request = next(steps)
+        while True:
+            outcome: _Outcome
+            try:
+                outcome = (await execute(request), None)
+            except Exception as e:  # noqa: BLE001 - the case judges whatever came back
+                outcome = (None, e)
+            request = steps.send(outcome)
+    except StopIteration:
+        return
 
 
 def _run(name: str, fn: Callable[[], None]) -> CaseResult:
@@ -1344,6 +1622,27 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 surfaced = e
             _check_passed_through(thrown, surfaced)
 
+        def read_your_writes() -> None:
+            # One client throughout: the token lives in its jar.
+            projects = account(executor).projects
+            try:
+                projects.update(project_id=_RYW_PROJECT, name="Updated")
+            except BasecampError as e:
+                raise _Failed(f"the update failed: {e.code} (HTTP {e.http_status})") from None
+            project: object = None
+            error: BaseException | None = None
+            try:
+                project = projects.get(project_id=_RYW_PROJECT)
+            except Exception as e:  # noqa: BLE001
+                error = e
+            failures = _ryw_read_failures(state, project, error)
+            miss: BaseException | None = None
+            try:
+                projects.get(project_id=_RYW_PROJECT, request_options=_cache_only())
+            except Exception as e:  # noqa: BLE001
+                miss = e
+            _check_none(_ryw_cache_only_failures(miss, failures))
+
         def late_304() -> None:
             state.late_reset()
 
@@ -1401,6 +1700,8 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 "sync Python has no per-call cancellation; run_executor_conformance_async runs this case",
             )
         )
+        results.append(_run("read-your-writes", read_your_writes))
+        results.append(_run("fresh-after-store", lambda: _drive(_fresh_after_store(base, state), executor.execute)))
         results.append(_run("late-304", late_304))
         results.append(_run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))
@@ -1664,6 +1965,27 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 surfaced = e
             _check_passed_through(thrown, surfaced)
 
+        async def read_your_writes() -> None:
+            # One client throughout: the token lives in its jar.
+            projects = account(executor).projects
+            try:
+                await projects.update(project_id=_RYW_PROJECT, name="Updated")
+            except BasecampError as e:
+                raise _Failed(f"the update failed: {e.code} (HTTP {e.http_status})") from None
+            project: object = None
+            error: BaseException | None = None
+            try:
+                project = await projects.get(project_id=_RYW_PROJECT)
+            except Exception as e:  # noqa: BLE001
+                error = e
+            failures = _ryw_read_failures(state, project, error)
+            miss: BaseException | None = None
+            try:
+                await projects.get(project_id=_RYW_PROJECT, request_options=_cache_only())
+            except Exception as e:  # noqa: BLE001
+                miss = e
+            _check_none(_ryw_cache_only_failures(miss, failures))
+
         async def late_304() -> None:
             state.late_reset()
 
@@ -1726,6 +2048,12 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                     task.cancel()  # no call outlives the case
 
         results.append(await run("cancellation", cancellation))
+        results.append(await run("read-your-writes", read_your_writes))
+
+        async def fresh_after_store() -> None:
+            await _drive_async(_fresh_after_store(base, state), executor.execute)
+
+        results.append(await run("fresh-after-store", fresh_after_store))
         results.append(await run("late-304", late_304))
         results.append(await run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))

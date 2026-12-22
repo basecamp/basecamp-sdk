@@ -35,8 +35,10 @@ public protocol RequestOptionKey {
 ///   thrown before any request is sent.
 /// - ``configure``: runs on the `URLRequest` just before each send, after the
 ///   SDK's own headers and the caller's ``headers``; it may change anything
-///   but the request's origin (scheme, host, port). Moving the origin is a
-///   `usage` error and nothing is sent.
+///   but the request's origin (scheme, host, port), its method and its
+///   `Idempotency-Key`. Changing any of them (adding or removing the key
+///   included) is a `usage` error and that request is not sent; on a retry
+///   the call ends there. A caller's own key goes in ``headers``.
 ///
 /// Caller headers and `configure` apply only to API-origin requests; the
 /// download helpers do not take request options. Two caller header names that
@@ -54,7 +56,9 @@ public struct RequestOptions: Sendable {
 
     /// Mutates the native request just before each send — every retry attempt
     /// and every page — after the SDK's last word on it. It may change anything
-    /// but the origin; a changed scheme, host or port is a `usage` error.
+    /// but the origin, the method and the `Idempotency-Key`; a changed scheme,
+    /// host, port or method, or an added, removed or changed key, is a `usage`
+    /// error and that request is not sent.
     public var configure: (@Sendable (inout URLRequest) -> Void)?
 
     /// Creates request options. The no-argument form is the empty default.
@@ -101,8 +105,11 @@ public struct RequestOptions: Sendable {
             && !headers.keys.contains { $0.caseInsensitiveCompare("Cache-Control") == .orderedSame }
             && values.keys.allSatisfy {
                 $0 == ObjectIdentifier(CachePolicy.Key.self) || $0 == ObjectIdentifier(PageWalk.Key.self)
+                    || $0 == ObjectIdentifier(FreshnessMode.Key.self)
             }
             && (self[CachePolicy.Key.self] ?? .default) == .default
+            // require can fail a read, and omit changes what it may see.
+            && (self[FreshnessMode.Key.self] ?? .automatic) == .automatic
     }
 
     /// Headers the SDK sets itself; a caller header naming one is refused.
@@ -149,6 +156,9 @@ public struct RequestOptions: Sendable {
                     hint: nil)
             }
         }
+        // SPEC §13 "Idempotency Keys": a key a server would ignore is refused
+        // on any request, so no caller believes a create keyed that was not.
+        try IdempotencyKey.validate(headers)
     }
 
     /// True when the caller sent its own validator (`If-None-Match` or
@@ -171,6 +181,8 @@ public struct RequestOptions: Sendable {
     /// (or left it without one): caller code may change anything on the
     /// request but where it goes, so the credentials the SDK attached never
     /// leave the API origin. Called before each send, so nothing is sent.
+    /// The method and the `Idempotency-Key` are held the same way
+    /// (`configured(_:)`).
     func applied(to request: URLRequest) throws -> URLRequest {
         guard !headers.isEmpty || configure != nil else { return request }
         var withHeaders = request
@@ -180,11 +192,17 @@ public struct RequestOptions: Sendable {
         return try configured(withHeaders)
     }
 
-    /// `configure` alone, with its origin and method checks, over a request
-    /// that already carries its headers: the default executor's, whose
-    /// `ExecutorRequest.headers` already hold the caller's as the executor
-    /// passed them on. Re-setting them from these options would undo a
-    /// wrapping executor's change to one.
+    /// `configure` alone, with its origin, method and `Idempotency-Key`
+    /// checks, over a request that already carries its headers: the default
+    /// executor's, whose `ExecutorRequest.headers` already hold the caller's
+    /// as the executor passed them on. Re-setting them from these options
+    /// would undo a wrapping executor's change to one.
+    ///
+    /// Every send that runs `configure` runs it here (each attempt, each
+    /// page, the keyless resend, a wrapped `DefaultExecutor`'s), so every
+    /// limit holds on all of them. Thrown before the send and outside any
+    /// retry's catch: a refused attempt is the call's `usage` error, never
+    /// retried, probed or followed by another send.
     func configured(_ request: URLRequest) throws -> URLRequest {
         var applied = request
         if let configure {
@@ -194,14 +212,22 @@ public struct RequestOptions: Sendable {
                   isSameOrigin(before, after) else {
                 throw BasecampError.usage(
                     message: "RequestOptions.configure changed the request's origin (scheme, host or port)",
-                    hint: "configure may change anything on the request but where it is sent")
+                    hint: "configure may change anything on the request but where it is sent, its method and its Idempotency-Key")
             }
             // Retry eligibility and the cache were decided for this method: a
             // GET's retries applied to a write would repeat it when a response is lost.
             guard (applied.httpMethod ?? "GET").uppercased() == (request.httpMethod ?? "GET").uppercased() else {
                 throw BasecampError.usage(
                     message: "RequestOptions.configure may not change the request's method",
-                    hint: "configure may change anything on the request but its method and where it is sent")
+                    hint: "configure may change anything on the request but where it is sent, its method and its Idempotency-Key")
+            }
+            // SPEC §13 "Idempotency Keys": the key is the SDK's, as the method
+            // is. Absent is a value: adding one is a change too.
+            guard applied.value(forHTTPHeaderField: IdempotencyKey.headerName)
+                    == request.value(forHTTPHeaderField: IdempotencyKey.headerName) else {
+                throw BasecampError.usage(
+                    message: "RequestOptions.configure may not add, remove or change the request's Idempotency-Key",
+                    hint: "pass your own key as a caller header in RequestOptions.headers instead")
             }
         }
         return applied

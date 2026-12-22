@@ -183,7 +183,7 @@ Enable the exception only in development. It is code-only: `Config.from_env()` n
 
 - `values`: an opaque mapping under keys you own. The SDK never reads, logs or serializes it; your transport finds the whole `RequestOptions` in `request.extensions[REQUEST_OPTIONS_EXTENSION]` (`"basecamp.request_options"`).
 - `headers`: extra headers sent on the call's requests. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's (any case), and naming one, or a name that is not an HTTP token, or a value with CR, LF or NUL, raises `UsageError` when the `RequestOptions` is built, so before anything is sent.
-- `configure`: a callable receiving the `httpx.Request` just before it is sent, after the SDK's own headers (auth included). It can change anything.
+- `configure`: a callable receiving the `httpx.Request` just before it is sent, after the SDK's own headers (auth included). It may change anything but the request's origin, its method and its `Idempotency-Key`: a hook that changes any of them, or adds or removes the key, raises `UsageError` and that request is not sent. To send your own key, put it in `headers`.
 
 The same options reach the transport on every request the call makes: each retry, the replay after a token refresh, every page of a list. Without options (or with an empty `RequestOptions()`) nothing changes and the extension is absent. Your transport carries API-origin traffic, download hop 1 included, and download hop 2 (the signed storage URL) too: hop 2 runs on a fresh client over your transport, with no `Authorization`, none of the API client's cookies, no request options and the SDK's `config.timeout`, so your proxy, TLS settings or mock apply to it. Hop 2 is a request to the storage host, so a transport that adds a credential itself would send that credential there too; authenticate in an `AuthStrategy` (or your executor), not in the transport. The SDK never closes your transport on a download: `client.close()` closes it, as before. The OAuth endpoints use their own clients. The hand-written composites (`update`/`edit`, `summarize`, the mention helpers, `uploads.download`) take `request_options` too and pass it to every request they make; `download_url` itself takes none.
 
@@ -254,7 +254,7 @@ class AppExecutor:
 client = Client(executor=AppExecutor(my_cache, token))
 ```
 
-Check an executor against the contract with `basecamp.testing.run_executor_conformance(executor)` (or `await run_executor_conformance_async(executor)`). It runs the cases on a loopback server (`sends-as-given`, `statuses-pass-through`, `non-idempotent-once`, `write-redirect-not-followed`, `cache-miss`, `revalidation`, `error-keeps-stored`, `redirected-read-whole`, `streaming-body`, `cancellation`, `late-304`, `errors-pass-through`) and returns a report: `report.passed`, `report.failures`, and `str(report)` for one line per case.
+Check an executor against the contract with `basecamp.testing.run_executor_conformance(executor)` (or `await run_executor_conformance_async(executor)`). It runs the cases on a loopback server (`sends-as-given`, `statuses-pass-through`, `non-idempotent-once`, `write-redirect-not-followed`, `cache-miss`, `revalidation`, `error-keeps-stored`, `redirected-read-whole`, `streaming-body`, `cancellation`, `read-your-writes`, `fresh-after-store`, `late-304`, `errors-pass-through`) and returns a report: `report.passed`, `report.failures`, and `str(report)` for one line per case.
 
 ```python
 from basecamp.testing import run_executor_conformance
@@ -950,11 +950,13 @@ All exceptions inherit from `BasecampError`:
 | `AuthError` | `auth_required` | 401 | No |
 | `ForbiddenError` | `forbidden` | 403 | No |
 | `RateLimitError` | `rate_limit` | 429 | Yes |
-| `NetworkError` | `network` | - | Yes |
+| `NetworkError` | `network` | - | Yes, except a keyed create's (see [Idempotency Keys](#idempotency-keys)) |
 | `ApiError` | `api_error` | 5xx, other | Yes for any 5xx (507 is `LimitExceededError`); No otherwise |
 | `AmbiguousError` | `ambiguous` | - | No |
 | `ValidationError` | `validation` | 400, 422 | No |
 | `LimitExceededError` | `limit_exceeded` | 507 | No |
+| `NotConfirmedError` | `api_error` (match the class, not the code) | the read's own | No |
+| `OutcomeUnknownError` (an `ApiError`) | `api_error` (match the class, not the code) | 409, 410 refusing an `Idempotency-Key` | No |
 
 Every `BasecampError` provides:
 - `code` - `ErrorCode` enum value
@@ -994,12 +996,110 @@ The SDK automatically retries failed requests with exponential backoff:
 - **Which statuses** - For Basecamp API operations, only the statuses that operation declares retryable. Every operation declares `429, 503`, and the declared set is exhaustive: a status outside it — **including 500, 502, and 504** — is surfaced to you on the first attempt rather than retried
 - **GET requests** - Retried on the declared statuses above, plus `NetworkError`, which carries no HTTP status and so is governed by its error classification instead
 - **Idempotent mutations** - Operations marked idempotent in the OpenAPI metadata also retry through the same path
-- **Non-idempotent mutations** - NOT retried to prevent duplicate operations
+- **Non-idempotent mutations** - NOT retried to prevent duplicate operations, unless the client's API origin honours `Idempotency-Key` (see [Idempotency Keys](#idempotency-keys))
 - **401 responses** - Token refresh attempted, then single retry for all methods (regardless of idempotency)
 - **Backoff** - Exponential with jitter (`base_delay * 2^(attempt-1) + random() * max_jitter`)
 - **Retry-After** - Respected for 429 responses (overrides calculated backoff)
 - **Max retries** - `min(config.max_retries, the operation's declared maximum)`. `config.max_retries` is a total attempt count including the initial request (default: 3 attempts; `0` means a single request with no retry). An operation declaring a lower maximum wins — the declared value can only lower the cap, never raise it
 - **`client.authorization.get()`** - The Launchpad authorization endpoint is not a Basecamp API operation, so it carries no declared policy and neither rule above applies to it. It retries whatever `retryable` reports — **including 500, 502 and 504** — bounded only by `config.max_retries`
+
+## Read-Your-Writes and Idempotency Keys
+
+### Read-Your-Writes
+
+A write followed by a read can be answered by a database replica that has not
+applied the write yet. A server that supports it answers each write with a
+`Fresh-After` token; the client keeps the tokens its writes earned in a jar,
+for 15 seconds, and sends them (with `Cache-Control: no-cache`) on its next
+GETs, every page of a walk included, so the server can read from a copy that
+already has the write. The jar is per `Client` (or `AsyncClient`), shared by
+its account clients, and safe across threads and tasks. Nothing is sent on a
+write, a cache-only read (`Cache-Control: only-if-cached`), or off the API
+origin, and with no token held a request is exactly what it was before.
+
+To confirm a write, read with `freshness="require"`: a read the server does not
+answer `Freshness: fresh` raises `NotConfirmedError` (`freshness` is `"stale"`
+or `"unknown"`; `http_status` is the read's). Keep your pending
+state and try again later; once no token is live (15 s after the write), fall
+back to what you did before. Against a server that sends no tokens, `require`
+always fails, so it is opt-in. `freshness="omit"` sends no tokens (a
+background poller), and still captures them.
+
+```python
+from basecamp import NotConfirmedError, RequestOptions
+
+account.todos.complete(todo_id=todo_id)
+try:
+    todo = account.todos.get(todo_id=todo_id, request_options=RequestOptions(freshness="require"))
+except NotConfirmedError:
+    ...  # keep the row shown as completed; the server has not caught up yet
+```
+
+`client.fresh_after` is the jar's handle, for traffic the SDK does not send:
+`tokens()` lists the live tokens, oldest first; `absorb(token)` adds one
+received elsewhere (a value outside the token grammar raises `UsageError`);
+`clear()` drops them all.
+
+### Idempotency Keys
+
+Every POST of a create the SDK does not already retry carries an
+`Idempotency-Key`: a lowercase version 7 UUID in double quotes, whose first 48
+bits are the time it was minted. It is minted once per call, at its first send,
+so every attempt of that call (retries and the 401 refresh replay) sends the
+same value. To resend a create after a restart, mint your own UUIDv7 at the
+write's first send, persist it with your pending record, and pass it as the
+caller header on every send. A caller's key is sent exactly as given, bare or
+quoted (the SDK neither adds nor strips quotes); only a value no header can
+carry as a key (empty, over 257 characters, or with a character outside
+printable ASCII) is refused with `UsageError` before sending:
+
+```python
+options = RequestOptions(headers={"Idempotency-Key": '"00000000-0000-7000-8000-000000000001"'})
+account.todos.create(todolist_id=todolist_id, content="Ship it", request_options=options)
+```
+
+Each client learns from its API origin whether keys are honoured, shared by
+its account clients and kept in memory for the client's lifetime: a response
+carrying `Idempotency-Key-Honored: ?1`, at any status, makes the origin
+honoured; a 2xx without it makes it not honoured. While it is honoured, a
+create retries like any retryable operation, under its declared retry policy
+and with the same key: on its declared statuses, on a network error, and on a
+409 `idempotency_in_progress` (the first attempt is still running), honouring
+`Retry-After`. That is read at every retry decision.
+
+While the client does not know yet, a create whose response is lost (a
+network error or timeout after the request may have been sent) sends one
+`GetMyProfile` on the same account to find out, with no `Fresh-After` and none
+of the create's headers. If its answer says keys are honoured, the create
+retries under the same key; otherwise the create's own error is raised. It is
+sent only when the create could still be resent: the client retries
+(`max_retries` above 1), the operation has an attempt left, and the body can be
+sent again. Never after a status, a 5xx included (it is the server's answer),
+never after a failure to connect (the request never left), and never under an
+app executor, whose retries are its own.
+
+A server that honours keys may refuse one:
+
+- a 409 `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410
+  `idempotency_key_expired`, raises `OutcomeUnknownError`: the create may or
+  may not have happened. It is an `ApiError`, so `except ApiError` still
+  catches it, and keeps `code` `api_error` (match the class, not the code); it
+  carries `idempotency_key` (the key sent) and `http_status`, is never
+  retryable, and its `exit_code` is 7;
+- a 400 `idempotency_unsupported` refusing a key the SDK minted sends the
+  request once more without it (under an app executor too); a caller's key
+  fails as any 400.
+
+Every other error a create fails with keeps its type and code and carries the
+key it sent as `BasecampError.idempotency_key` (`None` on every other request),
+so the create can be resent by hand under it. A lost response raises
+`NetworkError` with `retryable` false: a blind resend to a server that ignores
+keys would create twice.
+
+**Against today's servers, the only changes on the wire are the
+`Idempotency-Key` header on non-idempotent POSTs, and one `GetMyProfile` after
+a create's lost response on a client that has had no 2xx yet**: no create
+is ever resent, and the errors are the ones they were.
 
 ## Observability
 

@@ -335,7 +335,16 @@ func run() throws {
         rendered.append((source.accessor.path, emitAccountClientAccessor(
             serviceName: name, className: services[name]!.className, reexports: imports)))
     }
-    rendered.append((metadataPath, emitMetadata(configs: retryConfigs)))
+    // SPEC §13 "Idempotency Keys": the probe sends GetMyProfile as generated,
+    // a GET with no path parameter on the account base, or nothing at all.
+    guard let probeService = services.values.first(where: { $0.operations.contains { $0.operationId == idempotencyProbeOperationId } }),
+          let probeOp = probeService.operations.first(where: { $0.operationId == idempotencyProbeOperationId }),
+          probeOp.httpMethod.uppercased() == "GET", probeOp.pathParams.isEmpty
+    else {
+        printError("Error: \(idempotencyProbeOperationId) must be a generated GET with no path parameter: the idempotency-support probe sends it\n")
+        exit(1)
+    }
+    rendered.append((metadataPath, emitMetadata(configs: retryConfigs, probe: ProbeRequest(serviceName: probeService.name, op: probeOp))))
     rendered.append((linksPath, emitLinksFile(operations: operations, schemas: schemas)))
     rendered.append((queryStringPath, queryStringHelper))
     rendered.append((resourceRoutesPath, resourceRoutesCode))

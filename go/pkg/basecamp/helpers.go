@@ -111,9 +111,27 @@ func checkResponse(resp *http.Response, body []byte) error {
 		return nil
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return nil
+		// A FreshnessRequire read the server did not confirm fresh fails
+		// here, after its response was captured and before anything decodes
+		// it (SPEC §13 "Read-Your-Writes Tokens").
+		return requireFresh(resp.Request, resp.StatusCode, resp.Header)
 	}
+	// A keyed POST's error carries the key it sent, and its server's
+	// refusals of that key map by the body's code (SPEC §13 "Idempotency
+	// Keys").
+	if key := sentIdempotencyKey(resp.Request); key != "" {
+		serverMsg, _, _ := parseErrorBody(body)
+		if err := outcomeUnknownError(resp.StatusCode, errorBodyCode(body), serverMsg,
+			key, resp.Header.Get(requestIDHeader), parseRetryAfter(resp.Header.Get("Retry-After"))); err != nil {
+			return err
+		}
+		return withIdempotencyKey(statusError(resp, body), key)
+	}
+	return statusError(resp, body)
+}
 
+// statusError is checkResponse's §6 mapping of a status that is not a 2xx.
+func statusError(resp *http.Response, body []byte) error {
 	requestID := resp.Header.Get(requestIDHeader)
 	serverMsg, serverHint, fieldErrors := parseErrorBody(body)
 	// Parsed once and carried on every arm (SPEC §6 "HTTP Status Mapping

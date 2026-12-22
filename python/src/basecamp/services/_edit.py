@@ -24,14 +24,14 @@ from typing import Any, ClassVar
 
 from basecamp._person_id import parse_int64
 from basecamp.errors import UsageError
-from basecamp.request_options import RequestOptions
+from basecamp.request_options import RequestOptions, with_headers
 
 
 def revalidating(options: RequestOptions | None) -> RequestOptions:
     """The options for the read an ``edit`` makes before its write.
 
     SPEC section 18 rule 7: that read always goes to the origin. It carries the
-    caller's headers, values and ``configure``, but sends
+    caller's headers, values, ``configure`` and ``freshness``, but sends
     ``Cache-Control: no-cache`` in place of any caller Cache-Control, so a cache
     beneath it (an HTTP cache under a transport, or an app executor's own)
     revalidates instead of handing the block a stale record. The write itself
@@ -43,7 +43,7 @@ def revalidating(options: RequestOptions | None) -> RequestOptions:
         raise UsageError(f"request_options must be a RequestOptions, got {type(options).__name__}")
     headers = {name: value for name, value in options.headers.items() if name.lower() != "cache-control"}
     headers["Cache-Control"] = "no-cache"
-    return RequestOptions(values=options.values, headers=headers, configure=options.configure)
+    return with_headers(options, headers)
 
 
 def as_record(read: object) -> dict[str, Any]:

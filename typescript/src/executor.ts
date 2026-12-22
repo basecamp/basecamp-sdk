@@ -19,6 +19,7 @@ import { BasecampError, Errors, noteCacheDirective, renderThrown } from "./error
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials } from "./redirect.js";
+import { isInProgressRefusal } from "./fresh-after.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import type { PageWalkStaging } from "./page-walk.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost, normalizeDevelopmentHttpHosts } from "./security.js";
@@ -29,6 +30,7 @@ import {
   TerminalRetryError,
   executeWithRetry,
   type RetryConfig,
+  type RetryGate,
 } from "./retry.js";
 
 // =============================================================================
@@ -85,7 +87,11 @@ export interface ExecutorRequest {
   /** User-Agent, Accept, Content-Type and the caller's validated headers; never Authorization. */
   headers: Headers;
   body: ExecutorRequestBody | null;
-  /** Whether resending it after a lost answer is safe. */
+  /**
+   * Whether resending it after a lost answer is safe: an idempotent request,
+   * or a create carrying an `Idempotency-Key` built while the client's API
+   * origin honours keys (SPEC §13; resend it only with the same key).
+   */
   idempotent: boolean;
   /**
    * The operation's own retry policy (SPEC §7), read-only: what the default
@@ -102,8 +108,11 @@ export interface ExecutorRequest {
 /**
  * An operation's retry policy (SPEC §7), from the same per-operation metadata
  * the SDK's own stack uses. `maxAttempts` is 1 when the request is not
- * retry-eligible (not idempotent). A `Retry-After` at a retried status
- * replaces the computed delay.
+ * retry-eligible (not idempotent, and not a keyed create built while the API
+ * origin honours `Idempotency-Key`). A `Retry-After` at a retried status
+ * replaces the computed delay. For such a keyed create, a 409 whose error
+ * body's `code` is `idempotency_in_progress` is retried too, though `retryOn`
+ * does not list it.
  */
 export interface RetryPolicy {
   readonly maxAttempts: number;
@@ -545,6 +554,14 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     const timeout = AbortSignal.timeout(requestTimeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
 
+    // A keyed create (SPEC §13 "Idempotency Keys"): a POST built carrying a
+    // key while its origin honours keys. configure may not touch the key, so
+    // every attempt sends this one. `sentKey` is set once an attempt reaches
+    // the transport: a failure before any did carries no key.
+    const requestKey = request.method.toUpperCase() === "POST" ? request.headers.get("Idempotency-Key") : null;
+    const keyed = request.method === "POST" && request.idempotent && requestKey !== null;
+    let sentKey: string | null = null;
+
     const makeAttempt = async (): Promise<Response> => {
       const headers = new Headers(request.headers);
       if (body && !headers.has("Content-Type")) headers.set("Content-Type", body.contentType);
@@ -567,19 +584,31 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       bindRequestOptions(built, request.requestOptions);
       try {
         // The request's headers are the complete set (the call's included,
-        // as the app may have changed them): only configure runs here.
+        // as the app may have changed them): only configure runs here. A
+        // configure that adds, removes or changes the Idempotency-Key is
+        // refused as usage here, on any attempt, before it is sent (SPEC §13).
         built = applyConfigure(built, request.requestOptions);
       } catch (error) {
         throw new TerminalRetryError(error);
       }
+      sentKey = requestKey;
       const response = noteCacheDirective(built.headers, await transport(built));
       reportWholeBodySent(body ?? undefined);
       return response;
     };
 
+    // A keyed create built while its origin honours keys (SPEC §13
+    // "Idempotency Keys") also retries a 409 whose error body's code is
+    // idempotency_in_progress: the first attempt is still running. Any other
+    // 409 stays final. Its eligibility was decided when the request was
+    // built.
+    const inProgress: RetryGate | undefined = keyed
+      ? { eligible: () => true, retryAlso: (response) => isInProgressRefusal(response) }
+      : undefined;
+
     const noop = () => {};
     try {
-      return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal);
+      return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal, inProgress);
     } catch (error) {
       // What the app's own code threw while preparing an attempt (its auth
       // strategy, its `configure`) is the app's, not a failure to send, and
@@ -610,7 +639,21 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // to read as §13's outcome, as it always has been.
       if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) throw error;
       const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
-      throw Errors.network(`The request executor failed to send the request: ${cause.message}`, cause);
+      const message = `The request executor failed to send the request: ${cause.message}`;
+      // A keyed POST's failure to send is its lost response (SPEC §13 "The
+      // key on an ambiguous failure"): it carries the key and is not
+      // retryable, as on the client's own stack, since a blind resend
+      // duplicates on an origin that does not honour keys. A create built
+      // while the origin honours keys was already resent under its key above.
+      // It carries the request's key once an attempt reached the transport.
+      const key = sentKey;
+      if (!key) throw Errors.network(message, cause);
+      throw new BasecampError("network", message, {
+        retryable: false,
+        hint: "The create may or may not have happened: check, or resend it under the same Idempotency-Key",
+        cause,
+        idempotencyKey: key,
+      });
     }
   };
   // It reports a stream body per chunk as the platform pulls it, and bytes or a

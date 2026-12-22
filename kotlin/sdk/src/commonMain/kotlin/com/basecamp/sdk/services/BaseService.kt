@@ -143,7 +143,15 @@ abstract class BaseService(
      * Executes a POST request with binary body data.
      */
     protected suspend fun httpPostBinary(path: String, data: ByteArray, contentType: String): HttpResponse =
-        http.requestBinaryWithRetry(HttpMethod.Post, accountUrl(path), data, contentType, requestOptions = currentRequestOptions(), operation = currentOperation())
+        httpPostBinary(path, data, contentType, operationName = null)
+
+    /**
+     * Executes a POST request with binary body data for [operationName], which
+     * names the operation for its retry policy and its `Idempotency-Key`
+     * (SPEC §13 "Idempotency Keys").
+     */
+    protected suspend fun httpPostBinary(path: String, data: ByteArray, contentType: String, operationName: String?): HttpResponse =
+        http.requestBinaryWithRetry(HttpMethod.Post, accountUrl(path), data, contentType, operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
 
     /**
      * Executes a POST request with a [RequestBody] — a file or stream sent as
@@ -336,8 +344,20 @@ abstract class BaseService(
             // whatever site first uses the value — or never, if the caller
             // discards it. Letting the empty body reach the decoder makes it
             // what it is, where it happens: a malformed response.
-            val bodyText = response.bodyAsText()
-            val result = decodeOrApiError(info.operation) { parse(bodyText) }
+            //
+            // A keyed create's 2xx whose body fails is a lost answer (SPEC §13
+            // "The key on an ambiguous failure"): the create may have happened,
+            // so the error names the key its request carried. The attribute is
+            // on a keyed create's request alone, never on the keyless resend.
+            val result = try {
+                val bodyText = response.bodyAsText()
+                decodeOrApiError(info.operation) { parse(bodyText) }
+            } catch (e: BasecampException) {
+                if (e.idempotencyKey == null) {
+                    e.idempotencyKey = response.request.attributes.getOrNull(BasecampHttpClient.SENT_IDEMPOTENCY_KEY)
+                }
+                throw e
+            }
             hooks.safeOnOperationEnd(info, OperationResult(duration))
             return result
         } catch (e: BasecampException) {
@@ -1045,7 +1065,11 @@ abstract class BaseService(
             retryAfter = parseRetryAfter(response.headers["Retry-After"]),
             json = json,
             onlyIfCached = carriesOnlyIfCached(response.request.headers),
-        )
+        ).also {
+            // A keyed create's error names the key it sent (SPEC §13 "The key
+            // on an ambiguous failure"); the attribute is on no other request.
+            it.idempotencyKey = response.request.attributes.getOrNull(BasecampHttpClient.SENT_IDEMPOTENCY_KEY)
+        }
     }
 
     companion object {

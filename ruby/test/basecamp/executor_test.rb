@@ -1140,7 +1140,8 @@ class ExecutorTest < Minitest::Test
     assert report.passed?, report.to_s
     assert_equal %w[
       sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
-      error-keeps-stored redirected-read-whole streaming-body cancellation late-304 errors-pass-through
+      error-keeps-stored redirected-read-whole streaming-body read-your-writes fresh-after-store cancellation late-304
+      errors-pass-through
     ], report.results.map(&:name)
   end
 
@@ -1323,11 +1324,28 @@ class ExecutorTest < Minitest::Test
   # only while that entry is still the one stored (SPEC §17 step 2);
   # late_304_unconditional (wrong) writes it back regardless, over any newer
   # entry stored since the request went out.
+  #
+  # A GET carrying Fresh-After is networkOnly (SPEC §13 "Reads that carry
+  # Fresh-After"): it goes out, validated as any other, and its 2xx is
+  # stored. No entry keeps Freshness or Fresh-After, and a 304 answered from
+  # an entry carries the 304's own. fresh_after: :steps_aside (wrong, the
+  # bc3-ios allowlist) sends such a GET bare and stores nothing for it;
+  # :answers_from_store (wrong) keys on a cache policy of its own, which
+  # these direct requests leave at the default, and ignores every request
+  # header: it answers any GET from an entry it holds. keeps_claims
+  # (wrong) keeps the response headers whole and answers a 304 with them.
+  # strips_answer (wrong) strips the claims from the 200 it returns too.
   class StoringExecutor
-    def initialize(mode, validates: false, late_304_unconditional: false, wire: NetHttpExecutor.new)
+    CLAIMS = %w[freshness fresh-after].freeze
+
+    def initialize(mode, validates: false, late_304_unconditional: false, fresh_after: :network_only,
+      keeps_claims: false, strips_answer: false, wire: NetHttpExecutor.new)
       @mode = mode
       @validates = validates
       @late_304_unconditional = late_304_unconditional
+      @fresh_after = fresh_after
+      @keeps_claims = keeps_claims
+      @strips_answer = strips_answer
       @wire = wire
       @store = {}
       @answered = []
@@ -1346,11 +1364,23 @@ class ExecutorTest < Minitest::Test
     end
 
     def call(request)
-      directives = request.header("Cache-Control").to_s.split(",").map { |directive| directive.strip.downcase }
+      directives = @fresh_after == :answers_from_store ? [] : \
+        request.header("Cache-Control").to_s.split(",").map { |directive| directive.strip.downcase }
       get = request.method == "GET"
+      fresh_after = get && !request.header("Fresh-After").nil?
+      if fresh_after && @fresh_after == :steps_aside
+        @wire.call(request)
+      else
+        lookup(request, get, directives, fresh_after && @fresh_after == :network_only)
+      end
+    end
+
+    private
+
+    def lookup(request, get, directives, network_only)
       prior = get ? @mutex.synchronize { @store[request.url] } : nil
       cache_only = directives.include?("only-if-cached")
-      if prior && (cache_only || !(@validates || directives.include?("no-cache")))
+      if prior && (cache_only || !(@validates || network_only || directives.include?("no-cache")))
         @mutex.synchronize { @answered << URI(request.url).path }
         prior
       elsif get && cache_only
@@ -1361,14 +1391,25 @@ class ExecutorTest < Minitest::Test
         response = @wire.call(sent)
         if response.status == 304 && etag
           @mutex.synchronize { refresh(request.url, prior, etag) }
-          prior
+          @keeps_claims ? prior : prior.with(headers: (prior.headers || {}).merge(claims(response.headers)))
         else
-          response.tap { @mutex.synchronize { keep(request.url, response) } if get }
+          kept = stored(response)
+          @mutex.synchronize { keep(request.url, kept) } if get
+          @strips_answer && get ? kept : response
         end
       end
     end
 
-    private
+    def claims(headers)
+      (headers || {}).select { |name, _| CLAIMS.include?(name.to_s.downcase) }
+    end
+
+    # What an entry keeps of a response: all of it but Freshness and
+    # Fresh-After, unless keeps_claims.
+    def stored(response)
+      @keeps_claims ? response : \
+        response.with(headers: (response.headers || {}).reject { |name, _| CLAIMS.include?(name.to_s.downcase) })
+    end
 
     def etag_of(response)
       response.headers&.find { |name, _| name.to_s.casecmp?("ETag") }&.last
@@ -1445,6 +1486,24 @@ class ExecutorTest < Minitest::Test
       "the cache-only reads before and after each 5xx came from the store"
     assert_equal 2, executor.store_answers(Basecamp::ExecutorConformance::DOWNLOAD_PATH),
       "reads 2 and 3 were the stored 302"
+  end
+
+  def test_an_executor_that_stores_a_stale_read_fails_read_your_writes
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(StoringExecutor.new(:keeps_what_the_origin_sent), cases: %w[read-your-writes])
+    end
+
+    assert_match(/the cache-only read after it gave .*, not cache_miss/, report["read-your-writes"].message.to_s)
+  end
+
+  def test_an_executor_that_drops_fresh_after_fails_read_your_writes
+    inner = default_executor
+    dropping = lambda do |request|
+      inner.call(request).then { |response| response.with(headers: response.headers.reject { |name, _| name.casecmp?("Fresh-After") }) }
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(dropping, cases: %w[read-your-writes]) }
+
+    assert_match(/the read reached the server with Fresh-After \[\]/, report["read-your-writes"].message.to_s)
   end
 
   def test_an_executor_that_stores_a_5xx_fails_error_keeps_stored
@@ -2409,6 +2468,117 @@ class ExecutorTest < Minitest::Test
 
     assert_not report.passed?
     assert_match(/probe 2 .*expected the stored 200/, report["revalidation"].message)
+  end
+
+  # --- fresh-after-store (SPEC §13 "Reads that carry Fresh-After") ----------
+
+  FAS_STEP5_STALE = "step 5: the cache-only read answered version 1, not version 2: a GET carrying Fresh-After " \
+    "has its 2xx stored like any other (a store that steps aside for it keeps the body from before the write)"
+  FAS_STEP5_CLAIMS = "step 5: the cache-only read carried Freshness: fresh and Fresh-After: " \
+    "v1.conformance-fas-read: a store keeps neither response header"
+
+  def test_fresh_after_store_runs_after_read_your_writes_before_late_304
+    cases = Basecamp::ExecutorConformance::CASES
+    assert_equal %w[read-your-writes fresh-after-store cancellation late-304], cases[cases.index("read-your-writes"), 4]
+  end
+
+  # The default executor keeps no store: steps 3 and 5 miss, and steps 4 and
+  # 6 reach the server, carrying no validator.
+  def test_the_default_executor_passes_fresh_after_store_storing_nothing
+    executor = default_executor
+    sent = []
+    recording = lambda do |request|
+      sent << [ request.header("Cache-Control"), request.header("Fresh-After") ]
+      executor.call(request)
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(recording, cases: %w[fresh-after-store]) }
+
+    assert report.passed?, report.to_s
+    token = Basecamp::ExecutorConformance::FAS_TOKEN
+    assert_equal [ [ nil, nil ], [ "no-cache", nil ], [ "only-if-cached", nil ], [ "no-cache", token ],
+      [ "only-if-cached", nil ], [ "no-cache", token ] ], sent
+  end
+
+  # Validating, step 2 and step 6 are each answered 304 from the store; not
+  # validating, every network read is a 200. Both store step 4's 200.
+  def test_a_store_that_treats_a_fresh_after_read_as_network_only_passes_fresh_after_store
+    validating = StoringExecutor.new(:keeps_what_the_origin_sent, validates: true)
+    plain = StoringExecutor.new(:keeps_what_the_origin_sent)
+    reports = with_loopback do
+      [ validating, plain ].map { |executor| Basecamp::ExecutorConformance.run(executor, cases: %w[fresh-after-store]) }
+    end
+
+    reports.each { |report| assert report.passed?, report.to_s }
+    assert_equal 2, validating.revalidated, "step 2's and step 6's 304s reached the store"
+    path = Basecamp::ExecutorConformance::FAS_PATH
+    assert_equal 2, validating.store_answers(path), "the cache-only reads, steps 3 and 5, came from the store"
+    assert_equal 2, plain.store_answers(path)
+  end
+
+  # The bc3-ios allowlist: a GET carrying Fresh-After skips the store.
+  def test_a_store_that_steps_aside_for_a_fresh_after_read_fails_fresh_after_store
+    validating, plain = [ true, false ].map do |validates|
+      StoringExecutor.new(:keeps_what_the_origin_sent, validates: validates, fresh_after: :steps_aside)
+    end
+    reports = with_loopback do
+      [ validating, plain ].map { |executor| Basecamp::ExecutorConformance.run(executor, cases: %w[fresh-after-store]) }
+    end
+
+    reports.each { |report| assert_equal [ "fresh-after-store" ], report.failures.map(&:name) }
+    assert_equal [
+      "step 4: the GET carrying Fresh-After reached the server with If-None-Match nil, not \"fas-1\": a store " \
+      "sends the validators it would for that URL, rather than stepping aside",
+      FAS_STEP5_STALE,
+      "step 6: the GET carrying Fresh-After reached the server with If-None-Match nil, not \"fas-2\": a store " \
+      "sends the validators it would for that URL, rather than stepping aside"
+    ].join("; "), reports.first["fresh-after-store"].message
+    assert_equal FAS_STEP5_STALE, reports.last["fresh-after-store"].message
+  end
+
+  def test_a_store_that_keeps_freshness_claims_fails_fresh_after_store
+    validating, plain = [ true, false ].map do |validates|
+      StoringExecutor.new(:keeps_what_the_origin_sent, validates: validates, keeps_claims: true)
+    end
+    reports = with_loopback do
+      [ validating, plain ].map { |executor| Basecamp::ExecutorConformance.run(executor, cases: %w[fresh-after-store]) }
+    end
+
+    reports.each { |report| assert_equal [ "fresh-after-store" ], report.failures.map(&:name) }
+    assert_equal [
+      FAS_STEP5_CLAIMS,
+      "step 6: the answer to a bare 304 carried Freshness: fresh and Fresh-After: v1.conformance-fas-read: a 304 " \
+      "answered from the store carries the 304's own, never the stored response's"
+    ].join("; "), reports.first["fresh-after-store"].message
+    assert_equal FAS_STEP5_CLAIMS, reports.last["fresh-after-store"].message
+  end
+
+  def test_a_store_that_strips_the_claims_from_the_answer_it_returns_fails_fresh_after_store
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent, validates: true, strips_answer: true)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[fresh-after-store]) }
+
+    assert_equal [ "fresh-after-store" ], report.failures.map(&:name)
+    assert_equal "step 4: the server's 200 came back carrying neither claim, not Freshness: fresh and Fresh-After: " \
+      "v1.conformance-fas-read: a store keeps neither, but returns the 200 as received", report["fresh-after-store"].message
+  end
+
+  def test_a_conforming_store_passes_every_case_but_the_stale_read_it_stores
+    assert_equal %w[read-your-writes], full_suite_failures(StoringExecutor.new(:keeps_what_the_origin_sent)),
+      "the conforming store fails read-your-writes alone: it stores the stale, no-store read by design"
+  end
+
+  def test_a_store_that_answers_a_fresh_after_read_from_a_fresh_entry_fails_fresh_after_store
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent, fresh_after: :answers_from_store)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[fresh-after-store]) }
+
+    assert_equal [ "fresh-after-store" ], report.failures.map(&:name)
+    assert_equal [
+      "step 4: the GET carrying Fresh-After never reached the server (a store's copy predates the write; a GET " \
+      "carrying Fresh-After is not answered from storage)",
+      "step 4: the GET carrying Fresh-After gave a 200 response with version 1, not the server's 200 with version 2",
+      FAS_STEP5_STALE,
+      "step 6: the GET carrying Fresh-After never reached the server (a GET carrying no-cache goes to the origin)",
+      "step 6: the GET carrying Fresh-After and no-cache gave a 200 response with version 1, not version 2"
+    ].join("; "), report["fresh-after-store"].message
   end
 
   # --- late-304 (SPEC §13 "Page walks", §17 step 2) -------------------------

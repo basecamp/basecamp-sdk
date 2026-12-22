@@ -23,7 +23,16 @@
  */
 
 import type { BasecampHooks, OperationInfo, OperationResult } from "../hooks.js";
-import { BasecampError, errorFromParsedBody, errorFromResponse, malformedResponse, parseRetryAfter, truncateErrorMessage } from "../errors.js";
+import {
+  BasecampError,
+  errorFromParsedBody,
+  errorFromResponse,
+  idempotencyKeyOf,
+  keyedBodyFailure,
+  malformedResponse,
+  parseRetryAfter,
+  truncateErrorMessage,
+} from "../errors.js";
 import metadata from "../generated/metadata.js";
 import { PERSON_ID_SITES } from "../generated/person-id-sites.js";
 import { ListResult, parseOptionalTotalCount, parseTotalCount, type Page, type PaginationOptions } from "../pagination.js";
@@ -547,6 +556,21 @@ function isJsonSyntaxError(err: unknown): err is SyntaxError {
 }
 
 /**
+ * `init` with one more per-request middleware, which hands `seen` the
+ * response the transport answered with, before openapi-fetch reads its body.
+ * Added last, so its onResponse runs first, on the transport's own Response.
+ */
+function watchAnswer(init: RequestCallInit | undefined, seen: (response: Response) => void): RequestCallInit {
+  const watch: Middleware = {
+    onResponse({ response }) {
+      seen(response);
+      return undefined;
+    },
+  };
+  return { ...init, middleware: [...(init?.middleware ?? []), watch] };
+}
+
+/**
  * The next page's URL from a response's `Link: rel="next"`, or null when it
  * names none: the target resolved against `answeredUrl` and required to be
  * same-origin with `originUrl`, else the walk's cross-origin `api_error`.
@@ -1034,8 +1058,14 @@ export abstract class BaseService {
       // Hooks should not interrupt operations
     }
 
+    // The answer the transport gave, before anything reads its body: a keyed
+    // create's error after its 2xx carries the key its request sent.
+    let answered: Response | undefined;
     try {
-      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
+      const { data, error, response } = await fn(watchAnswer(
+        requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined),
+        (response) => { answered = response; },
+      ));
       result.durationMs = Math.round(performance.now() - start);
 
       // Check for errors
@@ -1052,9 +1082,16 @@ export abstract class BaseService {
 
       processResponsePersonIds(data, info);
       return data;
-    } catch (err) {
+    } catch (thrown) {
       result.durationMs = Math.round(performance.now() - start);
 
+      // A keyed create's body that failed to read or decode after its 2xx
+      // (SPEC §13 "The key on an ambiguous failure"). The key is the one the
+      // answering request sent, so the keyless resend's answer carries none.
+      // A body nothing read did not fail: that is a caller's middleware
+      // throwing, and its error is its own.
+      const key = answered?.ok && answered.bodyUsed ? idempotencyKeyOf(answered) : undefined;
+      const err = key ? keyedBodyFailure(thrown, key, requestOptions?.signal) : thrown;
       const failed = this.operationError(err);
       if (failed) result.error = failed;
 

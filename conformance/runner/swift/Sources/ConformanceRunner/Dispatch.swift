@@ -804,7 +804,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     case "UpdateProject":
         _ = try await account.projects.update(
             projectId: pathParams.longParam("projectId"),
-            req: UpdateProjectRequest(name: rb.stringParam("name")))
+            req: UpdateProjectRequest(name: rb.stringParam("name")), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "TrashProject":
@@ -1152,7 +1152,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     case "CreateTodo":
         _ = try await account.todos.create(
             todolistId: pathParams.longParam("todolistId"),
-            req: CreateTodoRequest(content: rb.stringParam("content")))
+            req: CreateTodoRequest(content: rb.stringParam("content")), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "ListTodosetTodos":
