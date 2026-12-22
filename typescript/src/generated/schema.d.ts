@@ -28836,6 +28836,15 @@ export interface operations {
                     "application/json": components["schemas"]["GetProgressReportResponseContent"];
                 };
             };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
             /** @description UnauthorizedError 401 response */
             401: {
                 headers: {

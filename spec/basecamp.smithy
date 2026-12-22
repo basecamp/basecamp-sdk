@@ -12589,7 +12589,7 @@ structure DeleteLineupMarkerOutput {}
 operation GetProgressReport {
   input: GetProgressReportInput
   output: GetProgressReportOutput
-  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+  errors: [BadRequestError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
 structure GetProgressReportInput {

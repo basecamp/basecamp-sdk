@@ -47217,6 +47217,7 @@ type GetProgressReportResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *GetProgressReportResponseContent
+	JSON400      *BadRequestErrorResponseContent
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON429      *RateLimitErrorResponseContent
@@ -67737,6 +67738,12 @@ func ParseGetProgressReportResponse(rsp *http.Response) (*GetProgressReportRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

@@ -24665,6 +24665,16 @@
               }
             }
           },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
           "401": {
             "description": "UnauthorizedError 401 response",
             "content": {
