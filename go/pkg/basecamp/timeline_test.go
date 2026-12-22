@@ -1119,6 +1119,44 @@ func TestProgress_SendsDateAndFiltersOnTheWire(t *testing.T) {
 	}
 }
 
+func TestProgress_SendsARangeOnTheWire(t *testing.T) {
+	var query url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("[]"))
+	}))
+	defer server.Close()
+
+	svc := newTestTimelineService(server.URL)
+	first, last := Date{Year: 2026, Month: time.August, Day: 1}, Date{Year: 2026, Month: time.August, Day: 30}
+	for _, tc := range []struct {
+		opts ProgressOptions
+		want url.Values
+	}{
+		{ProgressOptions{Since: first, Until: last, Page: 2}, url.Values{"since": {"2026-08-01"}, "until": {"2026-08-30"}, "page": {"2"}}},
+		{ProgressOptions{Since: first}, url.Values{"since": {"2026-08-01"}}},
+		{ProgressOptions{Since: last, Until: last}, url.Values{"since": {"2026-08-30"}, "until": {"2026-08-30"}}},
+		// Basecamp owns how long a range can be, so a long one is sent.
+		{ProgressOptions{Since: Date{Year: 2020, Month: time.January, Day: 1}, Until: last}, url.Values{"since": {"2020-01-01"}, "until": {"2026-08-30"}}},
+	} {
+		if _, err := svc.Progress(t.Context(), &tc.opts); err != nil {
+			t.Fatalf("Progress(%+v): %v", tc.opts, err)
+		}
+		if !reflect.DeepEqual(query, tc.want) {
+			t.Errorf("Progress(%+v) query = %v, want %v", tc.opts, query, tc.want)
+		}
+
+		query = nil
+		if _, err := svc.ProgressPage(t.Context(), &tc.opts, ""); err != nil {
+			t.Fatalf("ProgressPage(%+v): %v", tc.opts, err)
+		}
+		if !reflect.DeepEqual(query, tc.want) {
+			t.Errorf("ProgressPage(%+v) query = %v, want %v", tc.opts, query, tc.want)
+		}
+	}
+}
+
 func TestProgress_UnfilteredSendsNoQuery(t *testing.T) {
 	var rawQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1149,11 +1187,20 @@ func TestProgress_RefusesWhatBasecampWouldMisread(t *testing.T) {
 	defer server.Close()
 
 	svc := newTestTimelineService(server.URL)
+	day, next := Date{Year: 2026, Month: time.August, Day: 30}, Date{Year: 2026, Month: time.August, Day: 31}
+	impossible := Date{Year: 2026, Month: time.February, Day: 30}
 	for name, opts := range map[string]*ProgressOptions{
-		"impossible date": {Date: Date{Year: 2026, Month: time.February, Day: 30}},
-		"zero project ID": {ProjectIDs: []int64{27, 0}},
-		"negative person": {PeopleIDs: []int64{-1}},
-		"unknown filter":  {Filter: "starred"},
+		"impossible date":     {Date: impossible},
+		"impossible since":    {Since: impossible},
+		"impossible until":    {Since: Date{Year: 2026, Month: time.February, Day: 1}, Until: impossible},
+		"until without since": {Until: day},
+		"since after until":   {Since: next, Until: day},
+		"date with since":     {Date: day, Since: day},
+		"date with until":     {Date: day, Until: day},
+		"date with a range":   {Date: day, Since: day, Until: next},
+		"zero project ID":     {ProjectIDs: []int64{27, 0}},
+		"negative person":     {PeopleIDs: []int64{-1}},
+		"unknown filter":      {Filter: "starred"},
 	} {
 		_, err := svc.Progress(t.Context(), opts)
 		apiErr, ok := errors.AsType[*Error](err)
@@ -1184,6 +1231,7 @@ func TestProgressPage_AContinuationIgnoresOptionsItWouldRefuse(t *testing.T) {
 		{ProjectIDs: []int64{0}},
 		{PeopleIDs: []int64{-1}},
 		{Filter: "all"},
+		{Until: Date{Year: 2026, Month: time.August, Day: 30}},
 	}
 	for _, opts := range refused {
 		page, err := svc.ProgressPage(t.Context(), opts, next)

@@ -32,13 +32,17 @@ export interface MyUpcomingScheduleReportOptions {
  * Options for progress.
  */
 export interface ProgressReportOptions extends PaginationOptions {
-  /** The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today. */
+  /** The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today. */
   date?: string;
-  /** Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not "all projects". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved "Starred projects" view makes the server ignore this list unless `filter=everything` is sent. */
+  /** The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`. */
+  since?: string;
+  /** The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday. */
+  until?: string;
+  /** Only events in these projects. When omitted, events from every project the caller can access. Projects the caller can't access are left out, so if they can't access any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it. */
   projectIds?: number[];
-  /** Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not "everyone". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned. */
+  /** Only events created by these people. When omitted, events by everyone. People the caller can't see are left out, so if they can't see any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it. */
   peopleIds?: number[];
-  /** The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`. */
+  /** The mode of the web's activity page: everything|people|projects|starred_projects. It doesn't change which events come back: `starred_projects` doesn't limit the feed to starred projects, so send their IDs in `project_ids[]` instead. The server reads an unrecognised value as `everything`. */
   filter?: string;
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
@@ -156,7 +160,7 @@ export class ReportsService extends BaseService {
         this.client.GET("/reports/progress.json", {
           ...init,
           params: {
-            query: { date: options?.date, "project_ids[]": options?.projectIds, "people_ids[]": options?.peopleIds, filter: options?.filter, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+            query: { date: options?.date, since: options?.since, until: options?.until, "project_ids[]": options?.projectIds, "people_ids[]": options?.peopleIds, filter: options?.filter, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
@@ -199,7 +203,7 @@ export class ReportsService extends BaseService {
         this.client.GET("/reports/progress.json", {
           ...init,
           params: {
-            query: { date: options?.date, "project_ids[]": options?.projectIds, "people_ids[]": options?.peopleIds, filter: options?.filter, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+            query: { date: options?.date, since: options?.since, until: options?.until, "project_ids[]": options?.projectIds, "people_ids[]": options?.peopleIds, filter: options?.filter, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation, { path: "/reports/progress.json", params: {} }, requestOptions

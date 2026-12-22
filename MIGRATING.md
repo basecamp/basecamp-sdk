@@ -52,6 +52,55 @@ What breaks, all of it at compile time or in a type checker:
   and reading it as an `Int?`. JSON you encoded from the old type still
   decodes.
 
+### Activity feed: read a range of days (every SDK)
+
+`GetProgressReport` takes `since` and `until`, the first and last day of a
+range, so you can page through several days in one read instead of stepping
+`date` back a day at a time. Both days are included, `until` defaults to today,
+and events come newest first across the whole range. Days run from midnight to
+midnight UTC, for `date` too.
+
+| SDK | The events of August 2026 |
+|-----|---------------------------|
+| Go | `account.Timeline().Progress(ctx, &basecamp.ProgressOptions{Since: first, Until: last, Limit: -1})`, where `first` and `last` are `basecamp.Date`s |
+| TypeScript | `client.reports.progress({ since: "2026-08-01", until: "2026-08-31" })` |
+| Python | `account.reports.progress(since="2026-08-01", until="2026-08-31")` |
+| Ruby | `account.reports.progress(since: "2026-08-01", until: "2026-08-31")` |
+| Kotlin | `account.reports.progress(GetProgressReportOptions(since = "2026-08-01", until = "2026-08-31"))` |
+| Swift | `account.reports.progress(options: ProgressReportOptions(since: "2026-08-01", until: "2026-08-31"))` |
+| Rust | `account.reports().progress(&GetProgressReportParams { since: Some("2026-08-01".into()), until: Some("2026-08-31".into()), ..Default::default() })` |
+
+Basecamp answers 400 when `until` comes without `since`, `since` is after
+`until`, they're more than three months apart, either isn't a real date, or
+either is sent with `date`. Go refuses all of those but the three months with a
+usage error before sending anything. The other SDKs send what you give them, as
+they do for `date`.
+
+While you page through a range that includes today, new events push older ones
+onto the next page, so the same event can come back twice. Skip IDs you've
+already seen, or end the range yesterday.
+
+What breaks: a Rust `GetProgressReportParams` literal that names every field
+needs `since` and `until`, or `..Default::default()`. A Go `ProgressOptions`
+literal without field names stops compiling; name the fields. Calls that send
+`date`, the filters or nothing make the same requests as before.
+
+### Activity feed: filters saved on the web no longer apply
+
+The v0.62.0 notes below say an omitted project or people list falls back to the
+filter the person last saved on the web's activity page, and that a list
+matching nothing clears it. Basecamp's API no longer does either. An omitted
+list now means every project, or everyone, the caller can see, and a request
+leaves the saved filter alone. If you sent a list of every project to get
+around the saved filter, you can leave it out. JSON requests to the web's own
+host, rather than the API host, still use the saved filter.
+
+Those notes also say to send `filter=everything` so a saved "Starred projects"
+view doesn't limit the feed. You don't need to: `filter` has never changed
+which events come back, and `filter=starred_projects` doesn't limit the feed to
+starred projects. Send their IDs in `project_ids[]` instead. The parameter is
+still there, and its docs now say this.
+
 ---
 
 # v0.62.0

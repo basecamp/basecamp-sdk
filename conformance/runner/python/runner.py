@@ -1664,7 +1664,11 @@ class OperationMapper:
                     types=body["types"],
                 )
             case "GetProgressReport":
-                return self._account.reports.progress()
+                return self._account.reports.progress(
+                    date=query_params.get("date"),
+                    since=query_params.get("since"),
+                    until=query_params.get("until"),
+                )
             case "GetPersonProgress":
                 return self._account.reports.person_progress(person_id=path_params["personId"])
             # Single-page reads (SPEC section 8): the case's continuation goes to

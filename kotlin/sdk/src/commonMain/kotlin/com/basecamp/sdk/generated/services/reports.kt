@@ -210,6 +210,8 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
         )
         val qs = buildQueryString(
             "date" to options.date,
+            "since" to options.since,
+            "until" to options.until,
             "project_ids[]" to options.projectIds,
             "people_ids[]" to options.peopleIds,
             "filter" to options.filter,
@@ -263,6 +265,8 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
         )
         val qs = buildQueryString(
             "date" to options?.date,
+            "since" to options?.since,
+            "until" to options?.until,
             "project_ids[]" to options?.projectIds,
             "people_ids[]" to options?.peopleIds,
             "filter" to options?.filter,

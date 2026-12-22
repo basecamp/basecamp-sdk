@@ -143,43 +143,56 @@ type ProgressOptions struct {
 	// If 0, uses DefaultTimelineLimit (100). Any negative value means unlimited.
 	Limit int
 
-	// Page, if positive, fetches only that page of the day and disables
-	// auto-pagination (SPEC §8).
+	// Page, if positive, fetches only that page of the day or range and
+	// disables auto-pagination (SPEC §8).
 	Page int
 
-	// Date is the day to read. Basecamp serves one day per request and the
-	// zero Date means today, so step Date back a day at a time to read
-	// history. Pagination stays within the day.
+	// Date is the day to read, from midnight to midnight UTC. The zero Date
+	// means today. Pagination stays within the day. To read several days, set
+	// Since instead; Date can't be combined with Since or Until.
 	Date Date
 
-	// ProjectIDs limits the feed to these projects. When empty, Basecamp
-	// applies the project filter the caller last saved in the web's activity
-	// view, not every project. If none of the IDs is a project the caller can
-	// access, Basecamp returns no events and clears that saved filter, so pass
-	// only IDs the API just returned.
+	// Since is the first day of a range to read, and Until the last. Both are
+	// included in full, from midnight to midnight UTC, and pagination runs
+	// across the whole range, newest events first. The zero Until means today;
+	// Until needs Since. Limit still applies, so set it to -1 to read every
+	// event of a busy range.
+	//
+	// Basecamp refuses a range of more than three months. To go further back,
+	// read one range at a time.
+	//
+	// New events go at the top of the feed, so while you page through a range
+	// that includes today, an event can move to the next page and show up
+	// twice. Skip IDs you've already seen, or end the range yesterday.
+	Since Date
+	Until Date
+
+	// ProjectIDs limits the feed to these projects. When empty, the feed covers
+	// every project the caller can access. Projects the caller can't access are
+	// left out, so if they can't access any of these there are no events.
+	//
+	// Filters saved on the web's activity page have no effect on the API host,
+	// and a request there doesn't change them. JSON requests to the web's own
+	// host still apply them.
 	ProjectIDs []int64
 
-	// PeopleIDs limits the feed to events these people created. When empty,
-	// Basecamp applies the people filter the caller last saved in the web's
-	// activity view, not everyone. If none of the IDs is a person the caller
-	// can see, Basecamp returns no events and clears that saved filter.
+	// PeopleIDs limits the feed to events these people created. When empty, the
+	// feed covers everyone. People the caller can't see are left out, so if
+	// they can't see any of these there are no events. Filters saved on the web
+	// count here as they do for ProjectIDs.
 	PeopleIDs []int64
 
-	// Filter overrides the mode of the caller's saved web activity view for
-	// this request only; nothing is saved. When empty the saved mode applies,
-	// and a saved ProgressFilterStarredProjects limits the feed to the
-	// caller's starred projects and ignores ProjectIDs. Send
-	// ProgressFilterEverything to read every project the caller can access,
-	// still narrowed by ProjectIDs and PeopleIDs (or, for an empty one, the
-	// saved list). Only ProgressFilterStarredProjects changes the result; the
-	// other three read alike.
+	// Filter is the mode of the web's activity page. It doesn't change which
+	// events come back: ProgressFilterStarredProjects doesn't limit the feed to
+	// starred projects, so pass their IDs in ProjectIDs instead.
 	Filter ProgressFilter
 }
 
-// ProgressFilter is the activity feed's mode, ProgressOptions.Filter.
+// ProgressFilter is a mode of the web's activity page, ProgressOptions.Filter.
 type ProgressFilter string
 
-// The activity feed's modes.
+// The modes of the web's activity page. None of them changes which events the
+// feed returns; see ProgressOptions.Filter.
 const (
 	ProgressFilterEverything      ProgressFilter = "everything"
 	ProgressFilterPeople          ProgressFilter = "people"
@@ -212,8 +225,9 @@ func NewTimelineService(client *AccountClient) *TimelineService {
 	return &TimelineService{client: client}
 }
 
-// Progress returns one day of the account-wide activity feed, today unless
-// opts.Date names another day. See ProgressOptions for the filters.
+// Progress returns the account-wide activity feed: today's events, unless
+// opts.Date names another day or opts.Since and opts.Until a range of them. See
+// ProgressOptions for the filters.
 //
 // The returned TimelineListResult includes pagination metadata (TotalCount from
 // X-Total-Count header) when available.
@@ -329,10 +343,11 @@ func (s *TimelineService) progressFirst(ctx context.Context, opts *ProgressOptio
 }
 
 // progressParams refuses what Basecamp would misread: it reads an impossible
-// date as today, an unknown filter as everything, and a filter with no visible
-// ID clears the caller's saved web filter. ProgressPage's path probe skips all
-// of it: a continuation read ignores these options, and the probe reads only
-// the path, which they don't change.
+// date as today, an unknown filter as everything, and an ID that can't exist as
+// one that matches nothing. It also refuses the ranges Basecamp always answers
+// with a 400, but leaves the longest range to Basecamp. ProgressPage's path
+// probe skips all of it: a continuation read ignores these options, and the
+// probe reads only the path, which they don't change.
 func progressParams(ctx context.Context, opts *ProgressOptions) (params *generated.GetProgressReportParams, err error) {
 	params = &generated.GetProgressReportParams{}
 	if opts == nil || probingPath(ctx) {
@@ -343,10 +358,23 @@ func progressParams(ctx context.Context, opts *ProgressOptions) (params *generat
 			return nil, err
 		}
 	}
-	if !opts.Date.IsValid() {
-		return nil, ErrUsage(fmt.Sprintf("progress date %#v is not a calendar date", opts.Date))
+	for _, date := range []Date{opts.Date, opts.Since, opts.Until} {
+		if !date.IsValid() {
+			return nil, ErrUsage(fmt.Sprintf("progress date %#v is not a calendar date", date))
+		}
+	}
+	if !opts.Date.IsZero() && (!opts.Since.IsZero() || !opts.Until.IsZero()) {
+		return nil, ErrUsage("progress takes either Date, or Since and Until, but not both")
+	}
+	if opts.Since.IsZero() && !opts.Until.IsZero() {
+		return nil, ErrUsage("progress Until needs Since")
+	}
+	if !opts.Until.IsZero() && opts.Since.After(opts.Until) {
+		return nil, ErrUsage(fmt.Sprintf("progress Since %s is after Until %s", opts.Since, opts.Until))
 	}
 	params.Date = omitzero(opts.Date.String())
+	params.Since = omitzero(opts.Since.String())
+	params.Until = omitzero(opts.Until.String())
 	if params.ProjectIds, err = progressIDs("project", opts.ProjectIDs); err != nil {
 		return nil, err
 	}

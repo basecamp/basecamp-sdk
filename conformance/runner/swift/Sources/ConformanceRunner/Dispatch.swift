@@ -1413,7 +1413,10 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         return DispatchResult()
 
     case "GetProgressReport":
-        _ = try await account.reports.progress()
+        _ = try await account.reports.progress(options: ProgressReportOptions(
+            date: tc.queryParams.optString("date"),
+            since: tc.queryParams.optString("since"),
+            until: tc.queryParams.optString("until")))
         return DispatchResult()
 
     case "GetPersonProgress":

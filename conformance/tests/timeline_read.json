@@ -46,6 +46,87 @@
     ]
   },
   {
+    "name": "GetProgressReport sends a range of days as since and until",
+    "description": "since and until name the first and last day of the range, and date stays off: bc3 answers 400 to a request that carries both (doc/api/sections/timeline.md).",
+    "operation": "GetProgressReport",
+    "method": "GET",
+    "path": "/reports/progress.json",
+    "queryParams": {
+      "since": "2026-08-01",
+      "until": "2026-08-30"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestQueryParam",
+        "path": "since",
+        "expected": "2026-08-01"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "until",
+        "expected": "2026-08-30"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "date",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "query"
+    ]
+  },
+  {
+    "name": "GetProgressReport sends one day as date alone",
+    "description": "A caller that reads one day sends date and neither end of a range, so bc3 reads the day as it did before ranges existed.",
+    "operation": "GetProgressReport",
+    "method": "GET",
+    "path": "/reports/progress.json",
+    "queryParams": {
+      "date": "2026-08-30"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestQueryParam",
+        "path": "date",
+        "expected": "2026-08-30"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "since",
+        "index": 0
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "until",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "query"
+    ]
+  },
+  {
     "name": "GetProjectTimeline decodes a timeline event whose bucket has no type",
     "description": "A timeline event's bucket carries id, name, url and app_url, and no type (bc3 app/views/api/timelines/events/_event.json.jbuilder; doc/api/sections/timeline.md). A strict decoder that required the recording bucket's type failed every non-empty feed.",
     "operation": "GetProjectTimeline",

@@ -65,6 +65,20 @@ class ReportsServiceTest < Minitest::Test
     end
   end
 
+  # `until` is a Ruby keyword, so the generated body reads it through the
+  # binding; a wrong read would drop it or send another value.
+  def test_progress_sends_a_range_of_days
+    queries = []
+    stub_request(:get, %r{\Ahttps://3\.basecampapi\.com/12345/reports/progress\.json})
+      .to_return { |request| queries << request.uri.query; { status: 200, body: [].to_json } }
+
+    @account.reports.progress(since: "2026-08-01", until: "2026-08-30").to_a
+    @account.reports.progress_page(since: "2026-08-01", until: "2026-08-30")
+    @account.reports.progress(since: "2026-08-01").to_a
+
+    assert_equal [ "since=2026-08-01&until=2026-08-30", "since=2026-08-01&until=2026-08-30", "since=2026-08-01" ], queries
+  end
+
   def test_progress_sends_no_query_when_unfiltered
     stub_request(:get, "https://3.basecampapi.com/12345/reports/progress.json")
       .to_return(status: 200, body: [].to_json)

@@ -2627,7 +2627,13 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         }
 
         "GetProgressReport" -> {
-            account.reports.progress()
+            account.reports.progress(
+                GetProgressReportOptions(
+                    date = tc.queryParams?.get("date")?.asString(),
+                    since = tc.queryParams?.get("since")?.asString(),
+                    until = tc.queryParams?.get("until")?.asString(),
+                ),
+            )
             DispatchResult()
         }
 

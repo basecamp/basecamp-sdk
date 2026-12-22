@@ -217,6 +217,7 @@ PROGRESS_FILTERS = {
     "filter": "everything",
     "page": 2,
 }
+PROGRESS_RANGE = {"since": "2026-08-01", "until": "2026-08-30"}
 
 
 def _assert_progress_filters_on_the_wire(request: httpx.Request) -> None:
@@ -242,6 +243,23 @@ class TestSyncProgress:
         _assert_progress_filters_on_the_wire(route.calls[0].request)
 
     @respx.mock
+    def test_sends_a_range_of_days(self):
+        route = respx.get(PROGRESS_URL).mock(return_value=httpx.Response(200, json=[]))
+
+        c = Client(access_token="test-token")
+        reports = c.for_account("12345").reports
+        list(reports.progress(**PROGRESS_RANGE))
+        reports.progress_page(**PROGRESS_RANGE)
+        list(reports.progress(since="2026-08-01"))
+        c.close()
+
+        assert [call.request.url.query for call in route.calls] == [
+            b"since=2026-08-01&until=2026-08-30",
+            b"since=2026-08-01&until=2026-08-30",
+            b"since=2026-08-01",
+        ]
+
+    @respx.mock
     def test_sends_no_query_when_unfiltered(self):
         route = respx.get(PROGRESS_URL).mock(return_value=httpx.Response(200, json=[]))
 
@@ -263,3 +281,16 @@ class TestAsyncProgress:
         await c.close()
 
         _assert_progress_filters_on_the_wire(route.calls[0].request)
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_sends_a_range_of_days(self):
+        route = respx.get(PROGRESS_URL).mock(return_value=httpx.Response(200, json=[]))
+
+        c = AsyncClient(access_token="test-token")
+        reports = c.for_account("12345").reports
+        await reports.progress(**PROGRESS_RANGE)
+        await reports.progress_page(**PROGRESS_RANGE)
+        await c.close()
+
+        assert [call.request.url.query for call in route.calls] == [b"since=2026-08-01&until=2026-08-30"] * 2

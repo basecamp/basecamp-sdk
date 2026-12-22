@@ -3,13 +3,16 @@ gap: activity-timeline-filters
 status: absorbed-in-sdk
 detected: 2026-10-23
 sdk_demand: high
+bc3_pr: "15219, 15220"
 smithy_refs:
   - "GetProgressReportInput.date (spec/basecamp.smithy)"
+  - "GetProgressReportInput.since (spec/basecamp.smithy)"
+  - "GetProgressReportInput.until (spec/basecamp.smithy)"
   - "GetProgressReportInput.projectIds (spec/basecamp.smithy)"
   - "GetProgressReportInput.peopleIds (spec/basecamp.smithy)"
   - "GetProgressReportInput.filter (spec/basecamp.smithy)"
 bc3_refs:
-  introduced_in: "BC4-era timeline; params read by Timeline::Filters"
+  introduced_in: "date and the filters: BC4-era timeline, read by Timeline::Filters. since and until: BC3 #15220, merged 2026-12-22 just after #15219"
   routes:
     - GET /:account_id/reports/progress.json
   controllers:
@@ -20,105 +23,93 @@ bc3_refs:
   models:
     - app/models/user/activity_timeline_setting.rb
     - app/models/timeline/filter.rb
+    - app/models/timeline/aggregator.rb
   related_existing_api:
     - GetProgressReport
 ---
 
-# Activity timeline: the day, project, people and mode parameters
+# Activity timeline: the day, range, project, people and mode parameters
 
 ## What's missing
 
-`GET /reports/progress.json` reads four query parameters that
-`doc/api/sections/timeline.md` does not mention: `date`, `project_ids[]`,
-`people_ids[]` and `filter`. The first three are what the web's activity view
-sends for its date stepper and its "Showing [All projects] by [Everyone]"
-dropdowns. Read in bc3 at `9c09e30bc9` (master, 2026-10-23); `filter` read at
-`a106b8d150b` (master, 2026-12-21). Not yet documented there.
+`GET /reports/progress.json` reads `date`, `project_ids[]`, `people_ids[]` and
+`filter`, and `doc/api/sections/timeline.md` mentioned none of them. Two bc3
+PRs, both merged on 2026-12-22, change what it reads and document it. The SDK
+models the endpoint as it is after both:
 
-- **`date`.** `Timeline::Filters#set_filter` passes it to `Timeline::Filter`
-  as `from_date`, and `to_date` defaults to the same day, so the endpoint
-  serves **one day per request**. Without it the day is `Date.current`. Paging
-  stays inside the day: unfiltered paging runs out at midnight and later pages
-  are empty. `Timeline::DateParsing#parse_date` reads `today` or any value
-  `Date.parse` rejects as today, silently.
+- **BC3 #15219** (merged as `f03df331c1c`): on the API host, only the filters in the request apply.
+- **BC3 #15220** (merged as `b62025e004b`): adds `since` and `until`, and documents every parameter but
+  `filter`.
+
+Both have been in production since 2026-12-22. The provenance pin is not moved
+for them; it moves at the next sync past their merges.
+
+What the endpoint does after both:
+
+- **`date`.** One day, today when omitted. `Timeline::DateParsing#parse_date`
+  reads `today`, or any value `Date.parse` rejects, as today, silently.
+- **`since`, `until`.** The first and last day of a range, both included. A
+  blank or omitted `until` is today. Pages run across the whole range, newest
+  first. `TimelinesController#set_date_range` answers 400 with an `error`
+  message when `until` comes without `since`, `since` is after `until`, they're
+  more than three months apart, either isn't a whole `YYYY-MM-DD` date, or
+  either comes with `date`. A blank value is the same as none.
+- **Days are UTC days**, for `date` and for a range.
 - **`project_ids[]`, `people_ids[]`.** `set_filter_settings` copies each onto
   the filter settings, `Array(...).map(&:to_i)`, so only the bracketed
-  repeated form arrives as an array. Both combine, and `page` composes with
-  them.
-- **`filter`.** The saved setting's mode, one of `everything`, `people`,
-  `projects` or `starred_projects` (`User::ActivityTimelineSetting`).
-  `set_filter_settings` sets it from the parameter for this request only;
-  nothing saves it, and a value outside the four reads as `everything`.
-
-Three server behaviours every caller has to know:
-
-1. **Omitted is not "everything".** `Timeline::ActivityViewScoped` builds the
-   settings from the caller's saved `User::ActivityTimelineSetting`, and each
-   parameter overrides only its own dimension. A call with no `project_ids[]`
-   gets the projects the caller last picked in the web's dropdown.
-2. **No visible ID clears the saved filter.** `set_filter_projects` and
-   `set_filter_people` call `reset_later` when the filter names IDs and none
-   of them is visible to the caller. That enqueues
-   `User::Settings::ResetActivityTimelineJob`, which empties both saved
-   lists. The request that triggered it returns no events. A GET with a stale
-   ID therefore changes the user's web view.
-3. **A saved "Starred projects" view ignores `project_ids[]`.** `set_filter`
-   passes `starred_projects: @filter_settings.filter.starred_projects?`, and
-   `Timeline::Filter#eligible_buckets` checks that before the project list,
-   so with that mode the feed serves the caller's active starred projects
-   whatever `project_ids[]` says. Sending `filter=everything` lifts it. It is
-   the only mode that changes the result: people and project narrowing come
-   from the ID lists alone, so `everything`, `people` and `projects` read
-   alike. Read at `a106b8d150b`.
+  repeated form arrives as an array. Both combine. IDs the caller can't see are
+  dropped, so a list with none left returns no events. An omitted list is
+  everything the caller can see.
+- **The filters saved on the web** are neither applied nor cleared on the API
+  host. JSON requests to the web's own host still apply them, and still clear
+  them when a list names nothing the caller can see.
+- **`filter`.** Read, but it changes nothing in the JSON feed, before or after
+  these PRs. `starred_projects` reaches `Timeline::Filter`, where only
+  `#eligible_buckets` looks at it, and the web's HTML page is what uses that.
+  The JSON feed goes through `Timeline::Aggregator` with `Timeline::Filter#apply_to`,
+  which narrows by people, projects and days only. A live check agreed: 50
+  events across 7 projects, with the parameter and without. An earlier version
+  of this entry said a saved or sent `starred_projects` limits the feed and
+  makes the server ignore `project_ids[]`; it does neither.
 
 `GetProjectTimeline` and `GetPersonProgress` do not read these parameters, so
 they stay on `GetProgressReport` only.
 
 ## Why it matters
 
-Without `date` an SDK caller can read only today's activity. The CLI's TUI
-activity feed hits exactly this: it pages to midnight and stops. Without the
-two ID lists a caller can't narrow the feed the way the web does, and gets
-whatever the user last saved in the web instead. Without `filter`, a user
-whose saved web view is "Starred projects" gets only starred projects, even
-when the caller names others.
+Without `date` an SDK caller can read only today's activity: the CLI's TUI
+activity feed paged to midnight and stopped. Without a range, reading a month
+takes at least one request per day. Without the two ID lists a caller can't
+narrow the feed the way the web does.
 
 ## Suggested API shape
 
-What the controller already does, documented on `GET /reports/progress.json`:
-
-- `date` (`YYYY-MM-DD`, optional, default today): the day to return.
-- `project_ids[]` (repeated, optional): only events in these projects.
-- `people_ids[]` (repeated, optional): only events created by these people.
-- `filter` (optional, `everything|people|projects|starred_projects`): the
-  mode for this request, default the saved one.
-- That omitted ID lists fall back to the saved web filter, that a list
-  with no visible ID clears it, and that a saved starred-projects mode
-  ignores `project_ids[]`.
+What the two PRs do, documented on `GET /reports/progress.json` in
+`doc/api/sections/timeline.md`.
 
 ## Implementation notes for BC3
 
-Add the four parameters, and the three behaviours above, to the "Get timeline"
-section of `doc/api/sections/timeline.md`. The second behaviour is arguably a
-bug for API callers, since a read resets stored state; worth deciding whether
-the reset should be limited to HTML requests.
+- `filter` stays undocumented there. Either make `starred_projects` narrow the
+  JSON feed or leave it out of the docs, since it does nothing today.
 
 ## SDK absorption plan when this lands
 
-Absorbed ahead of the bc3 doc, since the route is already documented and
+Absorbed ahead of the merges, since the route is already documented and
 modelled and only its query parameters are new.
 
-- `GetProgressReportInput` gains `date` (`ISO8601Date`), `projectIds`
-  (`ProjectIdList`, wire name `project_ids[]`), `peopleIds`
+- `GetProgressReportInput` has `date`, `since` and `until` (`ISO8601Date`),
+  `projectIds` (`ProjectIdList`, wire name `project_ids[]`), `peopleIds`
   (`PersonIdList`, wire name `people_ids[]`) and `filter`
-  (`ActivityTimelineFilter`, a string documented as the four modes, as the
-  spec's other closed query sets are), regenerated into all seven SDKs. Each
-  member's doc carries the server behaviours that touch it.
-- Go: `TimelineService.Progress` takes a new `*ProgressOptions` (Limit, Page,
-  Date, ProjectIDs, PeopleIDs, Filter) in place of `*TimelineListOptions`,
-  which `ProjectTimeline` and `PersonProgress` keep. It refuses an impossible
-  `Date`, a non-positive ID and an unknown `Filter` with a usage error before
-  the wire, the inputs bc3 would misread as today, as a filter-clearing ID or
-  as `everything`. See `MIGRATING.md`.
+  (`ActivityTimelineFilter`, a string documented as the four modes),
+  regenerated into all seven SDKs. Each member's doc says what the server does
+  with it.
+- Go: `TimelineService.Progress` and `ProgressPage` take `*ProgressOptions`,
+  and refuse with a usage error, before the wire, what bc3 would misread (an
+  impossible date, a non-positive ID, an unknown `Filter`) and the combinations
+  it always refuses (`Until` without `Since`, `Since` after `Until`, `Date`
+  with either). The three-month limit is left to bc3. See `MIGRATING.md`.
+- Ruby: `until` is a keyword, so the generated body reads the `until:` argument
+  through the binding (`read_param` in `ruby/scripts/generate-services.rb`).
 - Tests assert the decoded wire query in Go, TypeScript, Ruby, Python, Rust,
   Kotlin and Swift, and that an unfiltered call sends no query.
+  `conformance/tests/timeline_read.json` holds the range and the single day.

@@ -985,7 +985,9 @@ class OperationMapper
         types: body["types"]
       )
     when "GetProgressReport"
-      @account.reports.progress.to_a
+      @account.reports.progress(
+        date: query_params["date"], since: query_params["since"], until: query_params["until"]
+      ).to_a
     when "GetPersonProgress"
       @account.reports.person_progress(
         person_id: path_params["personId"]

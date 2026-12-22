@@ -2318,9 +2318,18 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		}
 
 	case "GetProgressReport":
-		var progressOpts *basecamp.ProgressOptions
+		progressOpts := &basecamp.ProgressOptions{}
 		if tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxItems > 0 {
-			progressOpts = &basecamp.ProgressOptions{Limit: tc.ConfigOverrides.MaxItems}
+			progressOpts.Limit = tc.ConfigOverrides.MaxItems
+		}
+		for name, day := range map[string]*basecamp.Date{
+			"date": &progressOpts.Date, "since": &progressOpts.Since, "until": &progressOpts.Until,
+		} {
+			parsed, err := basecamp.ParseDate(getStringParam(tc.QueryParams, name))
+			if err != nil {
+				return operationResult{err: err}
+			}
+			*day = parsed
 		}
 		result, err := account.Timeline().Progress(ctx, progressOpts)
 		if err != nil {
