@@ -993,19 +993,24 @@ impl AccountClient {
                 .unwrap_or_default()
         };
         let read = method == Method::GET || method == Method::HEAD;
-        // In this SDK a cache-only read is a caller's `Cache-Control: only-if-cached`: its
-        // answer comes from a store, so it neither carries tokens nor captures one.
-        let cache_only = caller_headers
-            .iter()
-            .filter(|(name, _)| *name == CACHE_CONTROL)
-            .any(|(_, value)| {
-                value.to_str().is_ok_and(|value| {
-                    value
-                        .split(',')
-                        .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
-                })
-            });
-        let tokens = read && mode != FreshnessMode::Omit && !cache_only;
+        // In this SDK a cache-only read is a GET or HEAD carrying a caller's
+        // `Cache-Control: only-if-cached`: its answer comes from a store, so it neither
+        // carries tokens nor captures one. A write carrying it still reaches the origin.
+        let track = Track::new(
+            read,
+            caller_headers
+                .iter()
+                .filter(|(name, _)| *name == CACHE_CONTROL)
+                .any(|(_, value)| {
+                    value.to_str().is_ok_and(|value| {
+                        value.split(',').any(|directive| {
+                            directive.trim().eq_ignore_ascii_case("only-if-cached")
+                        })
+                    })
+                }),
+            read && mode == FreshnessMode::Require,
+        );
+        let tokens = read && mode != FreshnessMode::Omit && !track.cache_only();
         // SPEC §13 "Idempotency Keys": a caller's key is sent exactly as given, unless no
         // header can carry it as a key, on any request. A create without one gets a key
         // minted here, once per call, so every attempt and the replay after a refreshed 401
@@ -1059,10 +1064,7 @@ impl AccountClient {
             prober,
             probe: self.probe,
             went_out: AtomicBool::new(false),
-            track: Some(Track::new(
-                cache_only,
-                read && mode == FreshnessMode::Require,
-            )),
+            track: Some(track),
         })
     }
 
@@ -1158,19 +1160,22 @@ pub(crate) struct Plan<'a> {
 
 /// One call's part in the client's read-your-writes and idempotency state (SPEC §13).
 pub(crate) struct Track {
-    /// A caller's `Cache-Control: only-if-cached`: the request carries no tokens.
+    /// A GET or HEAD: only a read can be cache-only (SPEC §13). A write carrying
+    /// `only-if-cached` still reaches the origin, so its answer is the origin's.
+    read: bool,
+    /// A caller's `Cache-Control: only-if-cached`.
     requested_cache_only: bool,
-    /// Whether the last attempt was cache-only as it went out: the caller asked, or a
-    /// `configure` hook wrote `only-if-cached` on it. Its answer is a store's, so it
-    /// captures no token, leaves support as it was and never confirms `require`.
+    /// Whether the last attempt carried `only-if-cached` as it went out: the caller asked,
+    /// or a `configure` hook wrote it on the request.
     cache_only: AtomicBool,
     /// A GET or HEAD under [`FreshnessMode::Require`].
     require: bool,
 }
 
 impl Track {
-    fn new(cache_only: bool, require: bool) -> Track {
+    fn new(read: bool, cache_only: bool, require: bool) -> Track {
         Track {
+            read,
             requested_cache_only: cache_only,
             cache_only: AtomicBool::new(cache_only),
             require,
@@ -1178,14 +1183,17 @@ impl Track {
     }
 
     /// Notes, once per attempt and from the request as `configure` left it, whether the
-    /// attempt is cache-only: the one value every reader of its answer goes by.
+    /// attempt carried `only-if-cached`; [`Track::cache_only`] reads it.
     fn configured(&self, headers: &HeaderMap) {
         let cache_only = self.requested_cache_only || crate::error::only_if_cached(headers);
         self.cache_only.store(cache_only, Ordering::SeqCst);
     }
 
+    /// The one predicate every reader of an answer goes by (attach, capture, support,
+    /// `require`): a read whose attempt carried `only-if-cached` is a store's answer, so it
+    /// captures no token, leaves support as it was and never confirms `require`.
     fn cache_only(&self) -> bool {
-        self.cache_only.load(Ordering::SeqCst)
+        self.read && self.cache_only.load(Ordering::SeqCst)
     }
 }
 
@@ -1232,7 +1240,7 @@ impl Plan<'_> {
             track: self
                 .track
                 .as_ref()
-                .map(|track| Track::new(track.requested_cache_only, track.require)),
+                .map(|track| Track::new(track.read, track.requested_cache_only, track.require)),
             went_out: AtomicBool::new(false),
         }
     }

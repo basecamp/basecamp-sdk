@@ -2212,6 +2212,128 @@ mod client_tests {
         assert_eq!(script.sent().len(), 3);
     }
 
+    /// SPEC §13: only a GET or HEAD can be cache-only. A write sent with a caller's
+    /// `only-if-cached` reached the origin, so its answer's `Fresh-After` is captured and
+    /// its support observation counts; the caller's header still goes out unchanged.
+    fn only_if_cached(account: &AccountClient) -> AccountClient {
+        account
+            .with_request_options(RequestOptions::new().header("Cache-Control", "only-if-cached"))
+    }
+
+    fn sent_only_if_cached(script: &Script, count: usize) {
+        let sent = script.sent();
+        assert_eq!(sent.len(), count);
+        for request in sent.iter() {
+            assert_eq!(
+                request.header("cache-control").as_deref(),
+                Some("only-if-cached")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_put_carrying_only_if_cached_captures_its_token() {
+        let script = Script::new(vec![(200, vec![("Fresh-After", "v1.put")], "{}")]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        update(&only_if_cached(&account), 1).await.unwrap();
+        assert_eq!(account.fresh_after().tokens(), ["v1.put"]);
+        let support = &account.shared().idempotency;
+        assert!(
+            !support.honoured() && !support.unknown(),
+            "a PUT's plain 2xx withdraws"
+        );
+        sent_only_if_cached(&script, 1);
+    }
+
+    #[tokio::test]
+    async fn a_post_carrying_only_if_cached_captures_its_token_and_grants_support() {
+        let script = Script::new(vec![(
+            201,
+            vec![
+                ("Fresh-After", "v1.post"),
+                ("Idempotency-Key-Honored", "?1"),
+            ],
+            "{}",
+        )]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        create_todo(&only_if_cached(&account)).await.unwrap();
+        assert_eq!(account.fresh_after().tokens(), ["v1.post"]);
+        assert!(account.shared().idempotency.honoured());
+        sent_only_if_cached(&script, 1);
+    }
+
+    #[tokio::test]
+    async fn a_posts_plain_2xx_carrying_only_if_cached_withdraws_support() {
+        let script = Script::new(vec![(201, vec![], "{}")]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        let support = &account.shared().idempotency;
+        support.observe(
+            crate::http::StatusCode::OK,
+            &{
+                let mut headers = HeaderMap::new();
+                headers.insert("Idempotency-Key-Honored", HeaderValue::from_static("?1"));
+                headers
+            },
+            false,
+        );
+        assert!(support.honoured());
+        create_todo(&only_if_cached(&account)).await.unwrap();
+        assert!(!support.honoured() && !support.unknown());
+        sent_only_if_cached(&script, 1);
+    }
+
+    /// The same through an app executor, which classifies from the request it is handed.
+    #[tokio::test]
+    async fn through_an_app_executor_a_write_carrying_only_if_cached_still_captures() {
+        let app = Arc::new(App {
+            answers: Mutex::new(
+                vec![
+                    (200, vec![("Fresh-After", "v1.put")]),
+                    (
+                        201,
+                        vec![
+                            ("Fresh-After", "v1.post"),
+                            ("Idempotency-Key-Honored", "?1"),
+                        ],
+                    ),
+                    (201, vec![]),
+                ]
+                .into(),
+            ),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(app.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        let support = &account.shared().idempotency;
+        let cached = account
+            .with_request_options(RequestOptions::new().header("Cache-Control", "only-if-cached"));
+        update(&cached, 1).await.unwrap();
+        assert_eq!(account.fresh_after().tokens(), ["v1.put"]);
+        assert!(!support.honoured() && !support.unknown());
+        create_todo(&cached).await.unwrap();
+        assert_eq!(account.fresh_after().tokens(), ["v1.put", "v1.post"]);
+        assert!(support.honoured());
+        create_todo(&cached).await.unwrap();
+        assert!(!support.honoured() && !support.unknown());
+        let seen = app.seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        for request in seen.iter() {
+            assert_eq!(
+                request
+                    .headers
+                    .get(crate::http::header::CACHE_CONTROL)
+                    .unwrap(),
+                "only-if-cached"
+            );
+        }
+    }
+
     const BLOB: &str = "https://3.basecampapi.com/999/blobs/abcd/download/logo.png";
 
     /// SPEC §13 "Support, per origin": a download's hop 1 is an API-origin response like any
