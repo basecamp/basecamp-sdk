@@ -1732,7 +1732,7 @@ async function executeOperation(
         break;
 
       case "GetProgressReport":
-        await client.reports.progress();
+        await client.reports.progress(tc.queryParams as { date?: string; since?: string; until?: string } | undefined);
         break;
 
       case "GetPersonProgress":

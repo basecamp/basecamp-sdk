@@ -1639,7 +1639,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             .await
         }
         "GetProgressReport" => {
-            let params = reports::GetProgressReportParams::default();
+            let params = reports::GetProgressReportParams {
+                date: optional_string_param(&case.query_params, "date"),
+                since: optional_string_param(&case.query_params, "since"),
+                until: optional_string_param(&case.query_params, "until"),
+                ..Default::default()
+            };
             list(account, case, account.reports().progress(&params).await).await
         }
         "GetPersonProgress" => {
