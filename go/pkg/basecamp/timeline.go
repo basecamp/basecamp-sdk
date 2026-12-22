@@ -147,39 +147,37 @@ type ProgressOptions struct {
 	// auto-pagination (SPEC §8).
 	Page int
 
-	// Date is the day to read. Basecamp serves one day per request and the
-	// zero Date means today, so step Date back a day at a time to read
-	// history. Pagination stays within the day.
+	// Date is the day to read, from midnight to midnight UTC. Basecamp serves
+	// one day per request and the zero Date means today, so step Date back a
+	// day at a time to read history. Pagination stays within the day.
 	Date Date
 
-	// ProjectIDs limits the feed to these projects. When empty, Basecamp
-	// applies the project filter the caller last saved in the web's activity
-	// view, not every project. If none of the IDs is a project the caller can
-	// access, Basecamp returns no events and clears that saved filter, so pass
-	// only IDs the API just returned.
+	// ProjectIDs limits the feed to these projects. When empty, the feed covers
+	// every project the caller can access. Projects the caller can't access are
+	// left out, so if they can't access any of these there are no events.
+	//
+	// Filters saved on the web's activity page have no effect on the API host,
+	// and a request there doesn't change them. JSON requests to the web's own
+	// host still apply them.
 	ProjectIDs []int64
 
-	// PeopleIDs limits the feed to events these people created. When empty,
-	// Basecamp applies the people filter the caller last saved in the web's
-	// activity view, not everyone. If none of the IDs is a person the caller
-	// can see, Basecamp returns no events and clears that saved filter.
+	// PeopleIDs limits the feed to events these people created. When empty, the
+	// feed covers everyone. People the caller can't see are left out, so if
+	// they can't see any of these there are no events. Filters saved on the web
+	// count here as they do for ProjectIDs.
 	PeopleIDs []int64
 
-	// Filter overrides the mode of the caller's saved web activity view for
-	// this request only; nothing is saved. When empty the saved mode applies,
-	// and a saved ProgressFilterStarredProjects limits the feed to the
-	// caller's starred projects and ignores ProjectIDs. Send
-	// ProgressFilterEverything to read every project the caller can access,
-	// still narrowed by ProjectIDs and PeopleIDs (or, for an empty one, the
-	// saved list). Only ProgressFilterStarredProjects changes the result; the
-	// other three read alike.
+	// Filter is the mode of the web's activity page. It doesn't change which
+	// events come back: ProgressFilterStarredProjects doesn't limit the feed to
+	// starred projects, so pass their IDs in ProjectIDs instead.
 	Filter ProgressFilter
 }
 
-// ProgressFilter is the activity feed's mode, ProgressOptions.Filter.
+// ProgressFilter is a mode of the web's activity page, ProgressOptions.Filter.
 type ProgressFilter string
 
-// The activity feed's modes.
+// The modes of the web's activity page. None of them changes which events the
+// feed returns; see ProgressOptions.Filter.
 const (
 	ProgressFilterEverything      ProgressFilter = "everything"
 	ProgressFilterPeople          ProgressFilter = "people"
@@ -329,10 +327,10 @@ func (s *TimelineService) progressFirst(ctx context.Context, opts *ProgressOptio
 }
 
 // progressParams refuses what Basecamp would misread: it reads an impossible
-// date as today, an unknown filter as everything, and a filter with no visible
-// ID clears the caller's saved web filter. ProgressPage's path probe skips all
-// of it: a continuation read ignores these options, and the probe reads only
-// the path, which they don't change.
+// date as today, an unknown filter as everything, and an ID that can't exist as
+// one that matches nothing. ProgressPage's path probe skips all of it: a
+// continuation read ignores these options, and the probe reads only the path,
+// which they don't change.
 func progressParams(ctx context.Context, opts *ProgressOptions) (params *generated.GetProgressReportParams, err error) {
 	params = &generated.GetProgressReportParams{}
 	if opts == nil || probingPath(ctx) {
