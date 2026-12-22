@@ -12,7 +12,7 @@ smithy_refs:
   - "GetProgressReportInput.peopleIds (spec/basecamp.smithy)"
   - "GetProgressReportInput.filter (spec/basecamp.smithy)"
 bc3_refs:
-  introduced_in: "date and the filters: BC4-era timeline, read by Timeline::Filters. since and until: BC3 #15220, open, stacked on #15219, also open"
+  introduced_in: "date and the filters: BC4-era timeline, read by Timeline::Filters. since and until: BC3 #15220, merged 2026-12-22 just after #15219"
   routes:
     - GET /:account_id/reports/progress.json
   controllers:
@@ -33,17 +33,15 @@ bc3_refs:
 ## What's missing
 
 `GET /reports/progress.json` reads `date`, `project_ids[]`, `people_ids[]` and
-`filter`, and `doc/api/sections/timeline.md` on bc3's master mentions none of
-them. Two open bc3 PRs change what it reads and document it. The SDK models
-the endpoint as it is after both, absorbed ahead of them:
+`filter`, and `doc/api/sections/timeline.md` mentioned none of them. Two bc3
+PRs, both merged on 2026-12-22, change what it reads and document it. The SDK
+models the endpoint as it is after both:
 
-- **BC3 #15219** (branch `api-ignore-saved-activity-filters`, read at
-  `0ca1492922b`): on the API host, only the filters in the request apply.
-- **BC3 #15220** (branch `api-activity-feed-range`, stacked on #15219, read at
-  `e5e8d0743f2`): adds `since` and `until`, and documents every parameter but
+- **BC3 #15219** (merged as `f03df331c1c`): on the API host, only the filters in the request apply.
+- **BC3 #15220** (merged as `b62025e004b`): adds `since` and `until`, and documents every parameter but
   `filter`.
 
-**Neither was merged when this was written (2026-12-22).** Until #15220 deploys
+**Neither was in production when this was written (2026-12-22).** Until #15220 deploys
 the server ignores `since` and `until` and answers a range with today's events
 and a 200, so a caller can't tell. Until #15219 deploys, omitted lists still
 fall back to the caller's saved web filters. Don't release an SDK with this
@@ -120,6 +118,4 @@ modelled and only its query parameters are new.
 - Tests assert the decoded wire query in Go, TypeScript, Ruby, Python, Rust,
   Kotlin and Swift, and that an unfiltered call sends no query.
   `conformance/tests/timeline_read.json` holds the range and the single day.
-- When both PRs merge: compare what merged with this entry, replace the two
-  branch heads above with the merge commits, and drop the "not merged" note
-  here and in `README.md`'s lifecycle.
+- When both PRs are in production, drop the note above that says they aren't.

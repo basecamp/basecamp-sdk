@@ -23,10 +23,9 @@ making the absorption journey publicly auditable.
    hand-written surface via `bc3_refs.related_existing_api`.
    An entry may reach `absorbed-in-sdk` ahead of step 2 when the SDK models
    a contract from an open BC3 PR: the status says what the SDK has done,
-   and the entry's `bc3_pr` and its "What's missing" section say what callers
-   get until that PR deploys: a 404 for the new routes of
-   [first-party-endpoints](first-party-endpoints.md), and today's events for a
-   range in [activity-timeline-filters](activity-timeline-filters.md).
+   and the entry's `bc3_pr` and its "What's missing" section say the routes
+   answer 404 until that PR deploys ([first-party-endpoints](first-party-endpoints.md)
+   is the one such entry).
 4. **Archive**: entries more than a year past `absorbed-in-sdk` may be moved
    to `archive/` for tidiness; they remain readable as historical record.
 
