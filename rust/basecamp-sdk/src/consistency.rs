@@ -2334,6 +2334,136 @@ mod client_tests {
         }
     }
 
+    /// Decodes a create's answer as the generated services do.
+    async fn create_todo_decoded(account: &AccountClient) -> Result<serde_json::Value, Error> {
+        account
+            .send(account.operation(&routes::CREATE_TODO, &[&7]))
+            .await
+    }
+
+    /// SPEC §13: a keyed create's 2xx whose body does not decode is a lost answer, so its
+    /// error carries the key the answering request sent. The keyless resend's own answer
+    /// carries none, and neither does a PUT's or an idempotent POST's.
+    #[tokio::test]
+    async fn a_keyed_creates_undecodable_answer_carries_the_key_it_sent() {
+        const UNSUPPORTED: &str = r#"{"error": "no keys here", "code": "idempotency_unsupported"}"#;
+        let script = Script::new(vec![
+            (201, vec![], "<html>"),
+            (400, vec![], UNSUPPORTED),
+            (201, vec![], "<html>"),
+            (200, vec![], "<html>"),
+            (200, vec![], "<html>"),
+        ]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        let error = create_todo_decoded(&account).await.unwrap_err();
+        assert!(error.message().contains("malformed response"), "{error:?}");
+        let sent_key = script.sent()[0].header("idempotency-key");
+        assert!(sent_key.is_some());
+        assert_eq!(error.idempotency_key(), sent_key.as_deref());
+        // The keyless resend's own answer: no key went out on it.
+        let error = create_todo_decoded(&account).await.unwrap_err();
+        assert!(error.message().contains("malformed response"), "{error:?}");
+        assert_eq!(script.sent()[2].header("idempotency-key"), None);
+        assert_eq!(error.idempotency_key(), None);
+        let error = account
+            .send::<serde_json::Value>(account.operation(&routes::UPDATE_PROJECT, &[&1]))
+            .await
+            .unwrap_err();
+        assert!(error.message().contains("malformed response"), "{error:?}");
+        assert_eq!(error.idempotency_key(), None);
+        let error = account
+            .send::<serde_json::Value>(account.operation(&routes::CREATE_BOOKMARK, &[&1]))
+            .await
+            .unwrap_err();
+        assert!(error.message().contains("malformed response"), "{error:?}");
+        assert_eq!(error.idempotency_key(), None);
+        let sent = script.sent();
+        assert_eq!(sent.len(), 5);
+        assert_eq!(sent[4].header("idempotency-key"), None);
+    }
+
+    /// The same under an app executor, whose answer is decoded after `execute` returns.
+    #[tokio::test]
+    async fn under_an_app_executor_a_keyed_creates_undecodable_answer_carries_its_key() {
+        struct Garbled(Arc<App>);
+        #[async_trait]
+        impl RequestExecutor for Garbled {
+            async fn execute(
+                &self,
+                request: ExecutorRequest,
+            ) -> Result<ExecutorResponse, ExecutorError> {
+                let answered = self.0.execute(request).await?;
+                Ok(ExecutorResponse::new(
+                    answered.status,
+                    answered.headers,
+                    "<html>",
+                ))
+            }
+        }
+        let app = Arc::new(App {
+            answers: Mutex::new(vec![(201, vec![])].into()),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(Arc::new(Garbled(app.clone())))
+            .build()
+            .unwrap()
+            .for_account("999");
+        let error = create_todo_decoded(&account).await.unwrap_err();
+        assert!(error.message().contains("malformed response"), "{error:?}");
+        let seen = app.seen.lock().unwrap();
+        let sent_key = seen[0]
+            .headers
+            .get(IDEMPOTENCY_KEY)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert_eq!(error.idempotency_key(), Some(sent_key));
+    }
+
+    /// A 201 whose body breaks while it is read, or arrives empty, fails inside the send,
+    /// where every keyed create's error already gains the key it sent.
+    #[tokio::test]
+    async fn a_keyed_creates_body_that_fails_to_read_carries_the_key_it_sent() {
+        struct Broken(Script);
+        #[async_trait]
+        impl HttpClient for Broken {
+            async fn send(&self, request: Request<Bytes>) -> Result<HttpResponse<Body>, Error> {
+                let answered = self.0.send(request).await?;
+                let (parts, _) = answered.into_parts();
+                let stream = futures_util::stream::once(async {
+                    Err(Error::network(std::io::Error::other("reset mid-body")))
+                });
+                Ok(HttpResponse::from_parts(
+                    parts,
+                    Body::from_stream(stream, None),
+                ))
+            }
+        }
+        let transport = Arc::new(Broken(Script::default()));
+        transport
+            .0
+            .answers
+            .lock()
+            .unwrap()
+            .extend([(201, vec![], "{}"), (201, vec![], "{}")]);
+        let clock = ManualClock::new();
+        let account = client(transport.clone(), &clock).for_account("999");
+        let error = create_todo_decoded(&account).await.unwrap_err();
+        let sent_key = transport.0.sent()[0].header("idempotency-key");
+        assert!(sent_key.is_some());
+        assert_eq!(error.idempotency_key(), sent_key.as_deref(), "{error:?}");
+        let script = Script::new(vec![(201, vec![], "")]);
+        let account = client(script.clone(), &clock).for_account("999");
+        let error = create_todo_decoded(&account).await.unwrap_err();
+        assert!(error.message().contains("empty body"), "{error:?}");
+        assert_eq!(
+            error.idempotency_key(),
+            script.sent()[0].header("idempotency-key").as_deref()
+        );
+    }
+
     const BLOB: &str = "https://3.basecampapi.com/999/blobs/abcd/download/logo.png";
 
     /// SPEC §13 "Support, per origin": a download's hop 1 is an API-origin response like any

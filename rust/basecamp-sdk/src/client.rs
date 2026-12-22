@@ -790,6 +790,10 @@ impl AccountClient {
 
     /// Sends an operation and reads its answer with `decode`, so a body that does not decode
     /// ends the operation as a failure in the hooks' eyes too (SPEC §12).
+    ///
+    /// A keyed create's answer that does not decode is an answer lost (SPEC §13): its error
+    /// carries the key the answering request sent, as an error inside the send does. The
+    /// keyless resend's answer sent none, so its error carries none.
     pub async fn run<T>(
         &self,
         operation: Operation,
@@ -797,7 +801,11 @@ impl AccountClient {
     ) -> Result<T, Error> {
         let deadline = self.deadline();
         self.observe(&operation, async {
-            self.dispatch(&operation, &deadline).await.and_then(decode)
+            let (response, key) = self.dispatch(&operation, &deadline).await?;
+            decode(response).map_err(|error| match &key {
+                Some(key) => keyed_error(error, key),
+                None => error,
+            })
         })
         .await
     }
@@ -836,8 +844,10 @@ impl AccountClient {
     /// operation is one `execute` instead (SPEC §13 "Request Executor").
     pub async fn execute(&self, operation: Operation) -> Result<Response, Error> {
         let deadline = self.deadline();
-        self.observe(&operation, self.dispatch(&operation, &deadline))
-            .await
+        self.observe(&operation, async {
+            Ok(self.dispatch(&operation, &deadline).await?.0)
+        })
+        .await
     }
 
     /// Runs `work` inside the operation hook lifecycle. The operation deadline is applied
@@ -877,7 +887,7 @@ impl AccountClient {
         &self,
         operation: &Operation,
         deadline: &Deadline,
-    ) -> Result<Response, Error> {
+    ) -> Result<(Response, Option<HeaderValue>), Error> {
         use tracing::Instrument;
         let span = tracing::info_span!(
             "basecamp.operation",
@@ -896,17 +906,19 @@ impl AccountClient {
         &self,
         operation: &Operation,
         deadline: &Deadline,
-    ) -> Result<Response, Error> {
+    ) -> Result<(Response, Option<HeaderValue>), Error> {
         self.send_planned(operation, deadline).await
     }
 
+    /// The answer, beside the key the request that drew it carried: a keyed create's, or
+    /// `None` for any other request and for the keyless resend.
     async fn send_planned(
         &self,
         operation: &Operation,
         deadline: &Deadline,
-    ) -> Result<Response, Error> {
+    ) -> Result<(Response, Option<HeaderValue>), Error> {
         let plan = self.plan(operation)?;
-        let response = match self.send_plan(&plan, deadline).await {
+        let (response, key) = match self.send_plan(&plan, deadline).await {
             Err(error) => match &plan.keyed {
                 // SPEC §13 "Refusals": a server that does not take a key on this operation
                 // refused the one the SDK minted; the create is sent once more without it, a
@@ -915,13 +927,16 @@ impl AccountClient {
                     let resend = plan.without_key();
                     // A refusal before the resend went out carries the key the refused
                     // attempt sent; the resend's own answer carries none.
-                    self.send_plan(&resend, deadline).await.map_err(|error| {
-                        if resend.went_out.load(Ordering::SeqCst) {
-                            error
-                        } else {
-                            keyed_error(error, &keyed.key)
-                        }
-                    })
+                    self.send_plan(&resend, deadline)
+                        .await
+                        .map(|response| (response, None))
+                        .map_err(|error| {
+                            if resend.went_out.load(Ordering::SeqCst) {
+                                error
+                            } else {
+                                keyed_error(error, &keyed.key)
+                            }
+                        })
                 }
                 // An error carries the key only once a request carrying it went out: a
                 // `configure` refusal on attempt 1 carries none.
@@ -930,7 +945,7 @@ impl AccountClient {
                 }
                 _ => Err(error),
             },
-            sent => sent,
+            Ok(response) => Ok((response, plan.keyed.as_ref().map(|keyed| keyed.key.clone()))),
         }?;
         // SPEC §13 "Freshness mode": under `require`, a read that maps to success must be
         // confirmed fresh; a cache-only read never is, since a store confirms nothing.
@@ -946,7 +961,7 @@ impl AccountClient {
                     Freshness::of(&response.headers)
                 };
                 if freshness == Freshness::Fresh {
-                    Ok(response)
+                    Ok((response, key))
                 } else {
                     Err(Error::not_confirmed(
                         freshness,
@@ -954,7 +969,7 @@ impl AccountClient {
                     ))
                 }
             }
-            None => Ok(response),
+            None => Ok((response, key)),
         }
     }
 
