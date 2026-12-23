@@ -8,6 +8,8 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// The schedule a question is created or updated with. BC3 reads the time of
+/// day as a string ("5:00pm"); hour and minute appear only in responses.
 public struct QuestionScheduleInput: Codable, Sendable {
     public var days: [Int32]?
     public var frequency: String?

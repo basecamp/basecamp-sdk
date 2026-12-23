@@ -6,6 +6,9 @@ import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingStatus
 
+/// An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
+/// UpdateDoor render it: the shared recording envelope plus the outside `url`,
+/// the `service` struct and `description`. Docked, so it carries no `parent`.
 public struct Door: Codable, Sendable {
     public let appUrl: String
     public let bucket: RecordingBucket
@@ -18,10 +21,17 @@ public struct Door: Codable, Sendable {
     public let title: String
     public let type: String
     public let updatedAt: Date
+    /// The external link's outside address (e.g. the Figma URL) — NOT this
+    /// record's API URL. The door partial renders the shared recording partial
+    /// and then `json.(recording.recordable, :url, :service, :description)`,
+    /// which overwrites the recording's url key. `app_url` is still this record's
+    /// Basecamp URL (a redirector to the outside address).
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
+    /// Rich-text (HTML) description shown beneath the link.
     public var description: String?
+    /// Ordinal position within the project's External links section.
     public var position: Int32?
     public var subscriptionUrl: String?
 

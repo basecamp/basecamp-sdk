@@ -4,6 +4,7 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
+/// The project's client-enablement state after a toggle.
 public struct ProjectClientEnablement: Codable, Sendable {
     public let clientsEnabled: Bool
 

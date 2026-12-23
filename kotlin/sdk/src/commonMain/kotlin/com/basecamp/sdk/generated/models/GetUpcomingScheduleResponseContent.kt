@@ -12,7 +12,20 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class GetUpcomingScheduleResponseContent(
+    /**
+     * Non-recurring entries starting in the window, chronological. Always
+     * present — `reports/schedules/upcoming/index.json.jbuilder` writes all
+     * three keys unconditionally, so an empty window is three empty arrays
+     * rather than a missing key.
+     */
     @SerialName("schedule_entries") val scheduleEntries: List<UpcomingScheduleEntry>,
+    /**
+     * Realized occurrences of recurring entries falling in the window. Rendered
+     * through the same calendar entry partial as schedule_entries, so the two
+     * arrays carry the same shape; an occurrence is distinguished only by its
+     * `recurring` flag being true. Always present.
+     */
     @SerialName("recurring_schedule_entry_occurrences") val recurringScheduleEntryOccurrences: List<UpcomingScheduleEntry>,
+    /** Dated to-dos, cards and steps falling in the window. Always present. */
     val assignables: List<UpcomingAssignable>
 )

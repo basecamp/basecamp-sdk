@@ -6,6 +6,7 @@ public struct PingAutocompletableMentionable: Codable, Sendable {
     public let gid: String
     public let name: String
     public let sgid: String
+    /// Always `person`.
     public let type: String
 
     public init(

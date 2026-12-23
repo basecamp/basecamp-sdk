@@ -19,6 +19,12 @@ data class GaugeNeedle(
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant,
     @SerialName("description_attachments") val descriptionAttachments: List<RichTextAttachment>,
+    /**
+     * Comment count of the needle: the singular branch-partial key that
+     * gauges/needles/_needle.json.jbuilder emits unconditionally, distinct from
+     * the envelope's plural `comments_count`, which a needle also carries. The
+     * same pair SearchResult models.
+     */
     @SerialName("comment_count") val commentCount: Int,
     val status: RecordingStatus? = null,
     @SerialName("visible_to_clients") val visibleToClients: Boolean? = null,

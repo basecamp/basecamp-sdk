@@ -6,7 +6,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * ProjectDirectoryEntry entity from the Basecamp API.
+ * One project in the directory, as bc3's
+ * `api/projects/directories/_project.jbuilder` renders it plus the three
+ * per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+ * no timestamps, dock or people.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -18,12 +21,26 @@ data class ProjectDirectoryEntry(
     @SerialName("app_url") val appUrl: String,
     @SerialName("bookmark_url") val bookmarkUrl: String,
     @SerialName("star_url") val starUrl: String,
+    /**
+     * True when the current user has starred the project, which pins it to
+     * their home screen. A project reached on Home only through a folder or a
+     * recent visit is false.
+     */
     val bookmarked: Boolean,
+    /**
+     * The current user's colour for the project; always emitted, `null` when
+     * unset. Required-and-nullable, like Folder.color.
+     */
     val color: String?,
+    /**
+     * True when the current user is not on the project and could join it (an
+     * all-access project they can see but have not joined).
+     */
     @SerialName("can_join") val canJoin: Boolean,
     val description: String? = null,
     val purpose: ProjectPurpose? = null,
     @SerialName("clients_enabled") val clientsEnabled: Boolean? = null,
+    /** The client company's name; present only on a client project that has one. */
     @SerialName("client_name") val clientName: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

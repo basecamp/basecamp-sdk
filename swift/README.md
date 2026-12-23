@@ -6,7 +6,9 @@
 
 Official Swift SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
-**Upgrading to v0.14.0?** Read [MIGRATING.md](../MIGRATING.md) before you bump the version. The compiler catches the `listVersions` retype and any `switch` over `BasecampError` without a `default` (it gains `case limitExceeded`); what it will not catch is a `switch` **with** a `default`, where storage, project and webhook limit failures — previously the retryable `case api` — now land silently. Coming from v0.12.0 or earlier, read v0.13.0's section too.
+**Looking for a method or a field?** [REFERENCE.md](REFERENCE.md) lists every service method with its signature and every model with its fields.
+
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
 
 ## Features
 
@@ -191,6 +193,16 @@ for project in projects {
 }
 ```
 
+### One client per signed-in user
+
+Make one `BasecampClient` per signed-in user and share it across your services, view models and background work. The client remembers what it just wrote (its [read-your-writes tokens](#reading-your-own-writes)), so its next reads show it. A second client doesn't know about those writes and can read old data.
+
+`forAccount` is cheap, and every account client of one `BasecampClient` shares its tokens. Two clients don't, even over the same executor, transport or cache. Where you must have two, in an app and its extension say, hand the tokens over: pass each of `writer.freshAfter.tokens()` to `reader.freshAfter.absorb(token)`.
+
+### Ids that arrive as words
+
+Basecamp itself sometimes appears as a person, and its `id` arrives as a word such as `"basecamp"` or `"campfire"`. The SDK gives that `Person` an `id` of 0 and puts the word in `systemLabel`, which is `nil` for everyone else. Every such person has id 0, so check `systemLabel` before you look one up or key a list by id.
+
 ## Configuration
 
 ```swift
@@ -284,7 +296,7 @@ let client = BasecampClient(
 
 ## Services
 
-The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; see `Sources/Basecamp/Generated/Services/` for the full set.
+The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; [REFERENCE.md](REFERENCE.md#services) has every service and method.
 
 ### Projects & Organization
 
@@ -707,7 +719,7 @@ for the next 15 seconds, and the server answers those from data that reflects
 the write.
 
 It is automatic. One jar per `BasecampClient`, shared by every account client
-it makes, in memory only:
+it makes and no one else ([one client per user](#one-client-per-signed-in-user)), in memory only:
 
 - Every response's `Fresh-After` is captured, whatever the method. Each token
   is kept for its 15 seconds and a newer one never replaces an older one, so

@@ -138,6 +138,7 @@ extension MessagesServiceProtocol where Self: BasecampFake {
 }
 
 public final class MessagesService: BaseService, @unchecked Sendable {
+    /// Create a new message on a message board
     public func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "CreateMessage", resourceType: "message", isMutation: true, resourceId: boardId),
@@ -149,6 +150,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single message by id
     public func get(messageId: Int, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "GetMessage", resourceType: "message", isMutation: false, resourceId: messageId),
@@ -159,6 +161,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List messages on a message board
     public func list(boardId: Int, options: ListMessageOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Message> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
@@ -208,6 +211,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Pin a message to the top of the message board
     public func pin(messageId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Messages", operation: "PinMessage", resourceType: "message", isMutation: true, resourceId: messageId),
@@ -218,6 +222,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Unpin a message from the message board
     public func unpin(messageId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Messages", operation: "UnpinMessage", resourceType: "message", isMutation: true, resourceId: messageId),
@@ -228,6 +233,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing message
     public func update(messageId: Int, req: UpdateMessageRequest, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "UpdateMessage", resourceType: "message", isMutation: true, resourceId: messageId),

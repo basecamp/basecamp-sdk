@@ -9,7 +9,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * WebhookEvent entity from the Basecamp API.
+ * The event payload delivered to webhook URLs.
+ * This is the body of an outbound webhook HTTP request.
+ * Also appears as the body field in WebhookDelivery.request.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

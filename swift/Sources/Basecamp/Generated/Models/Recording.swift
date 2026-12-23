@@ -21,30 +21,74 @@ public struct Recording: Codable, Sendable {
     public let title: String
     public let type: RecordingType
     public let updatedAt: Date
+    /// API URL of the recording. Exception: in the `type=Door` (external-link)
+    /// projection, `url` is the door's **external destination address** (e.g. the
+    /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
+    /// door-specific `service`/`description` fields below.
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
+    /// Boost count/URL. Carried on boostable recordings — notably the account-wide
+    /// aggregate feeds (`/messages.json`, `/comments.json`), whose type-specific
+    /// partials render with `boostable: true`. Optional (absent on non-boostable
+    /// recordings and on the base/webhook partial).
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// URL of the Bubble Up record for this recording (BC5 addition). Optional
+    /// here because this is a polymorphic projection:
+    /// `recordings/_recording.json.jbuilder` emits the key only when the caller
+    /// passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the
+    /// only partial that does. So a Todolist-shaped instance carries it and the
+    /// other recording types do not.
     public var bubbleUpUrl: String?
     public var category: RecordingCategory?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var content: String?
+    /// Rich-text companion arrays carried through the generic recording
+    /// projection (`to_recordable_partial_path` renders the full type-specific
+    /// partial). A given recording is one type, so it carries only the array
+    /// matching its rich-text attribute (`content_attachments` for a
+    /// Comment/Message, `description_attachments` for a Todo/Card); a
+    /// webhook-sourced recording (base partial) carries neither. Optional (no
+    /// `@required`), non-nullable.
     public var contentAttachments: [RichTextAttachment]?
+    /// Present on a message or document (BC3 #15108): see `Message.content_version`
+    /// and `Document.content_version`.
     public var contentVersion: String?
+    /// Rich-text (HTML) description shown beneath an external link. Present only
+    /// on `Door` recordings returned by the `type=Door` recordings query (the only
+    /// endpoint that returns the full door shape). The external destination
+    /// address is `url` (not this field); `app_url` is the Basecamp redirector.
+    /// See `spec/api-gaps/external-links-doors.md`.
     public var description: String?
+    /// See `content_attachments` — the description-attribute companion array.
     public var descriptionAttachments: [RichTextAttachment]?
+    /// Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably
+    /// the `/forwards.json` aggregate feed, whose forward partial renders `from`.
     public var from: String?
+    /// Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer
+    /// (`Question::Answer`) recordings — notably the `/checkins.json` aggregate
+    /// feed, whose answer partial renders `group_on`.
     public var groupOn: CalendarDate?
     public var parent: RecordingParent?
+    /// Ordinal position within the project's External links section. Present on
+    /// `Door` (external-link) recordings.
     public var position: Int32?
+    /// Reply count/URL for an inbox forward. Present on `Inbox::Forward`
+    /// recordings — notably the `/forwards.json` aggregate feed.
     public var repliesCount: Int32?
     public var repliesUrl: String?
     public var service: DoorService?
+    /// Message subject. Present on `Message` recordings — notably the account-wide
+    /// `/messages.json` aggregate feed, whose message partial renders `subject`.
     public var subject: String?
     public var subscriptionUrl: String?
     public var subtasksCompletedCount: Int32?
+    /// Subtask count/URL. Carried on subtaskable recordings — to-dos and cards,
+    /// whose type-specific partials render with `subtaskable: true` (BC3
+    /// #12659). Optional (absent on every other recording type and on the
+    /// base/webhook partial).
     public var subtasksCount: Int32?
     public var subtasksUrl: String?
 

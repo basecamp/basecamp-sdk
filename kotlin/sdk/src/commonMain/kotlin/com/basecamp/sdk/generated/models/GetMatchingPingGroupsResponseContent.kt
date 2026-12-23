@@ -12,6 +12,11 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class GetMatchingPingGroupsResponseContent(
+    /**
+     * Whether a Ping with exactly these people already exists, the one
+     * CreatePing returns unless `new_group` is true.
+     */
     val forkable: Boolean,
+    /** Other group Pings with all of these people in them. */
     val matches: List<PingGroupMatch>
 )

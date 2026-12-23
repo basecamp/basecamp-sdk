@@ -2,9 +2,16 @@
 import Foundation
 import BasecampSDKCore
 
+/// A minted stream ticket. `url` already carries the ticket in its query
+/// string; connect to it verbatim.
 public struct CreateStreamTicketResponseContent: Codable, Sendable {
+    /// Ticket lifetime in seconds (about 120). Server-owned: expiry is arbitrated
+    /// by the server, so mint fresh per connection rather than scheduling on it.
     public let expiresIn: Int32
+    /// The signed ticket — an opaque bearer credential, never parsed or logged.
     public let ticket: String
+    /// The exact WebSocket URL to connect to, ticket included. Sensitive because
+    /// it embeds the ticket.
     public let url: String
 
     public init(expiresIn: Int32, ticket: String, url: String) {

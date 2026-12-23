@@ -3,20 +3,46 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedProject
 
+/// A folder as the list returns it: the base shape, without expanded projects.
+///
+/// Deliberately distinct from FolderWithProjects. A single shape with an
+/// optional `projects` member would make every list item declare a field the
+/// list response never populates.
 public struct Folder: Codable, Sendable {
+    /// IDs of the projects filed into this folder. Same ids as `project_ids` on
+    /// create, and the ids FolderWithProjects expands under `projects`.
     public let bucketIds: [Int]
+    /// The viewer's colour customization for this folder; always emitted, `null`
+    /// when unset. Required-and-nullable, like gauges_url.
     public let color: String?
     public let createdAt: Date
+    /// The API's gauges list for this folder's projects (ListGauges, filtered by
+    /// `bucket_ids`); always emitted, `null` when none of them is gauged.
+    /// `@required` models the presence — the nullability is layered on in the
+    /// OpenAPI (smithy-build.json jsonAdd -> type: ["string","null"]), so Go types
+    /// it *string because the value is nullable, not because the key is optional.
     public let gaugesUrl: String?
     public let id: Int
+    /// The viewer's folder image; always emitted, `null` when unset. Read-only:
+    /// there is no image create or update in v1. Required-and-nullable, like
+    /// gauges_url.
     public let imageUrl: String?
     public let isEmojiOnlyName: Bool
     public let name: String
     public let starUrl: String
+    /// Always the string `Stack` — the wire type kept its pre-rename name.
     public let type: String
     public let updatedAt: Date
     public let url: String
+    /// True when the folder is pinned on the current user's home screen. Only
+    /// GetHome's `stacks` carry it; ListFolders and the single-folder operations
+    /// omit it.
     public var bookmarked: Bool?
+    /// The same gauges as gauges_url, as a web page (Mission Control) on the web
+    /// host, for a person to open; `null` when `gauges_url` is. Optional, unlike
+    /// gauges_url, so a server from before bc3 sent it still reads: absent and
+    /// `null` both mean there is no page to open. Last in the shape so Kotlin's
+    /// positional constructor arguments keep their places.
     public var gaugesAppUrl: String?
 
     public init(

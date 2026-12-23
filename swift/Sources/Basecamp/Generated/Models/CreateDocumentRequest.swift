@@ -11,6 +11,7 @@ import BasecampSharedTodoBucket
 
 public struct CreateDocumentRequest: Codable, Sendable {
     public var content: String?
+    /// active|drafted
     public var status: String?
     public var subscriptions: [Int]?
     public let title: String

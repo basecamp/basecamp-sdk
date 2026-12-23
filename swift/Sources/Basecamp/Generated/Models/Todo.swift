@@ -29,8 +29,15 @@ public struct Todo: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// See `can_move`.
     public var canArchiveOrTrash: Bool?
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
     public var canMove: Bool?
+    /// See `can_move`.
     public var canSharePublicly: Bool?
     public var commentsCount: Int32?
     public var commentsUrl: String?
@@ -43,9 +50,16 @@ public struct Todo: Codable, Sendable {
     public var position: Int32?
     public var repetitionSchedule: RecurrenceSchedule?
     public var startsOn: CalendarDate?
+    /// The first 100 subtasks, embedded read-only (BC5 addition). The shared
+    /// `subtasks/subtask` jbuilder partial emits the same `Subtask` shape a card
+    /// embeds. A to-do with more than 100 reports the total in
+    /// `subtasks_count`; fetch the rest from `subtasks_url`.
     public var steps: [Subtask]?
     public var subscriptionUrl: String?
     public var subtasksCompletedCount: Int32?
+    /// Subtask accounting (BC3 #12659). `subtasks_count` is the real total,
+    /// `subtasks_completed_count` how many are done, and `subtasks_url` the
+    /// paginated listing of all of them (`ListSubtasks`).
     public var subtasksCount: Int32?
     public var subtasksUrl: String?
 

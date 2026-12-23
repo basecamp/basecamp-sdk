@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * WebhookCopy entity from the Basecamp API.
+ * Reference to a copied/moved recording in copy events.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

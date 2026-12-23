@@ -2,15 +2,23 @@
 import Foundation
 import BasecampSDKCore
 
+/// A draft envelope: a message, document, upload, or client approval/
+/// correspondence saved but not yet published. Flat and purpose-built —
+/// NOT the shared recording projection.
 public struct Draft: Codable, Sendable {
     public let appUrl: String
     public let bucket: DraftBucket
     public let createdAt: Date
+    /// Up to 300 characters of plain text; empty string when the draft has no body.
     public let excerpt: String
     public let id: Int
     public let parent: DraftParent?
+    /// Always present; `null` unless the draft is scheduled to publish later.
+    /// Required-presence with nullable value, like `parent`.
     public let scheduledPostingAt: Date?
     public let title: String
+    /// Short recordable name: message, document, upload, client_approval,
+    /// or client_correspondence.
     public let type: String
     public let updatedAt: Date
 

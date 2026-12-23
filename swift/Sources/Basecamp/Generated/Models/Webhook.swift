@@ -19,6 +19,8 @@ public struct Webhook: Codable, Sendable {
     public let updatedAt: Date
     public let url: String
     public var active: Bool?
+    /// Up to the 25 most recent delivery exchanges, most recent first.
+    /// Empty when the webhook hasn't delivered anything yet.
     public var recentDeliveries: [WebhookDelivery]?
     public var types: [String]?
 

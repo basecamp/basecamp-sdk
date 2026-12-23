@@ -90,6 +90,8 @@ extension InternalServiceProtocol where Self: BasecampFake {
 ///
 /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 public final class InternalService: BaseService, @unchecked Sendable {
+    /// Register this device for push notifications on the current user in this account, or refresh its registration.
+    ///
     /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions = .init()) async throws -> Device {
         return try await request(
@@ -102,6 +104,8 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reply to a recording from its push notification. 204 even when nothing is made.
+    ///
     /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func createReply(recordingId: Int, req: CreateReplyRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
@@ -114,6 +118,8 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Unregister one of the current user's devices, so it gets no more push notifications from this account.
+    ///
     /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func deleteDevice(deviceId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
@@ -125,6 +131,8 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get one of the current user's registered devices.
+    ///
     /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func device(deviceId: Int, requestOptions: RequestOptions = .init()) async throws -> Device {
         return try await request(
@@ -136,6 +144,8 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the navigation menu's assignments: the current user's prioritized assignments and up to ten more that are due soon, recently due, or undated.
+    ///
     /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func navigationAssignments(requestOptions: RequestOptions = .init()) async throws -> GetNavigationAssignmentsResponseContent {
         return try await request(
@@ -147,6 +157,8 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the navigation menu's Pings: the current user's unread Pings and, when they have any, their most recently active Pings.
+    ///
     /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func navigationPings(options: NavigationPingsInternalOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetNavigationPingsResponseContent {
         var queryItems: [URLQueryItem] = []
@@ -162,6 +174,8 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update one of the current user's registered devices: only the members sent change.
+    ///
     /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func updateDevice(deviceId: Int, req: UpdateDeviceRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(

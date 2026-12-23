@@ -9,11 +9,23 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
+/// The external service a cloud file points at, embedded in every cloud file
+/// response so clients can render the service's name, supporting text, and
+/// example URL without shipping a hard-coded catalogue. Serialized by
+/// CloudFile::Service#as_json.
 public struct CloudFileService: Codable, Sendable {
+    /// Short identifier for the external service — "dropbox", "google_doc",
+    /// "figma", "other", … Derived from the CloudFile::Service subclass name, so it
+    /// is always present. `other` accepts any well-formed HTTPS URL.
     public let code: String
+    /// A representative URL for the service, suitable as an input placeholder.
     public let exampleUrl: String
     public let name: String
+    /// Regular expressions the cloud file's `url` is validated against. Sending a
+    /// `url` that matches none of the selected service's patterns is a 422.
     public let validPatterns: [String]
+    /// Human-readable hint ("a file or folder on Dropbox"). Absent for services
+    /// that declare none — CloudFile::Service::Services::Other, for one.
     public var supportingText: String?
 
     public init(

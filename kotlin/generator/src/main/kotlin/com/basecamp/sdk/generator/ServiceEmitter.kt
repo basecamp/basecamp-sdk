@@ -200,7 +200,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
     private fun generateKDoc(op: ParsedOperation, streamingBody: Boolean = false): String {
         val sb = StringBuilder()
-        val description = enrichDescription(op.description.lines().first())
+        val description = enrichDescription(summaryLine(op.description))
         sb.appendLine("    /**")
         sb.appendLine("     * $description")
         if (op.internal) {
@@ -433,7 +433,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
     private fun pageSiblingKDoc(op: ParsedOperation): String {
         val sb = StringBuilder()
-        val description = enrichDescription(op.description.lines().first())
+        val description = enrichDescription(summaryLine(op.description))
         val hasOptionalQuery = op.queryParams.any { !it.required }
         sb.appendLine("    /**")
         sb.appendLine("     * $description — one page.")
@@ -557,7 +557,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
     private fun linkSiblingKDoc(op: ParsedOperation): String {
         val action = op.linkAction!!
         val linkClass = LinkEmitter.className(action.kind)
-        val description = enrichDescription(op.description.lines().first())
+        val description = enrichDescription(summaryLine(op.description))
         val sb = StringBuilder()
         sb.appendLine("    /**")
         sb.appendLine("     * $description")

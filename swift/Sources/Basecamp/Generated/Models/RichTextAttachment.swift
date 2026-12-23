@@ -2,6 +2,12 @@
 import Foundation
 import BasecampSDKCore
 
+/// Structured metadata for a downloadable file attachment embedded in a
+/// rich text attribute. Every rich text attribute in an API response is
+/// accompanied by a corresponding `*_attachments` array named after the
+/// attribute (a Todo's `description_attachments` for its `description`).
+/// Mentions, remote images, and opengraph embeds are excluded — only
+/// downloadable file attachments appear.
 public struct RichTextAttachment: Codable, Sendable {
     public let byteSize: Int
     public let contentType: String
@@ -12,7 +18,16 @@ public struct RichTextAttachment: Codable, Sendable {
     public let previewable: Bool
     public let sgid: String
     public let thumbnailUrl: String
+    /// See `width` — same nullable/float-spelled behavior and cross-SDK note.
     public var height: Int32?
+    /// Pixel dimensions, present as keys on every attachment but null for
+    /// non-image blobs, and the BC3 API may serialize them float-spelled
+    /// (`1024.0`) — hence optional/nullable rather than `@required` (the enhance
+    /// pass marks them `nullable: true` in the OpenAPI). All SDKs decode both
+    /// forms faithfully and type the nullable value statically: Go `types.FlexInt`
+    /// → `*int32`, Kotlin `Int?` via `FlexibleIntSerializer`, Swift `Int32?`,
+    /// TypeScript `number | null`, Python `Optional[int | float]` (raw JSON keeps
+    /// the float), Ruby nilable. See SPEC.md §10 Type Fidelity.
     public var width: Int32?
 
     public init(

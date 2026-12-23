@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * UpcomingAssignableCompletion entity from the Basecamp API.
+ * When an assignable was completed and by whom.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

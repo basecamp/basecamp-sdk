@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 
+/// The parent recording a draft is filed under (id, title, app_url).
 public struct DraftParent: Codable, Sendable {
     public let appUrl: String
     public let id: Int

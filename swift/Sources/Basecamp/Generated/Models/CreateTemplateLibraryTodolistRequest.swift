@@ -24,7 +24,9 @@ import BasecampSharedTodolist
 import BasecampSharedWormhole
 
 public struct CreateTemplateLibraryTodolistRequest: Codable, Sendable {
+    /// Rich text describing the template.
     public var description: String?
+    /// What to call the template.
     public let name: String
 
     public init(description: String? = nil, name: String) {

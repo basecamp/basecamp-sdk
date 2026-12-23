@@ -4,6 +4,8 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
+/// A new client to invite. Unlike CreatePersonRequest, only the address is
+/// required: bc3 defaults `name` to the email address when omitted.
 public struct CreateClientRequest: Codable, Sendable {
     public let emailAddress: String
     public var companyName: String?

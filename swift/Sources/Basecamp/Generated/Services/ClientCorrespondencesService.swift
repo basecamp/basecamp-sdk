@@ -108,6 +108,7 @@ extension ClientCorrespondencesServiceProtocol where Self: BasecampFake {
 }
 
 public final class ClientCorrespondencesService: BaseService, @unchecked Sendable {
+    /// Get a single client correspondence by id
     public func get(correspondenceId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientCorrespondence {
         return try await request(
             OperationInfo(service: "ClientCorrespondences", operation: "GetClientCorrespondence", resourceType: "client_correspondence", isMutation: false, resourceId: correspondenceId),
@@ -118,6 +119,7 @@ public final class ClientCorrespondencesService: BaseService, @unchecked Sendabl
         )
     }
 
+    /// List all client correspondences in a project
     public func list(bucketId: Int, options: ListClientCorrespondenceOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ClientCorrespondence> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {

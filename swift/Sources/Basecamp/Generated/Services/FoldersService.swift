@@ -55,6 +55,7 @@ extension FoldersServiceProtocol where Self: BasecampFake {
 }
 
 public final class FoldersService: BaseService, @unchecked Sendable {
+    /// Create a folder for the authenticated user and file the given projects into it.
     public func createFolder(req: CreateFolderRequest, requestOptions: RequestOptions = .init()) async throws -> FolderWithProjects {
         return try await request(
             OperationInfo(service: "Folders", operation: "CreateFolder", resourceType: "folder", isMutation: true),
@@ -66,6 +67,7 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a folder and unpin its projects from the home screen (returns 204 No Content).
     public func deleteFolder(folderId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Folders", operation: "DeleteFolder", resourceType: "folder", isMutation: true, resourceId: folderId),
@@ -76,6 +78,7 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get one folder, with the projects grouped inside it expanded under `projects`.
     public func getFolder(folderId: Int, requestOptions: RequestOptions = .init()) async throws -> FolderWithProjects {
         return try await request(
             OperationInfo(service: "Folders", operation: "GetFolder", resourceType: "folder", isMutation: false, resourceId: folderId),
@@ -86,6 +89,7 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the authenticated user's folders in home-screen order.
     public func listFolders(requestOptions: RequestOptions = .init()) async throws -> [Folder] {
         return try await request(
             OperationInfo(service: "Folders", operation: "ListFolders", resourceType: "folder", isMutation: false),
@@ -96,6 +100,7 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Rename a folder.
     public func updateFolder(folderId: Int, req: UpdateFolderRequest, requestOptions: RequestOptions = .init()) async throws -> FolderWithProjects {
         return try await request(
             OperationInfo(service: "Folders", operation: "UpdateFolder", resourceType: "folder", isMutation: true, resourceId: folderId),

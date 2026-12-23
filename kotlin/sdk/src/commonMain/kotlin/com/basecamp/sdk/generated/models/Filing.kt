@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Filing entity from the Basecamp API.
+ * A move or copy of a recording into another project, as MoveRecording,
+ * CopyRecording and GetFiling answer it.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -14,8 +15,10 @@ import kotlinx.serialization.json.JsonObject
 data class Filing(
     val id: Long,
     val status: FilingStatus,
+    /** Move|Copy */
     val type: String,
     @SerialName("source_recording_id") val sourceRecordingId: Long,
+    /** The filing's own API URL, for polling. */
     val url: String,
     @SerialName("destination_recording") val destinationRecording: FilingDestinationRecording? = null
 )

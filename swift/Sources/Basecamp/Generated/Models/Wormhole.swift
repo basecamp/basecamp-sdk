@@ -6,15 +6,34 @@ import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedTodoBucket
 
+/// A wormhole is a standing shortcut from this card table to a column on another
+/// card table, usually in another project, and the only way to move a card across
+/// projects. It carries the full recording representation
+/// plus the destination-linkage fields. The wormhole's own `url`/`app_url`/`parent`
+/// point at the *source* board; `destination_url` is the only field identifying
+/// the destination column.
 public struct Wormhole: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
+    /// Wormhole color; always emitted on the wire (`json.color recording.color`),
+    /// `null` when unset. Like destination_url, `@required` models the presence and
+    /// the nullability is layered on in the OpenAPI (smithy-build.json jsonAdd ->
+    /// type: ["string","null"]). Go types it *string because the value is nullable,
+    /// not because it is optional — the field is @required and carries no omitempty.
     public let color: String?
     public let createdAt: Date
     public let creator: Person
+    /// URL of the destination column; always present on the wire, `null` for an
+    /// unlinked wormhole. `@required` models the presence; the nullability of the
+    /// value is layered on in the OpenAPI (smithy-build.json jsonAdd -> type:
+    /// ["string","null"]) since Smithy has no native
+    /// required-and-nullable — exactly the SearchType.key treatment. SDKs model it
+    /// as required-but-nullable (`string | null`, not `string | null | undefined`).
     public let destinationUrl: String?
     public let id: Int
     public let inheritsStatus: Bool
+    /// True only while the destination column, its board, and its bucket are all
+    /// active; false once the destination is unlinked. Always emitted.
     public let linked: Bool
     public let parent: RecordingParent
     public let status: RecordingStatus

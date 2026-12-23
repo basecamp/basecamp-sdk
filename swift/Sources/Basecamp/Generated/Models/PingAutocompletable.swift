@@ -2,21 +2,40 @@
 import Foundation
 import BasecampSDKCore
 
+/// One entry of a people picker, as bc3's `Autocompletables::PeopleSerializer`
+/// renders it for the Pings picker (ListPingAutocompletables) and a project's
+/// mention and assignee pickers (ListProjectAutocompletables). Which keys are
+/// present depends on `type`; see ListPingAutocompletables.
 public struct PingAutocompletable: Codable, Sendable {
     public let avatarUrl: String
+    /// Display name. For a group or a named Ping it ends in the member count,
+    /// `"Design (4)"`.
     public let name: String
+    /// `person`, `group` or `circle`.
     public let type: String
+    /// What a picker sends back: an integer person id for `person`, a string
+    /// for `group` (`"1,2,3"`) and `circle` (`"circle:<id>"`). Raw JSON
+    /// because its type changes with `type`.
     public let value: JSONValue
+    /// Person only: true for an agent.
     public var agent: Bool?
+    /// Person only.
     public var client: Bool?
+    /// Person only; `null` when the person has no company.
     public var companyId: Int?
+    /// Person only; `null` when the person has no company.
     public var companyName: String?
+    /// Circle only: the names of the Ping's other people, comma-separated.
     public var description: String?
+    /// Person only.
     public var employee: Bool?
     public var mentionable: PingAutocompletableMentionable?
     public var outOfOffice: PingAutocompletableOutOfOffice?
+    /// 1 for people, 2 for groups and Pings; only with include_circle_entries.
     public var rank: Int32?
+    /// Person only: `removed` for a deleted person, else absent.
     public var status: String?
+    /// Circle only: the Ping's path in the web sidebar, not a full URL.
     public var url: String?
 
     public init(

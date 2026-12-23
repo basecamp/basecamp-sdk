@@ -23,6 +23,13 @@ data class CloudFile(
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
+    /**
+     * The link on the external service — NOT this record's API URL. The
+     * cloud_files jbuilder renders the shared recording partial first and then
+     * `json.(recording.recordable, :url, :service)`, which overwrites the
+     * recording's `url` key with the recordable's. `app_url` is still this
+     * record's Basecamp URL.
+     */
     val url: String,
     @SerialName("app_url") val appUrl: String,
     val parent: RecordingParent,
@@ -38,6 +45,11 @@ data class CloudFile(
     val description: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
+    /**
+     * The cloud file's color label in Docs & Files: white, red, orange, yellow,
+     * green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+     * no label (BC3 #14775).
+     */
     val color: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

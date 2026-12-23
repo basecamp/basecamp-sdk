@@ -24,9 +24,14 @@ import BasecampSharedTodolist
 import BasecampSharedWormhole
 
 public struct CreateTemplatificationRequest: Codable, Sendable {
+    /// Carry assignees and the people involved across, adding them to the library
+    /// if they are not already there.
     public var copyAssignments: Bool?
+    /// Carry the comments across.
     public var copyComments: Bool?
+    /// Gather the cards into Triage. Card tables only, and ignored otherwise.
     public var moveCardsToTriage: Bool?
+    /// What to call the template. Defaults to the source recording's own title.
     public var templateName: String?
 
     public init(

@@ -33,6 +33,7 @@ extension CalendarsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CalendarsService: BaseService, @unchecked Sendable {
+    /// Get a calendar by its bucket id.
     public func getCalendar(calendarId: Int, requestOptions: RequestOptions = .init()) async throws -> BasecampCalendar {
         return try await request(
             OperationInfo(service: "Calendars", operation: "GetCalendar", resourceType: "calendar", isMutation: false, resourceId: calendarId),
@@ -43,6 +44,7 @@ public final class CalendarsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update a calendar's display color.
     public func updateCalendar(calendarId: Int, req: UpdateCalendarRequest, requestOptions: RequestOptions = .init()) async throws -> BasecampCalendar {
         return try await request(
             OperationInfo(service: "Calendars", operation: "UpdateCalendar", resourceType: "calendar", isMutation: true, resourceId: calendarId),

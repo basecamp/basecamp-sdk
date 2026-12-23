@@ -10,7 +10,11 @@ public struct Event: Codable, Sendable {
     public let creator: Person
     public let id: Int
     public let recordingId: Int
+    /// Present only on boostable events (action completed, adopted,
+    /// column_changed or moved_in); the event boost operations refuse any
+    /// other event with 403.
     public var boostsCount: Int32?
+    /// Present only on boostable events; see boosts_count.
     public var boostsUrl: String?
     public var details: EventDetails?
     public var performedBy: Person?

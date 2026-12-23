@@ -2,6 +2,10 @@
 import Foundation
 import BasecampSDKCore
 
+/// Metadata describing the recognized external service backing an external link
+/// (`Door` recording): its display name, a canonical example URL, a short code,
+/// the URL patterns Basecamp recognizes for it, and human supporting text. `code`
+/// is `other` for a generic link.
 public struct DoorService: Codable, Sendable {
     public var code: String?
     public var exampleUrl: String?

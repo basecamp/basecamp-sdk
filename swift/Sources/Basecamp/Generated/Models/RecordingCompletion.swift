@@ -6,6 +6,7 @@ import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedTodoBucket
 
+/// Who completed a to-do, card or subtask, and when.
 public struct RecordingCompletion: Codable, Sendable {
     public let createdAt: Date
     public let creator: Person

@@ -14,5 +14,9 @@ import kotlinx.serialization.json.JsonObject
 data class TemplateLibraryCardTables(
     val bucket: RecordingBucket,
     @SerialName("kanban_boardset") val kanbanBoardset: RecordingParent?,
+    /**
+     * Active templates in title order, as recording projections: read one through
+     * GetCardTable to see its columns.
+     */
     @SerialName("card_tables") val cardTables: List<Recording>
 )

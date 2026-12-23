@@ -5,7 +5,9 @@ import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
 public struct OutOfOfficePayload: Codable, Sendable {
+    /// End date in ISO 8601 format (YYYY-MM-DD)
     public let endDate: String
+    /// Start date in ISO 8601 format (YYYY-MM-DD)
     public let startDate: String
 
     public init(endDate: String, startDate: String) {

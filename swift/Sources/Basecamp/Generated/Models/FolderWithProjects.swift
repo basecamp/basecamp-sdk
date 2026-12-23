@@ -3,20 +3,37 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedProject
 
+/// One folder plus the projects grouped inside it, as get/create/update return it.
+///
+/// The `projects` entries are the shared project projection, minus the
+/// `bookmarked` flag that only the projects index adds.
 public struct FolderWithProjects: Codable, Sendable {
+    /// IDs of the projects filed into this folder — the same set `projects`
+    /// expands.
     public let bucketIds: [Int]
+    /// The viewer's colour customization for this folder; always emitted, `null`
+    /// when unset. Required-and-nullable.
     public let color: String?
     public let createdAt: Date
+    /// The API's gauges list for this folder's projects; always emitted, `null`
+    /// when none of them is gauged. Required-and-nullable (see Folder.gauges_url).
     public let gaugesUrl: String?
     public let id: Int
+    /// The viewer's folder image; always emitted, `null` when unset. Read-only.
+    /// Required-and-nullable.
     public let imageUrl: String?
     public let isEmojiOnlyName: Bool
     public let name: String
+    /// The projects filed into this folder, expanded. Always emitted; empty for
+    /// an empty folder.
     public let projects: [Project]
     public let starUrl: String
+    /// Always the string `Stack` — the wire type kept its pre-rename name.
     public let type: String
     public let updatedAt: Date
     public let url: String
+    /// The same gauges as gauges_url, as a web page (Mission Control); `null`
+    /// when `gauges_url` is. Optional and last (see Folder.gauges_app_url).
     public var gaugesAppUrl: String?
 
     public init(

@@ -2,9 +2,14 @@
 import Foundation
 import BasecampSDKCore
 
+/// The inbox envelope: `items` and `position` on every 200, `next` while the
+/// walk continues.
 public struct PollInboxResponseContent: Codable, Sendable {
     public let items: [InboxItem]
+    /// Durable inbox position. Persist only after the page's items have been
+    /// processed.
     public let position: String
+    /// Absolute continuation URL, present only while the walk has more to serve.
     public var next: String?
 
     public init(items: [InboxItem], position: String, next: String? = nil) {

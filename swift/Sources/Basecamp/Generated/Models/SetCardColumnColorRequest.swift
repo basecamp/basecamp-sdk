@@ -11,6 +11,7 @@ import BasecampSharedRecordingType
 import BasecampSharedTodoBucket
 
 public struct SetCardColumnColorRequest: Codable, Sendable {
+    /// Valid colors: white, red, orange, yellow, green, blue, aqua, purple, gray, pink, brown
     public let color: String
 
     public init(color: String) {

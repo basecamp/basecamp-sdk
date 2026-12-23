@@ -2,8 +2,12 @@
 import Foundation
 import BasecampSDKCore
 
+/// The team on a project: how many there are, and the first few to draw.
 public struct ProjectTeam: Codable, Sendable {
+    /// Everyone on the team, however many `sample` holds.
     public let count: Int32
+    /// The first people on the team, up to 20. ListProjectPeople pages through
+    /// everyone with access to the project, its clients included.
     public let sample: [ProjectTeamPerson]
 
     public init(count: Int32, sample: [ProjectTeamPerson]) {

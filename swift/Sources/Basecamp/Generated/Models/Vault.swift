@@ -22,6 +22,9 @@ public struct Vault: Codable, Sendable {
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
+    /// The folder's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
     public var color: String?
     public var documentsCount: Int32?
     public var documentsUrl: String?

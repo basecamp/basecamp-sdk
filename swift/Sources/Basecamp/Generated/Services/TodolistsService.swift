@@ -147,6 +147,7 @@ extension TodolistsServiceProtocol where Self: BasecampFake {
 }
 
 public final class TodolistsService: BaseService, @unchecked Sendable {
+    /// Create a new todolist in a todoset
     public func create(todosetId: Int, req: CreateTodolistRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
             OperationInfo(service: "Todolists", operation: "CreateTodolist", resourceType: "todolist", isMutation: true, resourceId: todosetId),
@@ -158,6 +159,7 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single todolist or todolist group by id
     public func get(id: Int, options: GetTodolistOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         var queryItems: [URLQueryItem] = []
         if let expanded = options?.expanded {
@@ -172,6 +174,7 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List todolists in a todoset
     public func list(todosetId: Int, options: ListTodolistOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todolist> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
@@ -215,6 +218,7 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reposition a to-do list within its to-do set, or move it under another parent in the same project.
     public func reposition(todolistId: Int, req: RepositionTodolistRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Todolists", operation: "RepositionTodolist", resourceType: "todolist", isMutation: true, resourceId: todolistId),
@@ -226,6 +230,8 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Replace a todolist (or todolist group) with a new complete representation.
+    ///
     /// A full replace. Each of these left unset is sent cleared, so the write
     /// clears it on any server (SPEC §18, Explicit Clears): `description` as `""`.
     public func replace(id: Int, req: UpdateTodolistOrGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {

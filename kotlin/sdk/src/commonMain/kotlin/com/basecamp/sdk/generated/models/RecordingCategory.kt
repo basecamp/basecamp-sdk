@@ -6,7 +6,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * RecordingCategory entity from the Basecamp API.
+ * A message category (type) as rendered by the shared recordings/_category
+ * partial: id, display name, and icon. Present on categorized Message
+ * recordings.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

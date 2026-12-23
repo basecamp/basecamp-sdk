@@ -15,6 +15,9 @@ public struct UpdateCardRequest: Codable, Sendable {
     public var assigneeIds: [Int]?
     public var content: String?
     public var dueOn: String?
+    /// Notify people newly assigned through assignee_ids in this same request.
+    /// Off unless true, and has no effect without assignee_ids: people already
+    /// assigned are not notified again.
     public var notify: Bool?
     public var title: String?
 

@@ -38,9 +38,24 @@ data class CardColumn(
     @SerialName("cards_url") val cardsUrl: String? = null,
     val subscribers: List<Person>? = null,
     @SerialName("on_hold") val onHold: CardColumnOnHold? = null,
+    /** Cards archived in the column, on hold included (BC3 #14599). */
     @SerialName("archived_cards_count") val archivedCardsCount: Int? = null,
+    /**
+     * What the current user can do from this recording's menu in Basecamp
+     * (BC3 #14599). Emitted only by the endpoints whose view asks for it
+     * (`permissions: true`), such as this resource's own read. Absent
+     * elsewhere, so absence means "not reported", not "no".
+     * These answer for the user only, not for the recording's `status`.
+     * Only a column of type `Kanban::Column` carries these two; the triage,
+     * Not now and Done lists have neither.
+     */
     @SerialName("can_move") val canMove: Boolean? = null,
+    /** See `can_move`. */
     @SerialName("can_archive_or_trash") val canArchiveOrTrash: Boolean? = null,
+    /**
+     * How many comments the column has. The list partial renders the envelope
+     * without its comment keys, so a column has no `comments_count`.
+     */
     @SerialName("comment_count") val commentCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

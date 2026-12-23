@@ -4,7 +4,11 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
+/// When out of office is not enabled, `enabled` is `false` and
+/// `start_date`, `end_date`, and `back_on_date` are omitted.
 public struct OutOfOffice: Codable, Sendable {
+    /// First working day after the out-of-office window ends.
+    /// Omitted when out of office is not enabled.
     public var backOnDate: CalendarDate?
     public var enabled: Bool?
     public var endDate: CalendarDate?

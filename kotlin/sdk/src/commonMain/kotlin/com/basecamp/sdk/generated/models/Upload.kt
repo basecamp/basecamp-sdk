@@ -46,6 +46,11 @@ data class Upload(
     val filename: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
+    /**
+     * The upload's color label in Docs & Files: white, red, orange, yellow,
+     * green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+     * no label (BC3 #14775).
+     */
     val color: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

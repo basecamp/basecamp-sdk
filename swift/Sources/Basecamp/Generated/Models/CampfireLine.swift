@@ -29,7 +29,12 @@ public struct CampfireLine: Codable, Sendable {
     public var boostsUrl: String?
     public var content: String?
     public var original: CampfireLineOriginal?
+    /// The ID of the line this one replies to (BC3 #14407). Absent when the line
+    /// is not a reply; kept after the quoted line is deleted.
     public var originalId: Int?
+    /// The string the line's sender gave when creating it, so a client can match
+    /// a line it sent to its own pending copy. Null when there was none
+    /// (BC3 #14759).
     public var uuid: String?
 
     public init(

@@ -9,12 +9,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * NavigationPingRecent entity from the Basecamp API.
+ * A recently active Ping in the navigation menu: the Ping projection (see
+ * Ping) plus the latest line's excerpt and author.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
 @Serializable
 data class NavigationPingRecent(
+    /** The Ping's id, which is also its bucket's id. */
     val id: Long,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant,
@@ -29,8 +31,10 @@ data class NavigationPingRecent(
     val people: List<Person>,
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("edit_title_url") val editTitleUrl: String? = null,
+    /** Plain-text excerpt of the latest line. */
     @SerialName("text_excerpt") val textExcerpt: String? = null,
     @SerialName("text_excerpt_author") val textExcerptAuthor: Person? = null,
+    /** Marks the Ping's transcript read (or unread) for the current user. */
     @SerialName("unread_url") val unreadUrl: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

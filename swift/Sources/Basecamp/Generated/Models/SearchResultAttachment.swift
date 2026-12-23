@@ -10,20 +10,47 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// A file attached to a search result, in either of two wire shapes.
+///
+/// This is an optional-field superset over the two variants the search
+/// projection emits (the TimelineAttachment approach): the rich-text
+/// attachment/blob shape rendered through `attachments/_attachment` +
+/// `blobs/_blob` — the same emitters `RichTextAttachment` models — and the
+/// aggregate a chat upload line builds inline in
+/// `chats/lines/_upload.json.jbuilder`: a `title` and `url` over the same
+/// `blobs/_blob` fields, since BC3 #14763. Only four keys are `@required`,
+/// the ones both variants sent before that; `id`, `sgid` and `caption`
+/// identify the rich-text variant, `title` and `url` the upload line.
 public struct SearchResultAttachment: Codable, Sendable {
+    /// Size of the file in bytes (both variants).
     public let byteSize: Int
+    /// MIME type of the file (both variants).
     public let contentType: String
+    /// Authenticated download URL for the file (both variants).
     public let downloadUrl: String
+    /// Original filename (both variants).
     public let filename: String
+    /// The caption its author gave the file, null without one (rich-text
+    /// variant).
     public var caption: String?
+    /// See `width` (both variants).
     public var height: Int32?
+    /// Attachment id (rich-text variant).
     public var id: Int?
+    /// Full-size preview URL (both variants).
     public var previewUrl: String?
+    /// Whether the blob can be previewed (both variants).
     public var previewable: Bool?
+    /// Signed global id of the attachment (rich-text variant).
     public var sgid: String?
+    /// Thumbnail URL (both variants).
     public var thumbnailUrl: String?
+    /// Title of the attachment recording (chat upload-line variant).
     public var title: String?
+    /// Browser preview URL of the blob (chat upload-line variant).
     public var url: String?
+    /// Pixel width (both variants) — null for non-image blobs and may be
+    /// float-spelled (`1024.0`); see `RichTextAttachment.width`.
     public var width: Int32?
 
     public init(

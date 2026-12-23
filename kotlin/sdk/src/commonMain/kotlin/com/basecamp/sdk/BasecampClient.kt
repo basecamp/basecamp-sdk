@@ -223,6 +223,11 @@ fun BasecampClient(block: BasecampClientBuilder.() -> Unit): BasecampClient =
  * Holds shared resources (HTTP client, token provider, hooks) and creates
  * [AccountClient] instances for specific Basecamp accounts via [forAccount].
  *
+ * Make one client per signed-in user and share it. Its read-your-writes tokens
+ * ([freshAfter]) live in the client: its reads show what it just wrote, and a
+ * second client's may not, even over the same executor or HTTP client. Its
+ * account clients all share them.
+ *
  * Thread-safe after construction.
  */
 class BasecampClient internal constructor(

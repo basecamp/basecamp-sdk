@@ -4,7 +4,8 @@ import BasecampSDKCore
 
 public struct Person: Codable, Sendable {
     public let id: FlexibleInt
-    /// Label for system actors (e.g. "basecamp"). Present when personable_type is "LocalPerson".
+    /// When the id arrives as a word (`"basecamp"`, `"campfire"`), `id` is 0 and this
+    /// holds the word. Nil when the id is a number.
     public var systemLabel: String?
     public let name: String
     public var admin: Bool?
@@ -25,9 +26,13 @@ public struct Person: Codable, Sendable {
     public var outOfOffice: PersonOutOfOffice?
     public var owner: Bool?
     public var personableType: String?
+    /// Alias of `bio` introduced in BC5. BC3 emits both keys with identical content;
+    /// older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
     public var tagline: String?
     public var timeZone: String?
     public var title: String?
+    /// When the person was removed from the account. Absent for anyone who
+    /// hasn't been.
     public var tombstonedAt: Date?
     public var updatedAt: Date?
 

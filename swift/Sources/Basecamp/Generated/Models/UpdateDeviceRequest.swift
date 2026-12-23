@@ -6,9 +6,13 @@ import BasecampPings
 import BasecampSharedPerson
 
 public struct UpdateDeviceRequest: Codable, Sendable {
+    /// The device's name as the person would recognize it.
     public var name: String?
+    /// Which push service `token` belongs to.
     public var platform: DevicePlatform?
+    /// The push token APNs or FCM issued for this install.
     public var token: String?
+    /// The install's stable identifier, the key CreateDevice upserts on.
     public var uuid: String?
 
     public init(

@@ -82,6 +82,7 @@ extension MessageTypesServiceProtocol where Self: BasecampFake {
 }
 
 public final class MessageTypesService: BaseService, @unchecked Sendable {
+    /// Create a new message type in a project
     public func create(bucketId: Int, req: CreateMessageTypeRequest, requestOptions: RequestOptions = .init()) async throws -> MessageType {
         return try await request(
             OperationInfo(service: "MessageTypes", operation: "CreateMessageType", resourceType: "message_type", isMutation: true, projectId: bucketId),
@@ -93,6 +94,7 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a message type
     public func delete(bucketId: Int, typeId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MessageTypes", operation: "DeleteMessageType", resourceType: "message_type", isMutation: true, projectId: bucketId, resourceId: typeId),
@@ -103,6 +105,7 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single message type by id
     public func get(bucketId: Int, typeId: Int, requestOptions: RequestOptions = .init()) async throws -> MessageType {
         return try await request(
             OperationInfo(service: "MessageTypes", operation: "GetMessageType", resourceType: "message_type", isMutation: false, projectId: bucketId, resourceId: typeId),
@@ -113,6 +116,7 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List message types in a project
     public func list(bucketId: Int, options: ListMessageTypeOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MessageType> {
         return try await requestPaginated(
             OperationInfo(service: "MessageTypes", operation: "ListMessageTypes", resourceType: "message_type", isMutation: false, projectId: bucketId),
@@ -140,6 +144,7 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing message type
     public func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest, requestOptions: RequestOptions = .init()) async throws -> MessageType {
         return try await request(
             OperationInfo(service: "MessageTypes", operation: "UpdateMessageType", resourceType: "message_type", isMutation: true, projectId: bucketId, resourceId: typeId),

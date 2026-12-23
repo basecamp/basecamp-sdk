@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface MyAssignmentsApi {
     /**
-     * List the to-dos and cards the current user assigned to other people that
+     * List the to-dos and cards the current user assigned to other people that aren't completed or overdue, grouped by project and list in the same shape and order as ListMyAssignmentsByProject.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -26,7 +26,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.listMyAssigningsByProject is not faked: override it in your fake")
 
     /**
-     * List the to-dos and cards the current user assigned to other people that — one page.
+     * List the to-dos and cards the current user assigned to other people that aren't completed or overdue, grouped by project and list in the same shape and order as ListMyAssignmentsByProject. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyAssigningsByProject] walks every page instead.
@@ -44,7 +44,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.listMyAssigningsByProjectPage is not faked: override it in your fake")
 
     /**
-     * List the completed to-dos, cards and steps the current user assigned to
+     * List the completed to-dos, cards and steps the current user assigned to other people, most recently completed first (paginated).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -52,7 +52,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.listMyCompletedAssignings is not faked: override it in your fake")
 
     /**
-     * List the completed to-dos, cards and steps the current user assigned to — one page.
+     * List the completed to-dos, cards and steps the current user assigned to other people, most recently completed first (paginated). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyCompletedAssignings] walks every page instead.
@@ -72,7 +72,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.listMyCompletedAssigningsPage is not faked: override it in your fake")
 
     /**
-     * List the overdue to-dos, cards and steps the current user assigned to other
+     * List the overdue to-dos, cards and steps the current user assigned to other people that aren't completed: oldest due date first, then by project name, with the assignments of one list together.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -80,7 +80,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.listMyOverdueAssignings is not faked: override it in your fake")
 
     /**
-     * List the overdue to-dos, cards and steps the current user assigned to other — one page.
+     * List the overdue to-dos, cards and steps the current user assigned to other people that aren't completed: oldest due date first, then by project name, with the assignments of one list together. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyOverdueAssignings] walks every page instead.
@@ -105,7 +105,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.myAssignments is not faked: override it in your fake")
 
     /**
-     * List the current user's active assignments that aren't in Up Next, grouped
+     * List the current user's active assignments that aren't in Up Next, grouped as the My Tasks page groups them: by project, then by list.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -113,7 +113,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.listMyAssignmentsByProject is not faked: override it in your fake")
 
     /**
-     * List the current user's active assignments that aren't in Up Next, grouped — one page.
+     * List the current user's active assignments that aren't in Up Next, grouped as the My Tasks page groups them: by project, then by list. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyAssignmentsByProject] walks every page instead.
@@ -138,7 +138,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.myCompletedAssignments is not faked: override it in your fake")
 
     /**
-     * List the current user's completed assignments, most recently completed
+     * List the current user's completed assignments, most recently completed first, a page at a time (paginated).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -146,7 +146,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.listMyCompletedAssignments is not faked: override it in your fake")
 
     /**
-     * List the current user's completed assignments, most recently completed — one page.
+     * List the current user's completed assignments, most recently completed first, a page at a time (paginated). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyCompletedAssignments] walks every page instead.
@@ -172,7 +172,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.myDueAssignments is not faked: override it in your fake")
 
     /**
-     * Add a recording to Up Next — the current user's ordered list of prioritized
+     * Add a recording to Up Next — the current user's ordered list of prioritized assignments (the priorities returned by GetMyAssignments).
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -180,7 +180,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.prioritizeAssignment is not faked: override it in your fake")
 
     /**
-     * Remove a recording from Up Next. Exact-target:
+     * Remove a recording from Up Next.
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -188,7 +188,7 @@ interface MyAssignmentsApi {
         throw NotImplementedError("MyAssignmentsApi.deprioritizeAssignment is not faked: override it in your fake")
 
     /**
-     * Move an already-prioritized recording to a new 1-based position in Up Next
+     * Move an already-prioritized recording to a new 1-based position in Up Next.
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -204,7 +204,7 @@ interface MyAssignmentsApi {
 class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssignmentsApi {
 
     /**
-     * List the to-dos and cards the current user assigned to other people that
+     * List the to-dos and cards the current user assigned to other people that aren't completed or overdue, grouped by project and list in the same shape and order as ListMyAssignmentsByProject.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -225,7 +225,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the to-dos and cards the current user assigned to other people that — one page.
+     * List the to-dos and cards the current user assigned to other people that aren't completed or overdue, grouped by project and list in the same shape and order as ListMyAssignmentsByProject. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyAssigningsByProject] walks every page instead.
@@ -256,7 +256,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the completed to-dos, cards and steps the current user assigned to
+     * List the completed to-dos, cards and steps the current user assigned to other people, most recently completed first (paginated).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -280,7 +280,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the completed to-dos, cards and steps the current user assigned to — one page.
+     * List the completed to-dos, cards and steps the current user assigned to other people, most recently completed first (paginated). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyCompletedAssignings] walks every page instead.
@@ -316,7 +316,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the overdue to-dos, cards and steps the current user assigned to other
+     * List the overdue to-dos, cards and steps the current user assigned to other people that aren't completed: oldest due date first, then by project name, with the assignments of one list together.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -337,7 +337,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the overdue to-dos, cards and steps the current user assigned to other — one page.
+     * List the overdue to-dos, cards and steps the current user assigned to other people that aren't completed: oldest due date first, then by project name, with the assignments of one list together. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyOverdueAssignings] walks every page instead.
@@ -388,7 +388,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the current user's active assignments that aren't in Up Next, grouped
+     * List the current user's active assignments that aren't in Up Next, grouped as the My Tasks page groups them: by project, then by list.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -409,7 +409,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the current user's active assignments that aren't in Up Next, grouped — one page.
+     * List the current user's active assignments that aren't in Up Next, grouped as the My Tasks page groups them: by project, then by list. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyAssignmentsByProject] walks every page instead.
@@ -460,7 +460,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the current user's completed assignments, most recently completed
+     * List the current user's completed assignments, most recently completed first, a page at a time (paginated).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -481,7 +481,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * List the current user's completed assignments, most recently completed — one page.
+     * List the current user's completed assignments, most recently completed first, a page at a time (paginated). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyCompletedAssignments] walks every page instead.
@@ -536,7 +536,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * Add a recording to Up Next — the current user's ordered list of prioritized
+     * Add a recording to Up Next — the current user's ordered list of prioritized assignments (the priorities returned by GetMyAssignments).
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -557,7 +557,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * Remove a recording from Up Next. Exact-target:
+     * Remove a recording from Up Next.
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -576,7 +576,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
     }
 
     /**
-     * Move an already-prioritized recording to a new 1-based position in Up Next
+     * Move an already-prioritized recording to a new 1-based position in Up Next.
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */

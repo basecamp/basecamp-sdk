@@ -38,7 +38,7 @@ typealias UpcomingScheduleResult = GetUpcomingScheduleResponseContent
  */
 interface ReportsApi {
     /**
-     * Get the current user's own upcoming schedule: the same report as
+     * Get the current user's own upcoming schedule: the same report as GetUpcomingSchedule, scoped to what is on the current person's calendar (BC3's `Recording::Scheduled.for_person`) rather than to every active project they are on.
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param options Optional query parameters and pagination control
@@ -167,7 +167,7 @@ interface ReportsApi {
 open class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
 
     /**
-     * Get the current user's own upcoming schedule: the same report as
+     * Get the current user's own upcoming schedule: the same report as GetUpcomingSchedule, scoped to what is on the current person's calendar (BC3's `Recording::Scheduled.for_person`) rather than to every active project they are on.
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param options Optional query parameters and pagination control

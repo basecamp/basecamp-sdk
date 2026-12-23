@@ -362,6 +362,7 @@ extension CheckinsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CheckinsService: BaseService, @unchecked Sendable {
+    /// Create a new answer for a question
     public func createAnswer(questionId: Int, req: QuestionAnswerPayload, requestOptions: RequestOptions = .init()) async throws -> Answer {
         return try await request(
             OperationInfo(service: "Checkins", operation: "CreateAnswer", resourceType: "answer", isMutation: true, resourceId: questionId),
@@ -373,6 +374,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a new question in a questionnaire
     public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest, requestOptions: RequestOptions = .init()) async throws -> Question {
         return try await request(
             OperationInfo(service: "Checkins", operation: "CreateQuestion", resourceType: "question", isMutation: true, resourceId: questionnaireId),
@@ -384,6 +386,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single answer by id
     public func getAnswer(answerId: Int, requestOptions: RequestOptions = .init()) async throws -> Answer {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetAnswer", resourceType: "answer", isMutation: false, resourceId: answerId),
@@ -394,6 +397,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get all answers from a specific person for a question
     public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -431,6 +435,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single question by id
     public func getQuestion(questionId: Int, requestOptions: RequestOptions = .init()) async throws -> Question {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetQuestion", resourceType: "question", isMutation: false, resourceId: questionId),
@@ -441,6 +446,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get pending check-in reminders for the current user
     public func reminders(options: RemindersCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<QuestionReminder> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -478,6 +484,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a questionnaire (automatic check-ins container) by id
     public func getQuestionnaire(questionnaireId: Int, requestOptions: RequestOptions = .init()) async throws -> Questionnaire {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetQuestionnaire", resourceType: "questionnaire", isMutation: false, resourceId: questionnaireId),
@@ -488,6 +495,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all answers for a question
     public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -525,6 +533,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all people who have answered a question (answerers)
     public func answerers(questionId: Int, options: AnswerersCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         return try await requestPaginated(
             OperationInfo(service: "Checkins", operation: "ListQuestionAnswerers", resourceType: "question_answerer", isMutation: false, resourceId: questionId),
@@ -552,6 +561,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all questions in a questionnaire
     public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Question> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -589,6 +599,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Pause a check-in question (stops sending reminders)
     public func pause(questionId: Int, requestOptions: RequestOptions = .init()) async throws -> PauseQuestionResponseContent {
         return try await request(
             OperationInfo(service: "Checkins", operation: "PauseQuestion", resourceType: "question", isMutation: true, resourceId: questionId),
@@ -599,6 +610,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Resume a paused check-in question (resumes sending reminders)
     public func resume(questionId: Int, requestOptions: RequestOptions = .init()) async throws -> ResumeQuestionResponseContent {
         return try await request(
             OperationInfo(service: "Checkins", operation: "ResumeQuestion", resourceType: "question", isMutation: true, resourceId: questionId),
@@ -609,6 +621,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing answer
     public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Checkins", operation: "UpdateAnswer", resourceType: "answer", isMutation: true, resourceId: answerId),
@@ -620,6 +633,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing question's title, schedule or both. A schedule replaces the whole schedule, so send every part of it: one without frequency or time_of_day is refused, and one without start_date re-anchors the recurrence on today. Pausing and resuming are PauseQuestion and ResumeQuestion.
     public func updateQuestion(questionId: Int, req: UpdateQuestionRequest, requestOptions: RequestOptions = .init()) async throws -> Question {
         return try await request(
             OperationInfo(service: "Checkins", operation: "UpdateQuestion", resourceType: "question", isMutation: true, resourceId: questionId),
@@ -631,6 +645,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update notification settings for a check-in question
     public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> UpdateQuestionNotificationSettingsResponseContent {
         return try await request(
             OperationInfo(service: "Checkins", operation: "UpdateQuestionNotificationSettings", resourceType: "question_notification_setting", isMutation: true, resourceId: questionId),

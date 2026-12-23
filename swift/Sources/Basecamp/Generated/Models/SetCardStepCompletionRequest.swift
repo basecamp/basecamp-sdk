@@ -10,6 +10,7 @@ import BasecampSharedSubtask
 import BasecampSharedTodoBucket
 
 public struct SetCardStepCompletionRequest: Codable, Sendable {
+    /// Set to "on" to complete the step, "" (empty) to uncomplete
     public let completion: String
 
     public init(completion: String) {

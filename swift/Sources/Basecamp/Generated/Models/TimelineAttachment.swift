@@ -6,43 +6,85 @@ import BasecampSharedRecordingParent
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
+/// A single timeline-event attachment. This is an optional-field superset over
+/// two wire variants — a full Upload recording (upload-kind recordings, rendered
+/// by BC3's uploads/_upload partial: the complete recording projection + rich-
+/// text description + the upload body) and a rich-text attachment/blob partial
+/// (all other recordings) — so one element type decodes either. Every field is
+/// optional; a given instance populates only the fields of the variant it
+/// represents. The upload-recording variant enumerates the full documented
+/// projection so no documented field is silently dropped on decode.
 public struct TimelineAttachment: Codable, Sendable {
+    /// Web download URL (upload-recording variant).
     public var appDownloadUrl: String?
+    /// Web URL of the upload recording.
     public var appUrl: String?
+    /// Signed global id of the attachable (attachment variant).
     public var attachableSgid: String?
+    /// Personal bookmark toggle URL for the current user.
     public var bookmarkUrl: String?
+    /// Number of boosts on the recording.
     public var boostsCount: Int32?
+    /// API URL for the recording's boosts.
     public var boostsUrl: String?
     public var bucket: TodoBucket?
+    /// Size of the file in bytes.
     public var byteSize: Int?
+    /// Caption text, if any (attachment variant).
     public var caption: String?
+    /// Number of comments on the recording.
     public var commentsCount: Int32?
+    /// API URL for the recording's comments.
     public var commentsUrl: String?
+    /// MIME type of the file.
     public var contentType: String?
+    /// When the upload recording was created.
     public var createdAt: Date?
     public var creator: Person?
+    /// Rich-text description of the upload (HTML), when present.
     public var description: String?
+    /// Rich-text attachments referenced by the description.
     public var descriptionAttachments: [RichTextAttachment]?
+    /// Authenticated download URL for the file.
     public var downloadUrl: String?
+    /// Original filename.
     public var filename: String?
+    /// Pixel height; null for non-image blobs and may be float-spelled (1024.0).
     public var height: Int32?
+    /// Attachment or upload-recording id.
     public var id: Int?
+    /// Whether the recording inherits its status from its parent.
     public var inheritsStatus: Bool?
+    /// Storage key of the underlying blob (attachment variant).
     public var key: String?
     public var parent: RecordingParent?
+    /// Position within its parent; present only when the recording is positioned.
     public var position: Int32?
+    /// Full-size preview URL (attachment variant).
     public var previewUrl: String?
+    /// Whether the blob can be previewed (attachment variant).
     public var previewable: Bool?
+    /// Signed global id of the attachment (attachment variant).
     public var sgid: String?
+    /// Publication status of the upload recording (e.g. "active").
     public var status: String?
+    /// URL to poll attachment processing status (attachment variant).
     public var statusUrl: String?
+    /// Subscription URL; present only when the recording is subscribable.
     public var subscriptionUrl: String?
+    /// Thumbnail preview URL (attachment variant).
     public var thumbnailUrl: String?
+    /// Title of the upload recording.
     public var title: String?
+    /// Recording type, e.g. "Upload" (upload-recording variant).
     public var type: String?
+    /// When the upload recording was last updated.
     public var updatedAt: Date?
+    /// API URL of the upload recording.
     public var url: String?
+    /// Whether the upload recording is visible to clients.
     public var visibleToClients: Bool?
+    /// Pixel width; null for non-image blobs and may be float-spelled (1024.0).
     public var width: Int32?
 
     public init(

@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * BucketCardsGroup entity from the Basecamp API.
+ * One project's slice of a filtered card listing: the parent project and the
+ * matching cards (each carrying its steps).
  *
  * @generated from OpenAPI spec — do not edit directly
  */

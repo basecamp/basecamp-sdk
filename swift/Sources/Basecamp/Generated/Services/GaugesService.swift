@@ -183,6 +183,7 @@ extension GaugesServiceProtocol where Self: BasecampFake {
 }
 
 public final class GaugesService: BaseService, @unchecked Sendable {
+    /// Create a gauge needle (progress update) for a project
     public func createGaugeNeedle(projectId: Int, req: CreateGaugeNeedleRequest, requestOptions: RequestOptions = .init()) async throws -> GaugeNeedle {
         return try await request(
             OperationInfo(service: "Gauges", operation: "CreateGaugeNeedle", resourceType: "gauge_needle", isMutation: true, projectId: projectId),
@@ -194,6 +195,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Destroy a gauge needle
     public func destroyGaugeNeedle(needleId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Gauges", operation: "DestroyGaugeNeedle", resourceType: "resource", isMutation: true, resourceId: needleId),
@@ -204,6 +206,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a gauge needle by ID
     public func gaugeNeedle(needleId: Int, requestOptions: RequestOptions = .init()) async throws -> GaugeNeedle {
         return try await request(
             OperationInfo(service: "Gauges", operation: "GetGaugeNeedle", resourceType: "gauge_needle", isMutation: false, resourceId: needleId),
@@ -214,6 +217,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List gauge needles for a project, ordered newest first.
     public func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<GaugeNeedle> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -251,6 +255,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List gauges across all projects the authenticated user has access to.
     public func listGauges(options: ListGaugesGaugeOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Gauge> {
         var queryItems: [URLQueryItem] = []
         if let bucketIds = options?.bucketIds {
@@ -294,6 +299,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Enable or disable the gauge for a project. Only project admins can toggle gauges.
     public func toggleGauge(projectId: Int, req: ToggleGaugeRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Gauges", operation: "ToggleGauge", resourceType: "resource", isMutation: true, projectId: projectId),
@@ -305,6 +311,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update a gauge needle's description. Position and color are immutable.
     public func updateGaugeNeedle(needleId: Int, req: UpdateGaugeNeedleRequest, requestOptions: RequestOptions = .init()) async throws -> GaugeNeedle {
         return try await request(
             OperationInfo(service: "Gauges", operation: "UpdateGaugeNeedle", resourceType: "gauge_needle", isMutation: true, resourceId: needleId),

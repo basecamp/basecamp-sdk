@@ -9,12 +9,16 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
+/// A progress update on a hill chart: the note someone wrote when they
+/// updated the chart, and where each tracked todolist sat at that moment.
 public struct HillChartVersion: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
     public let createdAt: Date
     public let creator: Person
     public let descriptionAttachments: [RichTextAttachment]
+    /// Where each tracked todolist sat on the hill when the update was made,
+    /// ordered by position.
     public let dots: [HillChartVersionDot]
     public let id: Int
     public let inheritsStatus: Bool
@@ -30,6 +34,7 @@ public struct HillChartVersion: Codable, Sendable {
     public var boostsUrl: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?
+    /// The note written with the update, as rich text.
     public var description: String?
     public var subscriptionUrl: String?
 

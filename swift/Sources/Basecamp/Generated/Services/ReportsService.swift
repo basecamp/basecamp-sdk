@@ -311,6 +311,7 @@ extension ReportsServiceProtocol where Self: BasecampFake {
 }
 
 public final class ReportsService: BaseService, @unchecked Sendable {
+    /// Get todos assigned to a specific person
     public func assigned(personId: Int, options: AssignedReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetAssignedTodosResponseContent {
         var queryItems: [URLQueryItem] = []
         if let groupBy = options?.groupBy {
@@ -325,6 +326,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's own upcoming schedule: the same report as GetUpcomingSchedule, scoped to what is on the current person's calendar (BC3's `Recording::Scheduled.for_person`) rather than to every active project they are on.
     public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, options: MyUpcomingScheduleReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetMyUpcomingScheduleResponseContent {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "window_starts_on", value: windowStartsOn))
@@ -341,6 +343,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get one page of overdue todos grouped by lateness, latest first.
     public func overdue(options: OverdueReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetOverdueTodosResponseContent {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
@@ -355,6 +358,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a person's activity timeline
     public func personProgress(personId: Int, options: PersonProgressReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PersonProgressResult {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -406,6 +410,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         }
     }
 
+    /// Get account-wide activity feed (progress report)
     public func progress(options: ProgressReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
         if let date = options?.date {
@@ -487,6 +492,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get upcoming schedule entries and assignable items within a date window.
     public func upcoming(windowStartsOn: String, windowEndsOn: String, options: UpcomingReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetUpcomingScheduleResponseContent {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "window_starts_on", value: windowStartsOn))

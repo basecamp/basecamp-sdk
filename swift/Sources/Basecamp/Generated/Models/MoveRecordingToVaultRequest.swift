@@ -13,7 +13,11 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 public struct MoveRecordingToVaultRequest: Codable, Sendable {
+    /// The destination vault. The recording's current vault keeps it where it is
+    /// and changes only its position.
     public let parentId: Int
+    /// 1-indexed position within the destination vault. Defaults to 1 (first); a
+    /// position past the end places it last.
     public var position: Int32?
 
     public init(parentId: Int, position: Int32? = nil) {

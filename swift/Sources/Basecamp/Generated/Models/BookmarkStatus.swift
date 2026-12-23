@@ -11,6 +11,7 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// The current user's bookmark state for one recording.
 public struct BookmarkStatus: Codable, Sendable {
     public let bookmarked: Bool
 

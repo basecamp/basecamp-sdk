@@ -148,6 +148,7 @@ extension UploadsServiceProtocol where Self: BasecampFake {
 }
 
 public final class UploadsService: BaseService, @unchecked Sendable {
+    /// Create a new upload in a vault
     public func create(vaultId: Int, req: CreateUploadRequest, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "CreateUpload", resourceType: "upload", isMutation: true, resourceId: vaultId),
@@ -159,6 +160,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Replace an upload's file with a new version
     public func createVersion(uploadId: Int, req: CreateUploadVersionRequest, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "CreateUploadVersion", resourceType: "upload_version", isMutation: true, resourceId: uploadId),
@@ -170,6 +172,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single upload by id
     public func get(uploadId: Int, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "GetUpload", resourceType: "upload", isMutation: false, resourceId: uploadId),
@@ -180,6 +183,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List versions of an upload
     public func listVersions(uploadId: Int, options: ListVersionsUploadOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<UploadVersion> {
         return try await requestPaginated(
             OperationInfo(service: "Uploads", operation: "ListUploadVersions", resourceType: "upload_version", isMutation: false, resourceId: uploadId),
@@ -207,6 +211,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List uploads in a vault
     public func list(vaultId: Int, options: ListUploadOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Upload> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -244,6 +249,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing upload
     public func update(uploadId: Int, req: UpdateUploadRequest, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "UpdateUpload", resourceType: "upload", isMutation: true, resourceId: uploadId),

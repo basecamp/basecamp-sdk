@@ -47,12 +47,26 @@ data class Card(
     val completer: Person? = null,
     val assignees: List<Person>? = null,
     @SerialName("completion_subscribers") val completionSubscribers: List<Person>? = null,
+    /**
+     * The first 100 subtasks, embedded read-only. A card with more than 100
+     * reports the total in `subtasks_count`; fetch the rest from `subtasks_url`.
+     */
     val steps: List<Subtask>? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
+    /**
+     * Subtask accounting (BC3 #12659). `subtasks_count` is the real total,
+     * `subtasks_completed_count` how many are done, and `subtasks_url` the
+     * paginated listing of all of them (`ListSubtasks`).
+     */
     @SerialName("subtasks_count") val subtasksCount: Int? = null,
     @SerialName("subtasks_completed_count") val subtasksCompletedCount: Int? = null,
     @SerialName("subtasks_url") val subtasksUrl: String? = null,
+    /**
+     * Comment count of the card: the singular branch-partial key that
+     * kanban/cards/_card.json.jbuilder emits beside the envelope's plural
+     * `comments_count`. The same pair a gauge needle carries.
+     */
     @SerialName("comment_count") val commentCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

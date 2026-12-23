@@ -48,6 +48,15 @@ func deprecationDocLines(reason: String, indent: String, leader: String = "Depre
     return out
 }
 
+/// A schema's or property's spec description as `///` lines, or none when it
+/// has none. A deprecated one has none either: its description is the
+/// deprecation notice, which `deprecationDocLines` already writes.
+func specDocLines(_ schema: [String: Any], indent: String) -> [String] {
+    guard schema["deprecated"] as? Bool != true, let description = schema["description"] as? String else { return [] }
+    let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+    return text.isEmpty ? [] : deprecationDocLines(reason: text, indent: indent, leader: "")
+}
+
 // MARK: - String Utilities
 
 /// Converts a snake_case string to camelCase.
@@ -238,4 +247,18 @@ func pathToSwiftInterpolation(_ path: String, stringParams: Set<String> = []) ->
         result.replaceSubrange(range, with: "\\(\(expression))")
     }
     return result
+}
+
+/// An operation description's first line, or its whole first sentence when the
+/// spec wrapped that sentence onto the next line.
+func summaryLine(_ description: String) -> String {
+    let lines = description.components(separatedBy: "\n")
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .prefix { !$0.isEmpty }
+    guard let first = lines.first else { return "" }
+    guard lines.count > 1, !first.hasSuffix("."),
+          lines[1].range(of: #"^[A-Z][a-z]*\s"#, options: .regularExpression) == nil else { return first }
+    let paragraph = lines.joined(separator: " ")
+    guard let end = paragraph.range(of: #"[.!?](?=\s)"#, options: .regularExpression) else { return paragraph }
+    return String(paragraph[..<end.upperBound])
 }

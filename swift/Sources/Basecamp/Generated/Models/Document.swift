@@ -27,10 +27,18 @@ public struct Document: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// The document's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
     public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var content: String?
+    /// Identifies the document's current title and content: it changes when
+    /// either is edited, and not for a comment, boost, pin, or a change of
+    /// subscribers or status. Send it back with an update to have
+    /// Basecamp refuse the update if someone edited the document in between
+    /// (BC3 #15108). Opaque: compare for equality only.
     public var contentVersion: String?
     public var position: Int32?
     public var subscriptionUrl: String?

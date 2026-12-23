@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 
+/// The file a direct upload will receive.
 public struct DirectUploadBlob: Codable, Sendable {
     public let byteSize: Int
     public let contentType: String

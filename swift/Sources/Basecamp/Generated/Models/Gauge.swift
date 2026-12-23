@@ -17,11 +17,20 @@ public struct Gauge: Codable, Sendable {
     public var bucket: RecordingBucket?
     public var creator: Person?
     public var description: String?
+    /// Optional (no `@required`): the type-specific partial renders the
+    /// companion array only when the gauge has needles (bc3 `if
+    /// gauge.any_needles?`), so a needle-less gauge omits the key entirely.
+    /// Non-nullable — never served as JSON `null`.
     public var descriptionAttachments: [RichTextAttachment]?
     public var enabled: Bool?
     public var inheritsStatus: Bool?
     public var lastNeedleColor: String?
     public var lastNeedlePosition: Int32?
+    /// Emitted alongside the other needle keys (so optional, like them), and
+    /// JSON `null` for a gauge whose only needle is its first — there is no
+    /// previous position yet. The enhance pass layers `nullable: true` onto the
+    /// OpenAPI so the static SDKs type the value as nullable rather than
+    /// flattening the first needle's null into a real 0.
     public var previousNeedlePosition: Int32?
     public var status: RecordingStatus?
     public var title: String?

@@ -24,6 +24,7 @@ import BasecampSharedTodolist
 import BasecampSharedWormhole
 
 public struct CreateTemplateLibraryCardTableRequest: Codable, Sendable {
+    /// The template's name. Write-only: the response carries it as `title`.
     public let name: String
 
     public init(name: String) {

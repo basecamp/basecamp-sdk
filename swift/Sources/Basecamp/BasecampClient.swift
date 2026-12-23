@@ -6,6 +6,11 @@ import Foundation
 /// caching, and hooks. Use `forAccount(_:)` to get an `AccountClient`
 /// bound to a specific Basecamp account.
 ///
+/// Make one client per signed-in user and share it. Its read-your-writes
+/// tokens (``freshAfter``) live in the client: its reads show what it just
+/// wrote, and a second client's may not, even over the same executor or cache.
+/// Its account clients all share them.
+///
 /// ```swift
 /// let client = BasecampClient(
 ///     accessToken: "your-token",

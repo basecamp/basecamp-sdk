@@ -73,6 +73,7 @@ extension ToolsServiceProtocol where Self: BasecampFake {
 }
 
 public final class ToolsService: BaseService, @unchecked Sendable {
+    /// Create a tool in a project dock
     public func create(bucketId: Int, req: CreateToolRequest, requestOptions: RequestOptions = .init()) async throws -> Tool {
         return try await request(
             OperationInfo(service: "Tools", operation: "CreateTool", resourceType: "tool", isMutation: true, projectId: bucketId),
@@ -84,6 +85,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool (returns 204 No Content either way).
     public func delete(toolId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Tools", operation: "DeleteTool", resourceType: "tool", isMutation: true, resourceId: toolId),
@@ -94,6 +96,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Disable a tool (hide it from the project dock)
     public func disable(toolId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Tools", operation: "DisableTool", resourceType: "tool", isMutation: true, resourceId: toolId),
@@ -104,6 +107,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Enable a tool (show it on the project dock)
     public func enable(toolId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Tools", operation: "EnableTool", resourceType: "tool", isMutation: true, resourceId: toolId),
@@ -114,6 +118,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a dock tool by id
     public func get(toolId: Int, requestOptions: RequestOptions = .init()) async throws -> Tool {
         return try await request(
             OperationInfo(service: "Tools", operation: "GetTool", resourceType: "tool", isMutation: false, resourceId: toolId),
@@ -124,6 +129,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reposition a tool on the project dock
     public func reposition(toolId: Int, req: RepositionToolRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Tools", operation: "RepositionTool", resourceType: "tool", isMutation: true, resourceId: toolId),
@@ -135,6 +141,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update (rename) an existing tool
     public func update(toolId: Int, req: UpdateToolRequest, requestOptions: RequestOptions = .init()) async throws -> Tool {
         return try await request(
             OperationInfo(service: "Tools", operation: "UpdateTool", resourceType: "tool", isMutation: true, resourceId: toolId),

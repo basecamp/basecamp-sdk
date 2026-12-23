@@ -23,11 +23,16 @@ public struct GoogleDocument: Codable, Sendable {
     public let title: String
     public let type: String
     public let updatedAt: Date
+    /// The Google Workspace document link — NOT this record's API URL. Same
+    /// recordable-overwrites-recording rendering as CloudFile#url.
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// The Google document's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
     public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?

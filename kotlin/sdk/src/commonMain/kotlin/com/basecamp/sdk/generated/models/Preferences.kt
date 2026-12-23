@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 data class Preferences(
     val url: String? = null,
     @SerialName("app_url") val appUrl: String? = null,
+    /** Returned as a Rails-style name (e.g. "Central Time (US & Canada)"). */
     @SerialName("time_zone_name") val timeZoneName: String? = null,
     @SerialName("first_week_day") val firstWeekDay: String? = null,
     @SerialName("time_format") val timeFormat: String? = null

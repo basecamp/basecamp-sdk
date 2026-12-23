@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * TimelineBucket entity from the Basecamp API.
+ * A timeline event's project: id, name and its two URLs, without the type a
+ * recording's bucket carries.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

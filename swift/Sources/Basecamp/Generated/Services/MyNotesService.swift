@@ -34,6 +34,7 @@ extension MyNotesServiceProtocol where Self: BasecampFake {
 }
 
 public final class MyNotesService: BaseService, @unchecked Sendable {
+    /// Get the authenticated user's note — a per-person notebook singleton at /my/notes.json.
     public func getMyNote(requestOptions: RequestOptions = .init()) async throws -> MyNote {
         return try await request(
             OperationInfo(service: "MyNotes", operation: "GetMyNote", resourceType: "my_note", isMutation: false),
@@ -44,6 +45,7 @@ public final class MyNotesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Replace the note's content, recording a new revision server-side.
     public func updateMyNote(req: UpdateMyNoteRequest, requestOptions: RequestOptions = .init()) async throws -> MyNote {
         return try await request(
             OperationInfo(service: "MyNotes", operation: "UpdateMyNote", resourceType: "my_note", isMutation: true),

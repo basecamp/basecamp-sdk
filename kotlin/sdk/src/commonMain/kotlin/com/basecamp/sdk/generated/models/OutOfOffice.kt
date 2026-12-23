@@ -7,7 +7,8 @@ import kotlinx.serialization.json.JsonObject
 import com.basecamp.sdk.CalendarDate
 
 /**
- * OutOfOffice entity from the Basecamp API.
+ * When out of office is not enabled, `enabled` is `false` and
+ * `start_date`, `end_date`, and `back_on_date` are omitted.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -18,5 +19,9 @@ data class OutOfOffice(
     val ongoing: Boolean? = null,
     @SerialName("start_date") val startDate: CalendarDate? = null,
     @SerialName("end_date") val endDate: CalendarDate? = null,
+    /**
+     * First working day after the out-of-office window ends.
+     * Omitted when out of office is not enabled.
+     */
     @SerialName("back_on_date") val backOnDate: CalendarDate? = null
 )

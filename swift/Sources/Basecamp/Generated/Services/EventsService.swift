@@ -80,6 +80,7 @@ extension EventsServiceProtocol where Self: BasecampFake {
 }
 
 public final class EventsService: BaseService, @unchecked Sendable {
+    /// List all events for a recording
     public func list(recordingId: Int, options: ListEventOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Event> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {

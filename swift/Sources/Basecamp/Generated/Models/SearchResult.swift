@@ -10,66 +10,198 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// One hit from account-wide search — a polymorphic projection over every
+/// searchable recording type.
+///
+/// Most result types render the common recording envelope
+/// (`recordings/_recording.json.jbuilder`) plus their own recordable partial,
+/// but `api_search_result_template_path` special-cases four branches — chat
+/// lines, kanban (card table) lists, file attachments and gauge needles — and
+/// the file-attachment branch writes its own projection from scratch instead
+/// of the envelope. Members are therefore optional unless every branch emits
+/// them; the doc comments name the branches that carry each optional member.
 public struct SearchResult: Codable, Sendable {
+    /// Always present, always null. `api/searches/show.json.jbuilder` renders the
+    /// recording's own partial and then unconditionally overwrites `content` with
+    /// `nil` to strip the large HTML body out of the search payload. The key is
+    /// therefore guaranteed present on every result — required — and its value is
+    /// guaranteed null. Read `plain_text_content` instead.
+    ///
+    /// BC3 also renders `content_version` on a message or document result. It is
+    /// left out here on purpose: a version vouches for the content read with it,
+    /// and a result carries none. Read the message or document before updating it.
     public let content: String?
+    /// Always present, always null — the description-attribute counterpart to
+    /// `content`. Read `plain_text_description` instead.
     public let description: String?
+    /// Whether a schedule entry is all-day. Absent on every other type of result.
     public var allDay: Bool?
+    /// Web (app-host) download URL of a file-attachment hit.
     public var appDownloadUrl: String?
+    /// See `id` — omitted by the file-attachment branch, emitted by every other
+    /// branch.
     public var appUrl: String?
+    /// Number of cards archived in the kanban list, on hold included
+    /// (BC3 #14599).
     public var archivedCardsCount: Int32?
+    /// File attachments on the result, in either of two wire shapes — see
+    /// `SearchResultAttachment`.
+    ///
+    /// For a result whose recordable carries downloadable rich-text
+    /// attachments, `searches/show.json.jbuilder` emits this key through the
+    /// same `attachments/_attachment` partial that builds the rich-text
+    /// companion array above, so it repeats that array's elements. For a chat
+    /// *upload* line, `chats/lines/_upload.json.jbuilder` instead builds a
+    /// aggregate inline (a `title` and `url` over the blob's own fields) — and because upload lines have no
+    /// rich-text attribute, the show template never overwrites it, so that
+    /// distinct shape survives to the wire.
     public var attachments: [SearchResultAttachment]?
     public var bookmarkUrl: String?
+    /// Boost count, emitted by the recording envelope when the branch passes
+    /// `boostable` — chat lines and gauge needles.
     public var boostsCount: Int32?
+    /// See `boosts_count` — the companion URL.
     public var boostsUrl: String?
+    /// URL of the Bubble Up record for this recording (BC5 addition). Optional
+    /// here because this is a polymorphic projection:
+    /// `recordings/_recording.json.jbuilder` emits the key only when the caller
+    /// passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the
+    /// only partial that does. So a Todolist-shaped instance carries it and the
+    /// other recording types do not.
     public var bubbleUpUrl: String?
     public var bucket: RecordingBucket?
+    /// Size in bytes of a file-attachment hit.
     public var byteSize: Int?
+    /// Number of cards in the kanban list.
     public var cardsCount: Int32?
+    /// API URL of the kanban list's cards.
     public var cardsUrl: String?
+    /// Color of a kanban list, gauge needle, to-do list or Docs & Files item.
+    /// Emitted unconditionally by those partials with a null value when unset, so
+    /// it is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).
     public var color: String?
+    /// Comment count of a kanban list, card or gauge needle (branch-partial key,
+    /// singular `comment_count` — distinct from the envelope's
+    /// `comments_count`, which a card and a needle also carry).
     public var commentCount: Int32?
+    /// Comment count, emitted by the recording envelope when the branch passes
+    /// `commentable` — gauge needles among the special branches, plus
+    /// commentable generic-branch types.
     public var commentsCount: Int32?
+    /// See `comments_count` — the companion URL.
     public var commentsUrl: String?
+    /// Whether a to-do, card or subtask is done, or every to-do in a to-do list
+    /// is. Absent on every other type of result.
     public var completed: Bool?
+    /// Rich-text companion arrays carried through the polymorphic search
+    /// projection. A given result is one recording type, so it carries only
+    /// the array matching its rich-text attribute (`content_attachments` for a
+    /// Comment/Message, `description_attachments` for a Todo); a webhook-sourced
+    /// result carries neither. Optional (no `@required`), non-nullable.
     public var contentAttachments: [RichTextAttachment]?
+    /// MIME type of a file-attachment hit.
     public var contentType: String?
     public var createdAt: Date?
     public var creator: Person?
+    /// See `content_attachments` — the description-attribute companion array.
     public var descriptionAttachments: [RichTextAttachment]?
+    /// Number of documents directly in a folder. Absent on every other type of
+    /// result, like the two counts below. The three are not everything in the
+    /// folder: Google documents and cloud files have no count of their own.
     public var documentsCount: Int32?
+    /// Authenticated download URL of a file-attachment hit.
     public var downloadUrl: String?
+    /// When a schedule entry ends. See `starts_at`.
     public var endsAt: FlexibleTime?
+    /// Filename of a file-attachment hit. This and the following file keys are
+    /// emitted only by the file-attachment branch — the one branch that omits
+    /// the id/title/type/url/app_url envelope keys.
     public var filename: String?
+    /// See `width` — same conditional emission and nullable/float-spelled
+    /// behavior.
     public var height: Int32?
+    /// The recording id. Optional only because the file-attachment branch
+    /// (`searches/_attachment.json.jbuilder`) skips the recording envelope and
+    /// emits none of the top-level id/title/type/url/app_url keys; every other
+    /// branch emits all five.
     public var id: Int?
+    /// Image URL of a soundtracked (play-kind) chat line whose sound carries an
+    /// image; such a line emits `image_url` in place of `content`.
     public var imageUrl: String?
     public var inheritsStatus: Bool?
+    /// Language of a code chat line (`chats/lines/_code.json.jbuilder`);
+    /// validated present on the model, so never null when the key is emitted.
     public var language: String?
+    /// A to-do list's name, the same text as its `title`. Absent on every other
+    /// type of result.
     public var name: String?
     public var onHold: CardColumnOnHold?
     public var original: CampfireLineOriginal?
+    /// The ID of the line a chat-line reply quotes (BC3 #14407).
     public var originalId: Int?
     public var parent: RecordingParent?
+    /// A highlighted, truncated excerpt of the recording's content — **not** plain
+    /// text despite the name. `excerpt_and_highlight_matches` converts the rich
+    /// text with `to_plain_text`, escapes it with `html_escape_once`, then wraps
+    /// each query match in `<mark class="circled-text"><span></span>…</mark>` and
+    /// truncates the result to 300 characters. Treat it as an HTML fragment.
+    ///
+    /// Optional and non-nullable: emitted only when the underlying recordable
+    /// responds to `content`, so a result whose type has no content attribute
+    /// omits the key entirely rather than sending null.
     public var plainTextContent: String?
+    /// The description-attribute counterpart to `plain_text_content`, with the
+    /// same highlighting, escaping, and 300-character truncation. Optional and
+    /// non-nullable — omitted when the recordable has no description attribute.
     public var plainTextDescription: String?
+    /// Position of the result. Two emitters share the key: the recording
+    /// envelope emits list position for positioned recordings (kanban lists
+    /// among the special branches), and the gauge-needle branch overwrites it
+    /// with the needle's own 0–100 gauge position.
     public var position: Int32?
+    /// Full-size preview URL of a file-attachment hit.
     public var previewUrl: String?
+    /// Whether the file can be previewed.
     public var previewable: Bool?
+    /// Sound URL of a play-kind chat line; always emitted for that kind.
     public var soundUrl: String?
+    /// When a schedule entry starts: a date for an all-day entry, else a
+    /// timestamp, as ScheduleEntry's `starts_at` describes. Absent on every other
+    /// type of result.
     public var startsAt: FlexibleTime?
     public var status: String?
     public var subject: String?
+    /// Everyone subscribed to the kanban list, as full Person projections.
     public var subscribers: [Person]?
+    /// Subscription URL, emitted by the common recording envelope for any
+    /// subscribable result — kanban lists and gauge needles among the special
+    /// branches, plus subscribable generic-branch types (messages, todos, …).
     public var subscriptionUrl: String?
+    /// A schedule entry's title, as ScheduleEntry's `summary`; null when the entry
+    /// has none. Absent on every other type of result.
     public var summary: String?
+    /// Thumbnail URL of a file-attachment hit.
     public var thumbnailUrl: String?
+    /// See `id` — omitted by the file-attachment branch, emitted by every other
+    /// branch.
     public var title: String?
+    /// See `id` — omitted by the file-attachment branch, emitted by every other
+    /// branch. A file-attachment hit is therefore recognizable by the absence
+    /// of this key (its file keys, `filename` through `app_download_url`, are
+    /// the positive signal).
     public var type: String?
     public var updatedAt: Date?
+    /// Number of uploads directly in a folder. See `documents_count`.
     public var uploadsCount: Int32?
+    /// See `id` — omitted by the file-attachment branch, emitted by every other
+    /// branch.
     public var url: String?
+    /// Number of folders directly in a folder. See `documents_count`.
     public var vaultsCount: Int32?
     public var visibleToClients: Bool?
+    /// Pixel width, emitted only when the file is previewable. May be
+    /// float-spelled (`1024.0`) and nullable, like every other blob dimension —
+    /// see `RichTextAttachment.width` for the cross-SDK typing note.
     public var width: Int32?
 
     public init(

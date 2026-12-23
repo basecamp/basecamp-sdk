@@ -9,8 +9,11 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
+/// Where to move one tracked todolist in a progress update.
 public struct HillChartDotPosition: Codable, Sendable {
+    /// The todolist's ID. It must be tracked on the hill chart.
     public let id: Int
+    /// A whole number from 0 to 100, on the same scale as the hill chart's dots.
     public let position: Int32
 
     public init(id: Int, position: Int32) {

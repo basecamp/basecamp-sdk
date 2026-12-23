@@ -132,6 +132,7 @@ extension TodolistGroupsServiceProtocol where Self: BasecampFake {
 }
 
 public final class TodolistGroupsService: BaseService, @unchecked Sendable {
+    /// Create a new group in a todolist
     public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
             OperationInfo(service: "TodolistGroups", operation: "CreateTodolistGroup", resourceType: "todolist_group", isMutation: true, resourceId: todolistId),
@@ -143,6 +144,7 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List groups in a todolist
     public func list(todolistId: Int, options: ListTodolistGroupOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todolist> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -180,6 +182,7 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reposition a to-do list group within its list, or move it to another list in the same project with `parent_id`
     public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "TodolistGroups", operation: "RepositionTodolistGroup", resourceType: "todolist_group", isMutation: true, resourceId: groupId),
@@ -191,6 +194,7 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Ungroup a to-do list group: move its to-dos into the list that holds it and trash the now-empty group (returns 204 No Content).
     public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions? = nil, requestOptions: RequestOptions = .init()) async throws {
         var queryItems: [URLQueryItem] = []
         if let parentId = options?.parentId {
@@ -205,6 +209,7 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Set a to-do list group's color, and optionally its name, on the group's own route.
     public func update(bucketId: Int, todolistId: Int, groupId: Int, req: UpdateTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
             OperationInfo(service: "TodolistGroups", operation: "UpdateTodolistGroup", resourceType: "todolist_group", isMutation: true, projectId: bucketId, resourceId: groupId),

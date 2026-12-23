@@ -9,13 +9,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * InboxItem entity from the Basecamp API.
+ * One addressed delivery. `addressing_id` is the item's own identity — the
+ * dedupe key — since one event can address the same principal for several
+ * reasons.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
 @Serializable
 data class InboxItem(
     @SerialName("addressing_id") val addressingId: Long,
+    /**
+     * Why the principal was addressed: `mentioned`, `assigned`, `subscribed`,
+     * `watched`, `pinged`, or `boosted`.
+     */
     val reason: String,
     @SerialName("addressed_at") val addressedAt: Instant,
     val event: FeedEvent

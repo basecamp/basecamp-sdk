@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface MyNotificationsApi {
     /**
-     * Get the current user's notification settings: whether notifications are on,
+     * Get the current user's notification settings: whether notifications are on, and how they are shown.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun myNotificationSettings(requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
@@ -147,7 +147,7 @@ interface MyNotificationsApi {
 class MyNotificationsService(client: AccountClient) : BaseService(client), MyNotificationsApi {
 
     /**
-     * Get the current user's notification settings: whether notifications are on,
+     * Get the current user's notification settings: whether notifications are on, and how they are shown.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     override suspend fun myNotificationSettings(requestOptions: RequestOptions): NotificationSettings {

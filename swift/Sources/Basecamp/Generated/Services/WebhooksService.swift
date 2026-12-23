@@ -91,6 +91,7 @@ extension WebhooksServiceProtocol where Self: BasecampFake {
 }
 
 public final class WebhooksService: BaseService, @unchecked Sendable {
+    /// Create a new webhook for a project
     public func create(bucketId: Int, req: CreateWebhookRequest, requestOptions: RequestOptions = .init()) async throws -> Webhook {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "CreateWebhook", resourceType: "webhook", isMutation: true, projectId: bucketId),
@@ -102,6 +103,7 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a webhook
     public func delete(webhookId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Webhooks", operation: "DeleteWebhook", resourceType: "webhook", isMutation: true, resourceId: webhookId),
@@ -112,6 +114,7 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single webhook by id
     public func get(webhookId: Int, requestOptions: RequestOptions = .init()) async throws -> Webhook {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "GetWebhook", resourceType: "webhook", isMutation: false, resourceId: webhookId),
@@ -122,6 +125,7 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all webhooks for a project
     public func list(bucketId: Int, options: ListWebhookOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Webhook> {
         return try await requestPaginated(
             OperationInfo(service: "Webhooks", operation: "ListWebhooks", resourceType: "webhook", isMutation: false, projectId: bucketId),
@@ -149,6 +153,7 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing webhook
     public func update(webhookId: Int, req: UpdateWebhookRequest, requestOptions: RequestOptions = .init()) async throws -> Webhook {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "UpdateWebhook", resourceType: "webhook", isMutation: true, resourceId: webhookId),

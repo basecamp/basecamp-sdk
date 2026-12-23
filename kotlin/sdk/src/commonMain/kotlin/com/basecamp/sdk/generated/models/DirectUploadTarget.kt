@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * DirectUploadTarget entity from the Basecamp API.
+ * Where to send a direct upload's file: the URL on the host the direct upload
+ * was created on, and the headers to send with it.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

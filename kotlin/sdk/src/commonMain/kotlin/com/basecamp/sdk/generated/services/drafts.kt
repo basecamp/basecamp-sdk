@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface DraftsApi {
     /**
-     * List the current user's drafts across their active projects, most recently
+     * List the current user's drafts across their active projects, most recently updated first (paginated, capped at 250 like /my/assignments).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -26,7 +26,7 @@ interface DraftsApi {
         throw NotImplementedError("DraftsApi.listMyDrafts is not faked: override it in your fake")
 
     /**
-     * List the current user's drafts across their active projects, most recently — one page.
+     * List the current user's drafts across their active projects, most recently updated first (paginated, capped at 250 like /my/assignments). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyDrafts] walks every page instead.
@@ -54,7 +54,7 @@ interface DraftsApi {
 class DraftsService(client: AccountClient) : BaseService(client), DraftsApi {
 
     /**
-     * List the current user's drafts across their active projects, most recently
+     * List the current user's drafts across their active projects, most recently updated first (paginated, capped at 250 like /my/assignments).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -78,7 +78,7 @@ class DraftsService(client: AccountClient) : BaseService(client), DraftsApi {
     }
 
     /**
-     * List the current user's drafts across their active projects, most recently — one page.
+     * List the current user's drafts across their active projects, most recently updated first (paginated, capped at 250 like /my/assignments). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listMyDrafts] walks every page instead.

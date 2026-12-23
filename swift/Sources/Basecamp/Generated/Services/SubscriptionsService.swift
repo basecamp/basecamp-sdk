@@ -76,6 +76,7 @@ extension SubscriptionsServiceProtocol where Self: BasecampFake {
 }
 
 public final class SubscriptionsService: BaseService, @unchecked Sendable {
+    /// Get subscription information for a recording
     public func get(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Subscription {
         return try await request(
             OperationInfo(service: "Subscriptions", operation: "GetSubscription", resourceType: "subscription", isMutation: false, resourceId: recordingId),
@@ -100,6 +101,7 @@ public final class SubscriptionsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Subscribe the current user to a recording
     public func subscribe(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Subscription {
         return try await request(
             OperationInfo(service: "Subscriptions", operation: "Subscribe", resourceType: "resource", isMutation: true, resourceId: recordingId),
@@ -124,6 +126,7 @@ public final class SubscriptionsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Unsubscribe the current user from a recording
     public func unsubscribe(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subscriptions", operation: "Unsubscribe", resourceType: "resource", isMutation: true, resourceId: recordingId),
@@ -148,6 +151,7 @@ public final class SubscriptionsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update subscriptions by adding or removing specific users
     public func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions = .init()) async throws -> Subscription {
         return try await request(
             OperationInfo(service: "Subscriptions", operation: "UpdateSubscription", resourceType: "subscription", isMutation: true, resourceId: recordingId),

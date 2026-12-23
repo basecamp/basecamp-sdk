@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Templatification entity from the Basecamp API.
+ * The record of templatifying a recording into the library. Carries no
+ * destination parent, unlike a copy: the destination is always the library.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

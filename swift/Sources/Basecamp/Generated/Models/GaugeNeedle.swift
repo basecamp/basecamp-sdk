@@ -9,6 +9,10 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 public struct GaugeNeedle: Codable, Sendable {
+    /// Comment count of the needle: the singular branch-partial key that
+    /// gauges/needles/_needle.json.jbuilder emits unconditionally, distinct from
+    /// the envelope's plural `comments_count`, which a needle also carries. The
+    /// same pair SearchResult models.
     public let commentCount: Int32
     public let createdAt: Date
     public let descriptionAttachments: [RichTextAttachment]

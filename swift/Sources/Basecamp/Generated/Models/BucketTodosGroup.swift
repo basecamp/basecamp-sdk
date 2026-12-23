@@ -16,6 +16,8 @@ import BasecampSharedSubtask
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// One project's slice of a filtered to-do listing: the parent project and the
+/// matching to-dos (each carrying its steps).
 public struct BucketTodosGroup: Codable, Sendable {
     public let bucket: RecordingBucket
     public let todos: [Todo]

@@ -1066,6 +1066,7 @@ extension EverythingServiceProtocol where Self: BasecampFake {
 }
 
 public final class EverythingService: BaseService, @unchecked Sendable {
+    /// Get every automatic check-in answer across all accessible projects, newest-first.
     public func everythingCheckins(options: EverythingCheckinsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -1103,6 +1104,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get every comment across all accessible projects, newest-first (paginated).
     public func everythingComments(options: EverythingCommentsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -1140,6 +1142,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Completed cards across all accessible projects, grouped by project (paginated).
     public func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1193,6 +1196,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Completed to-dos across all accessible projects, grouped by project (paginated).
     public func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1246,6 +1250,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get every file recording across all accessible projects, newest-first (paginated).
     public func everythingFiles(options: EverythingFilesEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<EverythingFile> {
         var queryItems: [URLQueryItem] = []
         if let kind = options?.kind {
@@ -1299,6 +1304,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get every inbox forward across all accessible projects, newest-first (paginated).
     public func everythingForwards(options: EverythingForwardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -1336,6 +1342,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get every message across all accessible projects, newest-first (paginated).
     public func everythingMessages(options: EverythingMessagesEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -1373,6 +1380,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Open cards with no due date across all accessible projects, grouped by project (paginated).
     public func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1426,6 +1434,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Open to-dos with no due date across all accessible projects, grouped by project (paginated).
     public func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1479,6 +1488,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Cards parked in a project's "Not now" column across all accessible projects, grouped by project (paginated).
     public func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1532,6 +1542,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Incomplete cards in active columns across all accessible projects, grouped by project (paginated).
     public func everythingOpenCards(options: EverythingOpenCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1585,6 +1596,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Active, incomplete to-dos across all accessible projects, grouped by project (paginated).
     public func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1638,6 +1650,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get every overdue card across all accessible projects, oldest-due-date-first.
     public func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [Card] {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1657,6 +1670,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get every overdue to-do across all accessible projects, oldest-due-date-first.
     public func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [Todo] {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1676,6 +1690,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Open, unassigned cards across all accessible projects, grouped by project (paginated).
     public func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
@@ -1729,6 +1744,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Open, unassigned to-dos across all accessible projects, grouped by project (paginated).
     public func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {

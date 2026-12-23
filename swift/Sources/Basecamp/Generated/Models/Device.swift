@@ -5,14 +5,23 @@ import BasecampMyAssignments
 import BasecampPings
 import BasecampSharedPerson
 
+/// A device registered for push notifications: every column of bc3's
+/// `devices` row, as `render json: @device` serializes it.
 public struct Device: Codable, Sendable {
     public let createdAt: Date
     public let id: Int
     public let name: String
+    /// The push token for `platform`'s service.
     public let token: String
     public let updatedAt: Date
+    /// bc3's id for the user (the person in this account) the device belongs
+    /// to. Not a person id: no other operation takes or answers it.
     public let userId: Int
+    /// Which push service `token` belongs to. Null on a row registered before
+    /// bc3 required it.
     public var platform: DevicePlatform?
+    /// The install's stable identifier. Null on a row registered before bc3
+    /// keyed devices on it.
     public var uuid: String?
 
     public init(

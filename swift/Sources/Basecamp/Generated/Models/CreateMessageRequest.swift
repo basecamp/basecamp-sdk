@@ -13,6 +13,7 @@ import BasecampSharedTodoBucket
 public struct CreateMessageRequest: Codable, Sendable {
     public var categoryId: Int?
     public var content: String?
+    /// active|drafted
     public var status: String?
     public let subject: String
     public var subscriptions: [Int]?

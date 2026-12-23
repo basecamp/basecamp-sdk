@@ -15,6 +15,7 @@ public struct MyAssignment: Codable, Sendable {
     public var dueOn: CalendarDate?
     public var hasDescription: Bool?
     public var parent: MyAssignmentParent?
+    /// Present on priority items
     public var priorityRecordingId: Int?
     public var startsOn: CalendarDate?
     public var type: String?

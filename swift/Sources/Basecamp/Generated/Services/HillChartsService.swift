@@ -113,6 +113,7 @@ extension HillChartsServiceProtocol where Self: BasecampFake {
 }
 
 public final class HillChartsService: BaseService, @unchecked Sendable {
+    /// Post a progress update on a todoset's hill chart.
     public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest, requestOptions: RequestOptions = .init()) async throws -> HillChartVersion {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "CreateHillChartVersion", resourceType: "hill_chart_version", isMutation: true, resourceId: todosetId),
@@ -124,6 +125,7 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the hill chart for a todoset
     public func get(todosetId: Int, requestOptions: RequestOptions = .init()) async throws -> HillChart {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "GetHillChart", resourceType: "hill_chart", isMutation: false, resourceId: todosetId),
@@ -134,6 +136,7 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get one progress update from a todoset's hill chart
     public func getVersion(todosetId: Int, versionId: Int, requestOptions: RequestOptions = .init()) async throws -> HillChartVersion {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "GetHillChartVersion", resourceType: "hill_chart_version", isMutation: false, resourceId: versionId),
@@ -144,6 +147,7 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the progress updates on a todoset's hill chart, newest first.
     public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<HillChartVersion> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -181,6 +185,7 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Track or untrack todolists on a hill chart
     public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> HillChart {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "UpdateHillChartSettings", resourceType: "hill_chart", isMutation: true, resourceId: todosetId),
