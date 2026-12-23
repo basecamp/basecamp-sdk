@@ -10,7 +10,8 @@ for a field in camel case (`bubble_up_at` is `bubbleUpAt`). The [README](README.
 - To fake a service in a test, implement its interface: `TodosApi` for `TodosService`.
 - `list` methods read every page; a `…Page` sibling reads one.
 - A `?` type is null when Basecamp leaves the field out. In a request, leaving it out sends nothing.
-- An open enum lists the values Basecamp sends today; one added later still decodes, keeping its string.
+- An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `value` is
+  that string, `isKnown` says whether it is listed, `X("…")` or `X.of("…")` makes one, and `X.entries` lists them.
 - Import accessors from `com.basecamp.sdk.generated`, models from `.generated.models`, and requests and options
   from `.generated.services`.
 

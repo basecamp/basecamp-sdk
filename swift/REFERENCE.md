@@ -10,7 +10,8 @@ for a field in camel case (`bubble_up_at` is `bubbleUpAt`). The [README](README.
 - To fake a service in a test, conform to its protocol: `TodosServiceProtocol` for `TodosService`.
 - `list` methods read every page; a `…Page` sibling reads one.
 - An optional field is `nil` when Basecamp leaves it out. In a request, leaving it out sends nothing.
-- An open enum lists the values Basecamp sends today; one added later still decodes, keeping its string.
+- An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `rawValue`
+  is that string, `isKnown` says whether it is listed, `X(rawValue:)` makes one, and `X.allKnown` lists them.
 
 ## Services
 
@@ -1969,7 +1970,7 @@ One addressed delivery. `addressing_id` is the item's own identity — the dedup
 
 Discovery that could not be carried to a conclusion.
 
-`bucketId: Int`, `recordingId: Int`, `reason: String`
+`bucketId: Int`, `recordingId: Int`, `reason: String`, `init(bucketId: Int, recordingId: Int, reason: String)`
 
 #### `LineupMarker`
 
@@ -2458,6 +2459,8 @@ Discovery that could not be carried to a conclusion.
 
 The upcoming schedule with its two entry arrays merged into one list, as `ReportsService/upcomingMerged(windowStartsOn:windowEndsOn:timeZone:requestOptions:)` and `ReportsService/myUpcomingScheduleMerged(windowStartsOn:windowEndsOn:timeZone:requestOptions:)` answer it.
 
+`init(scheduleEntries: [UpcomingScheduleEntry], assignables: [UpcomingAssignable])`
+
 - `scheduleEntries: [UpcomingScheduleEntry]`: `schedule_entries` and `recurring_schedule_entry_occurrences` merged, in bc3's upcoming-first order, each element exactly as decoded. Not deduplicated: every occurrence of one repeating entry carries that entry's `id`, so an element's identity here is `id` with `startsAt`.
 - `assignables: [UpcomingAssignable]`: The read's `assignables`, untouched, in wire order.
 
@@ -2803,6 +2806,7 @@ A direct upload whose file hasn't been sent: the attachment exists, and its PUT 
 - `attachment: UploadedAttachment`: The attachment, as the create described it.
 - `contentMD5: String?`: The file's `Content-MD5` when it was prepared, which its PUT carries. Nil only in one serialized by an SDK from before the header; `authorize` and `sendPreparedUpload` then compute it from the file.
 - `func serialized() throws -> String`: JSON for a task description or a store: account, origin, sgid, file, filename, content type, size and `Content-MD5`. Never a credential or the bytes.
+- `init(serialized: String) throws`: Reads back what `serialized()` wrote.
 - `func decode(response: URLResponse?, request: URLRequest?, body: Data?) throws -> UploadedAttachment`: Decodes the answer a `URLSessionTask` got for this upload's PUT, refusing one that came from any URL but the one the PUT was sent to: pass the task's `response` and `originalRequest`.
 - `func decode(response: URLResponse?, body: Data?) throws -> UploadedAttachment`: Decodes the answer the PUT got, as a `URLSessionTask` reports it: 204 is the attachment; anything else the `BasecampError` SPEC §6 makes of it, with the direct-upload hints (SPEC §18 "Attachment Uploads"). A task that finished with an error has no answer; handle that first.
 - `func decode(status: Int, headers: [String: String], body: Data) throws -> UploadedAttachment`: Decodes an answer given as its parts.
@@ -3040,6 +3044,8 @@ Who completed a to-do, card or subtask, and when.
 
 Points at one recording the way an event feed row does.
 
+`init(bucketId: Int, recordingId: Int, eventType: String? = nil, recordingType: String? = nil)`
+
 - `bucketId: Int`: The project the recording lives in. Required: it scopes the Campfire discovery for chat lines, and the read is checked against it so a pointer from one project can never resolve to a recording in another.
 - `recordingId: Int`: The recording's id.
 - `eventType: String?`: The account event feed type that named the recording — `comment.created`, `card.assignment_changed`, `chat.line.created`. The segment before the action names the recording type. Used when `recordingType` is empty.
@@ -3053,7 +3059,7 @@ A recording's status. Values from bc3 app/models/recording/status.rb (`enum_with
 
 The projection `RecordingsService/summarize(_:)` returns. Fields a type does not have are absent: a comment has no `assignees`, a vault no `content`.
 
-`id: Int`, `status: String`, `title: String`, `appUrl: String`, `parent: RecordingSummaryParent?`, `bucket: RecordingSummaryBucket?`, `creator: Person?`
+`id: Int`, `status: String`, `title: String`, `appUrl: String`, `parent: RecordingSummaryParent?`, `bucket: RecordingSummaryBucket?`, `creator: Person?`, `init(id: Int, status: String, type: String, title: String, appUrl: String, parent: RecordingSummaryParent? = nil, bucket: RecordingSummaryBucket? = nil, creator: Person? = nil, assignees: [Person]? = nil, mentionedPersonIds: [Int] = [], content: String = "", updatedAt: String = "", campfireId: Int? = nil)`
 
 - `type: String`: The recording type as BC3 spells it (`Comment`, `Kanban::Card`).
 - `assignees: [Person]?`: Set for the assignable types (to-dos, cards, card steps).
@@ -3066,7 +3072,7 @@ The projection `RecordingsService/summarize(_:)` returns. Fields a type does not
 
 The project a summarized recording lives in, for the same reason `RecordingSummaryParent` is its own type.
 
-`id: Int`, `name: String`, `type: String`
+`id: Int`, `name: String`, `type: String`, `init(id: Int, name: String, type: String)`
 
 #### `RecordingSummaryError`
 
@@ -3086,7 +3092,7 @@ What `RecordingsService/summarize(_:)` throws that is *not* a read failure.
 
 The recording this one hangs off — the commented recording for a comment, the Campfire for a chat line, the column for a card.
 
-`id: Int`, `title: String`, `type: String`, `url: String`, `appUrl: String`
+`id: Int`, `title: String`, `type: String`, `url: String`, `appUrl: String`, `init(id: Int, title: String, type: String, url: String, appUrl: String)`
 
 #### `RecordingType`
 
@@ -3638,7 +3644,7 @@ A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
 
 A chat line found under no visible Campfire.
 
-`bucketId: Int`, `recordingId: Int`
+`bucketId: Int`, `recordingId: Int`, `init(bucketId: Int, recordingId: Int, campfireIds: [Int], refreshed: Bool, staleCampfireIds: [Int] = [])`
 
 - `campfireIds: [Int]`: The candidates tried, in order; empty when the bucket has no visible Campfire at all.
 - `refreshed: Bool`: Whether the cached discovery sources were re-read before concluding. False when every source had been read within the last `RecordingsService/campfireIndexMinRefresh`, so a Campfire created in that window was not seen: the conclusion stands on data up to that old, and a retry after the floor sees the current sources.
@@ -3760,7 +3766,7 @@ A person as the calendar partials render them: id, name and avatar only.
 
 Request parameters for `DocumentsService/update(documentId:req:)`. Every field is optional: a `nil` field is left off the PUT, and Basecamp keeps what a PUT leaves out. A set `""` clears the field.
 
-`content: String?`, `title: String?`
+`content: String?`, `title: String?`, `init(content: String? = nil, contentVersion: String? = nil, title: String? = nil)`
 
 - `contentVersion: String?`: The `contentVersion` of the read this update is based on. When the document has been edited since, the update throws `BasecampError/contentVersionConflict(message:contentVersion:hint:requestId:retryAfterSeconds:)` and nothing is saved. Send the version you read, never one fetched just to send: a fresh version always matches, and the update then erases the edit it should have stopped at. `nil` updates unchecked.
 
@@ -3869,6 +3875,8 @@ Request parameters for `DocumentsService/update(documentId:req:)`. Every field i
 
 Request parameters for `SchedulesService/updateEntry(entryId:req:)`.
 
+`init(allDay: Bool? = nil, description: String? = nil, endsAt: String? = nil, highlighted: Bool? = nil, notify: Bool? = nil, participantIds: [Int]? = nil, startsAt: String? = nil, summary: String? = nil, url: String? = nil)`
+
 - `allDay: Bool?`: All-day flag.
 - `description: String?`: Rich text description (HTML). `""` clears.
 - `endsAt: String?`: End of the entry, in the API's own spelling — a bare date (`"2026-06-05"`) for an all-day entry, a timestamp otherwise.
@@ -3903,7 +3911,7 @@ Request parameters for `SchedulesService/updateEntry(entryId:req:)`.
 
 Request parameters for `TodosService/update(todoId:req:)`. Every field is optional: a `nil` field is left off the PUT, and Basecamp keeps what a PUT leaves out. A set empty value clears: `""` for a string or date, `[]` for an ID list.
 
-`assigneeIds: [Int]?`, `completionSubscriberIds: [Int]?`, `content: String?`, `description: String?`, `dueOn: String?`, `notify: Bool?`, `startsOn: String?`
+`assigneeIds: [Int]?`, `completionSubscriberIds: [Int]?`, `content: String?`, `description: String?`, `dueOn: String?`, `notify: Bool?`, `startsOn: String?`, `init(assigneeIds: [Int]? = nil, completionSubscriberIds: [Int]? = nil, content: String? = nil, description: String? = nil, dueOn: String? = nil, notify: Bool? = nil, repetitionScheduleAttributes: TodoRepetitionScheduleAttributes? = nil, startsOn: String? = nil)`
 
 - `repetitionScheduleAttributes: TodoRepetitionScheduleAttributes?`: How the to-do repeats. Sent only when set, so leaving it `nil` keeps the current schedule. A schedule whose `frequency` is `""` (`RecurrenceFrequency(rawValue: "")`) stops the to-do repeating.
 
@@ -3922,7 +3930,7 @@ Request parameters for `TodosService/update(todoId:req:)`. Every field is option
 
 Request parameters for `TodolistsService/update(id:req:)`. Every field is optional: a `nil` field is left off the PUT, and Basecamp keeps what a PUT leaves out. A set `""` description clears it.
 
-`description: String?`, `name: String?`
+`description: String?`, `name: String?`, `init(description: String? = nil, name: String? = nil, trackTodolist: Bool? = nil)`
 
 - `trackTodolist: Bool?`: `true` plots the list on the project's hill chart, `false` takes it off, and `nil` leaves it as it is. Basecamp refuses a body carrying only this (400), so set it beside the name; `edit` does that for you.
 
@@ -3973,7 +3981,7 @@ The file a version event recorded — a reduced projection, not an Upload.
 
 An uploaded file, ready to embed in rich text.
 
-`filename: String`, `contentType: String`, `byteSize: Int64`
+`filename: String`, `contentType: String`, `byteSize: Int64`, `init(attachableSgid: String, filename: String, contentType: String, byteSize: Int64, previewable: Bool? = nil, previewStatusUrl: String? = nil)`
 
 - `attachableSgid: String`: What rich text embeds: `richTextTag` writes it into a tag for you.
 - `previewable: Bool?`: Whether Basecamp can render a preview of it (from the create's answer).
@@ -4913,9 +4921,7 @@ A server-provided `Unread` link (SPEC §24): the URL exactly as received.
 
 ### Aliases, constants and functions
 
-- `typealias Calendar = BasecampCalendar`
 - `typealias CardStep = Subtask`: Deprecated: renamed to Subtask, the same Kanban::Step record.
 - `typealias DirectUploadHeaders = [String: String]`
-- `typealias Notification = BasecampNotification`
 - `typealias WebhookHeadersMap = [String: String]`
 - `func filenameFromURL(_ rawURL: String) -> String`: Extracts a filename from the last path segment of a URL. Falls back to "download" if the URL is unparseable or has no path segments.

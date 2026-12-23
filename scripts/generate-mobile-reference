@@ -172,12 +172,14 @@ class Walker
     start = i
     mods = []
     deprecated = nil
+    unavailable = false # `@available(*, unavailable)`: a name kept only to redirect
     loop do
       if (m = @bare.match(/\G@[\w.:]+/, i))
         i = m.end(0)
         if @bare[i] == '('
           stop = balanced(i)
           deprecated = strings(@src.code[i...stop]) if m[0] == '@Deprecated'
+          unavailable ||= m[0] == '@available' && @bare[i...stop].include?('unavailable')
           i = stop
         end
       elsif (m = @bare.match(/\G(#{MODIFIERS.join('|')})(\(\w+\))?(?=\s)/, i))
@@ -206,7 +208,7 @@ class Walker
       after = skip_statement(stop + 1, to)
       header = @src.code[header_from...after] if kind == 'typealias'
     end
-    return [nil, after] unless name && visible?(kind, mods, outer)
+    return [nil, after] unless name && !unavailable && visible?(kind, mods, outer)
 
     doc = doc_between(prior, m.begin(0))
     decl = Decl.new(kind: kind, name: name, doc: doc, mods: mods, deprecated: deprecated, members: [], file: @file,
@@ -445,14 +447,22 @@ class Page
 
     statics = kotlin? ? members.select { |m| m.kind == 'companion object' }.flat_map(&:members) : []
     listed = (members + statics.map { |m| m.dup.tap { |c| c.sig = "#{decl.name}.#{m.sig}" } }).reject do |m|
-      Walker::TYPES.include?(m.kind) || NOISE.include?(m.name) || m.mods.include?('override') ||
-        (m.name == 'init' && (m.sig.start_with?('(from decoder') || api_file?(decl.file))) || (m.kind == 'constructor' && api_file?(decl.file)) || (kotlin? && m.kind == 'init')
+      Walker::TYPES.include?(m.kind) || NOISE.include?(m.name) || m.mods.include?('override') || noise_init?(m)
     end.uniq(&:sig)
     plain, noted = listed.partition { |m| m.deprecated.nil? && clean(paragraph(m.doc)).empty? }
     [clean(paragraph(decl.doc)), (deprecation(decl.deprecated) if decl.deprecated),
      (plain.map { |m| "`#{member_sig(m).delete('`')}`" }.join(', ') if plain.any?),
      (noted.map { |m| entry(member_sig(m), m, clean(paragraph(m.doc))) }.join("\n") if noted.any?)]
       .compact.reject(&:empty?).join("\n\n")
+  end
+
+  # A decoder's initializer, a generated type's (its fields say it), or
+  # Kotlin's `init` block.
+  def noise_init?(member)
+    return false unless %w[init constructor].include?(member.kind)
+
+    (kotlin? && member.kind == 'init') || member.sig.start_with?('(from decoder') ||
+      (api_file?(member.file) && member.file.match?(%r{/(?:generated|generated-compat|Generated)/}))
   end
 
   def member_sig(decl)
@@ -516,7 +526,8 @@ class Page
         - To fake a service in a test, implement its interface: `TodosApi` for `TodosService`.
         - `list` methods read every page; a `…Page` sibling reads one.
         - A `?` type is null when Basecamp leaves the field out. In a request, leaving it out sends nothing.
-        - An open enum lists the values Basecamp sends today; one added later still decodes, keeping its string.
+        - An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `value` is
+          that string, `isKnown` says whether it is listed, `X("…")` or `X.of("…")` makes one, and `X.entries` lists them.
         - Import accessors from `com.basecamp.sdk.generated`, models from `.generated.models`, and requests and options
           from `.generated.services`.
       MARKDOWN
@@ -534,7 +545,8 @@ class Page
         - To fake a service in a test, conform to its protocol: `TodosServiceProtocol` for `TodosService`.
         - `list` methods read every page; a `…Page` sibling reads one.
         - An optional field is `nil` when Basecamp leaves it out. In a request, leaving it out sends nothing.
-        - An open enum lists the values Basecamp sends today; one added later still decodes, keeping its string.
+        - An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `rawValue`
+          is that string, `isKnown` says whether it is listed, `X(rawValue:)` makes one, and `X.allKnown` lists them.
       MARKDOWN
     end
   end
