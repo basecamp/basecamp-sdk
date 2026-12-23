@@ -10,6 +10,7 @@
  */
 
 import { BasecampError } from "../errors.js";
+import { sleepUnlessAborted } from "./base.js";
 import type { components } from "../generated/schema.js";
 
 export type Filing = components["schemas"]["Filing"];
@@ -135,7 +136,7 @@ export class FilingFailedError extends FilingError {
 
 /**
  * Basecamp started the move or copy and had not finished when the wait ended:
- * the timeout, or a GetFiling that failed (its `cause`). `filing` is its last
+ * the timeout, the call's `signal`, or a GetFiling that failed (its `cause`). `filing` is its last
  * known state; poll `getFiling(filing.id)` rather than starting it again.
  */
 export class FilingUnsettledError extends FilingError {
@@ -162,23 +163,32 @@ function refusedBeforeFiling(err: unknown): err is BasecampError {
 }
 
 // The generated methods return the body undecoded, so a malformed one would
-// otherwise replace the filing the caller needs to poll again.
+// otherwise replace the filing the caller needs to poll again, or pass for a
+// completed one.
 function isFiling(value: unknown, filingId?: number): value is Filing {
   if (typeof value !== "object" || value === null) return false;
-  const { id, status } = value as { id?: unknown; status?: unknown };
+  const { id, status, destination_recording: destination } = value as Record<string, unknown>;
   return (
     typeof id === "number" &&
     Number.isInteger(id) &&
     typeof status === "string" &&
+    (destination === undefined ||
+      destination === null ||
+      (typeof destination === "object" && !Array.isArray(destination))) &&
     (filingId === undefined || id === filingId)
   );
 }
 
-/** Starts a filing once and waits for it; the body of moveAndWait and copyAndWait. */
+/**
+ * Starts a filing once and waits for it; the body of moveAndWait and
+ * copyAndWait. `signal` is the call's own, which ends the sleeps too: once the
+ * filing has started, an abort is unsettled, with the signal's reason.
+ */
 export async function fileAndWait(
   start: () => Promise<Filing>,
   getFiling: (id: number) => Promise<Filing>,
   opts?: FilingWaitOptions,
+  signal?: AbortSignal,
 ): Promise<Filing> {
   let filing: Filing;
   try {
@@ -196,11 +206,13 @@ export async function fileAndWait(
     if (filing.status === "failed") throw new FilingFailedError(filing);
 
     const remaining = deadline - Date.now();
-    if (remaining <= delay) {
-      await new Promise((resolve) => setTimeout(resolve, Math.max(remaining, 0)));
-      throw new FilingUnsettledError(filing, new Error("the wait for the filing ended"));
+    const ends = remaining <= delay;
+    try {
+      await sleepUnlessAborted(ends ? Math.max(remaining, 0) : delay, signal);
+    } catch (reason) {
+      throw new FilingUnsettledError(filing, reason);
     }
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    if (ends) throw new FilingUnsettledError(filing, new Error("the wait for the filing ended"));
     let latest: unknown;
     try {
       latest = await getFiling(filing.id);

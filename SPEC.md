@@ -8573,8 +8573,9 @@ task is cancellation in Python's asyncio and in Kotlin's coroutines, and is
 left as the language delivers it rather than converted into `filing_unsettled`:
 a caller who needs the filing back passes the wait's own timeout, which ends
 in `filing_unsettled` with the filing. Swift's cancellation is an ordinary
-thrown error and Go's is the context the wait already watches, so both report
-it as `filing_unsettled`.
+thrown error, Go's is the context the wait already watches and TypeScript's is
+the call's `signal`, which ends a sleep as well as a poll, so all three report it
+as `filing_unsettled`.
 
 | SDK | Filing waits |
 |-----|--------------|

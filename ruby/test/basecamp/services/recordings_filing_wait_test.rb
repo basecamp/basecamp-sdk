@@ -77,13 +77,17 @@ class RecordingsFilingWaitTest < Minitest::Test
   end
 
   def test_malformed_poll_keeps_the_filing
-    stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(201, filing("pending")))
-    stub_request(:get, "#{BASE}/filings/4.json").to_return(json(200, []))
+    [ [], filing("completed").merge("destination_recording" => true) ].each do |body|
+      WebMock.reset!
+      stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(201, filing("pending")))
+      stub_request(:get, "#{BASE}/filings/4.json").to_return(json(200, body))
 
-    error = assert_raises(Basecamp::FilingUnsettledError) do
-      @account.recordings.copy_and_wait(recording_id: 456, filing_destination_id: 789)
+      error = assert_raises(Basecamp::FilingUnsettledError) do
+        @account.recordings.copy_and_wait(recording_id: 456, filing_destination_id: 789)
+      end
+      assert_equal 4, error.filing["id"]
+      assert_equal "pending", error.filing["status"]
     end
-    assert_equal 4, error.filing["id"]
   end
 
   def test_start_refused

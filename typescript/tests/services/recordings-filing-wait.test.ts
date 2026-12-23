@@ -3,10 +3,12 @@ import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
+import type { Filing } from "../../src/services/filing-wait.js";
 import {
   FilingMayHaveStartedError,
   FilingRefusedError,
   FilingUnsettledError,
+  fileAndWait,
   filingContainerFor,
   filingContainerTakesFolders,
 } from "../../src/services/filing-wait.js";
@@ -145,19 +147,66 @@ describe("RecordingsService.moveAndWait request options", () => {
 });
 
 describe("RecordingsService.copyAndWait with a malformed poll", () => {
-  it("keeps the filing it last read", async () => {
+  it.each([[[]], [{ ...filing("completed"), destination_recording: true }]])("%j keeps the filing it last read", async (body) => {
     server.use(
       http.post(`${BASE_URL}/recordings/3001/copies.json`, () =>
         HttpResponse.json(filing("pending"), { status: 201 }),
       ),
-      http.get(`${BASE_URL}/filings/4.json`, () => HttpResponse.json([])),
+      http.get(`${BASE_URL}/filings/4.json`, () => HttpResponse.json(body)),
     );
 
     const err = await createBasecampClient({ accountId: "12345", accessToken: "test-token" })
       .recordings.copyAndWait(3001, { filingDestinationId: 789 })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(FilingUnsettledError);
+    expect((err as FilingUnsettledError).filing).toMatchObject({ id: 4, status: "pending" });
+  });
+});
+
+describe("fileAndWait aborted while it sleeps", () => {
+  // The first poll is 250 ms after the start: a minute's wait is aborted in the
+  // backoff, one of 200 ms in the last sleep before its timeout.
+  it.each([60_000, 200])("ends a %i ms wait at once, unsettled with the signal's reason", async (timeoutMs) => {
+    const controller = new AbortController();
+    const reason = new Error("closed the tab");
+    let polls = 0;
+    const wait = fileAndWait(
+      async () => filing("pending") as Filing,
+      async () => {
+        polls++;
+        return filing("processing") as Filing;
+      },
+      { timeoutMs },
+      controller.signal,
+    ).catch((e: unknown) => e);
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort(reason);
+
+    const err = await wait;
+    expect(err).toBeInstanceOf(FilingUnsettledError);
+    expect((err as FilingUnsettledError).cause).toBe(reason);
     expect((err as FilingUnsettledError).filing.id).toBe(4);
+    expect(polls).toBe(0);
+  });
+
+  it("is given the signal of the request options", async () => {
+    const reason = new Error("closed the tab");
+    server.use(
+      http.post(`${BASE_URL}/recordings/3001/:verb`, () => HttpResponse.json(filing("pending"), { status: 201 })),
+    );
+    for (const method of ["moveAndWait", "copyAndWait"] as const) {
+      const abort = new AbortController();
+      const recordings = createBasecampClient({
+        accountId: "12345",
+        accessToken: "test-token",
+        // The start has been answered once its operation ends; the wait is asleep next.
+        hooks: { onOperationEnd: () => void setImmediate(() => abort.abort(reason)) },
+      }).recordings;
+      const err = await recordings[method](3001, { filingDestinationId: 789 }, { timeoutMs: 200 }, { signal: abort.signal })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(FilingUnsettledError);
+      expect((err as FilingUnsettledError).cause).toBe(reason);
+    }
   });
 });
 

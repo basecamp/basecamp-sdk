@@ -1371,6 +1371,7 @@ export class RecordingsService extends GeneratedRecordingsService {
       },
       (id) => this.getFiling(id, call),
       opts,
+      requestOptions?.signal,
     );
   }
 
@@ -1397,6 +1398,7 @@ export class RecordingsService extends GeneratedRecordingsService {
       },
       (id) => this.getFiling(id, call),
       opts,
+      requestOptions?.signal,
     );
   }
 

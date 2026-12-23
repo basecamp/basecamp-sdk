@@ -86,14 +86,16 @@ class TestCopyAndWait:
         assert isinstance(raised.value.__cause__, NotFoundError)
 
     @respx.mock
-    def test_malformed_poll_keeps_the_filing(self):
+    @pytest.mark.parametrize("body", [[], {**filing("completed"), "destination_recording": True}])
+    def test_malformed_poll_keeps_the_filing(self, body):
         respx.post(f"{BASE}/recordings/456/copies.json").mock(return_value=httpx.Response(201, json=filing("pending")))
-        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=[]))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=body))
         client, account = make_account()
         with pytest.raises(FilingUnsettledError) as raised:
             account.recordings.copy_and_wait(recording_id=456, filing_destination_id=789)
         client.close()
         assert raised.value.filing["id"] == 4
+        assert raised.value.filing["status"] == "pending"
 
     @respx.mock
     def test_async_malformed_poll_keeps_the_filing(self):
