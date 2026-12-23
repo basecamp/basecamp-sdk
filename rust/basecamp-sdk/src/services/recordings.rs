@@ -510,11 +510,12 @@ impl RecordingsService<'_> {
         body: &MoveRecordingRequestContent,
         options: Option<&FilingWaitOptions>,
     ) -> Result<Filing, Error> {
-        file_and_wait(
+        // Boxed, since it holds the start's and a poll's whole request futures.
+        Box::pin(file_and_wait(
             self.move_recording(recording_id, body),
             |id| self.get_filing(id),
             options,
-        )
+        ))
         .await
     }
 
@@ -532,11 +533,12 @@ impl RecordingsService<'_> {
         body: &CopyRecordingRequestContent,
         options: Option<&FilingWaitOptions>,
     ) -> Result<Filing, Error> {
-        file_and_wait(
+        // Boxed, since it holds the start's and a poll's whole request futures.
+        Box::pin(file_and_wait(
             self.copy(recording_id, body),
             |id| self.get_filing(id),
             options,
-        )
+        ))
         .await
     }
 
