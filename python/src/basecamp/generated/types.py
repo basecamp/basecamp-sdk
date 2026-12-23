@@ -1895,6 +1895,7 @@ class Notification(TypedDict):
     content_excerpt: NotRequired[str]
     created_at: DateTimeString
     creator: NotRequired[Person]
+    external_url: NotRequired[Optional[str]]
     icon_type: NotRequired[str]
     id: int
     image_url: NotRequired[str]

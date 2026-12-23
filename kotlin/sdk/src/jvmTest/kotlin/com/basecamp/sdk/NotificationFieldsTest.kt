@@ -67,7 +67,26 @@ class NotificationFieldsTest {
         assertEquals(true, group.named)
         assertEquals(group.imageUrl, group.avatarUrl)
         assertEquals(2, group.participants?.size)
-        assertEquals("message", result.bubbleUps?.single()?.iconType)
+        assertEquals("message", result.bubbleUps?.first()?.iconType)
+        client.close()
+    }
+
+    @Test
+    fun readsALinkAnnouncementsExternalUrl() = runTest {
+        val body = fixture("my_notifications/get.json")
+        val list = Json.parseToJsonElement(body).jsonObject.getValue("bubble_ups").toString()
+        val client = client { request ->
+            val content = if (request.url.encodedPath.endsWith("/bubble_ups.json")) list else body
+            respond(content, HttpStatusCode.OK, jsonHeaders())
+        }
+        val notifications = client.forAccount("195539477").myNotifications
+
+        for (items in listOf(assertNotNull(notifications.myNotifications().bubbleUps), notifications.bubbleUps())) {
+            val (message, link) = items
+            assertEquals("Bulletin", link.type)
+            assertEquals("https://37signals.com/", link.externalUrl)
+            assertNull(message.externalUrl)
+        }
         client.close()
     }
 

@@ -1364,6 +1364,47 @@ async fn my_notifications_reads_icon_type_and_ping_avatar_url() {
     assert!(group.avatar_url.is_some());
 }
 
+/// A link announcement keeps its `external_url` on both operations that return
+/// notifications, and an item without one reads as `None`.
+#[tokio::test]
+async fn my_notifications_reads_a_link_announcements_external_url() {
+    let server = MockServer::start().await;
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my_notifications/get.json"
+    ))
+    .unwrap();
+    for (route, body) in [
+        ("/999/my/readings/bubble_ups.json", &fixture["bubble_ups"]),
+        ("/999/my/readings.json", &fixture),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let account = account(&server);
+    let menu = account
+        .my_notifications()
+        .my_notifications(&Default::default())
+        .await
+        .unwrap();
+    let page = account
+        .my_notifications()
+        .bubble_ups(&Default::default())
+        .await
+        .unwrap();
+    for items in [&menu.bubble_ups.expect("bubble_ups")[..], &page[..]] {
+        let [message, link] = items else {
+            panic!("expected two bubble-ups, got {}", items.len());
+        };
+        assert_eq!(link.r#type.as_deref(), Some("Bulletin"));
+        assert_eq!(link.external_url.as_deref(), Some("https://37signals.com/"));
+        assert_eq!(message.external_url, None);
+    }
+}
+
 /// What bc3 sends on a previewable attachment, over the same shared fixture.
 #[tokio::test]
 async fn my_notifications_reads_previewable_attachments() {

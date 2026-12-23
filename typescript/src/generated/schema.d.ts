@@ -8620,6 +8620,11 @@ export interface components {
              *     of everyone when there are more. Absent on BC4.
              */
             avatar_url?: string;
+            /**
+             * @description The web address a link announcement points to, usually outside Basecamp;
+             *     present only when the item is a link announcement.
+             */
+            external_url?: string | null;
         };
         /** @description The current user's notification settings. */
         NotificationSettings: {

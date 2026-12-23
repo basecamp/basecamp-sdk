@@ -32,8 +32,11 @@ type Notification struct {
 	// AvatarURL is the one image that stands for a ping (pings only): its
 	// custom image when set, the other person's avatar in a one-on-one, or the
 	// first four other people tiled into a circle. Empty on BC4.
-	AvatarURL   string `json:"avatar_url,omitempty"`
-	AppURL      string `json:"app_url,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	AppURL    string `json:"app_url,omitempty"`
+	// ExternalURL is the web address a link announcement points to, usually
+	// outside Basecamp. Empty unless the item is a link announcement.
+	ExternalURL string `json:"external_url,omitempty"`
 	BookmarkURL string `json:"bookmark_url,omitempty"`
 	MemoryURL   string `json:"memory_url,omitempty"`
 	// BubbleUpURL is the BC5-added URL for the Bubble Up record covering this

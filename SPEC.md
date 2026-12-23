@@ -7300,9 +7300,10 @@ Inventory, verified against bc3 `8355de35dab4` (jbuilders under
   `UpcomingAssignable.completion_url` stay untyped: see Known Gaps.
 
 Links not modeled here — collection links (`comments_url`, `todos_url`, …),
-`memory_url`, `app_url`, `download_url` (§14), `status_url` — either name a
-read the id-addressed operations already cover, a web page, or a flow with its
-own section. A new kind is a spec change: a `LinkKind` value, the members, the
+`memory_url`, `app_url`, `external_url` (a link announcement's address, usually
+outside Basecamp), `download_url` (§14), `status_url` — either name a read the
+id-addressed operations already cover, a web page, or a flow with its own
+section. A new kind is a spec change: a `LinkKind` value, the members, the
 action operations.
 
 ### Link Values `[static]`

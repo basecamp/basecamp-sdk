@@ -44704,6 +44704,11 @@
               "category": "pii",
               "redact": true
             }
+          },
+          "external_url": {
+            "type": "string",
+            "description": "The web address a link announcement points to, usually outside Basecamp;\npresent only when the item is a link announcement.",
+            "nullable": true
           }
         },
         "required": [

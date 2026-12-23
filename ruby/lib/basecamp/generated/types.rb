@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-23T02:16:50Z
+# Generated: 2026-12-23T07:04:04Z
 
 require "json"
 require "time"
@@ -4379,7 +4379,7 @@ module Basecamp
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] unread_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :created_at, :id, :updated_at, :app_url, :avatar_url, :bookmark_url, :bubble_up_at, :bubble_up_url, :bucket_name, :content_excerpt, :creator, :icon_type, :image_url, :memory_url, :named, :participants, :previewable_attachments, :read_at, :readable_identifier, :readable_sgid, :section, :subscribed, :subscription_url, :title, :type, :unread_at, :unread_count, :unread_url
+      attr_accessor :created_at, :id, :updated_at, :app_url, :avatar_url, :bookmark_url, :bubble_up_at, :bubble_up_url, :bucket_name, :content_excerpt, :creator, :external_url, :icon_type, :image_url, :memory_url, :named, :participants, :previewable_attachments, :read_at, :readable_identifier, :readable_sgid, :section, :subscribed, :subscription_url, :title, :type, :unread_at, :unread_count, :unread_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -4398,6 +4398,7 @@ module Basecamp
         @bucket_name = data["bucket_name"]
         @content_excerpt = data["content_excerpt"]
         @creator = parse_type(data["creator"], "Person")
+        @external_url = data["external_url"]
         @icon_type = data["icon_type"]
         @image_url = data["image_url"]
         @memory_url = data["memory_url"]
@@ -4430,6 +4431,7 @@ module Basecamp
           "bucket_name" => @bucket_name,
           "content_excerpt" => @content_excerpt,
           "creator" => @creator,
+          "external_url" => @external_url,
           "icon_type" => @icon_type,
           "image_url" => @image_url,
           "memory_url" => @memory_url,

@@ -4313,6 +4313,10 @@ type Notification struct {
 	CreatedAt      time.Time `json:"created_at"`
 	Creator        *Person   `json:"creator,omitempty"`
 
+	// ExternalUrl The web address a link announcement points to, usually outside Basecamp;
+	// present only when the item is a link announcement.
+	ExternalUrl *string `json:"external_url,omitempty"`
+
 	// IconType The icon a client shows for the item, finer-grained than `type`:
 	// `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
 	// card and step events, and otherwise the readable's type in snake case

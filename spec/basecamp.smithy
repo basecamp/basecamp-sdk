@@ -17132,6 +17132,10 @@ structure Notification {
   /// of everyone when there are more. Absent on BC4.
   @basecampSensitive(category: "pii", redact: true)
   avatar_url: AvatarUrl
+
+  /// The web address a link announcement points to, usually outside Basecamp;
+  /// present only when the item is a link announcement.
+  external_url: String
 }
 
 list PreviewableAttachmentList {

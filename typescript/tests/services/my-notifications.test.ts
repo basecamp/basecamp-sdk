@@ -455,4 +455,20 @@ describe("MyNotificationsService reading and ping fields", () => {
     expect(group?.avatar_url).toBe(group?.image_url);
     expect(group?.participants).toHaveLength(2);
   });
+
+  it("keeps a link announcement's external_url, and leaves it undefined elsewhere", async () => {
+    const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+    server.use(
+      http.get(`${BASE_URL}/my/readings.json`, () => HttpResponse.json(notificationsFixture)),
+      http.get(`${BASE_URL}/my/readings/bubble_ups.json`, () => HttpResponse.json(notificationsFixture.bubble_ups)),
+    );
+
+    const lists = [(await client.myNotifications.myNotifications()).bubble_ups ?? [], await client.myNotifications.bubbleUps()];
+
+    for (const [message, link] of lists) {
+      expect(link?.type).toBe("Bulletin");
+      expect(link?.external_url).toBe("https://37signals.com/");
+      expect(message?.external_url).toBeUndefined();
+    }
+  });
 });

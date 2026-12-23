@@ -41,6 +41,24 @@ final class NotificationFieldsTests: XCTestCase {
         XCTAssertEqual(result.bubbleUps?.first?.iconType, "message")
     }
 
+    func testReadsALinkAnnouncementsExternalUrl() async throws {
+        let data = try fixture("my_notifications/get.json")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let list = try JSONSerialization.data(withJSONObject: XCTUnwrap(body["bubble_ups"]))
+
+        let menu = try await makeTestAccountClient(transport: MockTransport(statusCode: 200, data: data))
+            .myNotifications.myNotifications()
+        let page = try await makeTestAccountClient(transport: MockTransport(statusCode: 200, data: list))
+            .myNotifications.bubbleUps()
+
+        for items in [try XCTUnwrap(menu.bubbleUps), Array(page)] {
+            XCTAssertEqual(items.count, 2)
+            XCTAssertEqual(items[1].type, "Bulletin")
+            XCTAssertEqual(items[1].externalUrl, "https://37signals.com/")
+            XCTAssertNil(items[0].externalUrl)
+        }
+    }
+
     func testReadsWhatBasecampSendsOnAPreviewableAttachment() async throws {
         let transport = MockTransport(statusCode: 200, data: try fixture("my_notifications/get.json"))
         let account = makeTestAccountClient(transport: transport)
