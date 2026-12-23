@@ -23,6 +23,9 @@ public struct BasecampNotification: Codable, Sendable {
     public var bucketName: String?
     public var contentExcerpt: String?
     public var creator: Person?
+    /// The web address a link announcement points to, usually outside Basecamp;
+    /// present only when the item is a link announcement.
+    public var externalUrl: String?
     /// The icon a client shows for the item, finer-grained than `type`:
     /// `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
     /// card and step events, and otherwise the readable's type in snake case
@@ -64,6 +67,7 @@ public struct BasecampNotification: Codable, Sendable {
         bucketName: String? = nil,
         contentExcerpt: String? = nil,
         creator: Person? = nil,
+        externalUrl: String? = nil,
         iconType: String? = nil,
         imageUrl: String? = nil,
         memoryUrl: String? = nil,
@@ -93,6 +97,7 @@ public struct BasecampNotification: Codable, Sendable {
         self.bucketName = bucketName
         self.contentExcerpt = contentExcerpt
         self.creator = creator
+        self.externalUrl = externalUrl
         self.iconType = iconType
         self.imageUrl = imageUrl
         self.memoryUrl = memoryUrl
@@ -125,6 +130,7 @@ public struct BasecampNotification: Codable, Sendable {
         self.bucketName = try container.decodeIfPresent(String.self, forKey: "bucketName")
         self.contentExcerpt = try container.decodeIfPresent(String.self, forKey: "contentExcerpt")
         self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
+        self.externalUrl = try container.decodeIfPresent(String.self, forKey: "externalUrl")
         self.iconType = try container.decodeIfPresent(String.self, forKey: "iconType")
         self.imageUrl = try container.decodeIfPresent(String.self, forKey: "imageUrl")
         self.memoryUrl = try container.decodeIfPresent(String.self, forKey: "memoryUrl")
@@ -157,6 +163,7 @@ public struct BasecampNotification: Codable, Sendable {
         try container.encodeIfPresent(self.bucketName, forKey: "bucketName")
         try container.encodeIfPresent(self.contentExcerpt, forKey: "contentExcerpt")
         try container.encodeIfPresent(self.creator, forKey: "creator")
+        try container.encodeIfPresent(self.externalUrl, forKey: "externalUrl")
         try container.encodeIfPresent(self.iconType, forKey: "iconType")
         try container.encodeIfPresent(self.imageUrl, forKey: "imageUrl")
         try container.encodeIfPresent(self.memoryUrl, forKey: "memoryUrl")

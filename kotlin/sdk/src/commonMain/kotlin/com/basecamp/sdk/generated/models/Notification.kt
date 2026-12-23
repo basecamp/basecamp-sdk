@@ -71,7 +71,12 @@ data class Notification(
      * otherwise the first four other people tiled into a circle, with a count
      * of everyone when there are more. Absent on BC4.
      */
-    @SerialName("avatar_url") val avatarUrl: String? = null
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    /**
+     * The web address a link announcement points to, usually outside Basecamp;
+     * present only when the item is a link announcement.
+     */
+    @SerialName("external_url") val externalUrl: String? = null
 ) {
     /** [unreadUrl] as a typed [UnreadLink] (SPEC.md §24), for the `…ByLink` methods. */
     val unreadLink: UnreadLink? get() = unreadUrl?.let { UnreadLink(it) }

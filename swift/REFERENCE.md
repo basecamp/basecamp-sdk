@@ -841,6 +841,7 @@ A per-account calendar (wire type Calendar), keyed by its own bucket id.
 - `avatarUrl: String?`: The one image that stands for the ping (pings only): its custom image when one is set, the other person's avatar in a one-on-one, and otherwise the first four other people tiled into a circle, with a count of everyone when there are more. Absent on BC4.
 - `bubbleUpAt: Date?`: Scheduled resurfacing time when this item is queued as a scheduled Bubble Up (BC5 addition). Absent when there is no scheduled time.
 - `bubbleUpUrl: String?`: URL for the Bubble Up record covering this notification (BC5 addition). Eligibility-gated — only present on items the current user can bubble up.
+- `externalUrl: String?`: The web address a link announcement points to, usually outside Basecamp; present only when the item is a link announcement.
 - `iconType: String?`: The icon a client shows for the item, finer-grained than `type`: `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do, card and step events, and otherwise the readable's type in snake case (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`). Open-ended, so match the values you draw and fall back for the rest. Absent on BC4.
 - `imageUrl: String?`: Custom image URL (pings only)
 - `named: Bool?`: Whether the ping has a custom name (pings only)

@@ -2982,6 +2982,7 @@ An unread Ping in the navigation menu: the Ping projection (see Ping) plus the r
 - `named: Boolean?`: Whether the ping has a custom name (pings only)
 - `imageUrl: String?`: Custom image URL (pings only)
 - `avatarUrl: String?`: The one image that stands for the ping (pings only): its custom image when one is set, the other person's avatar in a one-on-one, and otherwise the first four other people tiled into a circle, with a count of everyone when there are more. Absent on BC4.
+- `externalUrl: String?`: The web address a link announcement points to, usually outside Basecamp; present only when the item is a link announcement.
 - `unreadLink: UnreadLink?`: `unreadUrl` as a typed `UnreadLink` (SPEC.md §24), for the `…ByLink` methods.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `bubbleUpLink: BubbleUpLink?`: `bubbleUpUrl` as a typed `BubbleUpLink` (SPEC.md §24), for the `…ByLink` methods.

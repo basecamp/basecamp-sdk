@@ -189,6 +189,24 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_equal group["image_url"], group["avatar_url"]
   end
 
+  def test_link_announcement_keeps_its_external_url
+    fixture = load_fixture("my_notifications/get.json")
+    stub_get("/12345/my/readings.json", response_body: fixture)
+    stub_get("/12345/my/readings/bubble_ups.json", response_body: fixture["bubble_ups"])
+
+    lists = [
+      @account.my_notifications.get_my_notifications["bubble_ups"],
+      @account.my_notifications.get_bubble_ups.to_a
+    ]
+
+    lists.each do |message, link|
+      assert_equal [ "Bulletin", "https://37signals.com/" ], link.values_at("type", "external_url")
+      assert_not message.key?("external_url")
+      assert_equal "https://37signals.com/", Basecamp::Types::Notification.new(link).external_url
+      assert_nil Basecamp::Types::Notification.new(message).external_url
+    end
+  end
+
   def test_get_bubble_ups_propagates_not_found
     stub_get("/12345/my/readings/bubble_ups.json", response_body: "", status: 404)
 
