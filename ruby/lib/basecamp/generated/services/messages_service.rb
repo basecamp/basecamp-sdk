@@ -75,12 +75,19 @@ module Basecamp
       # @param subject [String, nil] subject
       # @param content [String, nil] content
       # @param status [String, nil] active|drafted
-      # @param category_id [Integer, nil] category id
+      # @param category_id [Integer, String, nil] category id.
+      #   Unset (nil) leaves it unchanged, an id sets it, and "" removes it.
+      # @param content_version [String, nil] The `content_version` of the read this update is based on. When the
+      #   message's subject or content has been edited since, Basecamp answers 409
+      #   (ContentVersionConflictError) and saves nothing. Send the version you read,
+      #   never one fetched just to send: a fresh version always matches, and the
+      #   update then erases the edit it should have stopped at. Omitted, the update
+      #   goes through unchecked.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update(message_id:, subject: nil, content: nil, status: nil, category_id: nil, request_options: nil)
+      def update(message_id:, subject: nil, content: nil, status: nil, category_id: nil, content_version: nil, request_options: nil)
         with_operation(service: "messages", operation: "update", is_mutation: true, resource_id: message_id) do
-          http_put("/messages/#{message_id}.json", body: compact_params(subject: subject, content: content, status: status, category_id: category_id), operation: "UpdateMessage", request_options: request_options).json(operation: "UpdateMessage")
+          http_put("/messages/#{message_id}.json", body: compact_params(subject: subject, content: content, status: status, category_id: category_id, content_version: content_version), operation: "UpdateMessage", request_options: request_options).json(operation: "UpdateMessage")
         end
       end
 

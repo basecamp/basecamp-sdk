@@ -14,8 +14,17 @@ import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
 public struct GetUpcomingScheduleResponseContent: Codable, Sendable {
+    /// Dated to-dos, cards and steps falling in the window. Always present.
     public let assignables: [UpcomingAssignable]
+    /// Realized occurrences of recurring entries falling in the window. Rendered
+    /// through the same calendar entry partial as schedule_entries, so the two
+    /// arrays carry the same shape; an occurrence is distinguished only by its
+    /// `recurring` flag being true. Always present.
     public let recurringScheduleEntryOccurrences: [UpcomingScheduleEntry]
+    /// Non-recurring entries starting in the window, chronological. Always
+    /// present — `reports/schedules/upcoming/index.json.jbuilder` writes all
+    /// three keys unconditionally, so an empty window is three empty arrays
+    /// rather than a missing key.
     public let scheduleEntries: [UpcomingScheduleEntry]
 
     public init(assignables: [UpcomingAssignable], recurringScheduleEntryOccurrences: [UpcomingScheduleEntry], scheduleEntries: [UpcomingScheduleEntry]) {

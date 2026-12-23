@@ -54,6 +54,7 @@ extension AttachmentsServiceProtocol where Self: BasecampFake {
 }
 
 public final class AttachmentsService: BaseService, @unchecked Sendable {
+    /// Create an attachment (upload a file for embedding).
     public func create(data: Data, contentType: String, name: String, requestOptions: RequestOptions = .init()) async throws -> CreateAttachmentResponseContent {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
@@ -68,6 +69,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create an attachment (upload a file for embedding).
     /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
     public func create(body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> CreateAttachmentResponseContent {
         var queryItems: [URLQueryItem] = []
@@ -83,6 +85,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
     }
 
     /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+    /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
     public func prepareCreate(body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<CreateAttachmentResponseContent> {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
@@ -95,6 +98,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a direct upload: an attachment awaiting its file, with where to send it.
     public func createDirectUpload(req: CreateDirectUploadRequest, requestOptions: RequestOptions = .init()) async throws -> CreateDirectUploadResponseContent {
         return try await request(
             OperationInfo(service: "Attachments", operation: "CreateDirectUpload", resourceType: "direct_upload", isMutation: true),
@@ -106,6 +110,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload a direct upload's file.
     public func uploadDirectUpload(attachableSgid: String, data: Data, contentType: String, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Attachments", operation: "UploadDirectUpload", resourceType: "resource", isMutation: true),
@@ -118,6 +123,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload a direct upload's file.
     /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
     public func uploadDirectUpload(attachableSgid: String, body: RequestBody, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
@@ -130,6 +136,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
     /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
     public func prepareUploadDirectUpload(attachableSgid: String, body: RequestBody, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<Void> {
         return try await prepareVoid(

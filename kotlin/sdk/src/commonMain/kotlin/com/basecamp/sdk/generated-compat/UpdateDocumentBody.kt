@@ -17,5 +17,14 @@ package com.basecamp.sdk.generated.services
 /** Request body for the Documents update: only the fields set are sent, so a null field is left as it is. */
 data class UpdateDocumentBody(
     val title: String? = null,
-    val content: String? = null
+    val content: String? = null,
+    /**
+     * The `contentVersion` of the read this update is based on. When the document
+     * has been edited since, the update fails with
+     * [com.basecamp.sdk.BasecampException.ContentVersionConflict] and nothing is
+     * saved. Send the version you read, never one fetched just to send: a fresh
+     * version always matches, and the update then erases the edit it should have
+     * stopped at. Null updates unchecked.
+     */
+    val contentVersion: String? = null
 )

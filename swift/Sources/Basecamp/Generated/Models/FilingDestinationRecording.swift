@@ -15,6 +15,7 @@ import BasecampSharedRichTextAttachment
 public struct FilingDestinationRecording: Codable, Sendable {
     public let appUrl: String
     public let id: Int
+    /// The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
     public let type: RecordingType
     public let url: String
 

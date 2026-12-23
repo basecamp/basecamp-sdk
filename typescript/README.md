@@ -25,7 +25,7 @@ Official TypeScript SDK for the [Basecamp API](https://github.com/basecamp/bc3-a
 npm install @37signals/basecamp
 ```
 
-Requires Node.js 22.12+ and TypeScript 5.0+.
+Requires Node.js 22.12+ and TypeScript 5.0+. `performInteractiveLogin`, `startCallbackServer` and `FileTokenStore` use Node built-ins and do not run in React Native or browsers; see [React Native and browsers](#react-native-and-browsers).
 
 ## Getting a token
 
@@ -36,7 +36,7 @@ Every Basecamp API request carries an OAuth 2.0 access token. There is no API ke
 | Your integration | Grant | Who refreshes the token |
 |---|---|---|
 | already holds a token you obtained elsewhere | **static token** — [`Token Providers`](#token-providers) | you do |
-| can receive a browser redirect (web app, or a local callback server) | **authorization code + PKCE** — [`Manual Authorization Flow`](#manual-authorization-flow), or [`Interactive Login`](#interactive-login-cli--desktop) for a CLI | your `accessToken` function, which the SDK re-invokes per request |
+| can receive a browser redirect (web app, or a local callback server) | **authorization code + PKCE** — [`Manual Authorization Flow`](#manual-authorization-flow), or [`Interactive Login`](#interactive-login-cli--desktop) for a Node.js CLI, or [`React Native and browsers`](#react-native-and-browsers) for a mobile or browser app (Launchpad has no PKCE, so a server holds the client secret) | your `accessToken` function, which the SDK re-invokes per request |
 | has no browser, but a person can approve on another device (CLI, headless server, TV) | **device flow** — [`Device flow`](#device-flow-rfc-8628) | your `accessToken` function, which the SDK re-invokes per request |
 
 The one-line rule: **a redirect URI you control → authorization code; no browser but someone to approve → device flow; a token already in hand → static token.** An unattended daemon or CI job fits none of the three on its own — the device flow needs a person to enter the user code at the verification URI — so provision a token out of band and hand it to the process as a static or refresh token.
@@ -162,7 +162,7 @@ Every service method takes a trailing, optional `requestOptions` argument for on
 
 - `values` — anything your transport needs to know about this call (a cache policy, a tracing tag). The SDK never reads, logs or sends them; read them inside `fetch` with `requestOptionsFor(request)`.
 - `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are two names differing only by case and header values that are not strings or contain CR, LF or NUL. Sending any header of your own (your own `If-None-Match` or `If-Modified-Since` included), or setting `configure`, makes the ETag cache leave that call alone: it looks nothing up, adds no validator and stores nothing, and a cache-only read of it is `cache_miss` without a send. Outside a browser the default transport follows redirects itself, at most 10 hops: only a read is ever followed, and a hop that leaves the API origin carries only `User-Agent` and `Accept` (neither if your auth strategy set it), and is not followed at all when the call sets `configure`. A 3xx it does not follow (that one, a missing Location, a hop past the limit) is an `api_error` carrying the status, whose message names the Location's origin only. No redirect of a write (anything but GET or HEAD) is followed, on any origin: its 3xx is an `api_error`. In a browser a write is sent with `redirect: "manual"`, and its redirect is a non-retryable `api_error`: an opaque redirect carries no status or request id, which the browser hides, and a readable 3xx keeps its status and any request id the browser exposes; a read carrying your headers or `configure`, or any header the SDK does not set itself, is sent with `redirect: "error"`. A `fetch` option of your own sets its own policy.
-- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement to the same origin. A replacement to another origin, or a return that isn't a `Request`, is refused with a `usage` error and nothing is sent. An upload, like every write, is never redirected: its 3xx is an `api_error`, and in a browser it goes out with `redirect: "manual"`, as above.
+- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement to the same origin. A replacement to another origin, a changed method, an `Idempotency-Key` added, removed or changed, or a return that isn't a `Request`, is refused with a `usage` error and that request is not sent. An upload, like every write, is never redirected: its 3xx is an `api_error`, and in a browser it goes out with `redirect: "manual"`, as above.
 - `signal` — an `AbortSignal` that cancels the call, including its retry backoff.
 
 ```ts
@@ -230,6 +230,7 @@ const client = createBasecampClient({ accountId: "12345", executor });
 - **Revalidated responses.** When your cache sent validators, the origin answered *this* request 304, and you return the stored 200, say so: `return markNotModified(response)` (`isNotModified(response)` reads it). It is the one thing the SDK cannot see for itself: `observe` and `observePages` count it as their store's 304, so a network emission whose every GET came back marked has `notModified` true and the app can skip a redraw, and the request hooks report it as `fromCache`. It is read on a GET answered 2xx only; a 304 you return is still `api_error`. Leaving it off costs only that redraw; set wrongly it hides a change, so never mark a response your cache served as fresh without asking the origin, nor a cache-only answer. The mark rides on that `Response` object alone: a wrapper that builds a new response decides for itself. `defaultExecutor` holds no cache, so it never marks one.
 - **Page walks.** A store keeps one entry per URL, so pages stored by different reads (a new page 1 beside the page 2 an earlier, longer read left) must not be joined. `observePages`' network pass and every full `list()` (no `page`, no `maxItems`, not cache-only) are page walks: each page's request carries `request.requestOptions.values[PAGE_WALK]`, a `PageWalk` `{ id, page, tag }`. To opt in, keep that `tag` with the entry the request stores or refreshes (a bare 304 under a walk retags it; an entry stored by a request carrying no walk, or a 304 outside a walk that changes its `ETag`, `Link`, `X-Total-Count` or URL, has no tag), and give a cache-only answer its stored tag with `return markWalkTag(response, entry.walkTag)` (`walkTagOf(response)` reads it). The cache pass then joins page k to page 1 only while page k carries the same walk's `"<id>/<k>"`. Optionally stage walks too: set `beginWalk(id)` and `finishWalk(id, commit)` as properties on the executor function (`Object.assign(fn, { beginWalk, finishWalk })`, each returning `void` or a promise, never failing), hold a begun walk's stores unseen until `finishWalk`, then write them on commit, each unless the entry was written by a staged walk begun later, or drop them on abandon; a 401, 403, 404 or 410 removal applies at once and drops that URL from every held walk. Then a failed or cancelled walk leaves the last finished one whole. The SDK calls `finishWalk` exactly once for each `beginWalk`. **Until your executor returns walk tags, a cache emission of `observePages` holds the first page alone**, never a join of two reads called `complete`. The SDK's own store (`enableCache`) tags and stages. The conformance runner checks both (`page-walk-tag`, `page-walk-staging`); an executor that keeps no tags, or doesn't stage, passes them.
 - **Redirects and what you store.** Follow a read's redirects as you like, but never a write's: a 3xx answering a POST, PUT, PATCH or DELETE comes back as that response (`redirect: "manual"`), or as the SDK's own `api_error` carrying it, and nothing is sent to its `Location`. If your executor stores responses, a 5xx leaves what you stored alone (the next cache-only read answers what it did before), and a stored answer is the one the origin sent for that URL: keep a redirect as the 3xx it was, or the response you followed to, never its empty body as a 200, which a download would hand the caller as the file. The conformance runner checks all three (`write-redirect-not-followed`, `error-keeps-stored`, `redirected-read-whole`).
+- **Read-your-writes and idempotency keys.** A read's `Fresh-After` and a create's `Idempotency-Key` are already in `request.headers`; send them as given, once. Return response headers as the server sent them: the SDK reads `Fresh-After`, `Freshness`, `Idempotency-Key` and `Idempotency-Key-Honored` from what you return. If you store responses, never store one that says `Freshness: stale` (honouring its `Cache-Control: no-store` is enough). A GET carrying `Fresh-After` (every one for 15 s after a write, sent with `Cache-Control: no-cache` unless the call set its own) goes to the origin whatever the policy in its options says, but is still revalidated with your validators and its 2xx stored: a store that steps aside for it keeps the body from before the write. Never store `Fresh-After` or `Freshness`, and answer a 304 with its own (or none), never a stored response's. A create built while the API origin honours keys (`Idempotency-Key-Honored: ?1` on an earlier response) arrives with `idempotent: true` and the operation's retry policy; resend it only with the same key, and a 409 whose error body's `code` is `idempotency_in_progress` is worth a retry too. The conformance runner checks the read half (`read-your-writes`, `fresh-after-store`).
 - **Uploads.** `attachments.create` and `campfires.createUpload` take a `RequestBody` (`{ source, length, onProgress }`, where `source` is bytes, a `Blob` or a function returning a fresh `ReadableStream`), so a large file is never held in memory. Your executor receives it as given; the SDK's own stack streams it and reports progress per chunk. Progress is a declared capability: if your executor calls `onProgress`, say so with `executor.supportsUploadProgress = true` (or `Object.assign(fn, { supportsUploadProgress: true })`). The SDK never depends on progress firing; read `client.supportsUploadProgress` and show an indeterminate state when it is false.
 - **Downloads.** `downloadURL` sends its first hop through your executor, with `retryPolicy` carrying the download's own retry set (429, 502, 503, 504; never 500), which `defaultExecutor` obeys when you wrap it; a redirect you return is followed by a bare, unauthenticated request on `signedDownloadFetch` (default `globalThis.fetch`), never through your executor, bounded by `requestTimeoutMs`. With no `signedDownloadFetch` and no `globalThis.fetch`, that download fails with `usage` before the second hop. OAuth requests never go through the executor.
 - **Wrap rather than replace.** `defaultExecutor({ accessToken })` is the SDK's own stack (auth, retry, redirects) as an executor, so you can route some operations to your runtime and the rest to it. It sends `request.headers` as given (the call's headers are already in them, and your change to them stands) and refuses, with `usage`, a request off its `baseUrl`'s origin (default `https://3.basecampapi.com`; localhost is allowed) before applying any credential. A write's redirect, refused on any origin, rejects with a non-retryable `api_error` carrying the 3xx's status and request id where the response is readable, so a wrapper that logs `response.status` logs it from the rejection; in a browser, a customized read's redirect rejects as `network`.
@@ -280,11 +281,17 @@ and [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)).
 ### Interactive Login (CLI / Desktop)
 
 `performInteractiveLogin` handles the full flow — discovery, PKCE negotiation, local
-callback server, browser launch, code exchange, and token storage:
+callback server, browser launch, code exchange, and token storage.
+
+**Node.js only.** It receives the redirect on a local HTTP server (`node:http`), and
+`FileTokenStore` writes to disk (`node:fs`). Outside Node both throw a `usage` error
+straight away, provided the bundle loads at all (see the bundler note under
+[React Native and browsers](#react-native-and-browsers), which covers mobile and
+browser apps).
 
 ```ts
 import { performInteractiveLogin } from "@37signals/basecamp";
-import open from "open";
+import open from "open"; // Node.js only
 
 const token = await performInteractiveLogin({
   clientId: CLIENT_ID,
@@ -338,18 +345,101 @@ const token = await exchangeCode({
   clientId: CLIENT_ID,
   clientSecret: CLIENT_SECRET,
   codeVerifier: pkce?.verifier,
-  useLegacyFormat: true, // Required for Basecamp Launchpad
+  useLegacyFormat: true, // Launchpad's legacy params; it accepts the standard ones too
 });
 
-// 5. Refresh when expired
+// 5. Refresh when expired (Launchpad requires the client ID and secret here too)
 if (isTokenExpired(token)) {
   const newToken = await refreshToken({
     tokenEndpoint: config.tokenEndpoint,
     refreshToken: token.refreshToken!,
+    clientId: CLIENT_ID,
+    clientSecret: CLIENT_SECRET,
     useLegacyFormat: true,
   });
+  // Launchpad returns no new refresh token on refresh; keep the original.
+  const updated = { ...newToken, refreshToken: newToken.refreshToken ?? token.refreshToken };
 }
 ```
+
+### React Native and browsers
+
+`performInteractiveLogin`, `startCallbackServer` and `FileTokenStore` need Node.js,
+so a React Native or browser app splits the authorization-code flow between the app
+and a server you control. Launchpad has no PKCE and requires the client secret for
+both the code exchange and token refresh, so both run on that server.
+
+**React Native (native iOS/Android):**
+
+1. **Register a redirect URI the app owns** on your Launchpad integration: a custom
+   scheme such as `myapp://oauth/callback`, or an https universal link / app link.
+   Launchpad requires an exact match, so use the same URI in the integration, the
+   authorization URL and the code exchange. An integration has one redirect URI.
+   Prefer a universal link / app link: another app can claim the same custom scheme,
+   and Launchpad has no PKCE to bind the code to your app. An intercepted code still
+   can't be redeemed without the client secret your server holds.
+2. **Sign in through the system auth session** (`ASWebAuthenticationSession` on iOS,
+   Custom Tabs on Android), not an embedded web view. With Expo:
+
+   ```ts
+   import * as WebBrowser from "expo-web-browser";
+
+   const redirectUri = "myapp://oauth/callback";
+   const authUrl =
+     "https://launchpad.37signals.com/authorization/new?response_type=code" +
+     `&client_id=${encodeURIComponent(CLIENT_ID)}` +
+     `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+     `&state=${encodeURIComponent(state)}`; // a random value you keep to check on return
+
+   const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+   // On result.type === "success", read code and state from result.url,
+   // reject a state mismatch, and send the code to your server.
+   ```
+
+3. **Exchange and refresh on your server.** Launchpad requires the client secret for
+   both, and a secret shipped inside an app is readable by anyone who has it:
+
+   ```ts
+   import { exchangeCode, refreshToken } from "@37signals/basecamp";
+
+   const token = await exchangeCode({
+     tokenEndpoint: "https://launchpad.37signals.com/authorization/token",
+     code,
+     redirectUri: "myapp://oauth/callback",
+     clientId: CLIENT_ID,
+     clientSecret: CLIENT_SECRET,
+   });
+
+   // Later, when the access token expires:
+   const refreshed = await refreshToken({
+     tokenEndpoint: "https://launchpad.37signals.com/authorization/token",
+     refreshToken: token.refreshToken!,
+     clientId: CLIENT_ID,
+     clientSecret: CLIENT_SECRET,
+   });
+
+   // Launchpad's refresh returns a new access token but no new refresh token.
+   // Keep the original one; it stays valid for reuse.
+   const updated = { ...refreshed, refreshToken: refreshed.refreshToken ?? token.refreshToken };
+   ```
+
+4. **Keep tokens in secure storage** on the device: Keychain or Keystore, for example
+   `expo-secure-store`. To plug that into code that expects a `TokenStore`, implement
+   its three methods (`load`, `save`, `clear`) over that storage.
+
+**Browser apps:** register an https redirect URI that your server handles, exchange
+and refresh there as in step 3, and keep the tokens on the server behind the user's
+session rather than in the page. The page can't call Launchpad itself: its discovery
+and token endpoints send no CORS headers, so a direct fetch from a page fails.
+
+**Bundling.** The package entry points import Node built-ins when they load: the main
+entry `node:crypto` (webhook signing) and `node:http` (the callback server), and
+`@37signals/basecamp/oauth` `node:http` plus `node:fs`, `node:path` and `node:os` (the
+file token store). A React
+Native or browser bundler may refuse those imports, and then the app fails while
+loading, before any of the helpers' checks can run. Or it may replace them with empty
+modules, and then the three helpers throw the `usage` error above when called. Check
+your bundler's handling before you import the SDK in app code.
 
 ### Resource-first discovery (BC5)
 
@@ -1039,6 +1129,73 @@ const client = createBasecampClient({
 });
 ```
 
+## Read-your-writes and idempotency keys
+
+Against today's servers, the only changes on the wire from either feature are one `Idempotency-Key` header on each POST of an operation that is not idempotent, which those servers ignore, and one `GetMyProfile` after a create's lost answer on a client that has had no 2xx yet. Everything else below takes effect as servers start sending the headers it reads.
+
+### Read-your-writes
+
+A server may answer a write (or any request) with a `Fresh-After` token. The client keeps the tokens it received in the last 15 seconds, at most four, and sends them on every later GET and HEAD as `Fresh-After`, with `Cache-Control: no-cache` (unless the SDK already set its own), so the read reflects the write even when a replica serves it. Tokens never go on a write, a cache-only read (the cache-only policy, or your own `Cache-Control: only-if-cached` header), or a request that leaves the API origin. Every response received from the API origin is captured, each attempt of a retried request included; a cache-only read's answer is a store's and is not (nor is a read's whose `configure` added `only-if-cached`: it runs after the tokens are set, so they stay on the request, but its answer is read as a store's), and a response from elsewhere (a redirect followed off the origin) is neither captured nor judged. The same holds for what the client learns about idempotency-key support. A caller's own `Fresh-After` or `Cache-Control` header replaces the SDK's.
+
+The freshness mode is a per-call option under `FRESHNESS_MODE`:
+
+- `"automatic"` (the default): tokens ride along; the answer's `Freshness` changes nothing.
+- `"require"`: a GET or HEAD that succeeds fails with `NotConfirmedError` unless its response says `Freshness: fresh`. Use it to confirm a write landed. `error.freshness` is `"stale"` or `"unknown"` (no answer: an older server, no live token, a response from off the API origin such as a read redirected elsewhere, or a cache-only read, which always fails under `require`), and `error.httpStatus` the response's status, and `error.exitCode` is 7, `api_error`'s. It is never resent; an error status surfaces as itself. Every page of a paginated read must be fresh.
+- `"omit"`: send no tokens (a background poller); answers are still captured.
+
+```ts
+import { FRESHNESS_MODE, NotConfirmedError } from "@37signals/basecamp";
+
+await client.todos.update(todoId, { content: "Ship it" });
+try {
+  const todo = await client.todos.get(todoId, { values: { [FRESHNESS_MODE]: "require" } });
+} catch (error) {
+  if (error instanceof NotConfirmedError) {
+    // Not confirmed yet: keep the pending state and read again shortly.
+  } else throw error;
+}
+```
+
+`client.freshAfter` is the jar itself, for traffic the SDK does not send: `tokens()` lists the live tokens oldest first, `absorb(token)` adds one received elsewhere (a token outside `[A-Za-z0-9._-]{1,512}` is a `usage` error), and `clear()` drops them all. The jar is in memory and per client.
+
+### Idempotency keys
+
+Each POST of a generated operation that is not idempotent (a create, say) carries an `Idempotency-Key`: a lowercase version 7 UUID between double quotes, minted at the call's first send and reused by every attempt of that call. A UUIDv7 carries the time it was minted, so a server refuses it once it is older than the server's window instead of running it again. To make a create safe to resend across processes or restarts (an outbox), mint a UUIDv7 at the write's first send, persist it with the pending record, and pass it yourself every time; it is sent exactly as given, bare or quoted (the SDK neither adds nor strips quotes):
+
+```ts
+await client.todos.create(todolistId, { content: "Ship it" }, {
+  headers: { "Idempotency-Key": pendingRecord.idempotencyKey },
+});
+```
+
+Only a caller's key no header can carry is refused, as `usage` before anything is sent, on any request: an empty one, one over 257 characters, or one with a character outside printable ASCII (0x20 to 0x7E). A key that isn't a UUIDv7 is honoured for the server's window and then forgotten.
+
+Each client learns whether its API origin honours keys from that origin's responses: `Idempotency-Key-Honored: ?1` on any response, at any status, means it does; a 2xx without it means it doesn't (a server rolled back stops advertising). Until it knows, and while the answer is no, a create is attempted once. While the origin honours keys, a create retries like any idempotent request, under its declared retry statuses and on network errors, always with the same key, and also retries a 409 whose error body's `code` is `idempotency_in_progress` (the first attempt is still running), honouring its `Retry-After`. Any other 409 stays final.
+
+When a create's answer is lost (a network error or timeout after the request may have been sent) on a client that doesn't know yet, it sends one probe, `client.people.me()`, with no key and none of the create's headers, and reads only its headers. If the probe says the origin honours keys, the create carries on under its retry policy with the same key; otherwise the create's own error surfaces. No probe goes out for any status (a 5xx is an answer), after a failure to connect, when retry is disabled, or under an app executor. The probe's answer is read for key support alone: a `Fresh-After` on it is not captured.
+
+The key is the SDK's, the minted one or yours: a `configure` that adds, removes or changes the `Idempotency-Key` is refused with a `usage` error before that request is sent, on any attempt, and on a retry the call ends there with nothing more sent. To send your own key, pass it in `headers` (an app executor refuses `configure`).
+
+A server that honours keys may refuse one without running the request:
+
+- A 409 with `code` `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410 with `idempotency_key_expired`, fails with `OutcomeUnknownError`: the create may or may not have happened. It is a `BasecampError` (code `api_error`, exit code 7, never retryable) carrying `idempotencyKey`, the key the request sent, and `httpStatus`. Check whether the create happened, or resend under that key.
+- A 400 with `code` `idempotency_unsupported` means the operation takes no key. If the SDK minted it, the request is sent once more without one, and that resend is never retried; a key you passed fails as any 400.
+
+Every other error a create fails with keeps its code and carries the key it sent as `BasecampError.idempotencyKey` (undefined on other requests). A create's lost answer, or the client's request timeout, is a `network` error with the key, its cause kept, and `retryable: false`: resend it only under that key, to a server that honours keys. Under an app executor the same holds for the SDK's own `network` errors on a create (an executor's `TimeoutError`, or a resolution to something other than a `Response`); an error your executor throws reaches you as it is. `defaultExecutor` resends a create built while the origin honours keys after a lost answer, under the same key, and fails any keyed POST it could not send as that non-retryable `network` error carrying the key. A raw `client.POST` whose 2xx body breaks off while `openapi-fetch` reads it is the exception: it throws the platform's own error, with no key. Pass your own key in `headers` if you may need to resend such a create.
+
+```ts
+try {
+  await client.todos.create(todolistId, { content: "Ship it" });
+} catch (err) {
+  if (err instanceof OutcomeUnknownError || (err instanceof BasecampError && err.code === "network")) {
+    queueForCheck(err.idempotencyKey);
+  }
+  throw err;
+}
+```
+
+Under an app executor, a create built while the origin honours keys arrives with `idempotent: true` and the operation's retry policy; resend it only with the same key. A refused minted key is handed to the executor a second time without it.
+
 ## Caching
 
 The SDK can do ETag-based HTTP caching to reduce API calls and respect Basecamp's rate limits, but it is **off by default** — `enableCache` defaults to `false`, and a client built without it sends no `If-None-Match` and stores no responses. Opt in:
@@ -1056,6 +1213,8 @@ const projects = await client.projects.list();
 // Second request revalidates with If-None-Match; a 304 is served from the store
 const projects2 = await client.projects.list();
 ```
+
+An answer that says `Freshness: stale` is never stored: a stale 2xx stays out of the store, and a stale 304 is answered from the stored entry without writing anything back (see [Read-your-writes](#read-your-writes)).
 
 The store is in-memory and per-client — it lives and dies with the client instance — holds at most 1,000 entries, and is keyed by URL plus a hash of every credential header the auth strategy set (`Authorization`, `Cookie`, or any other), so a refreshed or swapped identity never reads another's entries. A 401, 403, 404 or 410 evicts the entry; a 503 keeps it. With the cache on, a cache-only read (`{ values: { [CACHE_POLICY]: "cache-only" } }`) is answered from the store without a request, or is `cache_miss` without one; a paginated read walks the stored pages (their `Link`, `X-Total-Count` and final URL are stored too) and is `cache_miss` at the first page not stored. A call carrying headers of its own or `configure` is never answered from the store. A retry that re-authenticates recomputes the key and the validator, and a 304 to a request sent without the store's validator is an `api_error`. `client.observe(read)` emits the stored value before the network one, whose `notModified` is true when every request of the read was a 304 answered from the store. `client.observePages((continuation, options) => client.projects.listPage({ continuation }, options))` does the same a page at a time: its cache emission holds the stored pages of the last walk that stored page 1, up to the first page another read stored or that is missing (`complete` when the last has no `next`), and its network emission every page, with `notModified` by the same rule when the cache emission held as many pages. The store holds a walk's pages (the network pass of `observePages`, or a full `list()`) until it ends, so a walk that fails or is cancelled leaves the last finished list whole.
 

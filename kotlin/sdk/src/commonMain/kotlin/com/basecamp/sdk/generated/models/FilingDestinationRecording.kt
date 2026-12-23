@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class FilingDestinationRecording(
     val id: Long,
+    /** The recordable type, such as `Kanban::Card`, `Todo` or `Message`. */
     val type: RecordingType,
     val url: String,
     @SerialName("app_url") val appUrl: String

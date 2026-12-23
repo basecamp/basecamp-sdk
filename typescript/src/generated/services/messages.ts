@@ -65,8 +65,15 @@ export interface UpdateMessageRequest {
   content?: string;
   /** Status */
   status?: "active" | "drafted";
-  /** Category id */
-  categoryId?: number;
+  /** Category id. Unset leaves it unchanged, an id sets it, and "" removes it. */
+  categoryId?: number | "";
+  /** The `content_version` of the read this update is based on. When the
+message's subject or content has been edited since, Basecamp answers 409
+(ContentVersionConflictError) and saves nothing. Send the version you read,
+never one fetched just to send: a fresh version always matches, and the
+update then erases the edit it should have stopped at. Omitted, the update
+goes through unchecked. */
+  contentVersion?: string;
 }
 
 
@@ -272,6 +279,7 @@ export class MessagesService extends BaseService {
             content: req.content,
             status: req.status,
             category_id: req.categoryId,
+            content_version: req.contentVersion,
           },
         })
       , requestOptions

@@ -80,7 +80,7 @@ public struct PreparedRequest<Output: Sendable>: Sendable {
         }
         let data = body ?? Data()
         guard (200..<300).contains(response.statusCode) else {
-            throw BaseService.httpError(data, response, errorRequest)
+            throw BaseService.failure(data, response, errorRequest)
         }
         return try decoder(data)
     }

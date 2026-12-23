@@ -6,6 +6,11 @@ import Foundation
 /// caching, and hooks. Use `forAccount(_:)` to get an `AccountClient`
 /// bound to a specific Basecamp account.
 ///
+/// Make one client per signed-in user and share it. Its read-your-writes
+/// tokens (``freshAfter``) live in the client: its reads show what it just
+/// wrote, and a second client's may not, even over the same executor or cache.
+/// Its account clients all share them.
+///
 /// ```swift
 /// let client = BasecampClient(
 ///     accessToken: "your-token",
@@ -31,6 +36,14 @@ public final class BasecampClient: Sendable {
     /// when the transport is `URLSessionTransport`. Show an indeterminate
     /// state when false; progress may never fire.
     public var supportsUploadProgress: Bool { httpClient.supportsUploadProgress }
+
+    /// The client's read-your-writes tokens (SPEC §13 "Read-Your-Writes
+    /// Tokens"), shared by every account client it makes. The SDK captures a
+    /// write's `Fresh-After` token and sends it back on the reads that follow,
+    /// so the server answers them from data that reflects the write; this
+    /// handle is for traffic the SDK does not send. `tokens()` lists the live
+    /// ones, `absorb(_:)` adds one received elsewhere, `clear()` drops them.
+    public var freshAfter: FreshAfterJar { httpClient.freshAfter }
 
     /// State a target above core keeps for this client's lifetime, one value
     /// per type (the Campfire index, `CampfireIndex.swift`). Core cannot name

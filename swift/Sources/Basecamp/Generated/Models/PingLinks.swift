@@ -4,8 +4,14 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
+/// The Ping's Campfire endpoints, so a client need not derive them from
+/// `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
+/// and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
+/// are read from the Ping's own fields.
 public struct PingLinks: Codable, Sendable {
+    /// The Campfire's uploads.
     public let files: String
+    /// The Campfire's lines (`/buckets/{bucketId}/chats/{campfireId}/lines.json`).
     public let lines: String
 
     public init(files: String, lines: String) {

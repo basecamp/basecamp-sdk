@@ -26,6 +26,8 @@ private let operationsHonoringPage: Set<String> = [
 /// probe value.
 private let operationsHonoringRequestOptions: Set<String> = [
     "ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo", "EditTodo",
+    // SPEC §13 "Idempotency Keys": a caller's key rides in the options.
+    "CreateTodo", "UpdateProject",
     // SPEC §24 link siblings take per-call options like the operations they send.
     "GetBookmarkByLink", "BookmarkReadableByLink", "DeleteBookmarkByLink", "CreateBubbleUpByLink",
     "MarkReadableReadByLink", "UnsubscribeByLink", "CompleteTodoByLink",
@@ -36,14 +38,15 @@ private let operationsHonoringRequestOptions: Set<String> = [
 
 /// Temporary capability skips, keyed by exact test name.
 ///
-/// EMPTY, and that is the whole claim: every case in `conformance/tests` that
-/// this runner can reach, it runs. It held the `recording_summary.json` cases —
-/// every case in that fixture — while the Go-first composite (SPEC Appendix F,
-/// Recording Summaries and Mention Helpers) had no Swift port; the port landed,
-/// and the roster's own rule is that a port deletes its entries, so they are
-/// gone rather than reworded. Swift is three-gate (status, network and
-/// idempotent-POST retry) and since #563 retries the authenticated download hop
-/// too, so no fixture asks for a capability the SDK lacks.
+/// It holds one `idempotency_key.json` case asking for the key on a network error,
+/// which Swift's closed `BasecampError` cannot carry (SPEC §13 "Idempotency
+/// Keys" names Swift's "none"), a standing platform exclusion rather than a
+/// gap. Every other case in `conformance/tests` that this runner can reach, it runs.
+/// It held the `recording_summary.json` and `recordings_filing_wait.json` cases
+/// while those Go-first composites (SPEC Appendix F) had no Swift port; the
+/// ports landed and they went with them. Swift is three-gate (status, network
+/// and idempotent-POST retry) and since #563 retries the authenticated download
+/// hop too, so no other fixture asks for a capability the SDK lacks.
 ///
 /// The one standing exclusion is architectural rather than a gap — the
 /// `link-header` tag branch in the run loop, which no name-keyed entry can
@@ -52,13 +55,14 @@ private let operationsHonoringRequestOptions: Set<String> = [
 /// Kept as a declared constant rather than deleted with its entries: it is the
 /// seam `SWIFT_CONFORMANCE_NO_SKIPS` and `spec/zero-skip-roster.yml` both name,
 /// and the next genuine capability gap is rostered by adding a line to it.
-private let temporarySkips: [String: String] = [:]
+private let temporarySkips: [String: String] = [
+    "A lost response's error carries the key it sent":
+        "closed enum: `BasecampError.network` has no member for the key, and adding one breaks every exhaustive switch (SPEC section 13, Idempotency Keys); a Swift caller passes its own key.",
+]
 
 /// The roster the run loop consults. `SWIFT_CONFORMANCE_NO_SKIPS=1` empties it,
 /// so a temporary skip can be proven genuine before it is added and proven ready
-/// to flip once the capability lands. With the roster already empty the variable
-/// changes nothing today; it stays wired because the next gap is rostered by
-/// adding a line above, not by re-adding the mechanism.
+/// to flip once the capability lands.
 ///
 /// The value is compared exactly: an inherited empty or `=0` variable must not
 /// quietly change what the suite covers.
@@ -272,8 +276,9 @@ struct Runner {
             return .fail("configOverrides.page is set but \(tc.operation)'s dispatch does not thread it through — it would paginate past the pinned page")
         }
 
-        if tc.requestOptions != nil, !operationsHonoringRequestOptions.contains(tc.operation) {
-            return .fail("requestOptions is set but \(tc.operation)'s dispatch does not thread it through — the call would run with empty options")
+        for call in [tc] + tc.priorCases
+        where call.requestOptions != nil && !operationsHonoringRequestOptions.contains(call.operation) {
+            return .fail("requestOptions is set but \(call.operation)'s dispatch does not thread it through — the call would run with empty options")
         }
 
         // Detect if the fixture uses Link next headers (SDK will auto-paginate).
@@ -313,6 +318,16 @@ struct Runner {
         // caughtError, so a fixture pinning a canonical code cannot be
         // satisfied by a raw DecodingError.
         var dispatchFailed = false
+        // SPEC §13 "Read-Your-Writes Tokens": a require read the server did
+        // not confirm. Its own type in Swift (BasecampError is closed), so
+        // held apart from caughtError; asserted as errorCode not_confirmed.
+        var notConfirmed: NotConfirmedError?
+        // SPEC §13 "Idempotency Keys": a refused keyed create, its own type
+        // for the same reason; asserted as errorCode outcome_unknown.
+        var outcomeUnknown: OutcomeUnknownError?
+        // The requests each prior call made, in run order, and where the
+        // case's own call began (SPEC §19 priorCalls).
+        var priorSpans: [PriorSpan] = []
         // A fixture declaring errorRaised is asserting that the body is
         // DELIBERATELY malformed and that refusing it is the behaviour under
         // test (#576). That flips the usual reading of a decoder rejection
@@ -359,6 +374,8 @@ struct Runner {
                     // numeric SDKs made exactly one. Matches shouldEnableRetry
                     // in the TypeScript runner.
                     enableRetry: (tc.configOverrides?.maxRetries).map { $0 > 1 } ?? true,
+                    // SPEC §17's store, for a case that turns it on.
+                    enableCache: tc.configOverrides?.cacheEnabled ?? false,
                     maxPages: tc.configOverrides?.maxPages ?? 10_000,
                     developmentHTTPHosts: Set(developmentHosts),
                     webOrigins: Set((tc.configOverrides?.webOrigins ?? []).map {
@@ -368,6 +385,21 @@ struct Runner {
                 transport: transport
             )
             let account = client.forAccount(testAccountID)
+
+            // SPEC §19 priorCalls: same client, in order, before the case's
+            // own call. Their results are not asserted; one that fails is a
+            // fixture error, not the SDK's verdict on the case.
+            for prior in tc.priorCases {
+                let start = transport.captured.count
+                do {
+                    _ = try await dispatchOperation(prior, account)
+                } catch let error as RunnerError {
+                    return .fail(error.description)
+                } catch {
+                    return .fail("fixture error: prior call \(prior.operation) failed: \(error)")
+                }
+                priorSpans.append(PriorSpan(call: prior, requests: start..<transport.captured.count))
+            }
 
             do {
                 dispatch = try await dispatchOperation(tc, account)
@@ -417,6 +449,14 @@ struct Runner {
                 if case .refused(let cause) = error { code = conformanceCode(cause) }
                 semanticError = SemanticError(type: error.kind, message: error.message, code: code)
                 dispatchFailed = true
+            } catch let error as NotConfirmedError {
+                notConfirmed = error
+                dispatchFailed = true
+                httpStatus = error.httpStatus
+            } catch let error as OutcomeUnknownError {
+                outcomeUnknown = error
+                dispatchFailed = true
+                httpStatus = error.httpStatus
             } catch let error as RunnerError {
                 // A fixture the dispatch table cannot honor as written: an
                 // unknown operation, or a parameter that would have been
@@ -455,6 +495,9 @@ struct Runner {
             transport: transport,
             caughtError: caughtError,
             semanticError: semanticError,
+            notConfirmed: notConfirmed,
+            outcomeUnknown: outcomeUnknown,
+            priorSpans: priorSpans,
             dispatchFailed: dispatchFailed,
             httpStatus: httpStatus,
             dispatch: dispatch

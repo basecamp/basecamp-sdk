@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface BubbleUpsApi {
     /**
-     * Report whether the recording is bubbled up for the current user, and when a
+     * Report whether the recording is bubbled up for the current user, and when a scheduled bubble-up will resurface it.
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -26,7 +26,7 @@ interface BubbleUpsApi {
         throw NotImplementedError("BubbleUpsApi.getBubbleUp is not faked: override it in your fake")
 
     /**
-     * Report whether the recording is bubbled up for the current user, and when a
+     * Report whether the recording is bubbled up for the current user, and when a scheduled bubble-up will resurface it.
      *
      * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,
@@ -38,7 +38,7 @@ interface BubbleUpsApi {
         throw NotImplementedError("BubbleUpsApi.getBubbleUpByLink is not faked: override it in your fake")
 
     /**
-     * Bubble up a recording for the current user, resurfacing it in the current
+     * Bubble up a recording for the current user, resurfacing it in the current user's readings (the BC5 successor to "save").
      * @param recordingId The recording ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -47,7 +47,7 @@ interface BubbleUpsApi {
         throw NotImplementedError("BubbleUpsApi.createBubbleUp is not faked: override it in your fake")
 
     /**
-     * Bubble up a recording for the current user, resurfacing it in the current
+     * Bubble up a recording for the current user, resurfacing it in the current user's readings (the BC5 successor to "save").
      *
      * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,
@@ -88,7 +88,7 @@ interface BubbleUpsApi {
 class BubbleUpsService(client: AccountClient) : BaseService(client), BubbleUpsApi {
 
     /**
-     * Report whether the recording is bubbled up for the current user, and when a
+     * Report whether the recording is bubbled up for the current user, and when a scheduled bubble-up will resurface it.
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -109,7 +109,7 @@ class BubbleUpsService(client: AccountClient) : BaseService(client), BubbleUpsAp
     }
 
     /**
-     * Report whether the recording is bubbled up for the current user, and when a
+     * Report whether the recording is bubbled up for the current user, and when a scheduled bubble-up will resurface it.
      *
      * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,
@@ -135,7 +135,7 @@ class BubbleUpsService(client: AccountClient) : BaseService(client), BubbleUpsAp
     }
 
     /**
-     * Bubble up a recording for the current user, resurfacing it in the current
+     * Bubble up a recording for the current user, resurfacing it in the current user's readings (the BC5 successor to "save").
      * @param recordingId The recording ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -157,7 +157,7 @@ class BubbleUpsService(client: AccountClient) : BaseService(client), BubbleUpsAp
     }
 
     /**
-     * Bubble up a recording for the current user, resurfacing it in the current
+     * Bubble up a recording for the current user, resurfacing it in the current user's readings (the BC5 successor to "save").
      *
      * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,

@@ -11,6 +11,9 @@ import BasecampSharedTodoBucket
 
 public struct UpdateCloudFileRequest: Codable, Sendable {
     public var description: String?
+    /// Short identifier for the external service — "dropbox", "google_doc",
+    /// "figma", "other", … Derived from the CloudFile::Service subclass name, so it
+    /// is always present. `other` accepts any well-formed HTTPS URL.
     public let service: String
     public var subscriptions: [Int]?
     public var title: String?

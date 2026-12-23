@@ -5,7 +5,10 @@ import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
 public struct GetMatchingPingGroupsResponseContent: Codable, Sendable {
+    /// Whether a Ping with exactly these people already exists, the one
+    /// CreatePing returns unless `new_group` is true.
     public let forkable: Bool
+    /// Other group Pings with all of these people in them.
     public let matches: [PingGroupMatch]
 
     public init(forkable: Bool, matches: [PingGroupMatch]) {

@@ -65,6 +65,39 @@ type TestCase struct {
 	// Link is the server-provided link a ByLink case executes (SPEC §24). A
 	// "{origin}", wherever it appears, is replaced by the mock server's origin.
 	Link string `json:"link"`
+	// PriorCalls are made first, in order, on the same client (SPEC §19):
+	// what one call leaves on the client for the next (the read-your-writes
+	// jar, whether the API origin honours Idempotency-Key).
+	PriorCalls []PriorCall `json:"priorCalls"`
+}
+
+// PriorCall is one of a case's priorCalls: dispatched as the case's own
+// operation is, its result unasserted, and a failure a fixture error.
+type PriorCall struct {
+	Operation      string                 `json:"operation"`
+	Method         string                 `json:"method"`
+	Path           string                 `json:"path"`
+	PathParams     map[string]interface{} `json:"pathParams"`
+	QueryParams    map[string]interface{} `json:"queryParams"`
+	RequestBody    map[string]interface{} `json:"requestBody"`
+	RequestOptions *RequestOptionsCase    `json:"requestOptions"`
+}
+
+// asCase is the prior call as a case executeOperation dispatches, on the
+// case's client configuration.
+func (p PriorCall) asCase(tc TestCase) TestCase {
+	return TestCase{
+		Name:            tc.Name,
+		Operation:       p.Operation,
+		Method:          p.Method,
+		Path:            p.Path,
+		PathParams:      p.PathParams,
+		QueryParams:     p.QueryParams,
+		RequestBody:     p.RequestBody,
+		RequestOptions:  p.RequestOptions,
+		ConfigOverrides: tc.ConfigOverrides,
+		Tags:            tc.Tags,
+	}
 }
 
 // RequestOptionsCase is a fixture's per-call request options (SPEC §13
@@ -75,6 +108,16 @@ type TestCase struct {
 type RequestOptionsCase struct {
 	Headers map[string]string `json:"headers"`
 	Probe   string            `json:"probe"`
+	// Freshness is the call's freshness mode (SPEC §13 "Read-Your-Writes
+	// Tokens"): "automatic", "require" or "omit".
+	Freshness string `json:"freshness"`
+}
+
+// freshnessModes maps a fixture's freshness to the SDK's own option.
+var freshnessModes = map[string]basecamp.FreshnessMode{
+	"automatic": basecamp.FreshnessAutomatic,
+	"require":   basecamp.FreshnessRequire,
+	"omit":      basecamp.FreshnessOmit,
 }
 
 type conformanceProbeKey struct{}
@@ -97,12 +140,28 @@ func requestOptionsContext(ctx context.Context, ro *RequestOptionsCase) context.
 	if ro.Probe != "" {
 		ctx = context.WithValue(ctx, conformanceProbeKey{}, ro.Probe)
 	}
+	var opts basecamp.RequestOptions
+	set := false
 	if len(ro.Headers) > 0 {
 		h := http.Header{}
 		for k, v := range ro.Headers {
 			h[k] = []string{v} // as written: the SDK, not the runner, canonicalizes
 		}
-		ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: h})
+		opts.Header = h
+		set = true
+	}
+	if ro.Freshness != "" {
+		mode, ok := freshnessModes[ro.Freshness]
+		if !ok {
+			// The schema's enum refuses it first; a mode the runner can't map
+			// must not run as automatic.
+			panic("conformance runner: unknown requestOptions.freshness " + ro.Freshness)
+		}
+		opts.Freshness = mode
+		set = true
+	}
+	if set {
+		ctx = basecamp.WithRequestOptions(ctx, opts)
 	}
 	return ctx
 }
@@ -129,6 +188,9 @@ type ConfigOverrides struct {
 	DevelopmentHTTPHosts []string `json:"developmentHttpHosts"`
 	// WebOrigins are passed through WithWebOrigins, {{foreignOrigin}} resolved.
 	WebOrigins []string `json:"webOrigins"`
+	// CacheEnabled turns on the SDK's ETag store (SPEC §17), in a directory
+	// of the case's own that the runner removes afterwards.
+	CacheEnabled bool `json:"cacheEnabled"`
 }
 
 // routeAllToMock is a transport that dials every request, whatever its host,
@@ -167,6 +229,8 @@ type Assertion struct {
 	// Encoding is requestBodyRaw's encoding of Expected: "utf8" (default) or
 	// "base64".
 	Encoding string `json:"encoding,omitempty"`
+	// OtherIndex is requestHeaderSame's second request, indexed as Index is.
+	OtherIndex *int `json:"otherIndex,omitempty"`
 }
 
 // resolveIndex normalizes a request index against n captured requests.
@@ -596,6 +660,10 @@ func runTest(tc TestCase) TestResult {
 	// Catch panics from HTTPS enforcement to convert to *basecamp.Error.
 	// Only intercept known validation panics; re-panic on unexpected ones.
 	var opResult operationResult
+	// ownStart is the index of the case's own first request: prior calls'
+	// requests come first. priorFailure is a prior call that failed.
+	ownStart := 0
+	var priorFailure string
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -616,6 +684,16 @@ func runTest(tc TestCase) TestResult {
 		}()
 
 		cfg := &basecamp.Config{BaseURL: baseURL}
+		if tc.ConfigOverrides != nil && tc.ConfigOverrides.CacheEnabled {
+			dir, err := os.MkdirTemp("", "conformance-go-cache-")
+			if err != nil {
+				priorFailure = "fixture error: creating the ETag store's directory: " + err.Error()
+				return
+			}
+			defer func() { _ = os.RemoveAll(dir) }()
+			cfg.CacheEnabled = true
+			cfg.CacheDir = dir
+		}
 		tp := &basecamp.StaticTokenProvider{Token: "conformance-test-token"}
 		maxRetries := 3
 		if tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxRetries != nil {
@@ -649,8 +727,21 @@ func runTest(tc TestCase) TestResult {
 
 		tc.Link = strings.ReplaceAll(tc.Link, "{origin}", server.URL)
 		tc.Link = strings.ReplaceAll(tc.Link, foreignOriginToken, foreignOrigin)
+		for i, prior := range tc.PriorCalls {
+			pc := prior.asCase(tc)
+			if r := executeOperation(requestOptionsContext(context.Background(), prior.RequestOptions), account, pc, server.URL); r.err != nil {
+				priorFailure = fmt.Sprintf("fixture error: priorCalls[%d] (%s) failed: %v", i, prior.Operation, r.err)
+				return
+			}
+		}
+		mu.Lock()
+		ownStart = requestCount
+		mu.Unlock()
 		opResult = executeOperation(requestOptionsContext(context.Background(), tc.RequestOptions), account, tc, server.URL)
 	}()
+	if priorFailure != "" {
+		return *fail(tc, priorFailure)
+	}
 
 	// Implicit method invariant: the mock server answers any verb, so a
 	// wrong-verb request (e.g. a PUT regressing to POST) would consume a
@@ -663,9 +754,10 @@ func runTest(tc TestCase) TestResult {
 			hasMethodAssertion = true
 		}
 	}
-	if tc.Method != "" && !hasMethodAssertion && len(requestMethods) > 0 &&
-		!strings.EqualFold(requestMethods[0], tc.Method) {
-		return *fail(tc, fmt.Sprintf("Expected first request method %q, got %q", strings.ToUpper(tc.Method), requestMethods[0]))
+	// The case's own first request: prior calls' requests come before it.
+	if tc.Method != "" && !hasMethodAssertion && len(requestMethods) > ownStart &&
+		!strings.EqualFold(requestMethods[ownStart], tc.Method) {
+		return *fail(tc, fmt.Sprintf("Expected first request method %q, got %q", strings.ToUpper(tc.Method), requestMethods[ownStart]))
 	}
 
 	// Run assertions
@@ -2105,8 +2197,21 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			Content:      getStringParam(tc.RequestBody, "content"),
 			ClearTitle:   explicitEmpty(tc.RequestBody, "title"),
 			ClearContent: explicitEmpty(tc.RequestBody, "content"),
+
+			ContentVersion: getStringParam(tc.RequestBody, "content_version"),
 		}
 		_, err := account.Documents().Update(ctx, documentID, req)
+		return operationResult{err: err}
+
+	case "UpdateMessage":
+		req := &basecamp.UpdateMessageRequest{
+			Subject:        getStringParam(tc.RequestBody, "subject"),
+			Content:        getStringParam(tc.RequestBody, "content"),
+			CategoryID:     getInt64Param(tc.RequestBody, "category_id"),
+			ClearCategory:  explicitEmpty(tc.RequestBody, "category_id"),
+			ContentVersion: getStringParam(tc.RequestBody, "content_version"),
+		}
+		_, err := account.Messages().Update(ctx, getInt64Param(tc.PathParams, "messageId"), req)
 		return operationResult{err: err}
 
 	case "EditDocument":
@@ -2166,6 +2271,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			content := getStringParam(tc.RequestBody, "content")
 			req.Content = &content
 		}
+		req.ContentVersion = getStringParam(tc.RequestBody, "content_version")
 		_, err := account.Documents().Replace(ctx, documentID, req)
 		return operationResult{err: err}
 
@@ -2212,11 +2318,20 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		}
 
 	case "GetProgressReport":
-		var timelineOpts *basecamp.TimelineListOptions
+		progressOpts := &basecamp.ProgressOptions{}
 		if tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxItems > 0 {
-			timelineOpts = &basecamp.TimelineListOptions{Limit: tc.ConfigOverrides.MaxItems}
+			progressOpts.Limit = tc.ConfigOverrides.MaxItems
 		}
-		result, err := account.Timeline().Progress(ctx, timelineOpts)
+		for name, day := range map[string]*basecamp.Date{
+			"date": &progressOpts.Date, "since": &progressOpts.Since, "until": &progressOpts.Until,
+		} {
+			parsed, err := basecamp.ParseDate(getStringParam(tc.QueryParams, name))
+			if err != nil {
+				return operationResult{err: err}
+			}
+			*day = parsed
+		}
+		result, err := account.Timeline().Progress(ctx, progressOpts)
 		if err != nil {
 			return operationResult{err: err}
 		}
@@ -2983,6 +3098,11 @@ func checkAssertion(
 			return fail(tc, msg)
 		}
 
+	case "requestHeaderSame":
+		if msg := requestHeaderSameFailure(assertion, requestHeaders); msg != "" {
+			return fail(tc, msg)
+		}
+
 	case "requestCount":
 		// The Go SDK auto-paginates list operations, so a fixture that counts
 		// first-page requests only is inapplicable — but ONLY its count is.
@@ -3200,6 +3320,15 @@ func checkAssertion(
 			}
 			break
 		}
+		// A FreshnessRequire read not confirmed fresh is its own type, not a
+		// status-mapped *basecamp.Error (SPEC §13 "Read-Your-Writes Tokens").
+		var notConfirmed *basecamp.NotConfirmedError
+		if errors.As(sdkErr, &notConfirmed) {
+			if expected != "not_confirmed" {
+				return fail(tc, fmt.Sprintf("Expected error code %q, got %q (%v)", expected, "not_confirmed", sdkErr))
+			}
+			break
+		}
 		var sdkError *basecamp.Error
 		if !errors.As(sdkErr, &sdkError) {
 			return fail(tc, fmt.Sprintf("Expected error code %q, but error is not a *basecamp.Error: %v", expected, sdkErr))
@@ -3233,6 +3362,12 @@ func checkAssertion(
 				return fail(tc, "Expected error.confirmationPeople.0.id, but confirmation people were absent")
 			}
 			actual = confirmationError.People[0].ID
+		} else if fieldPath == "contentVersion" {
+			var conflict *basecamp.ContentVersionConflictError
+			if !errors.As(sdkErr, &conflict) {
+				return fail(tc, fmt.Sprintf("Expected error.contentVersion, but the error is not a content version conflict: %v", sdkErr))
+			}
+			actual = conflict.ContentVersion
 		} else {
 			switch fieldPath {
 			case "httpStatus":
@@ -3249,6 +3384,8 @@ func checkAssertion(
 				actual = sdkError.RequestID
 			case "retryAfter":
 				actual = sdkError.RetryAfter
+			case "idempotencyKey":
+				actual = sdkError.IdempotencyKey
 			default:
 				return fail(tc, fmt.Sprintf("Unknown error field: %s", fieldPath))
 			}

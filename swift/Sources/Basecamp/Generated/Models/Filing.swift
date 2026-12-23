@@ -12,11 +12,15 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// A move or copy of a recording into another project, as MoveRecording,
+/// CopyRecording and GetFiling answer it.
 public struct Filing: Codable, Sendable {
     public let id: Int
     public let sourceRecordingId: Int
     public let status: FilingStatus
+    /// Move|Copy
     public let type: String
+    /// The filing's own API URL, for polling.
     public let url: String
     public var destinationRecording: FilingDestinationRecording?
 

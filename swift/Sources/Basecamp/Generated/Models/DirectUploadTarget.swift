@@ -2,6 +2,8 @@
 import Foundation
 import BasecampSDKCore
 
+/// Where to send a direct upload's file: the URL on the host the direct upload
+/// was created on, and the headers to send with it.
 public struct DirectUploadTarget: Codable, Sendable {
     public let headers: DirectUploadHeaders
     public let url: String

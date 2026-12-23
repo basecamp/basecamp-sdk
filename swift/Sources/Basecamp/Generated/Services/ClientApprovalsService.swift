@@ -108,6 +108,7 @@ extension ClientApprovalsServiceProtocol where Self: BasecampFake {
 }
 
 public final class ClientApprovalsService: BaseService, @unchecked Sendable {
+    /// Get a single client approval by id
     public func get(approvalId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientApproval {
         return try await request(
             OperationInfo(service: "ClientApprovals", operation: "GetClientApproval", resourceType: "client_approval", isMutation: false, resourceId: approvalId),
@@ -118,6 +119,7 @@ public final class ClientApprovalsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all client approvals in a project
     public func list(bucketId: Int, options: ListClientApprovalOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ClientApproval> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {

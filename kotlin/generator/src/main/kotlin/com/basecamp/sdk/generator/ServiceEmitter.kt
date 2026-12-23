@@ -200,7 +200,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
     private fun generateKDoc(op: ParsedOperation, streamingBody: Boolean = false): String {
         val sb = StringBuilder()
-        val description = enrichDescription(op.description.lines().first())
+        val description = enrichDescription(summaryLine(op.description))
         sb.appendLine("    /**")
         sb.appendLine("     * $description")
         if (op.internal) {
@@ -433,7 +433,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
     private fun pageSiblingKDoc(op: ParsedOperation): String {
         val sb = StringBuilder()
-        val description = enrichDescription(op.description.lines().first())
+        val description = enrichDescription(summaryLine(op.description))
         val hasOptionalQuery = op.queryParams.any { !it.required }
         sb.appendLine("    /**")
         sb.appendLine("     * $description — one page.")
@@ -557,7 +557,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
     private fun linkSiblingKDoc(op: ParsedOperation): String {
         val action = op.linkAction!!
         val linkClass = LinkEmitter.className(action.kind)
-        val description = enrichDescription(op.description.lines().first())
+        val description = enrichDescription(summaryLine(op.description))
         val sb = StringBuilder()
         sb.appendLine("    /**")
         sb.appendLine("     * $description")
@@ -849,7 +849,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 if (op.bodyContentType == "octet-stream" && streamingBody) {
                     sb.appendLine("            httpPostBody($pathWithQuery, body, operationName = info.operation)")
                 } else if (op.bodyContentType == "octet-stream") {
-                    sb.appendLine("            httpPostBinary($pathWithQuery, data, contentType)")
+                    sb.appendLine("            httpPostBinary($pathWithQuery, data, contentType, operationName = info.operation)")
                 } else if (op.bodyContentType == "json" && op.bodyProperties.isNotEmpty()) {
                     sb.appendLine("            httpPost($pathWithQuery, json.encodeToString(${buildBodySerializer(op, partial)}), operationName = info.operation)")
                 } else {
@@ -933,10 +933,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
         // on the server clearing what a body omits. A body with a required
         // member always has one set; without one, a call that set nothing is
         // sent as is (an empty body stays the server's to refuse), so the fill
-        // is guarded on any member being set.
+        // is guarded on any member being set. content_version is a
+        // precondition, not something to write, so alone it fills nothing.
         val guarded = op.explicitClears.isNotEmpty() && props.none { it.required }
         if (guarded) {
-            val anySet = props.joinToString(" || ") { "body.${it.name.snakeToCamelCase()} != null" }
+            val anySet = props.filter { it.name != "content_version" }.joinToString(" || ") { "body.${it.name.snakeToCamelCase()} != null" }
             sb.appendLine("                val fillClears = $anySet")
         }
         for (p in props) {
@@ -983,6 +984,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         "Boolean" -> "kotlinx.serialization.json.JsonPrimitive($accessor)"
         "Double" -> "kotlinx.serialization.json.JsonPrimitive($accessor)"
         "JsonObject" -> "$accessor"
+        ID_CHANGE_TYPE -> "$accessor.toJson()"
         // An open enum sends its raw string, known or not (SPEC.md §10).
         in openEnumNames -> "kotlinx.serialization.json.JsonPrimitive($accessor.value)"
         else -> {

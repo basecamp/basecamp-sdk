@@ -13,9 +13,17 @@ import BasecampSharedTimelineEvent
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// Identical to GetUpcomingScheduleOutput, member for member.
 public struct GetMyUpcomingScheduleResponseContent: Codable, Sendable {
+    /// To-dos, cards and steps assigned to the current user whose span, from
+    /// their start date when they have one to their due date, overlaps the
+    /// window. Always present.
     public let assignables: [UpcomingAssignable]
+    /// Occurrences of recurring entries that overlap the window. Always present.
     public let recurringScheduleEntryOccurrences: [UpcomingScheduleEntry]
+    /// One-time entries the current user takes part in that overlap the window,
+    /// chronological: one that started before the window and is still running is
+    /// included. Always present.
     public let scheduleEntries: [UpcomingScheduleEntry]
 
     public init(assignables: [UpcomingAssignable], recurringScheduleEntryOccurrences: [UpcomingScheduleEntry], scheduleEntries: [UpcomingScheduleEntry]) {

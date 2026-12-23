@@ -3,11 +3,17 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
 
+/// The current user's notification settings.
 public struct NotificationSettings: Codable, Sendable {
+    /// Whether unread badges leave out the count.
     public let hideBadgeCounts: Bool
+    /// Whether Pings sort above other notifications.
     public let sortPingsFirst: Bool
     public let state: NotificationSettingsState
+    /// When the current snooze or off-hours period ends, and so when to read the
+    /// settings again. Absent when neither is running.
     public var refreshAt: Date?
+    /// Seconds until `refresh_at`, rounded up. Sent only with it.
     public var refreshIn: Int32?
 
     public init(

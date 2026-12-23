@@ -457,6 +457,11 @@ jobs:
       - name: URL resolver route-table gate self-test
         run: make test-check-resource-routes
 
+      # The Kotlin and Swift reference pages, read from the committed sources:
+      # needs neither toolchain.
+      - name: Kotlin and Swift reference pages
+        run: make mobile-reference-check
+
       # Static (bash+grep), so it runs here rather than in a language job: it
       # reads the Makefile, this workflow, and the runner trees. Catches the
       # #572 shape — a runner test file no target's discovery reaches.

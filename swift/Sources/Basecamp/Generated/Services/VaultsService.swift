@@ -105,6 +105,7 @@ extension VaultsServiceProtocol where Self: BasecampFake {
 }
 
 public final class VaultsService: BaseService, @unchecked Sendable {
+    /// Create a new vault (subfolder) in a vault
     public func create(vaultId: Int, req: CreateVaultRequest, requestOptions: RequestOptions = .init()) async throws -> Vault {
         return try await request(
             OperationInfo(service: "Vaults", operation: "CreateVault", resourceType: "vault", isMutation: true, resourceId: vaultId),
@@ -116,6 +117,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single vault by id
     public func get(vaultId: Int, requestOptions: RequestOptions = .init()) async throws -> Vault {
         return try await request(
             OperationInfo(service: "Vaults", operation: "GetVault", resourceType: "vault", isMutation: false, resourceId: vaultId),
@@ -126,6 +128,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List vaults (subfolders) in a vault
     public func list(vaultId: Int, options: ListVaultOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Vault> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -163,6 +166,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing vault
     public func update(vaultId: Int, req: UpdateVaultRequest, requestOptions: RequestOptions = .init()) async throws -> Vault {
         return try await request(
             OperationInfo(service: "Vaults", operation: "UpdateVault", resourceType: "vault", isMutation: true, resourceId: vaultId),

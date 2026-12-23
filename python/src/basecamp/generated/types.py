@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, NewType, NotRequired, Optional, TypeAlias, TypedDict
+from typing import Any, Literal, NewType, NotRequired, Optional, TypeAlias, TypedDict
 
 
 DateTimeString: TypeAlias = str
@@ -755,6 +755,11 @@ class CommentOriginal(TypedDict):
     url: str
 
 
+class ContentVersionConflictErrorResponseContent(TypedDict):
+    content_version: str
+    error: str
+
+
 class CopyRecordingRequestContent(TypedDict):
     destination_project_id: NotRequired[int]
     filing_destination_id: NotRequired[int]
@@ -1151,6 +1156,7 @@ class Document(TypedDict):
     comments_url: NotRequired[str]
     content: NotRequired[str]
     content_attachments: list[RichTextAttachment]
+    content_version: NotRequired[str]
     created_at: DateTimeString
     creator: Person
     id: int
@@ -1266,6 +1272,7 @@ class EverythingFile(TypedDict):
     content: NotRequired[str]
     content_attachments: NotRequired[list[RichTextAttachment]]
     content_type: NotRequired[str]
+    content_version: NotRequired[str]
     created_at: NotRequired[DateTimeString]
     creator: NotRequired[Person]
     description: NotRequired[str]
@@ -1698,6 +1705,7 @@ class Message(TypedDict):
     comments_url: NotRequired[str]
     content: str
     content_attachments: list[RichTextAttachment]
+    content_version: NotRequired[str]
     created_at: DateTimeString
     creator: Person
     id: int
@@ -1887,6 +1895,7 @@ class Notification(TypedDict):
     content_excerpt: NotRequired[str]
     created_at: DateTimeString
     creator: NotRequired[Person]
+    external_url: NotRequired[Optional[str]]
     icon_type: NotRequired[str]
     id: int
     image_url: NotRequired[str]
@@ -2327,6 +2336,7 @@ Recording = TypedDict(
         "comments_url": NotRequired[str],
         "content": NotRequired[str],
         "content_attachments": NotRequired[list["RichTextAttachment"]],
+        "content_version": NotRequired[str],
         "created_at": DateTimeString,
         "creator": "Person",
         "description": NotRequired[Optional[str]],
@@ -2401,6 +2411,7 @@ class ReorderUpNextRequestContent(TypedDict):
 
 class ReplaceDocumentRequestContent(TypedDict):
     content: NotRequired[str]
+    content_version: NotRequired[str]
     title: NotRequired[str]
 
 
@@ -3177,8 +3188,9 @@ class UpdateLineupMarkerRequestContent(TypedDict):
 
 
 class UpdateMessageRequestContent(TypedDict):
-    category_id: NotRequired[int]
+    category_id: NotRequired[int | Literal[""]]
     content: NotRequired[str]
+    content_version: NotRequired[str]
     status: NotRequired[str]
     subject: NotRequired[str]
 

@@ -33,6 +33,7 @@ extension EmbedsServiceProtocol where Self: BasecampFake {
 }
 
 public final class EmbedsService: BaseService, @unchecked Sendable {
+    /// Create an embed for a URL, or return the one Basecamp already has for it.
     public func create(req: CreateEmbedRequest, requestOptions: RequestOptions = .init()) async throws -> Embed {
         return try await request(
             OperationInfo(service: "Embeds", operation: "CreateEmbed", resourceType: "embed", isMutation: true),
@@ -44,6 +45,7 @@ public final class EmbedsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get an embed by its sgid.
     public func get(sgid: String, requestOptions: RequestOptions = .init()) async throws -> Embed {
         return try await request(
             OperationInfo(service: "Embeds", operation: "GetEmbed", resourceType: "embed", isMutation: false),

@@ -7,9 +7,11 @@
 // keeps what it stored through a 5xx, stores a redirected read as the redirect
 // or the file it leads to (never the redirect's empty body as a 2xx), streams
 // a body whole and once, honours cancellation by abandoning the request at the
-// server, and lets a 304 that arrives late refresh only the entry its own
-// request validated, and that the SDK it runs against hands an executor's own
-// error to the caller unwrapped.
+// server, never stores a Freshness: stale answer, sends a read carrying
+// Fresh-After to the origin, revalidating and storing it, and keeps no
+// Freshness or Fresh-After it was answered with, and lets a 304 that arrives
+// late refresh only the entry its own request validated, and that the SDK it
+// runs against hands an executor's own error to the caller unwrapped.
 //
 // Check needs no test framework and returns a Report; Run adapts it to
 // testing.TB. Each case runs within a budget, DefaultCaseTimeout unless
@@ -58,6 +60,16 @@ const (
 	CaseRedirectedReadWhole = "redirected-read-whole"
 	CaseStreamingBody       = "streaming-body"
 	CaseCancellation        = "cancellation"
+	// CaseReadYourWrites is a write answered with a Fresh-After token, then a
+	// read that carries it and is answered Freshness: stale: the executor
+	// returns that answer and never stores it (SPEC §13 "Read-Your-Writes
+	// Tokens").
+	CaseReadYourWrites = "read-your-writes"
+	// CaseFreshAfterStore is a GET carrying Fresh-After: it reaches the
+	// server whatever the store holds, sends the store's validators, and its
+	// 2xx is stored; no answer from the store carries a stored Freshness or
+	// Fresh-After (SPEC §13 "Reads that carry Fresh-After").
+	CaseFreshAfterStore = "fresh-after-store"
 	// CaseLate304 is a revalidation whose 304 the server holds while another
 	// read stores a newer version: once the 304 arrives, a cache-only read
 	// still answers the newer version.
@@ -199,6 +211,8 @@ func CheckWith(e basecamp.Executor, opts ...Option) Report {
 		{CaseRedirectedReadWhole, (*suite).redirectedReadWhole},
 		{CaseStreamingBody, (*suite).streamingBody},
 		{CaseCancellation, (*suite).cancellation},
+		{CaseReadYourWrites, (*suite).readYourWrites},
+		{CaseFreshAfterStore, (*suite).freshAfterStore},
 		{CaseLate304, (*suite).late304},
 		{CaseErrorsPassThrough, (*suite).errorsPassThrough},
 	}
@@ -905,6 +919,300 @@ func (s *suite) cachedRead(account *basecamp.AccountClient, bodies *bodyRecorder
 // nothing (a cache-only miss after the first read) must still miss after
 // the 5xx, not serve the error it stored. A hit is the body the server sent,
 // byte for byte, not merely one that decodes to the same name.
+// The project read-your-writes updates and reads, which no other case reads.
+const (
+	rywProjectID = 11
+	rywPath      = "/999/projects/11.json"
+	rywToken     = "v1.conformance-ryw" // #nosec G101 -- a Fresh-After token, not a credential
+	rywName      = "Read your writes"
+	rywBody      = `{"id": 11, "status": "active", "created_at": "2025-01-01T00:00:00Z", ` +
+		`"updated_at": "2025-01-01T00:00:00Z", "name": "Read your writes"}`
+)
+
+// readYourWrites checks, through a client, that a read after a write carries
+// the write's Fresh-After token exactly once, that the stale answer it gets
+// comes back as the read's result, and that a cache-only read of the same
+// project then misses: an executor that stored the stale answer fails, one
+// with no store or that honours no-store passes.
+func (s *suite) readYourWrites() {
+	var (
+		mu      sync.Mutex
+		carried [][]string
+	)
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if onlyIfCached(r.Header) {
+			// Nothing is stored here (RFC 9111 §5.2.1.7).
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		if r.URL.Path != rywPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodPut:
+			w.Header().Set("Fresh-After", rywToken)
+		case http.MethodGet:
+			mu.Lock()
+			carried = append(carried, r.Header.Values("Fresh-After"))
+			mu.Unlock()
+			w.Header().Set("ETag", `"ryw"`)
+			w.Header().Set("Freshness", "stale")
+			w.Header().Set("Cache-Control", "private, no-store")
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		_, _ = io.WriteString(w, rywBody)
+	})
+
+	account, _ := s.account()
+	ctx, cancel := s.callContext(context.Background())
+	defer cancel()
+	if _, err := account.Projects().Update(ctx, rywProjectID, &basecamp.UpdateProjectRequest{Name: rywName}); err != nil {
+		s.failf("the update failed: %v", err)
+		return
+	}
+	project, err := account.Projects().Get(ctx, rywProjectID)
+	switch {
+	case err != nil:
+		s.failf("the read after the update failed: %v", err)
+	case project.Name != rywName:
+		s.failf("the read after the update came back as %q, want %q", project.Name, rywName)
+	}
+	mu.Lock()
+	seen := carried
+	mu.Unlock()
+	switch {
+	case len(seen) == 0:
+		s.failf("the read after the update never reached the server")
+	case len(seen[0]) != 1 || seen[0][0] != rywToken:
+		s.failf("the read after the update reached the server with Fresh-After %q, want %q exactly once", seen[0], rywToken)
+	}
+
+	cached := basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{CachePolicy: basecamp.CachePolicyCacheOnly})
+	project, err = account.Projects().Get(cached, rywProjectID)
+	var sdkErr *basecamp.Error
+	switch {
+	case err == nil:
+		s.failf("a cache-only read after the stale answer was answered (%q): the executor stored a Freshness: stale response", project.Name)
+	case !errors.As(err, &sdkErr) || sdkErr.Code != basecamp.CodeCacheMiss:
+		s.failf("a cache-only read after the stale answer returned %v, want cache_miss", err)
+	}
+}
+
+// The URL fresh-after-store reads, the token its read sends, and the one the
+// server answers step 4 with.
+const (
+	fasPath          = "/fresh-after-store/plain.json"
+	fasSentToken     = "v1.conformance-write"             // #nosec G101 -- a Fresh-After token, not a credential
+	fasAnsweredToken = "v1.conformance-fresh-after-store" // #nosec G101 -- a Fresh-After token, not a credential
+)
+
+// fasETag is the ETag of fresh-after-store's version v.
+func fasETag(v int) string { return `"fresh-after-store-` + strconv.Itoa(v) + `"` }
+
+// fasSeen is what the server saw of one read.
+type fasSeen struct{ ifNoneMatch string }
+
+// fasAnswer is how one read came back: its status, the version its body
+// names (0 when none), its headers, or its error, or a miss.
+type fasAnswer struct {
+	status  int
+	version int
+	header  http.Header
+	err     error
+	miss    bool
+}
+
+// claims names the freshness claims h carries, "" when it carries none.
+func claims(h http.Header) string {
+	var found []string
+	for _, name := range []string{"Freshness", "Fresh-After"} {
+		if values := h.Values(name); len(values) > 0 {
+			found = append(found, fmt.Sprintf("%s %q", name, values))
+		}
+	}
+	return strings.Join(found, " and ")
+}
+
+// freshAfterStore: a GET carrying Fresh-After goes to the origin whatever
+// the store holds, sends the validators the store sends for its URL, and its
+// 2xx is stored; no Fresh-After or Freshness is stored, so a cache-only
+// answer carries neither, and a 304 answered from the store carries only the
+// 304's own (SPEC §13 "Cache Policy and Reactive Reads", "Reads that carry
+// Fresh-After"). Six direct executes on a URL no other case reads. An
+// executor with no store passes by missing in steps 3 and 5; one that sends
+// no validators is not asked for them.
+func (s *suite) freshAfterStore() {
+	var (
+		mu      sync.Mutex
+		step    int
+		version = 1
+		seen    = map[int][]fasSeen{}
+	)
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		// RFC 9111 §5.2.1.7: nothing is stored here, so only-if-cached is a
+		// 504.
+		if onlyIfCached(r.Header) {
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		if r.URL.Path != fasPath {
+			http.NotFound(w, r)
+			return
+		}
+		validator := r.Header.Get("If-None-Match")
+		mu.Lock()
+		current, at := version, step
+		seen[at] = append(seen[at], fasSeen{ifNoneMatch: validator})
+		mu.Unlock()
+		w.Header().Set("ETag", fasETag(current))
+		if validator == fasETag(current) {
+			// Bare: no Freshness, no Fresh-After.
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+		if at == 4 {
+			w.Header().Set("Freshness", "fresh")
+			w.Header().Set("Fresh-After", fasAnsweredToken)
+		}
+		_, _ = io.WriteString(w, `{"fetched":`+strconv.Itoa(current)+`}`)
+	})
+	// read runs step n: a GET of fasPath under policy, carrying Fresh-After
+	// when freshAfter is set, as the SDK hands it on.
+	read := func(n int, policy basecamp.CachePolicy, freshAfter bool) fasAnswer {
+		mu.Lock()
+		step = n
+		mu.Unlock()
+		req := s.request(http.MethodGet, fasPath, true, nil)
+		switch policy {
+		case basecamp.CachePolicyCacheOnly:
+			req.Header.Set("Cache-Control", "only-if-cached")
+		case basecamp.CachePolicyNetworkOnly:
+			req.Header.Set("Cache-Control", "no-cache")
+		case basecamp.CachePolicyDefault:
+		}
+		if freshAfter {
+			// As the SDK sends a read carrying tokens: with no-cache, unless
+			// the call set its own Cache-Control.
+			req.Header.Set("Fresh-After", fasSentToken)
+			if req.Header.Get("Cache-Control") == "" {
+				req.Header.Set("Cache-Control", "no-cache")
+			}
+		}
+		req.RequestOptions = basecamp.RequestOptions{CachePolicy: policy}
+		resp, body, err := s.execute(context.Background(), req)
+		switch {
+		case errors.Is(err, basecamp.ErrCacheMiss):
+			return fasAnswer{miss: true}
+		case err != nil:
+			return fasAnswer{err: err}
+		case policy == basecamp.CachePolicyCacheOnly && resp.StatusCode == http.StatusGatewayTimeout:
+			return fasAnswer{miss: true}
+		}
+		var got struct {
+			Fetched int `json:"fetched"`
+		}
+		_ = json.Unmarshal(body, &got)
+		return fasAnswer{status: resp.StatusCode, version: got.Fetched, header: resp.Header}
+	}
+	sent := func(n int) []fasSeen {
+		mu.Lock()
+		defer mu.Unlock()
+		return seen[n]
+	}
+	describe := func(a fasAnswer) string {
+		switch {
+		case a.miss:
+			return "missed"
+		case a.err != nil:
+			return fmt.Sprintf("returned %v", a.err)
+		default:
+			return fmt.Sprintf("answered %d with version %d", a.status, a.version)
+		}
+	}
+
+	// (1) Version 1, stored by a plain read.
+	if first := read(1, basecamp.CachePolicyDefault, false); first.err != nil || first.miss || first.status != http.StatusOK || first.version != 1 {
+		s.failf("step 1: the first read %s, want 200 with version 1", describe(first))
+		return
+	}
+	// (2) A networkOnly read: whether the executor sends validators.
+	if second := read(2, basecamp.CachePolicyNetworkOnly, false); second.err != nil || second.miss {
+		s.failf("step 2: the networkOnly read %s", describe(second))
+		return
+	}
+	reads := sent(2)
+	validates := len(reads) > 0 && reads[0].ifNoneMatch == fasETag(1)
+	// (3) A cacheOnly read: whether the executor has a store.
+	var stores bool
+	switch third := read(3, basecamp.CachePolicyCacheOnly, false); {
+	case third.miss:
+	case third.err == nil && third.status == http.StatusOK && third.version == 1:
+		stores = true
+	default:
+		s.failf("step 3: the cache-only read after version 1 was stored %s", describe(third))
+		return
+	}
+
+	// (4) A default-policy read carrying Fresh-After and Cache-Control:
+	// no-cache, as the SDK sends it, after the write that made version 2.
+	// A store that keys on the policy in its options alone, ignoring the
+	// request's directives, must still send it.
+	mu.Lock()
+	version = 2
+	mu.Unlock()
+	fourth := read(4, basecamp.CachePolicyDefault, true)
+	switch reads := sent(4); {
+	case len(reads) == 0:
+		s.failf("step 4: a read carrying Fresh-After never reached the server (it %s): a store never answers one, since its copy predates the write", describe(fourth))
+	case validates && reads[0].ifNoneMatch != fasETag(1):
+		s.failf("step 4: a read carrying Fresh-After reached the server with If-None-Match %q, want %q: a store sends it the validators it sends for any read of the URL", reads[0].ifNoneMatch, fasETag(1))
+	}
+	if fourth.err != nil || fourth.miss || fourth.status != http.StatusOK || fourth.version != 2 {
+		s.failf("step 4: the read carrying Fresh-After %s, want the server's 200 with version 2", describe(fourth))
+	} else if f, t := fourth.header.Values("Freshness"), fourth.header.Values("Fresh-After"); len(f) != 1 || f[0] != "fresh" || len(t) != 1 || t[0] != fasAnsweredToken {
+		s.failf("step 4: the read carrying Fresh-After came back with Freshness %q and Fresh-After %q, want %q and %q: the answer is the server's 200, both headers included, which the SDK captures and require reads", f, t, "fresh", fasAnsweredToken)
+	}
+
+	// (5) A cacheOnly read: the store holds version 2, with no claim.
+	fifth := read(5, basecamp.CachePolicyCacheOnly, false)
+	switch {
+	case stores && fifth.miss:
+		s.failf("step 5: the cache-only read missed: the store dropped what it held rather than storing the 200 the read carrying Fresh-After got")
+	case stores && fifth.err == nil && fifth.version == 1:
+		s.failf("step 5: the cache-only read answered version 1, not version 2: the store skipped the read carrying Fresh-After, and still holds the body from before the write")
+	case stores && (fifth.err != nil || fifth.status != http.StatusOK || fifth.version != 2):
+		s.failf("step 5: the cache-only read %s, want 200 with version 2", describe(fifth))
+	}
+	if fifth.err == nil && !fifth.miss {
+		if found := claims(fifth.header); found != "" {
+			s.failf("step 5: the cache-only read answered carrying %s: a store never keeps either header, which describes one exchange", found)
+		}
+	}
+
+	// (6) A networkOnly read carrying Fresh-After, as the SDK sends one: a
+	// store revalidates it, and the bare 304 is answered from the entry.
+	sixth := read(6, basecamp.CachePolicyNetworkOnly, true)
+	switch reads := sent(6); {
+	case len(reads) == 0:
+		s.failf("step 6: a networkOnly read carrying Fresh-After never reached the server (it %s)", describe(sixth))
+	case validates && stores && reads[0].ifNoneMatch != fasETag(2):
+		s.failf("step 6: a read carrying Fresh-After reached the server with If-None-Match %q, want %q, the ETag of the 200 stored in step 4", reads[0].ifNoneMatch, fasETag(2))
+	}
+	if sixth.err != nil || sixth.miss || sixth.status != http.StatusOK || sixth.version != 2 {
+		s.failf("step 6: the networkOnly read carrying Fresh-After %s, want 200 with version 2", describe(sixth))
+	} else if found := claims(sixth.header); found != "" {
+		s.failf("step 6: the answer to a bare 304 carried %s: a 304 answered from the store carries the 304's own Freshness and Fresh-After, never the stored response's", found)
+	}
+}
+
 func (s *suite) errorKeepsStored() {
 	var failing atomic.Int64
 	defer failing.Store(0)

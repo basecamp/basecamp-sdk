@@ -11,16 +11,28 @@ import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
 public struct ScheduleEntry: Codable, Sendable {
+    /// Always sent. schedule_entries.all_day is NOT NULL with a false default,
+    /// and every partial that renders an entry emits it.
     public let allDay: Bool
     public let appUrl: String
     public let bucket: TodoBucket
     public let createdAt: Date
     public let creator: Person
     public let descriptionAttachments: [RichTextAttachment]
+    /// Always sent. See starts_at for the date-vs-timestamp rendering.
     public let endsAt: FlexibleTime
     public let id: Int
     public let inheritsStatus: Bool
     public let parent: RecordingParent
+    /// Always sent, and a date rather than a timestamp for an all-day entry:
+    /// BC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless
+    /// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
+    /// timed one as a full timestamp. The sibling all_day field discriminates.
+    ///
+    /// ISO8601DateOrTimestamp carries no date format, so both shapes decode;
+    /// treat the value as opaque and round-trip it verbatim rather than parsing
+    /// it into a date type and re-rendering, which would rewrite an all-day
+    /// entry's bounds.
     public let startsAt: FlexibleTime
     public let status: RecordingStatus
     public let summary: String
@@ -35,7 +47,35 @@ public struct ScheduleEntry: Codable, Sendable {
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var description: String?
+    /// Whether the entry is highlighted on the schedule.
+    ///
+    /// Under-modelled for the same reason as join_url, and more plainly so: this
+    /// one is not even nullable (`schedule_entries.highlighted` is NOT NULL with
+    /// a false default), so the entry partial's unconditional emission makes it
+    /// straightforwardly @required. Tracked with join_url.
     public var highlighted: Bool?
+    /// The entry's join link, or null when it has none.
+    ///
+    /// Sent under this key rather than `url`, which is the entry's own Basecamp
+    /// API URL: recordings/_recording writes that key first and the entry partial
+    /// renders after it. Write it back through the `url` member of
+    /// ReplaceScheduleEntry — the two spellings are deliberate, not a typo.
+    ///
+    /// Optional is now UNDER-modelled, and deliberately left that way for one
+    /// release. Every operation that still returns this structure —
+    /// GetScheduleEntry, GetScheduleEntryOccurrence, ListScheduleEntries,
+    /// CreateScheduleEntry, ReplaceScheduleEntry — renders
+    /// schedules/entries/_entry, which emits this key unconditionally, so it is
+    /// really required-and-nullable.
+    ///
+    /// It was optional because this structure used to cover two wire shapes: the
+    /// reduced schedules/calendar/_entry, which omits it, reached here through
+    /// GetUpcomingSchedule. That is no longer true — the report has its own
+    /// UpcomingScheduleEntry projection (#635) — so the reason is retired and
+    /// only the cost of tightening remains. Promoting it is a separate contract
+    /// change: it forces every inline schedule-entry stub across six SDKs to
+    /// carry the key, and pairs with a required-and-nullable jsonAdd, so it
+    /// belongs in its own reviewable diff rather than riding this one.
     public var joinUrl: String?
     public var participants: [Person]?
     public var recurrenceSchedule: RecurrenceSchedule?

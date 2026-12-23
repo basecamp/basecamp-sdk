@@ -3,6 +3,8 @@ import Foundation
 import BasecampSDKCore
 
 public struct CreateDirectUploadResponseContent: Codable, Sendable {
+    /// The sgid to upload the file to, and to embed the attachment by. It can
+    /// upload the file for 24 hours, and never expires as an embed handle.
     public let attachableSgid: String
     public let directUpload: DirectUploadTarget
     public let id: Int

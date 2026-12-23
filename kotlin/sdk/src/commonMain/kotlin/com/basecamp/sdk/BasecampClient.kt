@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.http.BasecampHttpClient
 import com.basecamp.sdk.http.defaultHttpClient
+import com.basecamp.sdk.generated.people
 import com.basecamp.sdk.services.CampfireIndex
 import io.ktor.client.*
 import io.ktor.client.engine.*
@@ -222,6 +223,11 @@ fun BasecampClient(block: BasecampClientBuilder.() -> Unit): BasecampClient =
  * Holds shared resources (HTTP client, token provider, hooks) and creates
  * [AccountClient] instances for specific Basecamp accounts via [forAccount].
  *
+ * Make one client per signed-in user and share it. Its read-your-writes tokens
+ * ([freshAfter]) live in the client: its reads show what it just wrote, and a
+ * second client's may not, even over the same executor or HTTP client. Its
+ * account clients all share them.
+ *
  * Thread-safe after construction.
  */
 class BasecampClient internal constructor(
@@ -279,6 +285,16 @@ class BasecampClient internal constructor(
         callerClient = externalHttpClient != null,
     )
 
+    init {
+        // SPEC §13 "Probe on ambiguity": the generated GetMyProfile, on the
+        // create's account, carrying no Fresh-After (FreshnessMode.Omit) and
+        // none of the create's options. The transport sends it once and reads
+        // only what it says about Idempotency-Key support.
+        httpClient.probe = { accountId ->
+            forAccount(accountId).people.me(RequestOptions.with(FreshnessMode.Key, FreshnessMode.Omit))
+        }
+    }
+
     /**
      * The chat-line Campfire discovery caches (SPEC.md §18 composite; see
      * [com.basecamp.sdk.services.RecordingsService.summarize]).
@@ -325,6 +341,16 @@ class BasecampClient internal constructor(
             }
         }
     }
+
+    /**
+     * This client's read-your-writes jar (SPEC.md §13 "Read-Your-Writes
+     * Tokens"), shared by every [AccountClient] it hands out: the
+     * `Fresh-After` tokens its writes earned, which ride on its next reads.
+     * For traffic the SDK does not send — an app's own networking, a WebView,
+     * a CLI carrying a token across processes: [FreshAfterJar.tokens],
+     * [FreshAfterJar.absorb], [FreshAfterJar.clear].
+     */
+    val freshAfter: FreshAfterJar get() = httpClient.freshAfter
 
     /**
      * Creates an [AccountClient] bound to the given Basecamp account.

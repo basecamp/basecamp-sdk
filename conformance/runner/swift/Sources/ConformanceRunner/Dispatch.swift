@@ -80,6 +80,12 @@ extension Optional where Wrapped == [String: JSON] {
         return narrowed
     }
 
+    /// A clearable id: `""` clears it, an integer sets it.
+    func optIdChange(_ key: String) throws -> IdChange? {
+        if self?[key]?.stringValue == "" { return .clear }
+        return try optLong(key).map(IdChange.to)
+    }
+
     /// A to-do's `repetition_schedule_attributes`, decoded into the SDK's typed
     /// value through its own decoder. The typed value must re-encode to exactly
     /// what the fixture wrote: a key the type doesn't carry would otherwise be
@@ -804,7 +810,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     case "UpdateProject":
         _ = try await account.projects.update(
             projectId: pathParams.longParam("projectId"),
-            req: UpdateProjectRequest(name: rb.stringParam("name")))
+            req: UpdateProjectRequest(name: rb.stringParam("name")), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "TrashProject":
@@ -907,7 +913,18 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             documentId: pathParams.longParam("documentId"),
             req: UpdateDocumentRequest(
                 content: rb.optString("content"),
+                contentVersion: rb.optString("content_version"),
                 title: rb.optString("title")))
+        return DispatchResult()
+
+    case "UpdateMessage":
+        _ = try await account.messages.update(
+            messageId: pathParams.longParam("messageId"),
+            req: UpdateMessageRequest(
+                categoryId: rb.optIdChange("category_id"),
+                content: rb.optString("content"),
+                contentVersion: rb.optString("content_version"),
+                subject: rb.optString("subject")))
         return DispatchResult()
 
     // Synthetic scenario key (not a wire operation): exercises the edit
@@ -953,6 +970,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             documentId: pathParams.longParam("documentId"),
             req: ReplaceDocumentRequest(
                 content: rb.optString("content"),
+                contentVersion: rb.optString("content_version"),
                 title: rb.optString("title")))
         return DispatchResult()
 
@@ -1141,7 +1159,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     case "CreateTodo":
         _ = try await account.todos.create(
             todolistId: pathParams.longParam("todolistId"),
-            req: CreateTodoRequest(content: rb.stringParam("content")))
+            req: CreateTodoRequest(content: rb.stringParam("content")), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "ListTodosetTodos":
@@ -1395,7 +1413,10 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         return DispatchResult()
 
     case "GetProgressReport":
-        _ = try await account.reports.progress()
+        _ = try await account.reports.progress(options: ProgressReportOptions(
+            date: tc.queryParams.optString("date"),
+            since: tc.queryParams.optString("since"),
+            until: tc.queryParams.optString("until")))
         return DispatchResult()
 
     case "GetPersonProgress":

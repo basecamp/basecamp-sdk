@@ -16,28 +16,46 @@ import BasecampSharedSubtask
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// A single item in the /files.json feed. An optional-field superset over three
+/// wire variants — a full Upload recording, a Basecamp Document recording, and a
+/// rich-text attachment wrapped in a recording envelope (distinguished by
+/// `attachable_sgid` and blob metadata). Every field is optional; a given
+/// instance populates only the fields of the variant it represents. Unknown
+/// fields are ignored by every SDK decoder, so the superset need not enumerate
+/// every field of the Upload/Document recordings.
 public struct EverythingFile: Codable, Sendable {
     public var appDownloadUrl: String?
     public var appUrl: String?
+    /// Present on the rich-text attachment variant: signed global id of the
+    /// attachment (uploads/documents omit it).
     public var attachableSgid: String?
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
     public var bucket: RecordingBucket?
     public var byteSize: Int?
+    /// Color label in Docs & Files, on the Upload and Document variants: white,
+    /// red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null
+    /// and white both mean no label (BC3 #14775). Attachments omit it.
     public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?
+    /// Rich-text body of the Document variant (uploads/attachments omit it).
     public var content: String?
     public var contentAttachments: [RichTextAttachment]?
     public var contentType: String?
+    /// Present on a document (BC3 #15108): see `Document.content_version`.
+    public var contentVersion: String?
     public var createdAt: Date?
     public var creator: Person?
+    /// Rich-text description (upload/document variants).
     public var description: String?
     public var descriptionAttachments: [RichTextAttachment]?
     public var downloadUrl: String?
     public var filename: String?
+    /// Pixel height; null for non-image blobs and may be float-spelled (1024.0).
     public var height: Int32?
+    /// Recording (Upload/Document) or attachment id.
     public var id: Int?
     public var inheritsStatus: Bool?
     public var parent: RecordingParent?
@@ -45,10 +63,12 @@ public struct EverythingFile: Codable, Sendable {
     public var status: RecordingStatus?
     public var subscriptionUrl: String?
     public var title: String?
+    /// "Upload", "Document", or "Attachment".
     public var type: String?
     public var updatedAt: Date?
     public var url: String?
     public var visibleToClients: Bool?
+    /// Pixel width; null for non-image blobs and may be float-spelled (1024.0).
     public var width: Int32?
 
     public init(
@@ -66,6 +86,7 @@ public struct EverythingFile: Codable, Sendable {
         content: String? = nil,
         contentAttachments: [RichTextAttachment]? = nil,
         contentType: String? = nil,
+        contentVersion: String? = nil,
         createdAt: Date? = nil,
         creator: Person? = nil,
         description: String? = nil,
@@ -100,6 +121,7 @@ public struct EverythingFile: Codable, Sendable {
         self.content = content
         self.contentAttachments = contentAttachments
         self.contentType = contentType
+        self.contentVersion = contentVersion
         self.createdAt = createdAt
         self.creator = creator
         self.description = description
@@ -137,6 +159,7 @@ public struct EverythingFile: Codable, Sendable {
         self.content = try container.decodeIfPresent(String.self, forKey: "content")
         self.contentAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "contentAttachments")
         self.contentType = try container.decodeIfPresent(String.self, forKey: "contentType")
+        self.contentVersion = try container.decodeIfPresent(String.self, forKey: "contentVersion")
         self.createdAt = try container.decodeWireInstantIfPresent(forKey: "createdAt")
         self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
@@ -174,6 +197,7 @@ public struct EverythingFile: Codable, Sendable {
         try container.encodeIfPresent(self.content, forKey: "content")
         try container.encodeIfPresent(self.contentAttachments, forKey: "contentAttachments")
         try container.encodeIfPresent(self.contentType, forKey: "contentType")
+        try container.encodeIfPresent(self.contentVersion, forKey: "contentVersion")
         try container.encodeWireInstantIfPresent(self.createdAt, forKey: "createdAt")
         try container.encodeIfPresent(self.creator, forKey: "creator")
         try container.encodeIfPresent(self.description, forKey: "description")

@@ -47,6 +47,7 @@ extension CloudFilesServiceProtocol where Self: BasecampFake {
 }
 
 public final class CloudFilesService: BaseService, @unchecked Sendable {
+    /// Create a new cloud file in a vault.
     public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest, requestOptions: RequestOptions = .init()) async throws -> CloudFile {
         return try await request(
             OperationInfo(service: "CloudFiles", operation: "CreateCloudFile", resourceType: "cloud_file", isMutation: true, projectId: bucketId, resourceId: vaultId),
@@ -58,6 +59,7 @@ public final class CloudFilesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single cloud file by id
     public func cloudFile(cloudFileId: Int, requestOptions: RequestOptions = .init()) async throws -> CloudFile {
         return try await request(
             OperationInfo(service: "CloudFiles", operation: "GetCloudFile", resourceType: "cloud_file", isMutation: false, resourceId: cloudFileId),
@@ -68,6 +70,7 @@ public final class CloudFilesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update a cloud file.
     public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest, requestOptions: RequestOptions = .init()) async throws -> CloudFile {
         return try await request(
             OperationInfo(service: "CloudFiles", operation: "UpdateCloudFile", resourceType: "cloud_file", isMutation: true, resourceId: cloudFileId),

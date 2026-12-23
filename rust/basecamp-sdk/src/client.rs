@@ -1,7 +1,9 @@
 //! SPEC §3: the client, and the account-scoped client every service hangs off.
 
 use std::fmt;
+use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -10,13 +12,18 @@ use url::Url;
 
 use crate::auth::{AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider};
 use crate::config::Config;
+use crate::consistency::{
+    FreshAfterJar, Freshness, FreshnessMode, IDEMPOTENCY_KEY, IdempotencySupport,
+    REFUSAL_IN_PROGRESS, REFUSAL_UNSUPPORTED, error_body_code, is_idempotency_key,
+    mint_idempotency_key, refuses_outcome_unknown,
+};
 use crate::deadline::Deadline;
 use crate::error::{Error, ErrorCode, parse_retry_after_header};
 use crate::executor::{
     DefaultExecutor, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
 };
 use crate::hooks::{Hooks, NoopHooks, OperationInfo, OperationResult, RequestInfo, RequestResult};
-use crate::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
+use crate::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
 use crate::http::{
     Body, HeaderMap, HeaderName, HeaderValue, HttpClient, Method, Request,
     Response as HttpResponse, StatusCode,
@@ -48,6 +55,10 @@ pub struct AccountClient {
     /// The request options every call through this client carries (SPEC §13); `None` is
     /// the empty default.
     options: Option<Arc<RequestOptions>>,
+    /// The client a create's probe goes out on (SPEC §13 "Probe on ambiguity"): one
+    /// attempt, no `Fresh-After`, and nothing of its answer kept but what it says about
+    /// `Idempotency-Key`.
+    probe: bool,
 }
 
 pub(crate) struct Shared {
@@ -78,6 +89,12 @@ pub(crate) struct Shared {
     /// The web origins beyond the base URL's own and its family's, checked
     /// ([`ClientBuilder::web_origins`]).
     pub(crate) web_origins: Vec<crate::resolve::Origin>,
+    /// The read-your-writes tokens this client's writes earned (SPEC §13), shared by every
+    /// [`AccountClient`] derived from it.
+    pub(crate) fresh_after: FreshAfterJar,
+    /// What the API origin's responses have said about `Idempotency-Key` (SPEC §13
+    /// "Support, per origin"), shared the same way.
+    pub(crate) idempotency: IdempotencySupport,
 }
 
 /// What came back from Basecamp, before it is decoded. Its `Debug` form redacts the
@@ -142,6 +159,9 @@ pub struct ClientBuilder {
     /// the refresh floor cannot be crossed by waiting in a test.
     #[cfg(all(test, feature = "reqwest"))]
     campfire_clock: Option<crate::services::campfire_index::Clock>,
+    /// Test-only: the jar reads real time unless a test hands it a clock.
+    #[cfg(test)]
+    fresh_after_clock: Option<crate::consistency::Clock>,
 }
 
 impl ClientBuilder {
@@ -160,7 +180,26 @@ impl ClientBuilder {
             web_origins: Vec::new(),
             #[cfg(all(test, feature = "reqwest"))]
             campfire_clock: None,
+            #[cfg(test)]
+            fresh_after_clock: None,
         }
+    }
+
+    /// The clock the read-your-writes jar ages its tokens by. Test-only, as
+    /// [`ClientBuilder::campfire_clock`] is.
+    #[cfg(test)]
+    pub(crate) fn fresh_after_clock(mut self, clock: crate::consistency::Clock) -> ClientBuilder {
+        self.fresh_after_clock = Some(clock);
+        self
+    }
+
+    #[cfg_attr(not(test), allow(clippy::unused_self))]
+    fn jar(&self) -> FreshAfterJar {
+        #[cfg(test)]
+        if let Some(clock) = &self.fresh_after_clock {
+            return FreshAfterJar::with_clock(clock.clone());
+        }
+        FreshAfterJar::new()
     }
 
     /// The clock the Campfire discovery index ages its entries by. Test-only: nothing
@@ -337,6 +376,7 @@ impl ClientBuilder {
         if self.executor.is_some() {
             return self.build_on_executor();
         }
+        let fresh_after = self.jar();
         if self.auth_given > 1 {
             return Err(Error::usage(
                 "Provide either auth or access_token, not both",
@@ -384,11 +424,14 @@ impl ClientBuilder {
                 signed_download,
                 development_http_hosts,
                 web_origins,
+                fresh_after,
+                idempotency: IdempotencySupport::default(),
             }),
         })
     }
 
     fn build_on_executor(self) -> Result<Client, Error> {
+        let fresh_after = self.jar();
         if self.http.is_some() {
             return Err(Error::usage(
                 "a client with a request executor takes no HTTP client: the HTTP client belongs to the default executor",
@@ -422,6 +465,8 @@ impl ClientBuilder {
                 signed_download,
                 development_http_hosts,
                 web_origins,
+                fresh_after,
+                idempotency: IdempotencySupport::default(),
             }),
         })
     }
@@ -509,8 +554,20 @@ impl Client {
                 signed_download: shared.signed_download.clone(),
                 development_http_hosts: shared.development_http_hosts.clone(),
                 web_origins: shared.web_origins.clone(),
+                // The jar sits above the executor: the client that wraps this one attaches
+                // and captures, and its default executor sends what it is handed.
+                fresh_after: FreshAfterJar::new(),
+                idempotency: IdempotencySupport::default(),
             }),
         })
+    }
+
+    /// The client's read-your-writes jar (SPEC §13 "Read-Your-Writes Tokens"): the
+    /// tokens its writes earned, shared by every [`AccountClient`] derived from it. Read
+    /// them with [`FreshAfterJar::tokens`] to hand to traffic the SDK does not send, and
+    /// [`FreshAfterJar::absorb`] one that traffic received.
+    pub fn fresh_after(&self) -> &FreshAfterJar {
+        &self.shared.fresh_after
     }
 
     /// The client scoped to one account. Every account-scoped path is prefixed with the id.
@@ -519,6 +576,7 @@ impl Client {
             shared: self.shared.clone(),
             account_id: account_id.into(),
             options: None,
+            probe: false,
         }
     }
 }
@@ -587,6 +645,7 @@ impl AccountClient {
             shared: self.shared.clone(),
             account_id: self.account_id.clone(),
             options: (!options.is_empty()).then(|| Arc::new(options)),
+            probe: false,
         }
     }
 
@@ -594,6 +653,12 @@ impl AccountClient {
     /// [`Client::supports_upload_progress`].
     pub fn supports_upload_progress(&self) -> bool {
         self.shared.supports_upload_progress()
+    }
+
+    /// The read-your-writes jar of the [`Client`] this was derived from; see
+    /// [`Client::fresh_after`].
+    pub fn fresh_after(&self) -> &FreshAfterJar {
+        &self.shared.fresh_after
     }
 
     /// The request options this client's calls carry, when it carries any.
@@ -629,6 +694,33 @@ impl AccountClient {
         Client {
             shared: self.shared.clone(),
         }
+    }
+
+    /// The client a keyed create at `url` probes on (SPEC §13 "Probe on ambiguity"): the
+    /// account the create addresses, the first path segment after the base URL's own path
+    /// when it is a number, with no caller options. `None` when the URL names no account.
+    fn prober(&self, url: &Url) -> Option<AccountClient> {
+        let prefix = self.shared.base_url.path().trim_end_matches('/');
+        let rest = url.path().strip_prefix(prefix)?.strip_prefix('/')?;
+        let account = rest.split('/').next()?;
+        (!account.is_empty() && account.bytes().all(|byte| byte.is_ascii_digit())).then(|| {
+            AccountClient {
+                shared: self.shared.clone(),
+                account_id: account.to_string(),
+                options: None,
+                probe: true,
+            }
+        })
+    }
+
+    /// The probe itself: one `GetMyProfile`, through the generated method and this client's
+    /// own stack, carrying no key and no `Fresh-After`. Only what its response says about
+    /// `Idempotency-Key` counts; its body, status and any failure are discarded. Boxed,
+    /// since the call it makes runs the loop that called it.
+    fn send_probe(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            let _ = self.people().me().await;
+        })
     }
 
     /// Starts a request for one of the modelled routes. Generated service methods call
@@ -698,6 +790,10 @@ impl AccountClient {
 
     /// Sends an operation and reads its answer with `decode`, so a body that does not decode
     /// ends the operation as a failure in the hooks' eyes too (SPEC §12).
+    ///
+    /// A keyed create's answer that does not decode is an answer lost (SPEC §13): its error
+    /// carries the key the answering request sent, as an error inside the send does. The
+    /// keyless resend's answer sent none, so its error carries none.
     pub async fn run<T>(
         &self,
         operation: Operation,
@@ -705,7 +801,11 @@ impl AccountClient {
     ) -> Result<T, Error> {
         let deadline = self.deadline();
         self.observe(&operation, async {
-            self.dispatch(&operation, &deadline).await.and_then(decode)
+            let (response, key) = self.dispatch(&operation, &deadline).await?;
+            decode(response).map_err(|error| match &key {
+                Some(key) => keyed_error(error, key),
+                None => error,
+            })
         })
         .await
     }
@@ -744,8 +844,10 @@ impl AccountClient {
     /// operation is one `execute` instead (SPEC §13 "Request Executor").
     pub async fn execute(&self, operation: Operation) -> Result<Response, Error> {
         let deadline = self.deadline();
-        self.observe(&operation, self.dispatch(&operation, &deadline))
-            .await
+        self.observe(&operation, async {
+            Ok(self.dispatch(&operation, &deadline).await?.0)
+        })
+        .await
     }
 
     /// Runs `work` inside the operation hook lifecycle. The operation deadline is applied
@@ -785,7 +887,7 @@ impl AccountClient {
         &self,
         operation: &Operation,
         deadline: &Deadline,
-    ) -> Result<Response, Error> {
+    ) -> Result<(Response, Option<HeaderValue>), Error> {
         use tracing::Instrument;
         let span = tracing::info_span!(
             "basecamp.operation",
@@ -804,19 +906,78 @@ impl AccountClient {
         &self,
         operation: &Operation,
         deadline: &Deadline,
-    ) -> Result<Response, Error> {
+    ) -> Result<(Response, Option<HeaderValue>), Error> {
         self.send_planned(operation, deadline).await
     }
 
+    /// The answer, beside the key the request that drew it carried: a keyed create's, or
+    /// `None` for any other request and for the keyless resend.
     async fn send_planned(
         &self,
         operation: &Operation,
         deadline: &Deadline,
-    ) -> Result<Response, Error> {
+    ) -> Result<(Response, Option<HeaderValue>), Error> {
         let plan = self.plan(operation)?;
+        let (response, key) = match self.send_plan(&plan, deadline).await {
+            Err(error) => match &plan.keyed {
+                // SPEC §13 "Refusals": a server that does not take a key on this operation
+                // refused the one the SDK minted; the create is sent once more without it, a
+                // new request that is never retried itself, and answers as it answers.
+                Some(keyed) if keyed.minted && refuses_unsupported(&error) => {
+                    let resend = plan.without_key();
+                    // A refusal before the resend went out carries the key the refused
+                    // attempt sent; the resend's own answer carries none.
+                    self.send_plan(&resend, deadline)
+                        .await
+                        .map(|response| (response, None))
+                        .map_err(|error| {
+                            if resend.went_out.load(Ordering::SeqCst) {
+                                error
+                            } else {
+                                keyed_error(error, &keyed.key)
+                            }
+                        })
+                }
+                // An error carries the key only once a request carrying it went out: a
+                // `configure` refusal on attempt 1 carries none.
+                Some(keyed) if plan.went_out.load(Ordering::SeqCst) => {
+                    Err(keyed_error(error, &keyed.key))
+                }
+                _ => Err(error),
+            },
+            Ok(response) => Ok((response, plan.keyed.as_ref().map(|keyed| keyed.key.clone()))),
+        }?;
+        // SPEC §13 "Freshness mode": under `require`, a read that maps to success must be
+        // confirmed fresh; a cache-only read never is, since a store confirms nothing.
+        match plan.track.as_ref().filter(|track| track.require) {
+            Some(track) => {
+                // Only the API origin can confirm (SPEC §13): an answer an executor
+                // fetched from elsewhere, after a redirect, is unknown whatever it says.
+                let freshness = if track.cache_only()
+                    || !is_same_origin(&response.url, &self.shared.base_url)
+                {
+                    Freshness::Unknown
+                } else {
+                    Freshness::of(&response.headers)
+                };
+                if freshness == Freshness::Fresh {
+                    Ok((response, key))
+                } else {
+                    Err(Error::not_confirmed(
+                        freshness,
+                        Some(response.status.as_u16()),
+                    ))
+                }
+            }
+            None => Ok((response, key)),
+        }
+    }
+
+    /// One plan through the app executor, or the default stack.
+    async fn send_plan(&self, plan: &Plan<'_>, deadline: &Deadline) -> Result<Response, Error> {
         match &self.shared.executor {
-            Some(executor) => self.shared.once(executor, &plan, deadline).await,
-            None => self.shared.attempts(&plan, deadline).await,
+            Some(executor) => self.shared.once(executor, plan, deadline).await,
+            None => self.shared.attempts(plan, deadline).await,
         }
     }
 
@@ -834,19 +995,91 @@ impl AccountClient {
         if let Some(body) = &operation.body {
             headers.insert(CONTENT_TYPE, header_value(body.content_type())?);
         }
+        let route = operation.route;
+        let method = operation.method.clone();
+        let mode = if self.probe {
+            FreshnessMode::Omit
+        } else {
+            operation
+                .options
+                .0
+                .as_ref()
+                .map(|options| options.freshness_mode())
+                .unwrap_or_default()
+        };
+        let read = method == Method::GET || method == Method::HEAD;
+        // In this SDK a cache-only read is a GET or HEAD carrying a caller's
+        // `Cache-Control: only-if-cached`: its answer comes from a store, so it neither
+        // carries tokens nor captures one. A write carrying it still reaches the origin.
+        let track = Track::new(
+            read,
+            caller_headers
+                .iter()
+                .filter(|(name, _)| *name == CACHE_CONTROL)
+                .any(|(_, value)| {
+                    value.to_str().is_ok_and(|value| {
+                        value.split(',').any(|directive| {
+                            directive.trim().eq_ignore_ascii_case("only-if-cached")
+                        })
+                    })
+                }),
+            read && mode == FreshnessMode::Require,
+        );
+        let tokens = read && mode != FreshnessMode::Omit && !track.cache_only();
+        // SPEC §13 "Idempotency Keys": a caller's key is sent exactly as given, unless no
+        // header can carry it as a key, on any request. A create without one gets a key
+        // minted here, once per call, so every attempt and the replay after a refreshed 401
+        // carry the same value.
+        let caller_key = caller_headers
+            .iter()
+            .find(|(name, _)| name == IDEMPOTENCY_KEY)
+            .map(|(_, value)| value.clone());
+        if caller_key
+            .as_ref()
+            .is_some_and(|key| !is_idempotency_key(key.as_bytes()))
+        {
+            return Err(Error::usage(
+                "an Idempotency-Key must be 1 to 257 printable ASCII characters (0x20-0x7E)",
+            ));
+        }
+        let create = method == Method::POST && !route.metadata.idempotent;
+        let keyed = create.then(|| {
+            if let Some(key) = caller_key {
+                Keyed::new(key, false)
+            } else {
+                let key = mint_idempotency_key();
+                headers.insert(IDEMPOTENCY_KEY, key.clone());
+                Keyed::new(key, true)
+            }
+        });
+        // SPEC §13 "Probe on ambiguity": never under an app executor, whose retries are its
+        // own, and never from the probe itself.
+        let prober = if keyed.is_some() && self.shared.executor.is_none() && !self.probe {
+            self.prober(&url)
+        } else {
+            None
+        };
         Ok(Plan {
             info: operation.info.clone(),
-            route: Some(operation.route),
-            retry: operation.route.metadata.retry,
-            method: operation.method.clone(),
+            route: Some(route),
+            retry: route.metadata.retry,
+            method,
             url,
             headers,
+            tokens,
             caller_headers,
             body: operation.body.as_ref(),
-            idempotent: operation.route.retry_eligible(),
+            // SPEC §7 Gate 2's static half; a keyed create's other half, the origin's
+            // support, is read at each retry decision (`Shared::eligible`).
+            idempotent: route.retry_eligible() && !self.probe,
             options: operation.options.0.as_ref(),
-            json: operation.route.response == Representation::Json,
+            json: route.response == Representation::Json,
             raw: false,
+            keyed,
+            prober,
+            probe: self.probe,
+            went_out: AtomicBool::new(false),
+            track: Some(track),
         })
     }
 
@@ -909,6 +1142,10 @@ pub(crate) struct Plan<'a> {
     url: Url,
     /// The SDK's own headers, in the order they go on the request.
     headers: HeaderMap,
+    /// A read that carries the live tokens (SPEC §13 "Attach"), read from the jar for each
+    /// attempt. False under the default executor serving an app executor's request, whose
+    /// headers are complete.
+    tokens: bool,
     /// The caller's validated headers, set after credentials (SPEC §13's order).
     caller_headers: Vec<(HeaderName, HeaderValue)>,
     body: Option<&'a RequestBody>,
@@ -919,6 +1156,140 @@ pub(crate) struct Plan<'a> {
     /// Answer the final response whatever its status, unmapped: the default executor's
     /// mode, whose caller maps it.
     raw: bool,
+    /// A create's key (SPEC §13 "Idempotency Keys"): `None` on every other request.
+    keyed: Option<Keyed>,
+    /// The client a keyed create probes on when its response is lost while its origin's
+    /// support is unknown; `None` under an app executor, on the probe, and for a URL that
+    /// names no account.
+    prober: Option<AccountClient>,
+    /// The probe itself: one request, no retry and no replay, and nothing of its answer
+    /// recorded but support.
+    probe: bool,
+    /// What the client records from each response: `None` under the default executor
+    /// serving an app executor's request, whose client records for itself.
+    track: Option<Track>,
+    /// A request of this plan went out: `configure` let it pass and it was handed to the
+    /// transport or the executor. A keyed create's error carries its key only then.
+    went_out: AtomicBool,
+}
+
+/// One call's part in the client's read-your-writes and idempotency state (SPEC §13).
+pub(crate) struct Track {
+    /// A GET or HEAD: only a read can be cache-only (SPEC §13). A write carrying
+    /// `only-if-cached` still reaches the origin, so its answer is the origin's.
+    read: bool,
+    /// A caller's `Cache-Control: only-if-cached`.
+    requested_cache_only: bool,
+    /// Whether the last attempt carried `only-if-cached` as it went out: the caller asked,
+    /// or a `configure` hook wrote it on the request.
+    cache_only: AtomicBool,
+    /// A GET or HEAD under [`FreshnessMode::Require`].
+    require: bool,
+}
+
+impl Track {
+    fn new(read: bool, cache_only: bool, require: bool) -> Track {
+        Track {
+            read,
+            requested_cache_only: cache_only,
+            cache_only: AtomicBool::new(cache_only),
+            require,
+        }
+    }
+
+    /// Notes, once per attempt and from the request as `configure` left it, whether the
+    /// attempt carried `only-if-cached`; [`Track::cache_only`] reads it.
+    fn configured(&self, headers: &HeaderMap) {
+        let cache_only = self.requested_cache_only || crate::error::only_if_cached(headers);
+        self.cache_only.store(cache_only, Ordering::SeqCst);
+    }
+
+    /// The one predicate every reader of an answer goes by (attach, capture, support,
+    /// `require`): a read whose attempt carried `only-if-cached` is a store's answer, so it
+    /// captures no token, leaves support as it was and never confirms `require`.
+    fn cache_only(&self) -> bool {
+        self.read && self.cache_only.load(Ordering::SeqCst)
+    }
+}
+
+/// A create's `Idempotency-Key` (SPEC §13): every attempt of the call carries it, since a
+/// `configure` hook that adds, removes or changes it is refused before the attempt is sent
+/// (`RequestOptions::apply`).
+pub(crate) struct Keyed {
+    /// The value planned: the caller's, or the one the SDK minted.
+    key: HeaderValue,
+    /// The SDK minted it. A 400 `idempotency_unsupported` refusing it is answered by one
+    /// resend without it; a caller's key fails as any 400.
+    minted: bool,
+}
+
+impl Keyed {
+    fn new(key: HeaderValue, minted: bool) -> Keyed {
+        Keyed { key, minted }
+    }
+}
+
+impl Plan<'_> {
+    /// The plan of the one request a refused minted key is resent as (SPEC §13
+    /// "Refusals"): the same create, without its key, and never retried.
+    fn without_key(&self) -> Plan<'_> {
+        let mut headers = self.headers.clone();
+        headers.remove(IDEMPOTENCY_KEY);
+        Plan {
+            info: self.info.clone(),
+            route: self.route,
+            retry: self.retry,
+            method: self.method.clone(),
+            url: self.url.clone(),
+            headers,
+            tokens: self.tokens,
+            caller_headers: self.caller_headers.clone(),
+            body: self.body,
+            idempotent: false,
+            options: self.options,
+            json: self.json,
+            raw: self.raw,
+            keyed: None,
+            prober: None,
+            probe: false,
+            track: self
+                .track
+                .as_ref()
+                .map(|track| Track::new(track.read, track.requested_cache_only, track.require)),
+            went_out: AtomicBool::new(false),
+        }
+    }
+}
+
+/// Whether a keyed create's error is the 400 a server answers a key with on an operation
+/// that does not take one (SPEC §13 "Refusals").
+fn refuses_unsupported(error: &Error) -> bool {
+    error.http_status() == Some(400)
+        && error.body().and_then(error_body_code).as_deref() == Some(REFUSAL_UNSUPPORTED)
+}
+
+/// The error a keyed create failed with, as the caller sees it (SPEC §13): a refusal that
+/// leaves the outcome unknown is `outcome_unknown`; every other error keeps its code and
+/// gains the key it sent. A transport failure is not retryable: resent blind, to a server
+/// that does not honour keys, a create whose answer was lost happens twice.
+///
+/// A key that is not text (an executor's own header, served by the default stack) is named
+/// on no error.
+fn keyed_error(error: Error, key: &HeaderValue) -> Error {
+    let Ok(key) = key.to_str() else {
+        return match error.code() {
+            ErrorCode::Network => error.retryable(false),
+            _ => error,
+        };
+    };
+    let code = error.body().and_then(error_body_code);
+    match error.http_status() {
+        Some(status) if refuses_outcome_unknown(status, code.as_deref()) => {
+            Error::outcome_unknown(&error, key)
+        }
+        _ if error.code() == ErrorCode::Network => error.retryable(false).with_idempotency_key(key),
+        _ => error.with_idempotency_key(key),
+    }
 }
 
 /// The default executor's `execute`: the stack's loop over a request described from
@@ -942,6 +1313,20 @@ pub(crate) async fn execute_default(
     }
     let retry = request.retry_policy();
     let options = (!request.request_options.is_empty()).then(|| Arc::new(request.request_options));
+    // The client that built the request minted its key and decided its eligibility from its
+    // own origin's support (SPEC §13); this stack only needs to know a keyed create, to
+    // retry its 409 `idempotency_in_progress` while eligible. It neither probes nor resends
+    // without the key: the client above it does what follows from the answer.
+    let keyed = request
+        .headers
+        .get(IDEMPOTENCY_KEY)
+        .filter(|_| {
+            request.method == Method::POST
+                && request
+                    .route
+                    .is_some_and(|route| !route.metadata.idempotent)
+        })
+        .map(|key| Keyed::new(key.clone(), false));
     let plan = Plan {
         info: request.operation,
         route: request.route,
@@ -949,15 +1334,33 @@ pub(crate) async fn execute_default(
         method: request.method,
         url: request.url,
         headers: request.headers,
+        tokens: false,
         caller_headers: Vec::new(),
         body: request.body.as_ref(),
         idempotent: request.idempotent,
         options: options.as_ref(),
         json: false,
         raw: true,
+        keyed,
+        prober: None,
+        probe: false,
+        track: None,
+        went_out: AtomicBool::new(false),
     };
     let deadline = Deadline::starting_now(None);
-    let response = shared.attempts(&plan, &deadline).await?;
+    // An app executor wrapping this one sees the error before the client above does, so a
+    // create's lost answer says here that it may not be resent blind, and names its key
+    // (SPEC §13 "The key on an ambiguous failure").
+    let response =
+        shared
+            .attempts(&plan, &deadline)
+            .await
+            .map_err(|error| match plan.keyed.as_ref() {
+                Some(keyed) if plan.went_out.load(Ordering::SeqCst) => {
+                    keyed_error(error, &keyed.key)
+                }
+                _ => error,
+            })?;
     Ok(ExecutorResponse::new(
         response.status,
         response.headers,
@@ -966,6 +1369,45 @@ pub(crate) async fn execute_default(
 }
 
 impl Shared {
+    /// SPEC §13: what every response a call receives leaves on the client, read before it
+    /// is decoded or mapped, whatever its method and status — the `Fresh-After` token it
+    /// earned, and what it says about the origin's support for `Idempotency-Key`. The probe's answer leaves
+    /// only the last. `revalidated` marks an executor's stored 200 for a 304, which replays
+    /// old headers and so can advertise support but never withdraw it.
+    ///
+    /// Only from the API origin (SPEC §13 "Capture"), judged by the URL the response
+    /// answered: `answered` when an executor reports one (it may have followed a redirect
+    /// elsewhere), else the request's own, which `url_for` holds to the origin. A cache-only
+    /// read's answer comes from a store, and leaves nothing.
+    fn record_answer(
+        &self,
+        plan: &Plan<'_>,
+        answered: Option<&Url>,
+        status: StatusCode,
+        headers: &HeaderMap,
+        revalidated: bool,
+    ) {
+        let url = answered.unwrap_or(&plan.url);
+        if !is_same_origin(url, &self.base_url) {
+            return;
+        }
+        if plan.track.as_ref().is_some_and(|track| !track.cache_only()) {
+            if !plan.probe {
+                self.fresh_after.record(headers);
+            }
+            self.idempotency.observe(status, headers, revalidated);
+        }
+    }
+
+    /// SPEC §7 Gate 2, read at each retry decision: the request is retry-eligible by its
+    /// method or model, or it is a keyed create its client sent while the origin honours
+    /// keys. A request served for an app executor carries the eligibility its client
+    /// decided.
+    fn eligible(&self, plan: &Plan<'_>) -> bool {
+        plan.idempotent
+            || (plan.keyed.is_some() && plan.track.is_some() && self.idempotency.honoured())
+    }
+
     fn supports_upload_progress(&self) -> bool {
         self.executor
             .as_ref()
@@ -984,22 +1426,25 @@ impl Shared {
                 "request options configure hook is not available on a client with a request executor: the executor builds its own request",
             ));
         }
-        let mut headers = plan.headers.clone();
+        let mut headers = self.sdk_headers(plan);
         for (name, value) in &plan.caller_headers {
             headers.insert(name.clone(), value.clone());
         }
         let only_if_cached = crate::error::only_if_cached(&headers);
+        let eligible = self.eligible(plan);
         let request = ExecutorRequest {
             operation: plan.info.clone(),
             method: plan.method.clone(),
             url: plan.url.clone(),
             headers,
             body: plan.body.cloned(),
-            idempotent: plan.idempotent,
+            // A keyed create is idempotent when built while its origin honours keys (SPEC
+            // §13), and an executor that resends it must resend the same key.
+            idempotent: eligible,
             retry_policy: {
                 // The policy this client would follow itself: the route's, capped by the
                 // client's `max_retries` as `attempts` caps it (SPEC §7, §13).
-                let policy = crate::executor::retry_policy_for(plan.route, plan.idempotent);
+                let policy = crate::executor::retry_policy_for(plan.route, eligible);
                 crate::route::RetryConfig {
                     max_attempts: effective_attempts(self.config.max_retries, policy.max_attempts),
                     ..policy
@@ -1019,6 +1464,7 @@ impl Shared {
         };
         let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
         let sent_at = Instant::now();
+        plan.went_out.store(true, Ordering::SeqCst);
         let sent = deadline
             .bound(async {
                 executor
@@ -1041,6 +1487,16 @@ impl Shared {
             }
             Ok(response) => {
                 let status = response.status;
+                // SPEC §13 "Revalidated responses": read only on a GET answered 2xx.
+                let from_cache =
+                    response.not_modified && plan.method == Method::GET && status.is_success();
+                self.record_answer(
+                    plan,
+                    response.url.as_ref(),
+                    status,
+                    &response.headers,
+                    from_cache,
+                );
                 let retry_after =
                     parse_retry_after_header(&response.headers, jiff::Timestamp::now());
                 #[cfg(feature = "tracing")]
@@ -1055,9 +1511,6 @@ impl Shared {
                         span.record("request_id", id);
                     }
                 }
-                // SPEC §13 "Revalidated responses": read only on a GET answered 2xx.
-                let from_cache =
-                    response.not_modified && plan.method == Method::GET && status.is_success();
                 let finished = crate::executor::final_status(status)
                     .and_then(|()| self.finish_answer(plan, response, only_if_cached));
                 pending.end(&RequestResult {
@@ -1117,23 +1570,31 @@ impl Shared {
     #[allow(clippy::too_many_lines)]
     async fn attempts(&self, plan: &Plan<'_>, deadline: &Deadline) -> Result<Response, Error> {
         let retry = &plan.retry;
-        let eligible = plan.idempotent;
         // The transient-retry ceiling (SPEC §7), and the budget the replay after a
-        // refreshed 401 draws on (SPEC §4): the same ceiling on a retry-eligible route, the
-        // caller's cap alone on one the gates make single-attempt, which otherwise could
-        // never replay.
-        let attempts = if eligible {
-            effective_attempts(self.config.max_retries, retry.max_attempts)
-        } else {
-            1
+        // refreshed 401 draws on (SPEC §4): the same ceiling on a retry-eligible request,
+        // the caller's cap alone on one the gates make single-attempt, which otherwise could
+        // never replay. Eligibility is read at each decision: a keyed create becomes
+        // retry-eligible the moment its origin is known to honour keys, the attempts it
+        // already made counting (SPEC §13).
+        let attempts = |eligible: bool| {
+            if eligible {
+                effective_attempts(self.config.max_retries, retry.max_attempts)
+            } else {
+                1
+            }
         };
-        let budget = if eligible {
-            attempts
-        } else {
-            effective_attempts(self.config.max_retries, u32::MAX)
+        let budget = |eligible: bool| {
+            if plan.probe {
+                1
+            } else if eligible {
+                attempts(true)
+            } else {
+                effective_attempts(self.config.max_retries, u32::MAX)
+            }
         };
         let url = &plan.url;
         let hooks = &self.hooks;
+        let mut probed = false;
         let mut refreshed = false;
         let mut attempt: u32 = 1;
         let mut retry_index: u32 = 0;
@@ -1145,12 +1606,18 @@ impl Shared {
             let generation = self.auth.generation();
             let mut request = deadline.bound(self.prepare(plan)).await?;
             // SPEC §13's order: the SDK's request, credentials included, then the caller's
-            // headers, then `configure`, then the transport with the options.
+            // headers, then `configure`, then the transport with the options. A hook that
+            // moved the origin or changed the method or the `Idempotency-Key` ends the call
+            // here, on any attempt, before anything is sent: no probe, no further attempt.
             if let Some(options) = plan.options {
                 options.apply(&plan.caller_headers, &mut request)?;
             }
             // SPEC §6 step 10: a 504 answering `only-if-cached` is a miss, never retried.
             let only_if_cached = crate::error::only_if_cached(request.headers());
+            if let Some(track) = &plan.track {
+                track.configured(request.headers());
+            }
+            plan.went_out.store(true, Ordering::SeqCst);
             let info = RequestInfo {
                 method: plan.method.clone(),
                 url: url.clone(),
@@ -1187,10 +1654,21 @@ impl Shared {
                         retry_after: None,
                         from_cache: false,
                     });
+                    // SPEC §13: a request that may have reached the server, with no answer,
+                    // probes only while the call could still resend it. A request that never
+                    // left, a spent deadline and a timed-out attempt (terminal here, below)
+                    // surface at once.
+                    if !error.is_never_sent()
+                        && !error.is_deadline_exceeded()
+                        && !error.is_timeout()
+                    {
+                        self.probe_once(plan, attempt, &mut probed, deadline).await;
+                    }
+                    let eligible = self.eligible(plan);
                     // A timed-out attempt spent its whole per-attempt budget; another
                     // would spend another on the same slowness (SPEC §14).
                     if eligible
-                        && attempt < attempts
+                        && attempt < attempts(eligible)
                         && !error.is_timeout()
                         && !error.is_deadline_exceeded()
                     {
@@ -1204,7 +1682,11 @@ impl Shared {
                     }
                 }
                 Ok(response) => {
+                    let mut response = response;
                     let status = response.status();
+                    // Before anything can consume the response: a 401 before its replay, a
+                    // 503 before its retry and an error's mapping all capture alike.
+                    self.record_answer(plan, None, status, response.headers(), false);
                     let retry_after =
                         parse_retry_after_header(response.headers(), jiff::Timestamp::now());
                     #[cfg(feature = "tracing")]
@@ -1221,7 +1703,7 @@ impl Shared {
                     }
                     if status == StatusCode::UNAUTHORIZED
                         && !refreshed
-                        && attempt < budget
+                        && attempt < budget(self.eligible(plan))
                         && self.auth.refreshable()
                     {
                         let cause = Error::from_response(status, response.headers(), &[]);
@@ -1261,9 +1743,29 @@ impl Shared {
                             .finish_failure(response, deadline, only_if_cached)
                             .await);
                     }
+                    // SPEC §13: a status is never ambiguous, so it sends no probe: a 5xx is an
+                    // answer, and an honoured origin resends only the retry block's statuses.
+                    let eligible = self.eligible(plan);
+                    // SPEC §13: a keyed create's 409 `idempotency_in_progress` is the first
+                    // attempt still running, retried like a 503. The code is in the body, so
+                    // a keyed create's 409 is read here; any other 409 is final.
+                    let mut in_progress = false;
                     if eligible
-                        && attempt < attempts
-                        && retry.retry_on.contains(&status.as_u16())
+                        && plan.keyed.is_some()
+                        && status == StatusCode::CONFLICT
+                        && attempt < attempts(eligible)
+                    {
+                        let (buffered, body) = buffer(response, deadline).await?;
+                        response = buffered;
+                        in_progress =
+                            error_body_code(&body).as_deref() == Some(REFUSAL_IN_PROGRESS);
+                    }
+                    // Read again: another call's answer can have withdrawn the origin's
+                    // support while the 409's body arrived.
+                    let eligible = self.eligible(plan);
+                    if eligible
+                        && attempt < attempts(eligible)
+                        && (retry.retry_on.contains(&status.as_u16()) || in_progress)
                         && !(only_if_cached && status == StatusCode::GATEWAY_TIMEOUT)
                     {
                         let cause = Error::from_response(status, response.headers(), &[]);
@@ -1297,10 +1799,11 @@ impl Shared {
                     // A connection that broke while the body was streaming is the same
                     // transport failure as one that broke before the status arrived, and
                     // is retried the same way; a decode or size refusal is not.
+                    let eligible = self.eligible(plan);
                     match finished {
                         Err(error)
                             if eligible
-                                && attempt < attempts
+                                && attempt < attempts(eligible)
                                 && error.code() == ErrorCode::Network
                                 && !error.is_timeout()
                                 && !error.is_deadline_exceeded() =>
@@ -1321,13 +1824,53 @@ impl Shared {
         }
     }
 
+    /// SPEC §13 "Probe on ambiguity": a keyed create whose response was lost while its
+    /// origin's support is unknown sends one `GetMyProfile`, at most once per call, bounded
+    /// by the call's deadline. What it learns is read by the next retry decision, so it is
+    /// sent only while the call could still resend: the client's cap leaves an attempt
+    /// after `attempt`. Every [`RequestBody`] can be sent again (a file or stream is opened
+    /// once per attempt), so the body never stops it.
+    async fn probe_once(
+        &self,
+        plan: &Plan<'_>,
+        attempt: u32,
+        probed: &mut bool,
+        deadline: &Deadline,
+    ) {
+        if let Some(prober) = plan.prober.as_ref()
+            && plan.keyed.is_some()
+            && !*probed
+            && attempt < effective_attempts(self.config.max_retries, plan.retry.max_attempts)
+            && self.idempotency.unknown()
+        {
+            *probed = true;
+            let _ = deadline
+                .bound(async {
+                    prober.send_probe().await;
+                    Ok(())
+                })
+                .await;
+        }
+    }
+
+    /// The SDK's own headers for one attempt, before the caller's, which replace them: the
+    /// plan's, and on a read the tokens live now, so a retry carries one an earlier attempt
+    /// earned and never an expired one (SPEC §13 "Attach").
+    fn sdk_headers(&self, plan: &Plan<'_>) -> HeaderMap {
+        let mut headers = plan.headers.clone();
+        if plan.tokens {
+            self.fresh_after.attach_to(&mut headers);
+        }
+        headers
+    }
+
     async fn prepare(&self, plan: &Plan<'_>) -> Result<Request<Bytes>, Error> {
         let mut request = Request::builder()
             .method(plan.method.clone())
             .uri(plan.url.as_str())
             .body(Bytes::new())
             .map_err(|error| Error::usage(format!("request could not be built: {error}")))?;
-        *request.headers_mut() = plan.headers.clone();
+        *request.headers_mut() = self.sdk_headers(plan);
         if let Some(body) = plan.body {
             match body.as_bytes() {
                 Some(bytes) => *request.body_mut() = bytes.clone(),
@@ -1447,6 +1990,28 @@ impl Shared {
             Err(_) => Error::from_response_to(status, &headers, &[], only_if_cached),
         }
     }
+}
+
+/// A response read whole (its body capped as an error body is), and rebuilt from the bytes
+/// for whatever reads it next. A body that stalls past the deadline is the deadline error;
+/// one that fails to read is an empty body, as `finish_failure` reads it.
+async fn buffer(
+    response: HttpResponse<Body>,
+    deadline: &Deadline,
+) -> Result<(HttpResponse<Body>, Bytes), Error> {
+    let (parts, body) = response.into_parts();
+    let read = body.collect(crate::error::MAX_ERROR_BODY_BYTES, || {
+        Error::response_too_large(crate::error::MAX_ERROR_BODY_BYTES)
+    });
+    let bytes = match deadline.bound(read).await {
+        Ok(bytes) => bytes,
+        Err(error) if error.is_deadline_exceeded() => return Err(error),
+        Err(_) => Bytes::new(),
+    };
+    Ok((
+        HttpResponse::from_parts(parts, Body::from(bytes.clone())),
+        bytes,
+    ))
 }
 
 #[cfg(feature = "reqwest")]

@@ -217,6 +217,7 @@ extension RecordingsServiceProtocol where Self: BasecampFake {
 }
 
 public final class RecordingsService: BaseService, @unchecked Sendable {
+    /// Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them
     public func archive(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Recordings", operation: "ArchiveRecording", resourceType: "recording", isMutation: true, resourceId: recordingId),
@@ -227,6 +228,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Start copying a recording into another project; poll GetFiling for the result.
     public func copy(recordingId: Int, req: CopyRecordingRequest, requestOptions: RequestOptions = .init()) async throws -> Filing {
         return try await request(
             OperationInfo(service: "Recordings", operation: "CopyRecording", resourceType: "recording", isMutation: true, resourceId: recordingId),
@@ -238,6 +240,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the state of a move or copy started by MoveRecording or CopyRecording.
     public func getFiling(filingId: Int, requestOptions: RequestOptions = .init()) async throws -> Filing {
         return try await request(
             OperationInfo(service: "Recordings", operation: "GetFiling", resourceType: "filing", isMutation: false, resourceId: filingId),
@@ -248,6 +251,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get any recording by its id, without knowing its type.
     public func get(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Recording {
         return try await request(
             OperationInfo(service: "Recordings", operation: "GetRecording", resourceType: "recording", isMutation: false, resourceId: recordingId),
@@ -258,6 +262,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List recordings of a given type across projects
     public func list(type: String, options: ListRecordingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "type", value: type))
@@ -327,6 +332,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Start moving a recording into another project; poll GetFiling for the result.
     public func move(recordingId: Int, req: MoveRecordingRequest, requestOptions: RequestOptions = .init()) async throws -> Filing {
         return try await request(
             OperationInfo(service: "Recordings", operation: "MoveRecording", resourceType: "recording", isMutation: true, resourceId: recordingId),
@@ -338,6 +344,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
     public func moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Recordings", operation: "MoveRecordingToVault", resourceType: "recording", isMutation: true, resourceId: recordingId),
@@ -349,6 +356,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Put a recording's card in the spotlight area on its project or template home page.
     public func spotlight(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Recording {
         return try await request(
             OperationInfo(service: "Recordings", operation: "SpotlightRecording", resourceType: "recording", isMutation: true, resourceId: recordingId),
@@ -359,6 +367,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Trash a recording; bc3 answers 403 for types it never lets be trashed, timesheet entries among them (DestroyTimesheetEntry removes those, permanently)
     public func trash(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Recordings", operation: "TrashRecording", resourceType: "recording", isMutation: true, resourceId: recordingId),
@@ -369,6 +378,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Unarchive a recording (restore to active status)
     public func unarchive(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Recordings", operation: "UnarchiveRecording", resourceType: "recording", isMutation: true, resourceId: recordingId),
@@ -379,6 +389,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove a recording from the spotlight area.
     public func unspotlight(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Recordings", operation: "UnspotlightRecording", resourceType: "recording", isMutation: true, resourceId: recordingId),

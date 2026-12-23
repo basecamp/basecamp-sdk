@@ -31,10 +31,15 @@ import io.ktor.util.Attributes
  * - **configure** runs on the native [HttpRequestBuilder] of every attempt and
  *   page, after the SDK has set authentication, its own headers, the caller's
  *   headers and the values — so it has the last word, owned headers included.
- *   It may change anything but the request's origin (scheme, host, port): the
- *   request already carries the credential, so a configure that moves it to
- *   another origin fails the call with [BasecampException.Usage] and nothing
- *   is sent. An exception it throws ends the call as is, unretried.
+ *   It may change anything but the request's origin (scheme, host, port), its
+ *   method and its `Idempotency-Key`: the request already carries the
+ *   credential, retry eligibility was decided for the method, and the key is
+ *   the SDK's (SPEC.md §13 "Idempotency Keys"; a caller who wants their own
+ *   passes it in [headers]). A configure that moves the origin, changes the
+ *   method, or adds, removes or changes the key fails the call with
+ *   [BasecampException.Usage] before that request is sent; on a retry, the
+ *   call ends there and nothing more is sent. An exception it throws ends the
+ *   call as is, unretried.
  *
  * Options never persist past the call they were passed to.
  *
@@ -196,6 +201,15 @@ class RequestOptions private constructor(
                     "Request option header $name has a value containing a control character (CR, LF, NUL or another)"
                 )
             }
+            // SPEC §13 "Idempotency Keys": a caller's key is sent exactly as
+            // given, quoted or bare. Refused, on any request before anything is
+            // sent, only when no header can carry it whole.
+            if (name.equals(IdempotencyKeys.HEADER, ignoreCase = true) && !IdempotencyKeys.isSendable(value)) {
+                throw BasecampException.Usage(
+                    "Request option header $name must be 1 to ${IdempotencyKeys.MAX_KEY_LENGTH} printable ASCII " +
+                        "characters (0x20-0x7E)"
+                )
+            }
         }
         // Names are tokens by now, so lowercase() folds ASCII case only.
         headers.keys.groupBy { it.lowercase() }.values.firstOrNull { it.size > 1 }?.let { names ->
@@ -215,7 +229,9 @@ class RequestOptions private constructor(
      *
      * The request already carries the credential when [configure] runs, so a
      * configure that moves it to another origin (scheme, host or port) is
-     * refused as [BasecampException.Usage] and the request is never sent.
+     * refused as [BasecampException.Usage] and the request is never sent; so
+     * is one that changes the method, or adds, removes or changes the
+     * `Idempotency-Key` (SPEC §13 "Idempotency Keys").
      */
     internal fun applyTo(builder: HttpRequestBuilder, applyHeaders: Boolean = true) {
         if (isEmpty) return
@@ -226,16 +242,26 @@ class RequestOptions private constructor(
         configure?.let { block ->
             val before = originOf(builder.url)
             val method = builder.method
+            // Headers compare names case-insensitively, so this is the key in
+            // any case; absent (null) is a value too. Copied: the builder's
+            // getAll is its live list, which a `set` in the hook rewrites.
+            val key = builder.headers.getAll(IdempotencyKeys.HEADER)?.toList()
             block(builder)
             if (originOf(builder.url) != before) {
                 throw BasecampException.Usage(
-                    "Request options configure changed the request's origin; it may change anything but the scheme, host and port"
+                    "Request options configure changed the request's origin; it may change anything but the scheme, host and port, the method and the Idempotency-Key"
                 )
             }
             // Retry eligibility and the cache were decided for this method: a
             // GET's retries applied to a write would repeat it when a response is lost.
             if (builder.method != method) {
                 throw BasecampException.Usage("Request options configure may not change the request's method")
+            }
+            // The key is the SDK's as the method is (SPEC §13 "Idempotency
+            // Keys"): every attempt sent carries the key the SDK set, so no
+            // retry, probe or resend has to ask which key an attempt sent.
+            if (builder.headers.getAll(IdempotencyKeys.HEADER)?.toList() != key) {
+                throw BasecampException.Usage("Request options configure may not add, remove or change the Idempotency-Key")
             }
         }
     }

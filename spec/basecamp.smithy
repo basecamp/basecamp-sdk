@@ -611,6 +611,21 @@ structure BadRequestError {
   message: String
 }
 
+/// 409 from UpdateMessage and ReplaceDocument: the message or document was
+/// edited after the read whose `content_version` the update carried, and nothing
+/// was saved (BC3 #15108). Read it again, reapply the change to what is there
+/// now, and send that read's version. Resending the same body with the version
+/// below overwrites the edit the conflict protected.
+@error("client")
+@httpError(409)
+structure ContentVersionConflictError {
+  @required
+  error: String
+  /// The version Basecamp holds now.
+  @required
+  content_version: String
+}
+
 /// 409 from the event feed's poll lanes (PollEvents, PollInbox): the held
 /// `position` was minted for a different filter set than the request presented.
 /// Positions are bound to their filter set; re-enter with `since=<id>` or
@@ -3496,7 +3511,7 @@ structure CreateMessageOutput {
 operation UpdateMessage {
   input: UpdateMessageInput
   output: UpdateMessageOutput
-  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, InternalServerError]
+  errors: [NotFoundError, ValidationError, ContentVersionConflictError, UnauthorizedError, ForbiddenError, InternalServerError]
 }
 
 structure UpdateMessageInput {
@@ -3514,7 +3529,16 @@ structure UpdateMessageInput {
   @documentation("active|drafted")
   status: String
 
+  @basecampClearable
   category_id: MessageTypeId
+
+  /// The `content_version` of the read this update is based on. When the
+  /// message's subject or content has been edited since, Basecamp answers 409
+  /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+  /// never one fetched just to send: a fresh version always matches, and the
+  /// update then erases the edit it should have stopped at. Omitted, the update
+  /// goes through unchecked.
+  content_version: String
 }
 
 structure UpdateMessageOutput {
@@ -3979,7 +4003,7 @@ structure CreateDocumentOutput {
 operation ReplaceDocument {
   input: ReplaceDocumentInput
   output: ReplaceDocumentOutput
-  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, InternalServerError]
+  errors: [NotFoundError, ValidationError, ContentVersionConflictError, UnauthorizedError, ForbiddenError, InternalServerError]
 }
 
 structure ReplaceDocumentInput {
@@ -3993,6 +4017,14 @@ structure ReplaceDocumentInput {
 
   title: DocumentTitle
   content: DocumentContent
+
+  /// The `content_version` of the read this update is based on. When the
+  /// document's title or content has been edited since, Basecamp answers 409
+  /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+  /// never one fetched just to send: a fresh version always matches, and the
+  /// update then erases the edit it should have stopped at. Omitted, the update
+  /// goes through unchecked.
+  content_version: String
 }
 
 structure ReplaceDocumentOutput {
@@ -5583,6 +5615,13 @@ structure Message {
   category: RecordingCategory
   boosts_count: Integer
   boosts_url: String
+
+  /// Identifies the message's current subject and content: it changes when
+  /// either is edited, and not for a comment, boost, pin, or a change of
+  /// subscribers, status or category. Send it back with an update to have
+  /// Basecamp refuse the update if someone edited the message in between
+  /// (BC3 #15108). Opaque: compare for equality only.
+  content_version: String
 }
 
 structure MessageBoard {
@@ -5740,6 +5779,13 @@ structure Document {
   /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
   /// no label (BC3 #14775).
   color: String
+
+  /// Identifies the document's current title and content: it changes when
+  /// either is edited, and not for a comment, boost, pin, or a change of
+  /// subscribers or status. Send it back with an update to have
+  /// Basecamp refuse the update if someone edited the document in between
+  /// (BC3 #15108). Opaque: compare for equality only.
+  content_version: String
 }
 
 // ===== Upload Shapes (Batch 2) =====
@@ -10739,6 +10785,10 @@ structure Recording {
   bucket: RecordingBucket
   @required
   creator: Person
+
+  /// Present on a message or document (BC3 #15108): see `Message.content_version`
+  /// and `Document.content_version`.
+  content_version: String
 }
 
 /// A message category (type) as rendered by the shared recordings/_category
@@ -12539,13 +12589,37 @@ structure DeleteLineupMarkerOutput {}
 operation GetProgressReport {
   input: GetProgressReportInput
   output: GetProgressReportOutput
-  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+  errors: [BadRequestError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
 structure GetProgressReportInput {
   @required
   @httpLabel
   accountId: AccountId
+
+  /// The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today.
+  @httpQuery("date")
+  date: ISO8601Date
+
+  /// The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`.
+  @httpQuery("since")
+  since: ISO8601Date
+
+  /// The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday.
+  @httpQuery("until")
+  until: ISO8601Date
+
+  /// Only events in these projects. When omitted, events from every project the caller can access. Projects the caller can't access are left out, so if they can't access any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.
+  @httpQuery("project_ids[]")
+  projectIds: ProjectIdList
+
+  /// Only events created by these people. When omitted, events by everyone. People the caller can't see are left out, so if they can't see any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.
+  @httpQuery("people_ids[]")
+  peopleIds: PersonIdList
+
+  /// The mode of the web's activity page: everything|people|projects|starred_projects. It doesn't change which events come back: `starred_projects` doesn't limit the feed to starred projects, so send their IDs in `project_ids[]` instead. The server reads an unrecognised value as `everything`.
+  @httpQuery("filter")
+  filter: ActivityTimelineFilter
 
   /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
   @httpQuery("page")
@@ -12863,6 +12937,9 @@ structure GetMyUpcomingScheduleOutput {
 }
 
 // ===== Timeline Shapes =====
+
+@documentation("everything|people|projects|starred_projects")
+string ActivityTimelineFilter
 
 list TimelineEventList {
   member: TimelineEvent
@@ -13377,6 +13454,10 @@ structure SearchResult {
   /// `nil` to strip the large HTML body out of the search payload. The key is
   /// therefore guaranteed present on every result — required — and its value is
   /// guaranteed null. Read `plain_text_content` instead.
+  ///
+  /// BC3 also renders `content_version` on a message or document result. It is
+  /// left out here on purpose: a version vouches for the content read with it,
+  /// and a result carries none. Read the message or document before updating it.
   @required
   content: String
   /// Always present, always null — the description-attribute counterpart to
@@ -15239,6 +15320,9 @@ structure EverythingFile {
   /// red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null
   /// and white both mean no label (BC3 #14775). Attachments omit it.
   color: String
+
+  /// Present on a document (BC3 #15108): see `Document.content_version`.
+  content_version: String
 }
 
 // =============================================================================
@@ -17048,6 +17132,10 @@ structure Notification {
   /// of everyone when there are more. Absent on BC4.
   @basecampSensitive(category: "pii", redact: true)
   avatar_url: AvatarUrl
+
+  /// The web address a link announcement points to, usually outside Basecamp;
+  /// present only when the item is a link announcement.
+  external_url: String
 }
 
 list PreviewableAttachmentList {

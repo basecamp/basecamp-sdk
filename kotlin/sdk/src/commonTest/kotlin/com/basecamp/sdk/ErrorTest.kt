@@ -301,6 +301,7 @@ class ErrorTest {
                 is BasecampException.RateLimit -> "rate_limit"
                 is BasecampException.Network -> "network"
                 is BasecampException.Api -> "api"
+                is BasecampException.ContentVersionConflict -> "api"
                 is BasecampException.Ambiguous -> "ambiguous"
                 is BasecampException.Validation -> "validation"
                 is BasecampException.LimitExceeded -> "limit_exceeded"

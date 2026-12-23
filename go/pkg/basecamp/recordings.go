@@ -70,10 +70,13 @@ type Recording struct {
 	SubtasksURL            *string            `json:"subtasks_url,omitempty"`
 	Subject                *string            `json:"subject,omitempty"`
 	Category               *RecordingCategory `json:"category,omitempty"`
-	GroupOn                *string            `json:"group_on,omitempty"`
-	From                   *string            `json:"from,omitempty"`
-	RepliesCount           *int               `json:"replies_count,omitempty"`
-	RepliesURL             *string            `json:"replies_url,omitempty"`
+	// ContentVersion is present on a message or document only: see
+	// Message.ContentVersion and Document.ContentVersion.
+	ContentVersion *string `json:"content_version,omitempty"`
+	GroupOn        *string `json:"group_on,omitempty"`
+	From           *string `json:"from,omitempty"`
+	RepliesCount   *int    `json:"replies_count,omitempty"`
+	RepliesURL     *string `json:"replies_url,omitempty"`
 	// Position, Description, and Service are door-specific (external-link)
 	// fields, populated only on Door recordings returned by the type=Door
 	// recordings query (the only endpoint that returns the full door shape).
@@ -802,6 +805,7 @@ func recordingFromGenerated(gr generated.Recording) Recording {
 		BoostsURL:        gr.BoostsUrl,
 		SubtasksURL:      gr.SubtasksUrl,
 		Subject:          gr.Subject,
+		ContentVersion:   gr.ContentVersion,
 		From:             gr.From,
 		RepliesURL:       gr.RepliesUrl,
 	}

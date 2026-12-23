@@ -203,6 +203,7 @@ extension TemplatesServiceProtocol where Self: BasecampFake {
 }
 
 public final class TemplatesService: BaseService, @unchecked Sendable {
+    /// Create a project from a template (asynchronous)
     public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest, requestOptions: RequestOptions = .init()) async throws -> ProjectConstruction {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateProjectFromTemplate", resourceType: "project_from_template", isMutation: true, resourceId: templateId),
@@ -214,6 +215,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a new template
     public func create(req: CreateTemplateRequest, requestOptions: RequestOptions = .init()) async throws -> Template {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplate", resourceType: "template", isMutation: true),
@@ -225,6 +227,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a card table template with the default columns
     public func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest, requestOptions: RequestOptions = .init()) async throws -> CardTable {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplateLibraryCardTable", resourceType: "template_library_card_table", isMutation: true),
@@ -236,6 +239,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Start copying a to-do list or card table template into a project
     public func createLibraryCopy(req: CreateTemplateLibraryCopyRequest, requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryCopy {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplateLibraryCopy", resourceType: "template_library_copy", isMutation: true),
@@ -247,6 +251,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create an empty to-do list template
     public func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplateLibraryTodolist", resourceType: "template_library_todolist", isMutation: true),
@@ -258,6 +263,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Templatify a to-do list or card table
     public func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest, requestOptions: RequestOptions = .init()) async throws -> Templatification {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplatification", resourceType: "templatification", isMutation: true, projectId: bucketId, resourceId: recordingId),
@@ -269,6 +275,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a template (trash it)
     public func delete(templateId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Templates", operation: "DeleteTemplate", resourceType: "template", isMutation: true, resourceId: templateId),
@@ -279,6 +286,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the status of a project construction
     public func getConstruction(templateId: Int, constructionId: Int, requestOptions: RequestOptions = .init()) async throws -> ProjectConstruction {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetProjectConstruction", resourceType: "project_construction", isMutation: false, resourceId: constructionId),
@@ -289,6 +297,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single template by id
     public func get(templateId: Int, requestOptions: RequestOptions = .init()) async throws -> Template {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplate", resourceType: "template", isMutation: false, resourceId: templateId),
@@ -299,6 +308,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the account's card table templates
     public func getLibraryCardTables(requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryCardTables {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplateLibraryCardTables", resourceType: "template_library_card_table", isMutation: false),
@@ -309,6 +319,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current status of a to-do list template copy
     public func getLibraryCopy(copyId: Int, requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryCopy {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplateLibraryCopy", resourceType: "template_library_copy", isMutation: false, resourceId: copyId),
@@ -319,6 +330,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the account's to-do list templates
     public func getLibraryTodolists(requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryTodolists {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplateLibraryTodolists", resourceType: "template_library_todolist", isMutation: false),
@@ -329,6 +341,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a templatification
     public func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int, requestOptions: RequestOptions = .init()) async throws -> Templatification {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplatification", resourceType: "templatification", isMutation: false, projectId: bucketId, resourceId: templatificationId),
@@ -339,6 +352,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all templates visible to the current user
     public func list(options: ListTemplateOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Template> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
@@ -382,6 +396,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing template
     public func update(templateId: Int, req: UpdateTemplateRequest, requestOptions: RequestOptions = .init()) async throws -> Template {
         return try await request(
             OperationInfo(service: "Templates", operation: "UpdateTemplate", resourceType: "template", isMutation: true, resourceId: templateId),

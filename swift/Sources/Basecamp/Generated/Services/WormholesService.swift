@@ -47,6 +47,7 @@ extension WormholesServiceProtocol where Self: BasecampFake {
 }
 
 public final class WormholesService: BaseService, @unchecked Sendable {
+    /// Add a wormhole to a card table: a standing shortcut that sends cards to a column on another card table, usually in another project.
     public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest, requestOptions: RequestOptions = .init()) async throws -> Wormhole {
         return try await request(
             OperationInfo(service: "Wormholes", operation: "CreateWormhole", resourceType: "wormhole", isMutation: true, projectId: bucketId, resourceId: cardTableId),
@@ -58,6 +59,7 @@ public final class WormholesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Permanently delete a card table's wormhole, the shortcut that sends cards to another card table.
     public func delete(bucketId: Int, wormholeId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Wormholes", operation: "DeleteWormhole", resourceType: "wormhole", isMutation: true, projectId: bucketId, resourceId: wormholeId),
@@ -68,6 +70,7 @@ public final class WormholesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Point a card table's wormhole, its shortcut for sending cards to another card table, at a different destination column
     public func update(bucketId: Int, wormholeId: Int, req: UpdateWormholeRequest, requestOptions: RequestOptions = .init()) async throws -> Wormhole {
         return try await request(
             OperationInfo(service: "Wormholes", operation: "UpdateWormhole", resourceType: "wormhole", isMutation: true, projectId: bucketId, resourceId: wormholeId),

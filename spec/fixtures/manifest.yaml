@@ -370,6 +370,9 @@ targets:
   # doc/api/sections/my_notifications.md; unreads adds a message, a to-do event
   # (icon_type finer than type), a one-on-one ping (avatar_url is the other
   # person's) and a named group ping (image_url set, so avatar_url is it).
+  # The second bubble-up is a link announcement: external_url comes from
+  # bulletins/_link.json.jbuilder (gems/saas). It leaves creator out: bc3 sends
+  # a LocalPerson there, whose id is a word, and Person.id is an integer here.
   - id: my-notifications-get
     operation: GetMyNotifications
     fixture: my_notifications/get.json
@@ -380,6 +383,10 @@ targets:
   - id: notification-group-ping
     fixture: my_notifications/get.json
     pointer: "/unreads/3"
+    schema: Notification
+  - id: notification-link-announcement
+    fixture: my_notifications/get.json
+    pointer: "/bubble_ups/1"
     schema: Notification
   # previewable_attachments renders attachments/_attachment.json.jbuilder, the
   # shape doc/api/sections/attachments.md shows for an upload. The first has a
@@ -859,7 +866,7 @@ covered_schemas:
   Door: [door-get]
   ScheduleEntry: [schedule-entry-get, schedule-entry-occurrence-get]
   RecurrenceSchedule: [schedule-entry-recurrence-schedule]
-  Notification: [notification-reading, notification-group-ping]
+  Notification: [notification-reading, notification-group-ping, notification-link-announcement]
   PreviewableAttachment: [previewable-attachment-captioned, previewable-attachment-processing]
   Project: [project-get, project-list-no-color, project-recent-no-color]
   UpcomingScheduleEntry: [upcoming-schedule-entry-0, upcoming-schedule-occurrence-0]

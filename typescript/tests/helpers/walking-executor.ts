@@ -39,6 +39,29 @@ export interface WalkingStoreOptions {
    * request validated even when a newer one was stored since the request went out.
    */
   late304Unconditional?: boolean;
+  /**
+   * Answer a GET under the default policy from a stored entry, as a store
+   * answers a copy still fresh, keyed on the policy option alone and blind to
+   * request headers: `"conforming"` sends one carrying `Fresh-After` to the
+   * origin (SPEC §13 "Reads that carry `Fresh-After`"); `"ignoresFreshAfter"`
+   * (broken) answers it from storage too.
+   */
+  answersFresh?: "conforming" | "ignoresFreshAfter";
+  /**
+   * Broken: step aside for a GET carrying `Fresh-After` (send no validator,
+   * store nothing), as bc3-ios's allowlisting store did.
+   */
+  skipsFreshAfter?: boolean;
+  /**
+   * Broken: store a response's headers whole, `Freshness` and `Fresh-After`
+   * among them, and answer a 304 with the stored ones.
+   */
+  keepsFreshnessClaims?: boolean;
+  /**
+   * Broken: strip `Freshness` and `Fresh-After` from the 2xx it returns, not
+   * only from what it stores.
+   */
+  stripsClaimsFromAnswer?: boolean;
 }
 
 interface Entry {
@@ -52,6 +75,9 @@ interface Entry {
 const REMOVING = new Set([401, 403, 404, 410]);
 
 const etagOf = (entry: Entry) => entry.headers.find(([name]) => name.toLowerCase() === "etag")?.[1];
+
+/** The response headers that describe one exchange, never stored (SPEC §13 "Reads that carry `Fresh-After`"). */
+const CLAIMS = new Set(["freshness", "fresh-after"]);
 
 export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) {
   const { tags = true, stages = true } = options;
@@ -72,6 +98,13 @@ export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) 
       const response = new Response(hit.body, { status: hit.status, headers: hit.headers });
       return tags ? markWalkTag(response, options.fixedTag ?? hit.tag) : response;
     }
+    const carriesToken = r.headers.has("Fresh-After");
+    if (r.method === "GET" && carriesToken && options.skipsFreshAfter) return origin(r);
+    if (r.method === "GET" && options.answersFresh && (policy === undefined || policy === "default")
+      && (options.answersFresh === "ignoresFreshAfter" || !carriesToken)) {
+      const hit = store.get(r.url);
+      if (hit) return new Response(hit.body, { status: hit.status, headers: hit.headers });
+    }
     const prior = r.method === "GET" && options.validates ? store.get(r.url) : undefined;
     const etag = prior ? etagOf(prior) : undefined;
     if (etag) r.headers.set("If-None-Match", etag);
@@ -89,7 +122,16 @@ export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) 
       // Otherwise it answers from the entry it validated, and stores or holds nothing.
       if (current && holding) holding.writes.set(r.url, { ...refreshed, stamp: holding.stamp });
       else if (current && !(walk && closed.has(walk.id))) store.set(r.url, refreshed);
-      return new Response(prior.body, { status: prior.status, headers: prior.headers });
+      // The stored headers, with the 304's own claims where it carries any.
+      const headers = new Headers(prior.headers);
+      if (!options.keepsFreshnessClaims) {
+        for (const name of CLAIMS) {
+          const own = response.headers.get(name);
+          if (own === null) headers.delete(name);
+          else headers.set(name, own);
+        }
+      }
+      return new Response(prior.body, { status: prior.status, headers });
     }
     if (REMOVING.has(response.status)) {
       store.delete(r.url);
@@ -99,7 +141,7 @@ export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) 
     if (!response.ok) return response;
     const entry: Entry = {
       status: response.status,
-      headers: [...response.headers],
+      headers: [...response.headers].filter(([name]) => options.keepsFreshnessClaims || !CLAIMS.has(name.toLowerCase())),
       body: await response.clone().text(),
       ...(tags && walk ? { tag: walk.tag } : {}),
     };
@@ -110,6 +152,7 @@ export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) 
     } else if (!(walk && closed.has(walk.id))) {
       store.set(r.url, entry);
     }
+    if (options.stripsClaimsFromAnswer) return new Response(entry.body, { status: entry.status, headers: entry.headers });
     return response;
   };
 

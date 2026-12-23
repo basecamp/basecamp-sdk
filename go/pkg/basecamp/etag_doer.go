@@ -61,7 +61,17 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 		d.client.logger.Debug("cache hit", "status", http.StatusNotModified)
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
-		return notModifiedAsCached(resp, d.client.cache.revalidatedAt(key, entry, resp.Header, responseRequestURL(resp)), entry.body), nil
+		if freshnessOf(resp.Header) == "stale" {
+			// Answered from the entry it validated, nothing stored back
+			// (SPEC §17 step 2): the copy confirmed is not fresh.
+			return markRevalidated(notModifiedAsCached(resp, revalidatedHeaders(entry, resp.Header), entry.body)), nil
+		}
+		return markRevalidated(notModifiedAsCached(resp, d.client.cache.revalidatedAt(key, entry, resp.Header, responseRequestURL(resp)), entry.body)), nil
+
+	case resp.StatusCode == http.StatusOK && freshnessOf(resp.Header) == "stale":
+		// A stale answer is returned, never stored, and the entry held stays
+		// (SPEC §17 step 3).
+		return resp, nil
 
 	case resp.StatusCode == http.StatusOK && resp.Header.Get("ETag") != "" && isJSONResponse(resp):
 		// Read no more than the cache keeps. A larger body is handed on as the

@@ -9,6 +9,10 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 public struct GaugeNeedleUpdatePayload: Codable, Sendable {
+    /// Rich text (HTML) description. Required: it is the only member bc3's
+    /// update accepts (`needle_params.except(:color, :position)`), and
+    /// `params.require(:gauge_needle)` rejects an empty wrapper as missing, so a
+    /// payload without it is the same 400 as no wrapper at all.
     public let description: String
 
     public init(description: String) {

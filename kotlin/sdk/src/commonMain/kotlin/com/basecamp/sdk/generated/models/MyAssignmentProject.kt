@@ -6,7 +6,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * MyAssignmentProject entity from the Basecamp API.
+ * One project's slice of a by-project assignment list. The same project can
+ * come again at the start of the next page with the rest of its lists; merge
+ * by `id`. Every key is emitted unconditionally, so all are required.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -15,6 +17,7 @@ data class MyAssignmentProject(
     val id: Long,
     val name: String,
     @SerialName("app_url") val appUrl: String,
+    /** Whether the current user starred the project. Always false for an agent. */
     val starred: Boolean,
     val lists: List<MyAssignmentProjectList>
 )

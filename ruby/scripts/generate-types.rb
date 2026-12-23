@@ -42,9 +42,16 @@ def generate_helpers
         value
       end
 
+      # A Float reads as its nearest integer, half away from zero (Go's
+      # math.Round): the API serves fractional pixel dimensions (538.125 for a
+      # PDF page in points, 1012.5 for a scaled image), and to_i would truncate
+      # 751.9999999999999 to 751. Anything else keeps to_i's reading.
       def parse_integer(value)
-        return nil if value.nil?
-        value.to_i
+        case value
+        when nil then nil
+        when Float then value.round
+        else value.to_i
+        end
       end
 
       # A PERSON's id: the one field in this model the reference decodes

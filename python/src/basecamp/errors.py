@@ -68,6 +68,7 @@ class BasecampError(Exception):
         retryable: bool = False,
         retry_after: int | None = None,
         request_id: str | None = None,
+        idempotency_key: str | None = None,
     ):
         super().__init__(message)
         self.code = code
@@ -76,6 +77,11 @@ class BasecampError(Exception):
         self.retryable = retryable
         self.retry_after = retry_after
         self.request_id = request_id
+        #: The ``Idempotency-Key`` the request sent, on an error a keyed create
+        #: failed with (SPEC section 13 "The key on an ambiguous failure"):
+        #: resending under it within the server's window cannot create twice.
+        #: ``None`` on every other request.
+        self.idempotency_key = idempotency_key
 
     @property
     def cause(self) -> BaseException | None:
@@ -195,6 +201,81 @@ class CacheMissError(BasecampError):
         super().__init__(message, code=ErrorCode.CACHE_MISS, **kwargs)
 
 
+class NotConfirmedError(BasecampError):
+    """A ``require`` read the server did not confirm fresh (SPEC section 13 "Read-Your-Writes Tokens").
+
+    Raised when a GET made with ``RequestOptions(freshness="require")`` maps to
+    success but its response does not carry ``Freshness: fresh``. ``freshness``
+    is ``"stale"`` or ``"unknown"`` (no answer, any other value,
+    or a cache-only read, which a store cannot confirm); ``http_status`` is the
+    response's status. Not one of section 6's status-mapped errors, and never
+    retryable: a resend would ask the same replica the same question. Its
+    identity is the class, as for the composite identities below: SPEC section 6
+    declares ``ErrorCode`` closed, so ``code`` stays inside it as
+    ``ErrorCode.API`` (the server's answer was not confirmed), and an
+    ``except NotConfirmedError`` or ``isinstance`` check is how a caller tells
+    it apart. Swift and Kotlin make it a separate type for the same reason.
+    """
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        freshness: str = "unknown",
+        http_status: int | None = None,
+        **kwargs: Any,
+    ):
+        kwargs["retryable"] = False
+        kwargs.setdefault(
+            "hint", "Keep the pending state; while a token is live a later require read can still confirm the write"
+        )
+        super().__init__(
+            message or f"Read not confirmed fresh (Freshness: {freshness})",
+            code=ErrorCode.API,
+            http_status=http_status,
+            **kwargs,
+        )
+        self.freshness = freshness
+
+
+class OutcomeUnknownError(ApiError):
+    """A keyed create the server refused without running it, whose outcome is unknown.
+
+    SPEC section 13 "Refusals": a 409 ``idempotency_outcome_unknown`` (an
+    earlier attempt failed after it may have committed), a 409
+    ``idempotency_unreplayable`` (an earlier attempt succeeded and its answer
+    cannot be replayed) or a 410 ``idempotency_key_expired`` (the key is older
+    than the server's window). The create may or may not have happened:
+    ``idempotency_key`` is the key the request sent, so a person, an agent or
+    an outbox can check, or resend under it; ``http_status`` is the refusal's
+    status. Never retryable. An ``ApiError``, as these statuses always mapped,
+    so an ``except ApiError`` still catches it, and ``code`` stays
+    ``ErrorCode.API`` (``exit_code`` 7). Section 13 names the code
+    ``outcome_unknown`` where an SDK's codes are an open set; ``ErrorCode`` is
+    a closed ``StrEnum`` a caller may match exhaustively, so its identity is
+    the class, as for ``NotConfirmedError``.
+    """
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        idempotency_key: str | None = None,
+        http_status: int | None = None,
+        **kwargs: Any,
+    ):
+        # Overwrite, for the reason spelled out on `RateLimitError`: a resend
+        # is the caller's decision, under the key, never the SDK's.
+        kwargs["retryable"] = False
+        kwargs.setdefault("hint", "Check whether it happened, or resend it under the same Idempotency-Key")
+        super().__init__(
+            message or "The create may or may not have happened",
+            http_status=http_status,
+            idempotency_key=idempotency_key,
+            **kwargs,
+        )
+
+
 class AmbiguousError(BasecampError):
     def __init__(self, message: str = "Ambiguous match", *, matches: list[Any] | None = None, **kwargs: Any):
         super().__init__(message, code=ErrorCode.AMBIGUOUS, **kwargs)
@@ -232,6 +313,21 @@ class PeopleConfirmationRequiredError(ValidationError):
     ):
         super().__init__(message, **kwargs)
         self.people = people
+
+
+class ContentVersionConflictError(ApiError):
+    """An update carried the ``content_version`` of a read, and the message or
+    document has been edited since (HTTP 409, BC3 #15108). Nothing was saved.
+
+    Read the record again, reapply the change to what is there now, and send that
+    read's version. Do not resend the same update with :attr:`content_version`:
+    that overwrites the edit the conflict protected.
+    """
+
+    def __init__(self, message: str, *, content_version: str, **kwargs: Any):
+        super().__init__(message, **kwargs)
+        #: The version Basecamp holds now.
+        self.content_version = content_version
 
 
 # --- Recording summary identities -------------------------------------------
@@ -649,6 +745,48 @@ def _redirect_message(status: int, location: str | None, request_url: str | None
     return f"Redirect {status} to {scheme}://{host}{port} was not followed"
 
 
+def error_body_code(body: str | bytes | None) -> str | None:
+    """The top-level ``code`` string of an error body (SPEC section 6), or None."""
+    code = (_error_body_object(body) or {}).get("code")
+    return code if isinstance(code, str) else None
+
+
+#: SPEC section 13 "Refusals": the codes a server that honours keys refuses one with.
+IDEMPOTENCY_IN_PROGRESS = "idempotency_in_progress"
+IDEMPOTENCY_OUTCOME_UNKNOWN = "idempotency_outcome_unknown"
+IDEMPOTENCY_UNREPLAYABLE = "idempotency_unreplayable"
+IDEMPOTENCY_KEY_EXPIRED = "idempotency_key_expired"
+IDEMPOTENCY_UNSUPPORTED = "idempotency_unsupported"
+
+
+def outcome_unknown_from_response(
+    status: int,
+    body: str | bytes | None,
+    headers: dict[str, str] | None,
+    idempotency_key: str,
+) -> OutcomeUnknownError | None:
+    """The outcome-unknown error a keyed create's refusal maps to, or None for any other answer."""
+    code = error_body_code(body)
+    if not (
+        (status == 409 and code in (IDEMPOTENCY_OUTCOME_UNKNOWN, IDEMPOTENCY_UNREPLAYABLE))
+        or (status == 410 and code == IDEMPOTENCY_KEY_EXPIRED)
+    ):
+        return None
+    headers = headers or {}
+    message = _message_from(_error_body_object(body))
+    error = OutcomeUnknownError(
+        _truncate(message) if message else None, idempotency_key=idempotency_key, http_status=status
+    )
+    error.request_id = headers.get("X-Request-Id") or headers.get("x-request-id")
+    error.retry_after = _parse_retry_after(headers.get("Retry-After") or headers.get("retry-after"))
+    return error
+
+
+def _parse_content_version(data: Any) -> str | None:
+    version = data.get("content_version") if isinstance(data, dict) else None
+    return version if isinstance(version, str) and version else None
+
+
 def error_from_response(
     status: int,
     body: str | bytes | None,
@@ -703,6 +841,16 @@ def error_from_response(
         if confirmation_people:
             validation_kwargs["people"] = confirmation_people
         err = validation_type(_truncate(message or "Validation failed"), **validation_kwargs)
+    elif status == 409 and (content_version := _parse_content_version(data)):
+        # Another endpoint's 409 (the event feed's) names no content_version and
+        # falls through to a plain ApiError.
+        err = ContentVersionConflictError(
+            _truncate(message or "Request failed (HTTP 409)"),
+            content_version=content_version,
+            retryable=False,
+            http_status=409,
+            hint=hint,
+        )
     elif status == 507:
         # A 5xx status carrying a client fact: the account is out of storage, or
         # at its webhook ceiling. Retrying cannot satisfy it, so this is decided

@@ -78,6 +78,7 @@ extension DraftsServiceProtocol where Self: BasecampFake {
 }
 
 public final class DraftsService: BaseService, @unchecked Sendable {
+    /// List the current user's drafts across their active projects, most recently updated first (paginated, capped at 250 like /my/assignments).
     public func listMyDrafts(options: ListMyDraftsDraftOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Draft> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {

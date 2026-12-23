@@ -5,16 +5,28 @@ import BasecampFolders
 import BasecampSharedAdmissionsPolicy
 import BasecampSharedProject
 
+/// One project in the directory, as bc3's
+/// `api/projects/directories/_project.jbuilder` renders it plus the three
+/// per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+/// no timestamps, dock or people.
 public struct ProjectDirectoryEntry: Codable, Sendable {
     public let appUrl: String
     public let bookmarkUrl: String
+    /// True when the current user has starred the project, which pins it to
+    /// their home screen. A project reached on Home only through a folder or a
+    /// recent visit is false.
     public let bookmarked: Bool
+    /// True when the current user is not on the project and could join it (an
+    /// all-access project they can see but have not joined).
     public let canJoin: Bool
+    /// The current user's colour for the project; always emitted, `null` when
+    /// unset. Required-and-nullable, like Folder.color.
     public let color: String?
     public let id: Int
     public let name: String
     public let starUrl: String
     public let status: ProjectStatus
+    /// The client company's name; present only on a client project that has one.
     public var clientName: String?
     public var clientsEnabled: Bool?
     public var description: String?

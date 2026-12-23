@@ -2,22 +2,43 @@
 import Foundation
 import BasecampSDKCore
 
+/// The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp
+/// sent nothing else from the API host before BC3 #15097, so the rest are
+/// optional.
 public struct CreateAttachmentResponseContent: Codable, Sendable {
+    /// Signed global ID for embedding the file in rich text.
     public var attachableSgid: String?
+    /// Size of the file in bytes.
     public var byteSize: Int?
+    /// The caption written under the file. Null on a new upload, which has none.
     public var caption: String?
     public var contentType: String?
+    /// URL of the uploaded file.
     public var downloadUrl: String?
     public var filename: String?
+    /// Pixel height. Null when Basecamp doesn't know it; see `width`.
     public var height: Int32?
+    /// The attachment's id.
     public var id: Int?
+    /// Basecamp's storage key for the file, the one its preview and download URLs
+    /// are built from.
     public var key: String?
+    /// URL of a full-size preview image of the file.
     public var previewUrl: String?
+    /// Whether Basecamp shows the file as a preview image.
     public var previewable: Bool?
+    /// True while Basecamp is still making the preview, so the preview and
+    /// thumbnail URLs may not show the file yet. Absent otherwise.
     public var processingPreview: Bool?
+    /// Signed global ID for embedding the file in rich text. Same value as
+    /// `attachable_sgid`.
     public var sgid: String?
+    /// URL to poll for whether the preview is still being made.
     public var statusUrl: String?
+    /// URL of a thumbnail image of the file, sized for a card.
     public var thumbnailUrl: String?
+    /// Pixel width. Null when Basecamp doesn't know it, and may be float-spelled
+    /// (`1024.0`); see `RichTextAttachment.width`.
     public var width: Int32?
 
     public init(

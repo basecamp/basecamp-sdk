@@ -6,9 +6,13 @@ import BasecampPings
 import BasecampSharedPerson
 
 public struct CreateDeviceRequest: Codable, Sendable {
+    /// The device's name as the person would recognize it ("Annie's iPhone").
     public let name: String
+    /// Which push service `token` belongs to.
     public let platform: DevicePlatform
+    /// The push token APNs or FCM issued for this install.
     public let token: String
+    /// A stable identifier the app keeps for this install; the upsert key.
     public let uuid: String
 
     public init(

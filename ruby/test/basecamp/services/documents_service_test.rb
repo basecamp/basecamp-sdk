@@ -166,6 +166,14 @@ class DocumentsServiceTest < Minitest::Test
     assert_equal({}, captured[:bodies].first)
   end
 
+  def test_replace_with_only_a_content_version_clears_nothing
+    captured = capture_put(full_document)
+
+    @account.documents.replace(document_id: 200, content_version: "1")
+
+    assert_equal({ "content_version" => "1" }, captured[:bodies].first)
+  end
+
   # ---------------------------------------------------------------------
   # update / edit
   # ---------------------------------------------------------------------
@@ -217,7 +225,7 @@ class DocumentsServiceTest < Minitest::Test
     end
 
     assert_equal 200, result["id"]
-    assert_equal [ { "title" => "🚨 Project Overview" } ], captured[:bodies]
+    assert_equal [ { "title" => "🚨 Project Overview", "content_version" => "1069479400" } ], captured[:bodies]
   end
 
   def test_edit_sends_an_assignment_of_the_value_already_held
@@ -225,7 +233,7 @@ class DocumentsServiceTest < Minitest::Test
 
     @account.documents.edit(document_id: 200) { |doc| doc.content = doc.content }
 
-    assert_equal [ { "content" => "<div>From the store</div>" } ], captured[:bodies]
+    assert_equal [ { "content" => "<div>From the store</div>", "content_version" => "1069479400" } ], captured[:bodies]
   end
 
   def test_edit_clears_present_and_empty
@@ -236,7 +244,7 @@ class DocumentsServiceTest < Minitest::Test
       doc.title = nil
     end
 
-    assert_equal [ { "title" => "", "content" => "" } ], captured[:bodies]
+    assert_equal [ { "title" => "", "content" => "", "content_version" => "1069479400" } ], captured[:bodies]
   end
 
   def test_edit_that_assigns_nothing_sends_no_put_and_returns_the_read
@@ -274,7 +282,7 @@ class DocumentsServiceTest < Minitest::Test
       doc.content << "<p>more</p>"
     end
 
-    assert_equal [ { "content" => "#{seeded}<p>more</p>" } ], captured[:bodies]
+    assert_equal [ { "content" => "#{seeded}<p>more</p>", "content_version" => "1069479400" } ], captured[:bodies]
   end
 
   def test_edit_hooks_observe_get_then_replace
@@ -303,5 +311,64 @@ class DocumentsServiceTest < Minitest::Test
     def on_operation_end(info, result)
       @events << { event: :on_operation_end, info: info, result: result }
     end
+  end
+
+  def test_update_and_replace_send_the_content_version_given
+    captured = capture_put(full_document)
+
+    @account.documents.update(document_id: 200, content: "new", content_version: "1")
+    @account.documents.update(document_id: 200, content: "new")
+    @account.documents.replace(document_id: 200, title: "T", content_version: "1")
+
+    assert_equal [
+      { "content" => "new", "content_version" => "1" },
+      { "content" => "new" },
+      { "title" => "T", "content" => "", "content_version" => "1" }
+    ], captured[:bodies]
+    assert_not_requested :get, "#{BASE_URL}/12345/documents/200.json"
+  end
+
+  def test_a_stale_update_is_refused_with_the_version_basecamp_holds_now
+    stub_stale_put
+
+    error = assert_raises(Basecamp::ContentVersionConflictError) do
+      @account.documents.update(document_id: 200, content: "new", content_version: "1")
+    end
+
+    assert_equal "1069479412", error.content_version
+    assert_equal [ "api_error", 409, false ], [ error.code, error.http_status, error.retryable ]
+    assert_requested :put, "#{BASE_URL}/12345/documents/200.json", times: 1
+  end
+
+  def test_an_edit_saved_between_the_read_and_the_write_is_not_overwritten
+    stub_get("/12345/documents/200.json", response_body: full_document)
+    stub_stale_put
+
+    assert_raises(Basecamp::ContentVersionConflictError) do
+      @account.documents.edit(document_id: 200) { |doc| doc.title = "New" }
+    end
+
+    assert_requested :get, "#{BASE_URL}/12345/documents/200.json", times: 1
+    assert_requested :put, "#{BASE_URL}/12345/documents/200.json", times: 1,
+      body: { "title" => "New", "content_version" => "1069479400" }
+  end
+
+  def test_a_conflict_naming_no_version_stays_a_plain_api_error
+    [ '{"error":"Someone is editing"}', '{"content_version":""}', '{"content_version":12}', "[]", "nope", "" ].each do |body|
+      stub_stale_put(body: body)
+
+      error = assert_raises(Basecamp::ApiError) { @account.documents.update(document_id: 200, content: "new") }
+
+      assert_instance_of Basecamp::ApiError, error
+      assert_equal 409, error.http_status
+      assert_instance_of Basecamp::ApiError, Basecamp.error_from_response(409, body)
+    end
+  end
+
+  private
+
+  def stub_stale_put(body: { error: "It changed.", content_version: "1069479412" }.to_json)
+    stub_request(:put, "#{BASE_URL}/12345/documents/200.json")
+      .to_return(status: 409, body: body, headers: { "Content-Type" => "application/json" })
   end
 end

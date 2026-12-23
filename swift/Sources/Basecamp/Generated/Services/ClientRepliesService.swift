@@ -91,6 +91,7 @@ extension ClientRepliesServiceProtocol where Self: BasecampFake {
 }
 
 public final class ClientRepliesService: BaseService, @unchecked Sendable {
+    /// Get a single client reply by id
     public func get(bucketId: Int, recordingId: Int, replyId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientReply {
         return try await request(
             OperationInfo(service: "ClientReplies", operation: "GetClientReply", resourceType: "client_reply", isMutation: false, projectId: bucketId, resourceId: replyId),
@@ -101,6 +102,7 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all client replies for a recording (correspondence or approval)
     public func list(bucketId: Int, recordingId: Int, options: ListClientReplyOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ClientReply> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {

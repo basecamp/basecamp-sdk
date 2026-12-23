@@ -135,6 +135,21 @@ class MessagesServiceTest < Minitest::Test
     assert_equal "Updated Subject", result["subject"]
   end
 
+  # category_id is clearable: unset leaves the category, an id sets it, and ""
+  # removes it (SPEC.md section 18). compact_params drops nil and keeps "".
+  def test_update_leaves_the_category_when_unset
+    assert_update_sends({ "subject" => "Updated" }, subject: "Updated")
+    assert_update_sends({ "subject" => "Updated" }, subject: "Updated", category_id: nil)
+  end
+
+  def test_update_sets_the_category_to_an_id
+    assert_update_sends({ "subject" => "Updated", "category_id" => 7 }, subject: "Updated", category_id: 7)
+  end
+
+  def test_update_removes_the_category_with_an_empty_string
+    assert_update_sends({ "subject" => "Updated", "category_id" => "" }, subject: "Updated", category_id: "")
+  end
+
   def test_pin
     stub_post("/12345/recordings/789/pin.json", response_body: {})
 
@@ -153,4 +168,18 @@ class MessagesServiceTest < Minitest::Test
 
   # Note: archive(), unarchive(), trash() are on RecordingsService, not MessagesService (spec-conformant)
   # Use @account.recordings.archive(project_id:, recording_id:) instead
+
+  private
+
+  # The whole body, so a category sent as null or dropped fails.
+  def assert_update_sends(expected, **params)
+    sent = nil
+    stub_request(:put, "#{BASE_URL}/12345/messages/789.json")
+      .with { |request| sent = JSON.parse(request.body) }
+      .to_return(status: 200, body: sample_message.to_json, headers: { "Content-Type" => "application/json" })
+
+    @account.messages.update(message_id: 789, **params)
+
+    assert_equal expected, sent
+  end
 end

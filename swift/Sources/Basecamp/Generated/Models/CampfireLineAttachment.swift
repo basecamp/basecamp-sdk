@@ -5,19 +5,33 @@ import BasecampSharedPerson
 import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 
+/// A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is
+/// one upload line with a file for each picture.
 public struct CampfireLineAttachment: Codable, Sendable {
     public var byteSize: Int?
     public var contentType: String?
     public var downloadUrl: String?
     public var filename: String?
+    /// See `width`.
     public var height: Int32?
+    /// The file's storage key.
     public var key: String?
+    /// Full-size preview URL.
     public var previewUrl: String?
+    /// Whether `url`, `preview_url` and `thumbnail_url` show a preview.
     public var previewable: Bool?
+    /// True while the preview is still being made, and absent otherwise.
+    /// Processing can fail or take long, so don't wait for it indefinitely.
     public var processingPreview: Bool?
+    /// Thumbnail URL.
     public var thumbnailUrl: String?
     public var title: String?
+    /// A preview of the file, when `previewable`.
     public var url: String?
+    /// Pixel width. With `height`, the ratio to draw the preview at when the file
+    /// is `previewable`; the preview itself can be smaller. Null until the
+    /// preview is made and for a file without dimensions, and may be
+    /// float-spelled (`1024.0`), see `RichTextAttachment.width` (BC3 #14763).
     public var width: Int32?
 
     public init(

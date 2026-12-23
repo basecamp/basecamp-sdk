@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface CalendarsApi {
     /**
-     * Get a calendar by its bucket id. A Calendar is a top-level BC5 bucketable
+     * Get a calendar by its bucket id.
      * @param calendarId The calendar ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -26,7 +26,7 @@ interface CalendarsApi {
         throw NotImplementedError("CalendarsApi.getCalendar is not faked: override it in your fake")
 
     /**
-     * Update a calendar's display color. An unknown color returns 422 with a JSON
+     * Update a calendar's display color.
      * @param calendarId The calendar ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -43,7 +43,7 @@ interface CalendarsApi {
 class CalendarsService(client: AccountClient) : BaseService(client), CalendarsApi {
 
     /**
-     * Get a calendar by its bucket id. A Calendar is a top-level BC5 bucketable
+     * Get a calendar by its bucket id.
      * @param calendarId The calendar ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -64,7 +64,7 @@ class CalendarsService(client: AccountClient) : BaseService(client), CalendarsAp
     }
 
     /**
-     * Update a calendar's display color. An unknown color returns 422 with a JSON
+     * Update a calendar's display color.
      * @param calendarId The calendar ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes

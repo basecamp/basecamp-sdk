@@ -11,6 +11,9 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// The event payload delivered to webhook URLs.
+/// This is the body of an outbound webhook HTTP request.
+/// Also appears as the body field in WebhookDelivery.request.
 public struct WebhookEvent: Codable, Sendable {
     public var copy: WebhookCopy?
     public var createdAt: Date?

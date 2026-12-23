@@ -253,6 +253,7 @@ extension TodosServiceProtocol where Self: BasecampFake {
 }
 
 public final class TodosService: BaseService, @unchecked Sendable {
+    /// Mark a todo as complete
     public func complete(todoId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Todos", operation: "CompleteTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
@@ -277,6 +278,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a new todo in a todolist
     public func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "CreateTodo", resourceType: "todo", isMutation: true, resourceId: todolistId),
@@ -288,6 +290,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a to-do directly under a project's to-do set, outside any to-do list.
     public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "CreateTodosetTodo", resourceType: "todo", isMutation: true, projectId: bucketId, resourceId: todosetId),
@@ -299,6 +302,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single todo by id
     public func get(todoId: Int, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "GetTodo", resourceType: "todo", isMutation: false, resourceId: todoId),
@@ -309,6 +313,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List todos in a todolist
     public func list(todolistId: Int, options: ListTodoOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todo> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
@@ -358,6 +363,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos).
     public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todo> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
@@ -407,6 +413,8 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Replace a todo with a new complete representation.
+    ///
     /// A full replace. Each of these left unset is sent cleared, so the write
     /// clears it on any server (SPEC §18, Explicit Clears): `description` as `""`, `assigneeIds` as `[]`, `completionSubscriberIds` as `[]`, `dueOn` as `""`, `startsOn` as `""`.
     /// An unset `dueOn` beside a set `startsOn` is sent as `startsOn`.
@@ -443,6 +451,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
     public func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Todos", operation: "RepositionTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
@@ -454,6 +463,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Mark a todo as incomplete
     public func uncomplete(todoId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Todos", operation: "UncompleteTodo", resourceType: "todo", isMutation: true, resourceId: todoId),

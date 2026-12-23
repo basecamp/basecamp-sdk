@@ -36,6 +36,7 @@ extension CardTablesServiceProtocol where Self: BasecampFake {
 }
 
 public final class CardTablesService: BaseService, @unchecked Sendable {
+    /// Get a card table by ID
     public func get(cardTableId: Int, requestOptions: RequestOptions = .init()) async throws -> CardTable {
         return try await request(
             OperationInfo(service: "CardTables", operation: "GetCardTable", resourceType: "card_table", isMutation: false, resourceId: cardTableId),

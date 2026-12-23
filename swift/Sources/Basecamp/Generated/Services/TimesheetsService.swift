@@ -206,6 +206,7 @@ extension TimesheetsServiceProtocol where Self: BasecampFake {
 }
 
 public final class TimesheetsService: BaseService, @unchecked Sendable {
+    /// Create a timesheet entry on a recording
     public func create(recordingId: Int, req: CreateTimesheetEntryRequest, requestOptions: RequestOptions = .init()) async throws -> TimesheetEntry {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "CreateTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: recordingId),
@@ -217,6 +218,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
     public func destroy(entryId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Timesheets", operation: "DestroyTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: entryId),
@@ -227,6 +229,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get timesheet for a specific project
     public func forProject(projectId: Int, options: ForProjectTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -264,6 +267,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get timesheet for a specific recording
     public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -301,6 +305,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single timesheet entry
     public func get(entryId: Int, requestOptions: RequestOptions = .init()) async throws -> TimesheetEntry {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "GetTimesheetEntry", resourceType: "timesheet_entry", isMutation: false, resourceId: entryId),
@@ -311,6 +316,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get account-wide timesheet report
     public func report(options: ReportTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [TimesheetEntry] {
         var queryItems: [URLQueryItem] = []
         if let startDate = options?.startDate {
@@ -338,6 +344,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update a timesheet entry
     public func update(entryId: Int, req: UpdateTimesheetEntryRequest, requestOptions: RequestOptions = .init()) async throws -> TimesheetEntry {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "UpdateTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: entryId),

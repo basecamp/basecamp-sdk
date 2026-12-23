@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface TodosApi {
     /**
-     * List the to-dos directly under a project's to-do set, outside any to-do list
+     * List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos).
      * @param bucketId The bucket ID
      * @param todosetId The todoset ID
      * @param options Optional query parameters and pagination control
@@ -28,7 +28,7 @@ interface TodosApi {
         throw NotImplementedError("TodosApi.listTodosetTodos is not faked: override it in your fake")
 
     /**
-     * List the to-dos directly under a project's to-do set, outside any to-do list — one page.
+     * List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listTodosetTodos] walks every page instead.
@@ -173,7 +173,7 @@ interface TodosApi {
 open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
 
     /**
-     * List the to-dos directly under a project's to-do set, outside any to-do list
+     * List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos).
      * @param bucketId The bucket ID
      * @param todosetId The todoset ID
      * @param options Optional query parameters and pagination control
@@ -201,7 +201,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
     }
 
     /**
-     * List the to-dos directly under a project's to-do set, outside any to-do list — one page.
+     * List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos). — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listTodosetTodos] walks every page instead.

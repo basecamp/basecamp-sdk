@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 
+use crate::consistency::FreshnessMode;
 use crate::error::Error;
 use crate::http::{HeaderName, HeaderValue, Request};
 
@@ -34,6 +35,7 @@ pub struct RequestOptions {
     values: http::Extensions,
     headers: Vec<(String, String)>,
     configure: Option<Configure>,
+    freshness: FreshnessMode,
 }
 
 /// SPEC §18 rule 7: the options the read before a merge write carries. The caller's
@@ -120,9 +122,11 @@ impl RequestOptions {
 
     /// Runs `configure` on the request just before it is handed to the transport, on every
     /// attempt and every page, after the SDK's own last word on it (credentials included).
-    /// It may change anything, owned headers included, except the request's origin: a hook
-    /// that changes the scheme, host or port fails the call with a `usage` error, and that
-    /// request is not sent.
+    /// It may change anything, owned headers included, except the request's origin, its
+    /// method and its `Idempotency-Key`: a hook that changes the scheme, host or port,
+    /// the method, or adds, removes or changes the `Idempotency-Key` fails the call with a
+    /// `usage` error, and that request is not sent. A caller who wants their own key sets
+    /// it as a header option, which every attempt then carries.
     #[must_use]
     pub fn configure(
         mut self,
@@ -130,6 +134,38 @@ impl RequestOptions {
     ) -> RequestOptions {
         self.configure = Some(Arc::new(configure));
         self
+    }
+
+    /// The call's freshness mode (SPEC §13 "Read-Your-Writes Tokens"):
+    /// [`FreshnessMode::Require`] to confirm a write by reading it back,
+    /// [`FreshnessMode::Omit`] to send no tokens. The default is
+    /// [`FreshnessMode::Automatic`].
+    ///
+    /// ```no_run
+    /// # async fn run(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
+    /// use basecamp_sdk::{ErrorCode, FreshnessMode, RequestOptions};
+    ///
+    /// let confirmed =
+    ///     account.with_request_options(RequestOptions::new().freshness(FreshnessMode::Require));
+    /// match confirmed.todos().get(42).await {
+    ///     // Reflects every write this client made in the last 15 s.
+    ///     Ok(todo) => println!("{}", todo.content),
+    ///     // Not confirmed: keep the pending state.
+    ///     Err(error) if error.code() == ErrorCode::NotConfirmed => {}
+    ///     Err(error) => return Err(error),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn freshness(mut self, mode: FreshnessMode) -> RequestOptions {
+        self.freshness = mode;
+        self
+    }
+
+    /// The call's freshness mode.
+    pub fn freshness_mode(&self) -> FreshnessMode {
+        self.freshness
     }
 
     /// The opaque value of type `T`, when the caller attached one.
@@ -154,9 +190,13 @@ impl RequestOptions {
         self.configure.is_some()
     }
 
-    /// Whether these are the empty options: no value, no header, no hook.
+    /// Whether these are the empty options: no value, no header, no hook, and the default
+    /// freshness mode.
     pub fn is_empty(&self) -> bool {
-        self.values.is_empty() && self.headers.is_empty() && self.configure.is_none()
+        self.values.is_empty()
+            && self.headers.is_empty()
+            && self.configure.is_none()
+            && self.freshness == FreshnessMode::Automatic
     }
 
     /// The caller's headers checked once, before the call sends anything (SPEC §13
@@ -211,7 +251,10 @@ impl RequestOptions {
 
     /// SPEC §13's order on each request, after the SDK built it: the caller's headers
     /// replace same-named ones, then the hook runs. The hook may change anything but the
-    /// request's origin; one that moves it fails the call before the request is sent.
+    /// request's origin, its method and its `Idempotency-Key`; one that changes any of them
+    /// fails the call before the request is sent. Every request that runs `configure`
+    /// passes through here, every attempt, replay, resend and page alike, so a refusal on a
+    /// retry ends the call with nothing more sent.
     pub(crate) fn apply(
         &self,
         headers: &[(HeaderName, HeaderValue)],
@@ -223,6 +266,7 @@ impl RequestOptions {
         if let Some(configure) = &self.configure {
             let before = Origin::of(request.uri());
             let method = request.method().clone();
+            let key = idempotency_keys(request);
             configure(request);
             if Origin::of(request.uri()) != before {
                 return Err(Error::usage(
@@ -236,9 +280,26 @@ impl RequestOptions {
                     "request options configure hook changed the request's method",
                 ));
             }
+            // SPEC §13 "Idempotency Keys": the key is the SDK's, as the method is, so every
+            // attempt sent carries the key the SDK set (or none, as it set none).
+            if idempotency_keys(request) != key {
+                return Err(Error::usage(
+                    "request options configure hook may not add, remove or change the Idempotency-Key",
+                ));
+            }
         }
         Ok(())
     }
+}
+
+/// Every `Idempotency-Key` value the request carries, in order: none is a value too.
+fn idempotency_keys(request: &Request<Bytes>) -> Vec<HeaderValue> {
+    request
+        .headers()
+        .get_all(crate::consistency::IDEMPOTENCY_KEY)
+        .iter()
+        .cloned()
+        .collect()
 }
 
 /// A call's request options as an [`Operation`](crate::Operation) or a
@@ -329,6 +390,7 @@ impl fmt::Debug for RequestOptions {
                     .collect::<Vec<_>>(),
             )
             .field("configure", &self.configure.is_some())
+            .field("freshness", &self.freshness)
             .finish()
     }
 }
@@ -431,6 +493,51 @@ mod tests {
         });
         let mut sent = request("https://3.basecampapi.com/999/projects.json");
         let error = options.apply(&[], &mut sent).unwrap_err();
+        assert_eq!(error.code(), crate::ErrorCode::Usage);
+    }
+
+    #[test]
+    fn configure_may_not_add_remove_or_change_the_idempotency_key() {
+        fn keyed(key: Option<&'static str>) -> Request<Bytes> {
+            let mut sent = request("https://3.basecampapi.com/999/projects.json");
+            if let Some(key) = key {
+                sent.headers_mut()
+                    .insert("idempotency-key", HeaderValue::from_static(key));
+            }
+            sent
+        }
+        let add = RequestOptions::new().configure(|request| {
+            request
+                .headers_mut()
+                .insert("Idempotency-Key", HeaderValue::from_static("k-2"));
+        });
+        let remove = RequestOptions::new().configure(|request| {
+            request.headers_mut().remove("idempotency-key");
+        });
+        let append = RequestOptions::new().configure(|request| {
+            request
+                .headers_mut()
+                .append("idempotency-key", HeaderValue::from_static("k-1"));
+        });
+        for (options, before, case) in [
+            (&add, None, "added"),
+            (&add, Some("k-1"), "changed"),
+            (&remove, Some("k-1"), "removed"),
+            (&append, Some("k-1"), "sent twice"),
+        ] {
+            let error = options.apply(&[], &mut keyed(before)).unwrap_err();
+            assert_eq!(error.code(), crate::ErrorCode::Usage, "{case}");
+            assert!(error.message().contains("Idempotency-Key"), "{case}");
+        }
+        // The same value written back, or a key that was never there removed, is no change.
+        add.apply(&[], &mut keyed(Some("k-2"))).unwrap();
+        remove.apply(&[], &mut keyed(None)).unwrap();
+        // A caller's header is set before the hook runs, so it is the key the hook must keep.
+        let headers = [(
+            HeaderName::from_static("idempotency-key"),
+            HeaderValue::from_static("mine"),
+        )];
+        let error = add.apply(&headers, &mut keyed(None)).unwrap_err();
         assert_eq!(error.code(), crate::ErrorCode::Usage);
     }
 

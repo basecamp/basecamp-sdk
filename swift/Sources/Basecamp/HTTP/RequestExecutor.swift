@@ -54,7 +54,10 @@ public struct ExecutorRequest: Sendable {
     /// can carry a file or a stream.
     public let body: RequestBody?
     /// Whether resending after a lost answer is safe: the method is GET, HEAD,
-    /// PUT or DELETE, or the operation is marked idempotent (SPEC §7).
+    /// PUT or DELETE, the operation is marked idempotent, or the request is a
+    /// create carrying an `Idempotency-Key`, built while the client's API
+    /// origin honours keys (SPEC §7 Gate 2, §13 "Idempotency Keys"); resend
+    /// that one only with the same key.
     public let idempotent: Bool
     /// The call's options, values untouched. `CachePolicy/Key` is how a
     /// caller (or `observe`) asks for a cache-only read.
@@ -74,6 +77,29 @@ public struct ExecutorRequest: Sendable {
     /// wrapped `DefaultExecutor` sends it exactly as an unwrapped client
     /// would. An app executor never needs it.
     package let kind: Kind
+
+    /// Whether this is a keyed create (SPEC §13 "Idempotency Keys"): a POST
+    /// of an operation that is not idempotent, carrying an `Idempotency-Key`.
+    /// On the client's own stack it is retry-eligible while its origin
+    /// honours keys, read at each retry decision, and may probe once. Cleared
+    /// on the copy an app executor gets, whose retries are its own.
+    package var keyedCreate = false
+
+    /// The key the SDK minted for this call, nil when the caller passed
+    /// their own: only a minted key is dropped on a 400
+    /// `idempotency_unsupported`.
+    package var mintedKey: String? = nil
+
+    /// On a read that carries the live tokens, which of their headers are the
+    /// SDK's to set, so the client's own stack reads the jar again for each
+    /// retry (SPEC §13 "Attach").
+    package var liveTokens: LiveTokens? = nil
+
+    /// Which of the read-your-writes headers a caller header doesn't replace.
+    package struct LiveTokens: Sendable {
+        var ownsFreshAfter: Bool
+        var ownsCacheControl: Bool
+    }
 
     package enum Kind: Sendable {
         /// An operation's request, under its retry configuration.
@@ -375,8 +401,13 @@ public final class DefaultExecutor: RequestExecutor, PageWalkStaging {
         let log = Revalidation()
         let walkTags = WalkTags()
         do {
+            // No call's record either: whatever this stack captures goes into
+            // its own client's jar, and says nothing of a call above it (an
+            // app's Task started from a hook inherits that call's record).
             (data, response) = try await Revalidation.$current.withValue(log) {
-                try await WalkTags.$current.withValue(walkTags) { try await httpClient.perform(request) }
+                try await WalkTags.$current.withValue(walkTags) {
+                    try await SentRequest.$current.withValue(nil) { try await httpClient.perform(request) }
+                }
             }
         } catch let failure as AppAuthStrategy.Failure {
             // The app's auth strategy is the app's code: what it threw leaves

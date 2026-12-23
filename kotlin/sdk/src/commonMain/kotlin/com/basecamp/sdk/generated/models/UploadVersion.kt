@@ -9,7 +9,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * UploadVersion entity from the Basecamp API.
+ * A version event for an upload, from GET /uploads/{id}/versions.json.
+ *
+ * `action` is one of `created`, `active` (the upload's publication) or `blob_changed`
+ * (a file replacement). To list the file's PAST versions, select entries that carry
+ * an `upload` whose `current` is false — the original file arrives as `created` or
+ * `active`, never `blob_changed`, so filtering on that action drops the original
+ * and keeps the current file instead. This is an Event plus the file it recorded, rendered by its own
+ * partial rather than the shared event one, so upload fields don't leak onto todo,
+ * message and card events.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

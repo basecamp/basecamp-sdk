@@ -124,6 +124,28 @@ export class TerminalRetryError extends Error {
 }
 
 /**
+ * What makes a keyed create's attempts retry-eligible (SPEC §13 "Idempotency
+ * Keys", §7 Gate 2), consulted only once a failure would otherwise be retried
+ * under `config` (or is a probe's occasion).
+ */
+export interface RetryGate {
+  /** Whether a resend is safe now: the origin honours keys. Read at each retry decision. */
+  eligible(): boolean;
+  /**
+   * A response retried though `retryOn` does not list it, under the same
+   * budget and `Retry-After` honouring: the 409 `idempotency_in_progress`.
+   */
+  retryAlso?(response: Response): Promise<boolean>;
+  /**
+   * Called when an attempt failed with no resend allowed: the response it
+   * failed with, or undefined for a transport failure (with `error`). May
+   * send the call's one probe, which can make {@link eligible} true; the
+   * loop reads it again after.
+   */
+  probe?(response: Response | undefined, error: unknown): Promise<void>;
+}
+
+/**
  * Runs `makeAttempt` under the retry policy in `config`.
  *
  * `config.maxAttempts` is a total attempt count — the caller passes the
@@ -141,12 +163,16 @@ export class TerminalRetryError extends Error {
  * rejects with that reason, not a DOMException named AbortError. The
  * DOMException check remains for abort-shaped rejections that arrive without
  * an aborted signal (e.g. a per-attempt timeout controller).
+ *
+ * `gate`, when given, governs a keyed create (SPEC §13 "Idempotency Keys",
+ * §7 Gate 2): see {@link RetryGate}.
  */
 export async function executeWithRetry(
   makeAttempt: (attempt: number) => Promise<Response>,
   config: RetryConfig,
   emit: RetryEmit,
   signal?: AbortSignal | null,
+  gate?: RetryGate,
 ): Promise<Response> {
   let attempt = 1;
   emit.begin(attempt);
@@ -161,7 +187,6 @@ export async function executeWithRetry(
       if (error instanceof TerminalRetryError) {
         throw error;
       }
-
       const isAbort =
         signal?.aborted === true ||
         (error instanceof DOMException &&
@@ -172,6 +197,10 @@ export async function executeWithRetry(
       const refused = error instanceof BasecampError && !error.retryable;
       if (isAbort || refused || attempt >= config.maxAttempts) {
         throw error;
+      }
+      if (gate && !gate.eligible()) {
+        await gate.probe?.(undefined, error);
+        if (!gate.eligible()) throw error;
       }
 
       // Network-error retry rides the same budget as status retry: a caller
@@ -196,9 +225,15 @@ export async function executeWithRetry(
     // terminal when it equals the cap.
     // An only-if-cached 504 is a cache miss (SPEC §6 step 10): terminal
     // whatever the declared set says — the download hop's set holds 504.
-    if (!config.retryOn.includes(response.status) || attempt >= config.maxAttempts || isOnlyIfCachedMiss(response)) {
+    if (attempt >= config.maxAttempts || isOnlyIfCachedMiss(response)) {
       return response;
     }
+    const listed = config.retryOn.includes(response.status) || (await gate?.retryAlso?.(response)) === true;
+    if (gate && !gate.eligible()) {
+      await gate.probe?.(response, undefined);
+      if (!gate.eligible()) return response;
+    }
+    if (!listed) return response;
 
     // A Retry-After the origin sent replaces the backoff at EVERY status this
     // branch reaches — the status already passed the declared retryOn gate,

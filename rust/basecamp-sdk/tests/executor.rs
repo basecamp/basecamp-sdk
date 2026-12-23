@@ -2103,6 +2103,8 @@ mod conformance {
                 "redirected-read-whole",
                 "streaming-body",
                 "cancellation",
+                "read-your-writes",
+                "fresh-after-store",
                 "late-304",
                 "errors-pass-through",
             ]
@@ -2262,8 +2264,17 @@ mod conformance {
     /// What a [`StoringExecutor`] keeps of a GET's answer.
     #[derive(Clone, Copy, PartialEq)]
     enum Keeps {
-        /// A 2xx or 3xx as the origin sent it; a 5xx leaves the entry.
+        /// A 2xx or 3xx as the origin sent it, but its `Freshness` and `Fresh-After`; a 5xx,
+        /// or a 2xx carrying `Freshness: stale`, leaves the entry (SPEC §13).
         WhatTheOriginSent,
+        /// Wrong: a 2xx carrying `Freshness: stale` too, as any other.
+        StaleAnswers,
+        /// Wrong: a response's `Freshness` and `Fresh-After` with it, and a 304 answered
+        /// with the stored ones rather than its own.
+        FreshnessClaims,
+        /// Wrong: what the origin sent, but a GET's 2xx handed back without its
+        /// `Freshness` and `Fresh-After` too, so the caller never sees them.
+        StripsAnswer,
         /// Wrong: whatever came back, a 5xx included.
         EveryStatus,
         /// Wrong: removes the entry on any status but a 2xx or 3xx.
@@ -2289,17 +2300,46 @@ mod conformance {
         Late304Unconditional,
     }
 
+    /// How a [`StoringExecutor`] treats a GET carrying `Fresh-After` (SPEC §13 "Reads that
+    /// carry `Fresh-After`").
+    #[derive(Clone, Copy, PartialEq)]
+    enum FreshAfterReads {
+        /// As network-only: never answered from the store, revalidated and stored as any.
+        NetworkOnly,
+        /// Wrong, the bc3-ios bug: passed by the store, with no validator, and not stored.
+        StepsAside,
+        /// Wrong: it takes a read's policy from a value of its own on the call, never from
+        /// the request's headers, so `Fresh-After` and `Cache-Control: no-cache` are lost on
+        /// it and a read the suite sends with no such value is answered from a fresh entry.
+        /// It still answers `only-if-cached` from the store or misses.
+        FromStore,
+    }
+
+    /// The response headers that describe one exchange, which a store never keeps.
+    const CLAIMS: [&str; 2] = ["freshness", "fresh-after"];
+
+    /// `response` without its `Freshness` and `Fresh-After`.
+    fn without_claims(response: &ExecutorResponse) -> ExecutorResponse {
+        let mut kept = response.clone();
+        for claim in CLAIMS {
+            kept.headers.remove(claim);
+        }
+        kept
+    }
+
     /// An app executor with a store of its own, keyed by URL, over the default executor,
     /// which follows no redirect. This SDK has no cache-policy value, so the policy is the
     /// request's `Cache-Control`: a GET carrying `only-if-cached` (cacheOnly) is answered
     /// from the store or misses; one carrying `no-cache` (networkOnly) goes to the origin;
     /// any other is answered from the store when it holds the URL. When it validates, a GET
     /// that isn't cache-only for an entry with an `ETag`, network-only included, is
-    /// revalidated at the origin instead. What it stores is its mode's.
+    /// revalidated at the origin instead. A GET carrying `Fresh-After` is network-only. What
+    /// it stores is its mode's.
     struct StoringExecutor {
         inner: basecamp_sdk::DefaultExecutor,
         keeps: Keeps,
         validates: Validates,
+        fresh_after: FreshAfterReads,
         store: Mutex<std::collections::HashMap<String, ExecutorResponse>>,
         answered: Mutex<Vec<String>>,
         /// The path of each 304 it answered from its store, and whether that 304 came
@@ -2313,10 +2353,19 @@ mod conformance {
         }
 
         fn validating(keeps: Keeps, validates: Validates) -> Arc<StoringExecutor> {
+            StoringExecutor::reading(keeps, validates, FreshAfterReads::NetworkOnly)
+        }
+
+        fn reading(
+            keeps: Keeps,
+            validates: Validates,
+            fresh_after: FreshAfterReads,
+        ) -> Arc<StoringExecutor> {
             Arc::new(StoringExecutor {
                 inner: default_executor(),
                 keeps,
                 validates,
+                fresh_after,
                 store: Mutex::default(),
                 answered: Mutex::default(),
                 revalidated: Mutex::default(),
@@ -2331,6 +2380,68 @@ mod conformance {
                 of_path.clone().count(),
                 of_path.filter(|(_, late)| *late).count(),
             )
+        }
+
+        /// Stores a GET's answer as its mode keeps it.
+        fn keep(&self, key: String, answer: &ExecutorResponse) {
+            let stale = answer
+                .headers
+                .get("freshness")
+                .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"stale"));
+            if !(stale && self.keeps != Keeps::StaleAnswers) {
+                let status = answer.status;
+                let kept = status.is_success() || status.is_redirection();
+                let stored = if self.keeps == Keeps::FreshnessClaims {
+                    answer.clone()
+                } else {
+                    without_claims(answer)
+                };
+                let mut store = self.store.lock().unwrap();
+                match self.keeps {
+                    Keeps::WhatTheOriginSent
+                    | Keeps::StaleAnswers
+                    | Keeps::FreshnessClaims
+                    | Keeps::StripsAnswer => {
+                        if kept {
+                            store.insert(key, stored);
+                        }
+                    }
+                    Keeps::EveryStatus => {
+                        store.insert(key, stored);
+                    }
+                    Keeps::DropsOnError => {
+                        if kept {
+                            store.insert(key, stored);
+                        } else {
+                            store.remove(&key);
+                        }
+                    }
+                    Keeps::Reencodes => {
+                        if status.is_success() {
+                            let value: serde_json::Value =
+                                serde_json::from_slice(&answer.body).unwrap();
+                            store.insert(
+                                key,
+                                ExecutorResponse::new(
+                                    status,
+                                    stored.headers,
+                                    serde_json::to_vec_pretty(&value).unwrap(),
+                                ),
+                            );
+                        }
+                    }
+                    Keeps::RedirectsAs200 => {
+                        if status.is_success() {
+                            store.insert(key, stored);
+                        } else if status.is_redirection() {
+                            store.insert(
+                                key,
+                                ExecutorResponse::new(StatusCode::OK, stored.headers, stored.body),
+                            );
+                        }
+                    }
+                }
+            }
         }
 
         /// How many of the requests for `path` the store answered.
@@ -2369,8 +2480,14 @@ mod conformance {
             mut request: ExecutorRequest,
         ) -> Result<ExecutorResponse, ExecutorError> {
             let get = request.method == basecamp_sdk::http::Method::GET;
+            let fresh_after = get && request.headers.contains_key("fresh-after");
+            if fresh_after && self.fresh_after == FreshAfterReads::StepsAside {
+                return self.inner.execute(request).await;
+            }
             let cache_only = carries(&request, "only-if-cached");
-            let network_only = carries(&request, "no-cache");
+            let network_only = self.fresh_after != FreshAfterReads::FromStore
+                && (carries(&request, "no-cache")
+                    || (fresh_after && self.fresh_after == FreshAfterReads::NetworkOnly));
             let key = request.url.to_string();
             let path = request.url.path().to_string();
             let mut prior = None;
@@ -2412,57 +2529,23 @@ mod conformance {
                 if current || self.validates == Validates::Late304Unconditional {
                     store.insert(key, prior.clone());
                 }
-                return Ok(prior);
-            }
-            if get {
-                let status = answer.status;
-                let kept = status.is_success() || status.is_redirection();
-                let mut store = self.store.lock().unwrap();
-                match self.keeps {
-                    Keeps::WhatTheOriginSent => {
-                        if kept {
-                            store.insert(key, answer.clone());
-                        }
-                    }
-                    Keeps::EveryStatus => {
-                        store.insert(key, answer.clone());
-                    }
-                    Keeps::DropsOnError => {
-                        if kept {
-                            store.insert(key, answer.clone());
-                        } else {
-                            store.remove(&key);
-                        }
-                    }
-                    Keeps::Reencodes => {
-                        if status.is_success() {
-                            let value: serde_json::Value =
-                                serde_json::from_slice(&answer.body).unwrap();
-                            store.insert(
-                                key,
-                                ExecutorResponse::new(
-                                    status,
-                                    answer.headers.clone(),
-                                    serde_json::to_vec_pretty(&value).unwrap(),
-                                ),
-                            );
-                        }
-                    }
-                    Keeps::RedirectsAs200 => {
-                        if status.is_success() {
-                            store.insert(key, answer.clone());
-                        } else if status.is_redirection() {
-                            store.insert(
-                                key,
-                                ExecutorResponse::new(
-                                    StatusCode::OK,
-                                    answer.headers.clone(),
-                                    answer.body.clone(),
-                                ),
-                            );
-                        }
+                if self.keeps == Keeps::FreshnessClaims {
+                    return Ok(prior);
+                }
+                // The 304's own claims, never the stored response's (it keeps none).
+                let mut answered = prior;
+                for claim in CLAIMS {
+                    for value in answer.headers.get_all(claim) {
+                        answered.headers.append(claim, value.clone());
                     }
                 }
+                return Ok(answered);
+            }
+            if get {
+                self.keep(key, &answer);
+            }
+            if get && self.keeps == Keeps::StripsAnswer && answer.status.is_success() {
+                return Ok(without_claims(&answer));
             }
             Ok(answer)
         }
@@ -2471,9 +2554,33 @@ mod conformance {
     const STORED_PATH: &str = "/1/projects/9.json";
 
     #[tokio::test]
+    async fn the_suite_catches_an_executor_that_stores_a_stale_answer() {
+        let report = executor_conformance::run(StoringExecutor::new(Keeps::StaleAnswers)).await;
+        assert_eq!(failing(&report), ["read-your-writes"], "{report}");
+        assert_eq!(
+            report.case("read-your-writes").unwrap().failures,
+            [
+                "a cache-only read after the stale answer was answered: the executor stored a 2xx carrying Freshness: stale"
+            ],
+            "{report}"
+        );
+    }
+
+    /// The cases a report failed, in its order.
+    fn failing(report: &executor_conformance::Report) -> Vec<&'static str> {
+        report
+            .cases
+            .iter()
+            .filter(|case| !case.passed())
+            .map(|case| case.name)
+            .collect()
+    }
+
+    #[tokio::test]
     async fn a_storing_executor_passes_from_its_store() {
         let executor = StoringExecutor::new(Keeps::WhatTheOriginSent);
         let report = executor_conformance::run(executor.clone()).await;
+        assert!(report.passed(), "{report}");
         for name in [
             "write-redirect-not-followed",
             "error-keeps-stored",
@@ -2537,13 +2644,7 @@ mod conformance {
         let executor =
             StoringExecutor::validating(Keeps::WhatTheOriginSent, Validates::Late304Unconditional);
         let report = executor_conformance::run(executor.clone()).await;
-        let failing: Vec<&str> = report
-            .cases
-            .iter()
-            .filter(|case| !case.passed())
-            .map(|case| case.name)
-            .collect();
-        assert_eq!(failing, ["late-304"], "{report}");
+        assert_eq!(failing(&report), ["late-304"], "{report}");
         assert_eq!(
             report.case("late-304").unwrap().failures,
             [
@@ -2609,6 +2710,112 @@ mod conformance {
         // first read came from the store.
         assert_eq!(executor.store_answers(LATE_PATH), 1, "{report}");
         assert_eq!(executor.revalidations(LATE_PATH), (0, 0), "{report}");
+    }
+
+    // fresh-after-store
+
+    const FRESH_AFTER_STORE_PATH: &str = "/fresh-after-store/plain.json";
+
+    #[tokio::test]
+    async fn a_store_that_reads_fresh_after_as_network_only_and_keeps_no_claim_passes() {
+        for validates in [Validates::Never, Validates::OnlyWhatItValidated] {
+            let executor = StoringExecutor::validating(Keeps::WhatTheOriginSent, validates);
+            let report = executor_conformance::run(executor.clone()).await;
+            assert!(report.passed(), "{report}");
+            // The cache-only reads of steps 3 and 5 came from the store, and nothing else.
+            assert_eq!(
+                executor.store_answers(FRESH_AFTER_STORE_PATH),
+                2,
+                "{report}"
+            );
+        }
+        // Validating, it reached both 304s: the network-only read's, and step 6's for the
+        // version step 4 stored.
+        let executor =
+            StoringExecutor::validating(Keeps::WhatTheOriginSent, Validates::OnlyWhatItValidated);
+        let report = executor_conformance::run(executor.clone()).await;
+        assert_eq!(
+            executor.revalidations(FRESH_AFTER_STORE_PATH),
+            (2, 0),
+            "{report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_store_that_steps_aside_for_a_read_carrying_fresh_after() {
+        let executor = StoringExecutor::reading(
+            Keeps::WhatTheOriginSent,
+            Validates::OnlyWhatItValidated,
+            FreshAfterReads::StepsAside,
+        );
+        let report = executor_conformance::run(executor).await;
+        assert_eq!(failing(&report), ["fresh-after-store"], "{report}");
+        assert_eq!(
+            report.case("fresh-after-store").unwrap().failures,
+            [
+                "step 4: a GET carrying Fresh-After reached the server without If-None-Match for ETag 1, though the network-only read sent it: a store must still revalidate such a read, not step aside",
+                "step 5: the cache-only read after a GET carrying Fresh-After was answered version 2 answered version 1: a store must store that read's 2xx, not step aside for it",
+                "step 6: a GET carrying Fresh-After and Cache-Control: no-cache reached the server without If-None-Match for ETag 2: the store did not hold step 4's 200",
+            ],
+            "{report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_store_that_keeps_freshness_and_fresh_after() {
+        let executor =
+            StoringExecutor::validating(Keeps::FreshnessClaims, Validates::OnlyWhatItValidated);
+        let report = executor_conformance::run(executor).await;
+        assert_eq!(failing(&report), ["fresh-after-store"], "{report}");
+        assert_eq!(
+            report.case("fresh-after-store").unwrap().failures,
+            [
+                "step 5: the cache-only read carried Freshness and Fresh-After: a store must keep neither Freshness nor Fresh-After",
+                "step 6: a GET carrying Fresh-After, answered by a 304 with no freshness claim, came back carrying Freshness and Fresh-After: a store must answer a 304 with the 304's Freshness and Fresh-After, never the stored response's",
+            ],
+            "{report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_store_that_hands_back_its_200_without_the_freshness_claims() {
+        let executor =
+            StoringExecutor::validating(Keeps::StripsAnswer, Validates::OnlyWhatItValidated);
+        let report = executor_conformance::run(executor).await;
+        assert_eq!(failing(&report), ["fresh-after-store"], "{report}");
+        assert_eq!(
+            report.case("fresh-after-store").unwrap().failures,
+            [
+                "step 4: a GET carrying Fresh-After, answered 200 with Freshness and Fresh-After, came back without Freshness and Fresh-After: the executor returns the server's 200 with both headers, which the SDK captures and confirms from"
+            ],
+            "{report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_store_that_answers_a_read_carrying_fresh_after_from_a_fresh_entry()
+    {
+        let executor = StoringExecutor::reading(
+            Keeps::WhatTheOriginSent,
+            Validates::Never,
+            FreshAfterReads::FromStore,
+        );
+        let report = executor_conformance::run(executor).await;
+        // This SDK has no cache-policy value: a request's policy is its Cache-Control. A
+        // store that ignores it answers error-keeps-stored's network-only reads from storage
+        // too, so it fails that case as well.
+        assert_eq!(
+            failing(&report),
+            ["error-keeps-stored", "fresh-after-store"],
+            "{report}"
+        );
+        assert_eq!(
+            report.case("fresh-after-store").unwrap().failures,
+            [
+                "step 4: a GET carrying Fresh-After and Cache-Control: no-cache answered version 1 without reaching the server: a store answered it from a copy that predates the write; it must go to the origin"
+            ],
+            "{report}"
+        );
     }
 
     /// The waits between a slow-retrying executor's attempts: a read-retry policy like Ktor's
@@ -2961,7 +3168,8 @@ mod conformance {
         resolve: bool,
         mark: bool,
         stored: Mutex<std::collections::HashMap<String, (String, ExecutorResponse)>>,
-        flagged: AtomicUsize,
+        /// The path of each answer it marked.
+        flagged: Mutex<Vec<String>>,
     }
 
     impl Revalidates {
@@ -2971,12 +3179,19 @@ mod conformance {
                 resolve,
                 mark,
                 stored: Mutex::default(),
-                flagged: AtomicUsize::new(0),
+                flagged: Mutex::default(),
             }
         }
 
+        /// How many answers it marked, outside fresh-after-store, whose network-only
+        /// read and last read are 304s too.
         fn flagged(&self) -> usize {
-            self.flagged.load(Ordering::SeqCst)
+            self.flagged
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|path| !path.starts_with("/fresh-after-store/"))
+                .count()
         }
     }
 
@@ -2987,6 +3202,7 @@ mod conformance {
             mut request: ExecutorRequest,
         ) -> Result<ExecutorResponse, ExecutorError> {
             let key = request.url.to_string();
+            let path = request.url.path().to_string();
             let stored = self.stored.lock().unwrap().get(&key).cloned();
             if let Some((etag, _)) = &stored {
                 request
@@ -3002,7 +3218,7 @@ mod conformance {
                     _ => answer,
                 };
                 return Ok(if self.mark && revalidated {
-                    self.flagged.fetch_add(1, Ordering::SeqCst);
+                    self.flagged.lock().unwrap().push(path);
                     answer.with_not_modified()
                 } else {
                     answer

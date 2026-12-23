@@ -10,7 +10,8 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
-import kotlin.math.round
+import kotlin.math.sign
+import kotlin.math.truncate
 
 /**
  * A serializer for Int fields that flexibly handles the BC3 API's
@@ -23,17 +24,22 @@ import kotlin.math.round
  * - JSON number `1024` → `1024`
  * - JSON number `1024.0` → `1024`
  * - JSON string `"1024"` → `1024`
- * - JSON number `752.0000000000001` → `752` (floating-point noise, within
- *   [TOLERANCE] of an integer, as Go's `types.FlexIntTolerance`)
- * - JSON number `1024.5` → throws (non-integral)
- * - out-of-Int-range → throws
+ * - JSON number `752.0000000000001` → `752` (floating-point noise)
+ * - JSON number `538.125` → `538`, `1012.5` → `1013` (a real fraction rounds
+ *   half away from zero, as Go's `math.Round`)
+ * - a value that rounds outside Int range → throws
+ *
+ * The API serves real fractions for some dimensions (a PDF page size in
+ * points, a scaled image, a rich-text attachment's computed size). A
+ * dimension is a display hint, so one fraction must not fail the response.
  *
  * A JSON `null` is handled by the nullable field wrapper (`Int?`) before this
  * serializer is invoked, so a null dimension stays null rather than being
  * coerced to a sentinel 0.
  */
 object FlexibleIntSerializer : KSerializer<Int> {
-    /** How far from an integer a number may sit and still read as it. Matches Go's `types.FlexIntTolerance`. */
+    /** How far from an integer a number could sit and still read as it, before every finite number rounded. */
+    @Deprecated("Every finite number now rounds to the nearest integer; no tolerance applies.")
     const val TOLERANCE = 1e-6
 
     override val descriptor: SerialDescriptor =
@@ -56,15 +62,20 @@ object FlexibleIntSerializer : KSerializer<Int> {
             if (!d.isFinite()) {
                 throw SerializationException("FlexibleInt: $d is not a finite number")
             }
-            val n = round(d)
-            if (abs(d - n) > TOLERANCE) {
-                throw SerializationException("FlexibleInt: $d is not an integer")
-            }
+            val n = roundHalfAwayFromZero(d)
             if (n < Int.MIN_VALUE.toDouble() || n > Int.MAX_VALUE.toDouble()) {
                 throw SerializationException("FlexibleInt: $d overflows Int")
             }
             return n.toInt()
         }
         throw SerializationException("FlexibleInt: expected a JSON number")
+    }
+
+    // kotlin.math.round rounds ties to even (1012.5 → 1012) and roundToInt
+    // rounds them up (-752.5 → -752); Go, Rust, Swift and Ruby round them away
+    // from zero. floor(d + 0.5) would misread 0.49999999999999994 as 1.
+    private fun roundHalfAwayFromZero(d: Double): Double {
+        val whole = truncate(d)
+        return if (abs(d - whole) >= 0.5) whole + sign(d) else whole
     }
 }

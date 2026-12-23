@@ -12,6 +12,8 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class GetNavigationPingsResponseContent(
+    /** Every unread Ping. */
     val unreads: List<NavigationPingUnread>,
+    /** The most recently active Pings, up to limit. Absent when there are none. */
     val recents: List<NavigationPingRecent>? = null
 )

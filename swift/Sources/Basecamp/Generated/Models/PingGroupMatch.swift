@@ -4,16 +4,24 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
+/// A group Ping GetMatchingPingGroups offers. A Ping without its Campfire, links
+/// and bookmark; GetPing reads the rest by `id`.
 public struct PingGroupMatch: Codable, Sendable {
     public let appUrl: String
     public let avatarUrl: String
     public let createdAt: Date
+    /// The Ping's id, which is also its bucket's id.
     public let id: Int
+    /// Whether someone gave the Ping a name.
     public let named: Bool
+    /// The people in the Ping other than the caller.
     public let people: [Person]
+    /// The Ping's name for the caller: its given name when `named`, else the
+    /// names of the other people in it.
     public let title: String
     public let updatedAt: Date
     public let url: String
+    /// The Ping's own image, present only when one was uploaded.
     public var imageUrl: String?
 
     public init(

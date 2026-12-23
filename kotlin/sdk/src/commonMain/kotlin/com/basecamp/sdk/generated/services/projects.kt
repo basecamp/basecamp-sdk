@@ -66,7 +66,7 @@ interface ProjectsApi {
         throw NotImplementedError("ProjectsApi.joinProject is not faked: override it in your fake")
 
     /**
-     * Get the current user's home screen: the projects on it (pinned first, then
+     * Get the current user's home screen: the projects on it (pinned first, then recently visited), their folders, and the order of everything at the root.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun home(requestOptions: RequestOptions = RequestOptions.Default): GetHomeResponseContent =
@@ -116,7 +116,7 @@ interface ProjectsApi {
         throw NotImplementedError("ProjectsApi.create is not faked: override it in your fake")
 
     /**
-     * List the project directory: every project the current user can see in the
+     * List the project directory: every project the current user can see in the account, including all-access projects they have not joined, alphabetical by name, 100 per page.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -124,7 +124,7 @@ interface ProjectsApi {
         throw NotImplementedError("ProjectsApi.listProjectsDirectory is not faked: override it in your fake")
 
     /**
-     * List the project directory: every project the current user can see in the — one page.
+     * List the project directory: every project the current user can see in the account, including all-access projects they have not joined, alphabetical by name, 100 per page. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listProjectsDirectory] walks every page instead.
@@ -345,7 +345,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
     }
 
     /**
-     * Get the current user's home screen: the projects on it (pinned first, then
+     * Get the current user's home screen: the projects on it (pinned first, then recently visited), their folders, and the order of everything at the root.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     override suspend fun home(requestOptions: RequestOptions): GetHomeResponseContent {
@@ -476,7 +476,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
     }
 
     /**
-     * List the project directory: every project the current user can see in the
+     * List the project directory: every project the current user can see in the account, including all-access projects they have not joined, alphabetical by name, 100 per page.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -503,7 +503,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
     }
 
     /**
-     * List the project directory: every project the current user can see in the — one page.
+     * List the project directory: every project the current user can see in the account, including all-access projects they have not joined, alphabetical by name, 100 per page. — one page.
      *
      * Sends exactly one request and returns that page's items with the
      * continuation for the next page; [listProjectsDirectory] walks every page instead.

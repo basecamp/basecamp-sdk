@@ -61,6 +61,7 @@ extension BubbleUpsServiceProtocol where Self: BasecampFake {
 }
 
 public final class BubbleUpsService: BaseService, @unchecked Sendable {
+    /// Bubble up a recording for the current user, resurfacing it in the current user's readings (the BC5 successor to "save").
     public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "BubbleUps", operation: "CreateBubbleUp", resourceType: "bubble_up", isMutation: true, resourceId: recordingId),
@@ -87,6 +88,7 @@ public final class BubbleUpsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove the current user's bubble-up from a recording (returns 204 No Content).
     public func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "BubbleUps", operation: "DeleteBubbleUp", resourceType: "bubble_up", isMutation: true, resourceId: recordingId),
@@ -111,6 +113,7 @@ public final class BubbleUpsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Report whether the recording is bubbled up for the current user, and when a scheduled bubble-up will resurface it.
     public func getBubbleUp(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> BubbleUpStatus {
         return try await request(
             OperationInfo(service: "BubbleUps", operation: "GetBubbleUp", resourceType: "bubble_up", isMutation: false, resourceId: recordingId),

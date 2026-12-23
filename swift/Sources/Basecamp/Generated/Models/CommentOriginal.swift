@@ -10,6 +10,11 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
+/// The comment a reply quotes, as carried in a reply's `original`
+/// (`comments/_original.json.jbuilder`). Not a full `Comment`: it has no
+/// `parent`, `bucket`, `updated_at` or boosts, and never carries its own
+/// `original`. `creator` has `id`, `name` and `avatar_url` only. The quoted
+/// part, when there is one, is the reply's own `excerpt`.
 public struct CommentOriginal: Codable, Sendable {
     public let appUrl: String
     public let content: String
@@ -19,7 +24,9 @@ public struct CommentOriginal: Codable, Sendable {
     public let id: Int
     public let status: RecordingStatus
     public let url: String
+    /// The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104).
     public var title: String?
+    /// `Comment` (BC3 #15104).
     public var type: RecordingType?
 
     public init(

@@ -21,16 +21,32 @@ public struct CardTable: Codable, Sendable {
     public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
+    /// Columns archived in the card table (BC3 #14599).
     public var archivedColumnsCount: Int32?
     public var bookmarkUrl: String?
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
     public var canMove: Bool?
+    /// See `can_move`.
     public var canSharePublicly: Bool?
     public var lists: [CardColumn]?
     public var parent: RecordingParent?
+    /// Position on the project dock. Absent on a card table template, which the
+    /// library orders by title instead.
     public var position: Int32?
+    /// Public sharing URL. Absent for callers who may not share publicly, so the
+    /// same card table can carry it for one person and not another.
     public var publicLinkUrl: String?
     public var subscribers: [Person]?
     public var subscriptionUrl: String?
+    /// The card table's wormholes: shortcuts for sending cards to other card
+    /// tables, usually in other projects. Only wormholes whose destination the
+    /// requester can reach are listed; the rest are omitted, not shown unlinked.
+    /// Not needed to move a card within its project; MoveCard reaches any column
+    /// there directly.
     public var wormholes: [Wormhole]?
 
     public init(

@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * Calendar entity from the Basecamp API.
+ * A per-account calendar (wire type Calendar), keyed by its own bucket id.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -18,10 +18,15 @@ data class Calendar(
     val id: Long,
     val type: String,
     val name: String,
+    /**
+     * One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
+     * pink, brown.
+     */
     val color: String,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant,
     val url: String,
     @SerialName("app_url") val appUrl: String,
+    /** API URL of the calendar's underlying schedule resource. */
     @SerialName("schedule_url") val scheduleUrl: String
 )

@@ -107,10 +107,14 @@ class ModelEmitter(private val api: OpenApiParser) {
         }
         lines += ""
         lines += "/**"
-        lines += if (typeName.endsWith("ResponseContent")) {
-            " * The body of a ${typeName.removeSuffix("ResponseContent")} response."
-        } else {
-            " * $typeName entity from the Basecamp API."
+        lines += specDocLines(schema).map { " * $it".trimEnd() }.ifEmpty {
+            listOf(
+                if (typeName.endsWith("ResponseContent")) {
+                    " * The body of a ${typeName.removeSuffix("ResponseContent")} response."
+                } else {
+                    " * $typeName entity from the Basecamp API."
+                }
+            )
         }
         lines += " *"
         lines += " * @generated from OpenAPI spec — do not edit directly"
@@ -160,6 +164,7 @@ class ModelEmitter(private val api: OpenApiParser) {
             val isFlexibleInt = isFlexInt(propObj)
 
             val propLine = buildString {
+                append(kdoc(specDocLines(propObj)))
                 // Compiler-level deprecation on the property (see #406). The
                 // class-level @Suppress above absorbs the deprecated-type-
                 // reference warning; this marks the property for consumers.
@@ -185,7 +190,12 @@ class ModelEmitter(private val api: OpenApiParser) {
             propLines += propLine
             // Add system_label field after flexible integer id fields
             if (isFlexible) {
-                propLines += "    @SerialName(\"system_label\") val systemLabel: String? = null"
+                propLines += kdoc(
+                    listOf(
+                        "When the id arrives as a word (`\"basecamp\"`, `\"campfire\"`), [$camelName] is 0 and this",
+                        "holds the word. Null when the id is a number.",
+                    )
+                ) + "    @SerialName(\"system_label\") val systemLabel: String? = null"
             }
         }
 
@@ -441,6 +451,45 @@ class ModelEmitter(private val api: OpenApiParser) {
         type.startsWith("List<") -> "emptyList()"
         else -> "null"
     }
+}
+
+/**
+ * A schema's or property's spec description as KDoc text lines, or empty when
+ * it has none. A deprecated one has none either: its description is the
+ * deprecation notice, which @Deprecated carries. Comment markers are defused,
+ * the opening one too since Kotlin block comments nest, and a line that starts
+ * with `@` joins the one before it, or KDoc would read it as a tag.
+ */
+internal fun specDocLines(schema: JsonObject): List<String> {
+    if (schema["deprecated"]?.jsonPrimitive?.booleanOrNull == true) return emptyList()
+    return specDocLines(schema["description"]?.jsonPrimitive?.contentOrNull)
+}
+
+internal fun specDocLines(description: String?): List<String> =
+    description?.trim()?.takeIf { it.isNotEmpty() }
+        ?.replace("*/", "* /")
+        ?.replace("/*", "/ *")
+        ?.replace(Regex("\\s*\\n\\s*@"), " @")
+        ?.lines()
+        ?: emptyList()
+
+/**
+ * An operation description's first line, or its whole first sentence when the
+ * spec wrapped that sentence onto the next line.
+ */
+internal fun summaryLine(description: String): String {
+    val lines = description.lines().takeWhile { it.isNotBlank() }.map { it.trim() }
+    val first = lines.firstOrNull().orEmpty()
+    val next = lines.getOrNull(1)
+    val wrapped = next != null && !first.endsWith(".") && !next.contains(Regex("""^[A-Z][a-z]*\s"""))
+    return if (wrapped) lines.joinToString(" ").split(Regex("""(?<=[.!?])\s"""), limit = 2).first() else first
+}
+
+/** [lines] as a member's KDoc block, newline included; empty for no lines. */
+internal fun kdoc(lines: List<String>, indent: String = "    "): String = when (lines.size) {
+    0 -> ""
+    1 -> "$indent/** ${lines.single()} */\n"
+    else -> lines.joinToString("\n", "$indent/**\n", "\n$indent */\n") { "$indent * $it".trimEnd() }
 }
 
 /** One member as a generated toString renders it, in constructor order. */

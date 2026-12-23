@@ -27,10 +27,19 @@ public struct Document: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// The document's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
     public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var content: String?
+    /// Identifies the document's current title and content: it changes when
+    /// either is edited, and not for a comment, boost, pin, or a change of
+    /// subscribers or status. Send it back with an update to have
+    /// Basecamp refuse the update if someone edited the document in between
+    /// (BC3 #15108). Opaque: compare for equality only.
+    public var contentVersion: String?
     public var position: Int32?
     public var subscriptionUrl: String?
 
@@ -56,6 +65,7 @@ public struct Document: Codable, Sendable {
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         content: String? = nil,
+        contentVersion: String? = nil,
         position: Int32? = nil,
         subscriptionUrl: String? = nil
     ) {
@@ -80,6 +90,7 @@ public struct Document: Codable, Sendable {
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
         self.content = content
+        self.contentVersion = contentVersion
         self.position = position
         self.subscriptionUrl = subscriptionUrl
     }
@@ -107,6 +118,7 @@ public struct Document: Codable, Sendable {
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.content = try container.decodeIfPresent(String.self, forKey: "content")
+        self.contentVersion = try container.decodeIfPresent(String.self, forKey: "contentVersion")
         self.position = try container.decodeIfPresent(Int32.self, forKey: "position")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
     }
@@ -134,6 +146,7 @@ public struct Document: Codable, Sendable {
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
         try container.encodeIfPresent(self.content, forKey: "content")
+        try container.encodeIfPresent(self.contentVersion, forKey: "contentVersion")
         try container.encodeIfPresent(self.position, forKey: "position")
         try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")
     }

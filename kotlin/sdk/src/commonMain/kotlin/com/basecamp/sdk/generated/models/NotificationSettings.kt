@@ -9,15 +9,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * NotificationSettings entity from the Basecamp API.
+ * The current user's notification settings.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
 @Serializable
 data class NotificationSettings(
     val state: NotificationSettingsState,
+    /** Whether unread badges leave out the count. */
     @SerialName("hide_badge_counts") val hideBadgeCounts: Boolean,
+    /** Whether Pings sort above other notifications. */
     @SerialName("sort_pings_first") val sortPingsFirst: Boolean,
+    /** Seconds until `refresh_at`, rounded up. Sent only with it. */
     @SerialName("refresh_in") val refreshIn: Int? = null,
+    /**
+     * When the current snooze or off-hours period ends, and so when to read the
+     * settings again. Absent when neither is running.
+     */
     @SerialName("refresh_at") val refreshAt: Instant? = null
 )

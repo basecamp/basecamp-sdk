@@ -13,6 +13,10 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class CreateDirectUploadResponseContent(
     val id: Long,
+    /**
+     * The sgid to upload the file to, and to embed the attachment by. It can
+     * upload the file for 24 hours, and never expires as an embed handle.
+     */
     @SerialName("attachable_sgid") val attachableSgid: String,
     @SerialName("direct_upload") val directUpload: DirectUploadTarget,
     val filename: String? = null,

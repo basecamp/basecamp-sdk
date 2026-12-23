@@ -6,7 +6,9 @@
 
 Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
-**Upgrading to v0.14.0?** Read [MIGRATING.md](../MIGRATING.md) before you bump the version. The compiler catches the `listVersions` retype and any exhaustive `when` over `BasecampException` (it gains `LimitExceeded`); what it will not catch is a `when` with an `else` arm, where storage, project and webhook limit failures — previously the retryable `BasecampException.Api` — now land silently. Coming from v0.12.0 or earlier, read v0.13.0's section too.
+**Looking for a method or a field?** [REFERENCE.md](REFERENCE.md) lists every service method with its signature and every model with its fields.
+
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
 
 ## Features
 
@@ -254,6 +256,16 @@ suspend fun main() {
     client.close()
 }
 ```
+
+### One client per signed-in user
+
+Make one `BasecampClient` per signed-in user and share it across your services, view models and background work. The client remembers what it just wrote (its [read-your-writes tokens](#read-your-writes-tokens)), so its next reads show it. A second client doesn't know about those writes and can read old data.
+
+`forAccount` is cheap, and every account client of one `BasecampClient` shares its tokens. Two clients don't, even over the same executor, Ktor `HttpClient` or cache. Where you must have two, in two processes say, hand the tokens over: pass each of `writer.freshAfter.tokens()` to `reader.freshAfter.absorb(token)`.
+
+### Ids that arrive as words
+
+Basecamp itself sometimes appears as a person, and its `id` arrives as a word such as `"basecamp"` or `"campfire"`. The SDK gives that `Person` an `id` of 0 and puts the word in `systemLabel`, which is null for everyone else. Every such person has id 0, so check `systemLabel` before you look one up or key a list by id.
 
 ## Configuration
 
@@ -541,7 +553,7 @@ if (!isValid) {
 
 ## Services
 
-The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; see `com/basecamp/sdk/generated/services/` for the full set.
+The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; [REFERENCE.md](REFERENCE.md#services) has every service and method.
 
 ### Projects & Organization
 
@@ -798,7 +810,7 @@ account's URLs but its reads miss. See SPEC.md §25.
 The SDK automatically retries requests on transient failures:
 
 - **Retryable errors**: 429 (rate limit) and 503 (service unavailable)
-- **Network errors**: transport-level failures (connection refused/reset, DNS, connect/socket timeouts) retry for retry-eligible operations — GET/PUT/DELETE/HEAD, plus POSTs marked idempotent; non-idempotent POSTs are attempted exactly once. The request timeout is not retried: an attempt that consumed its whole time budget is slowness a retry tends to repeat, and each retry would burn another full budget.
+- **Network errors**: transport-level failures (connection refused/reset, DNS, connect/socket timeouts) retry for retry-eligible operations — GET/PUT/DELETE/HEAD, plus POSTs marked idempotent; non-idempotent POSTs are attempted exactly once, unless the server has said it honours idempotency keys (see below). The request timeout is not retried: an attempt that consumed its whole time budget is slowness a retry tends to repeat, and each retry would burn another full budget.
 - **Backoff**: Exponential with jitter
 - **Rate limits**: Respects `Retry-After` header
 - **Max retries**: 3 attempts by default
@@ -810,6 +822,94 @@ val client = BasecampClient {
     accessToken("your-token")
     enableRetry = false
 }
+```
+
+## Read-your-writes and idempotency keys
+
+Against today's Basecamp servers two things change on the wire: an `Idempotency-Key` header, which the
+server ignores, on each non-idempotent POST; and one `GetMyProfile` after a create's lost response
+on a client that has had no 2xx yet. Everything else here waits for a server that sends the headers it
+reads.
+
+### Read-your-writes tokens
+
+A server that answers a write with `Fresh-After: <token>` is saying "a read that carries this token
+sees the write". The client keeps those tokens in one jar, shared by all its account clients, for
+15 seconds each (at most four), and sends the live ones on its next GETs and HEADs as `Fresh-After`,
+oldest first, with `Cache-Control: no-cache`. Writes, cache-only reads and requests to another origin
+never carry them. You don't have to do anything: a read right after a write sees it, even when a
+replica behind the API has not caught up. Another `BasecampClient` has its own jar
+([one client per user](#one-client-per-signed-in-user)).
+
+To insist on it, read with `FreshnessMode.Require`. The read then fails with
+`NotConfirmedException` (`code` `not_confirmed`, its `freshness` `stale` or `unknown`,
+the `httpStatus`, `exitCode` 7 and `retryable` false) unless the server answered `Freshness: fresh`. It is never resent, and on a walk
+every page must be fresh. A server that sends no tokens fails every such read, so use it only where a
+write must be confirmed, and keep the write's pending state when it fails. `FreshnessMode.Omit` sends
+no tokens, for a background poller that must not bypass caches.
+
+```kotlin
+val project = account.projects.get(projectId,
+    requestOptions = RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require))
+```
+
+`client.freshAfter` is the jar, for traffic the SDK doesn't send (your own networking, a WebView, a
+token carried across processes): `tokens()` gives the live ones, `absorb(token)` adds one (a token
+outside `[A-Za-z0-9._-]{1,512}` fails with `BasecampException.Usage`), and `clear()` empties it.
+
+### Idempotency keys
+
+Each call of a non-idempotent POST (a create, say) sends `Idempotency-Key`: a fresh lowercase version 7
+UUID between double quotes, minted at the call's first send and the same on every attempt of that
+call. A UUIDv7 starts with the time it was minted, which is how a server that honours keys refuses one
+older than its window instead of running it again. A server that honours keys runs a repeated key once
+and answers with the original result.
+
+Whether it does is a fact about the API origin, which the client (and every account client of it)
+learns from responses: `Idempotency-Key-Honored: ?1` on any response from the API origin, whatever the
+status, means it does; a 2xx without that header means it doesn't. Until a response has said, and
+whenever the answer is no, a create is sent once. While the origin honours keys, a create retries like
+any retry-eligible request: its operation's 429 and 503, and network errors, plus a `409` whose error
+`code` is `idempotency_in_progress` (the first attempt still running, its `Retry-After` honoured),
+always under the same key. Any other `409` is final. Under your own executor, a request built while the
+origin honours keys comes with `idempotent` true and the operation's `retryPolicy`.
+
+When a create's response is lost (a network error after the request may have gone out) before the
+client knows, it sends one `GetMyProfile` on the same account, without `Fresh-After` and without the
+create's options, and reads only whether it carries `Idempotency-Key-Honored`. If it does, the create is
+sent again under its key; if not, the create's own error surfaces. A status is an answer, never a lost
+response: a 500, 502 or 504 sends no probe, and a create on an honoured origin retries only its
+operation's retry statuses. No probe is sent once support is known, under your own executor, or when
+the create would not be sent again anyway: retries are off (`enableRetry = false`), the request ran out
+of the client's `timeout` (which this client never resends), the call was cancelled or its whole-call
+`withTimeout` ran out, or no connection was made.
+
+A server that honours keys can refuse one without running the request:
+
+- `409` `idempotency_outcome_unknown` or `idempotency_unreplayable`, or `410` `idempotency_key_expired`:
+  the call fails with `OutcomeUnknownException` (`code` `outcome_unknown`, `exitCode` 7, never
+  retryable), which carries the `idempotencyKey` the request sent and the `httpStatus`. The create may
+  or may not have happened: check, or send it again under that key. It sits outside the sealed
+  `BasecampException`, so an exhaustive `when` over that still compiles.
+- `400` `idempotency_unsupported`: the operation takes no key. A key the SDK minted is dropped and the
+  request is sent once more without it, never retried itself; your own key fails as any 400.
+
+Every other error a create fails with keeps its type and code and carries the key it sent as
+`BasecampException.idempotencyKey` (null on every other request). A create's network error is not
+`retryable`: resent blind, it can create twice, so resend it only under that key.
+
+The key is the SDK's: a `configure` hook that adds, removes or changes an `Idempotency-Key` fails the
+call with `BasecampException.Usage` before that request is sent, on any attempt, and nothing more is
+sent. To send your own key, pass it as a header (below). (An app executor refuses `configure` outright.)
+
+To keep one key across processes, for a create you may send again after a crash, pass it yourself.
+The SDK sends it exactly as given, neither quoting nor unquoting it, and the server compares it as
+sent; a key that is empty, longer than 257 characters, or has a character outside printable ASCII
+fails with `BasecampException.Usage` before anything is sent:
+
+```kotlin
+account.todos.create(todolistId, body,
+    requestOptions = RequestOptions.Default.withHeader("Idempotency-Key", savedKey))
 ```
 
 ## Caching
@@ -834,8 +934,9 @@ makes, or whatever your own `HttpClient` plugins do with the values. The options
   token, names two headers that differ only by case, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
 - **`configure`** runs on the Ktor `HttpRequestBuilder` of every attempt and page. It runs after the SDK
   has set authentication and its own headers, so it has the last word. It may change anything but the
-  request's origin (scheme, host, port): one that moves the request elsewhere fails with
-  `BasecampException.Usage` and nothing is sent. If it throws, the call fails with that exception and
+  request's origin (scheme, host, port), its method and its `Idempotency-Key`: one that moves the request
+  elsewhere, changes its method, or adds, removes or changes the key fails with
+  `BasecampException.Usage` and that request is not sent. If it throws, the call fails with that exception and
   is not retried.
 
 ```kotlin
@@ -1174,7 +1275,11 @@ body, byte for byte, and one that missed must miss), a download's hop 1 answered
 or the file on every read (never the 302's empty body stored as a 200), a streamed body, cancellation,
 page walks (a `walkTag` returned is the last storing request's; a `PageWalkStaging` executor holds,
 drops and commits walks by begin order, and keeps a 404's removal; one that does neither passes),
-a late 304 (a revalidation's 304 that arrives after a newer 200 was stored must not write the older
+read-your-writes (an update's `Fresh-After` must come back to the SDK and its token reach the next
+read's request once, and a read answered `Freshness: stale` must not be stored), reads that carry
+`Fresh-After` (a GET carrying it must reach the server, revalidating a stored copy, and be stored;
+neither a stored copy nor a 304 answered from one may carry `Freshness` or `Fresh-After`; one with no
+store passes), a late 304 (a revalidation's 304 that arrives after a newer 200 was stored must not write the older
 entry back, outside a walk and, for a `PageWalkStaging` executor, through a walk's commit; one that
 stores nothing or sends no validator on a network-only read passes),
 and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's

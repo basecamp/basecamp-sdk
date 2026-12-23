@@ -7,9 +7,16 @@ import BasecampSharedRecordingBucket
 import BasecampSharedRecordingStatus
 
 public struct CreateDoorPayload: Codable, Sendable {
+    /// Short identifier for the external service: figma, dropbox, google_drive,
+    /// github, notion, trello, slack, zoom, airtable, jira, miro, … or `other`
+    /// for a generic link.
     public let service: String
+    /// The address the link points to. Supply an HTTP or HTTPS URL; a value
+    /// without a scheme is prefixed with `https://`.
     public let url: String
+    /// Rich-text (HTML) description shown beneath the title.
     public var description: String?
+    /// Name shown in the External links section. Defaults to "Untitled".
     public var title: String?
 
     public init(

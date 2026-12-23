@@ -438,6 +438,31 @@ module RequestHeaderValue
   end
 end
 
+# Two requests' values of one header compared (requestHeaderSame, SPEC §19): a
+# value the SDK minted, which no fixture can spell, such as the one
+# Idempotency-Key every attempt of a call carries. The header must be on both
+# requests exactly once each, its name matched case-insensitively; +expected+
+# (a boolean) says whether the two values are equal.
+module RequestHeaderSame
+  def self.check(headers, other_headers, name, expected, index, other_index)
+    values = [ headers, other_headers ].map do |set|
+      _, value = (set || {}).find { |key, _| key.to_s.casecmp?(name.to_s) }
+      Array(value)
+    end
+    if ![ true, false ].include?(expected)
+      "requestHeaderSame: expected must be a boolean, got #{expected.inspect}"
+    elsif (missing = values.index(&:empty?))
+      "Expected request header #{name} on request index #{[ index, other_index ][missing]}, but it was missing"
+    elsif (repeated = values.index { |sent| sent.size > 1 })
+      "Expected request header #{name} once on request index #{[ index, other_index ][repeated]}, " \
+        "but it was sent #{values[repeated].size} times: #{values[repeated].inspect}"
+    elsif (values[0].first == values[1].first) != expected
+      "Expected request header #{name} on request indexes #{index} and #{other_index} to be " \
+        "#{expected ? "the same" : "different"}, got #{values[0].first.inspect} and #{values[1].first.inspect}"
+    end
+  end
+end
+
 # The requestCount assertion contract, kept apart from the runner so its bounds
 # branches are unit-testable (request_count_test.rb).
 module RequestCount
@@ -596,7 +621,7 @@ module ConformanceProbe
 
   # The operations whose mapper arms forward request_options. A case naming
   # another fails loudly instead of running without its options.
-  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo EditTodo UploadDirectUpload].freeze
+  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo EditTodo UploadDirectUpload CreateTodo].freeze
 
   class Middleware < Faraday::Middleware
     def on_request(env)
@@ -614,11 +639,13 @@ module ConformanceProbe
 
   # The fixture's requestOptions as the SDK's RequestOptions, or nil when the
   # case has none. Built inside the case's rescue: a refused header is the
-  # usage error the case asserts.
+  # usage error the case asserts. freshness is the read-your-writes mode
+  # (SPEC §13), a Symbol in this SDK.
   def self.request_options(spec)
     if spec
       values = spec.key?("probe") ? { KEY => spec["probe"] } : {}
-      Basecamp::RequestOptions.new(values: values, headers: spec["headers"] || {})
+      Basecamp::RequestOptions.new(values: values, headers: spec["headers"] || {}, \
+        freshness: spec.fetch("freshness", "automatic").to_sym)
     end
   end
 end
@@ -810,8 +837,11 @@ class OperationMapper
     when "CreateTodo"
       @account.todos.create(
         todolist_id: path_params["todolistId"],
-        content: body["content"]
+        content: body["content"],
+        request_options: request_options
       )
+    when "CompleteTodo"
+      @account.todos.complete(todo_id: path_params["todoId"])
     when "ListMyBookmarks"
       @account.bookmarks.list_my_bookmarks.to_a
     when "ListMyAssignmentsByProject"
@@ -955,7 +985,9 @@ class OperationMapper
         types: body["types"]
       )
     when "GetProgressReport"
-      @account.reports.progress.to_a
+      @account.reports.progress(
+        date: query_params["date"], since: query_params["since"], until: query_params["until"]
+      ).to_a
     when "GetPersonProgress"
       @account.reports.person_progress(
         person_id: path_params["personId"]
@@ -1099,6 +1131,9 @@ class OperationMapper
     when "UpdateDocument"
       # One PUT of exactly the fields the fixture sets, with no read.
       @account.documents.update(document_id: path_params["documentId"], **document_write_kwargs(body))
+    when "UpdateMessage"
+      @account.messages.update(message_id: path_params["messageId"],
+        **(body || {}).slice("subject", "content", "category_id", "content_version").transform_keys(&:to_sym))
     when "EditDocument"
       @account.documents.edit(document_id: path_params["documentId"]) do |doc|
         (body || {}).each { |key, value| doc.public_send("#{key}=", value) }
@@ -1818,7 +1853,7 @@ class OperationMapper
   end
 
   def document_write_kwargs(body)
-    DOCUMENT_WRITE_KEYS.select { |key| (body || {}).key?(key) } \
+    [ *DOCUMENT_WRITE_KEYS, "content_version" ].select { |key| (body || {}).key?(key) } \
       .to_h { |key| [key.to_sym, body[key]] }
   end
 end
@@ -1851,6 +1886,7 @@ RUBY_SKIPS = Set.new([
   "PrioritizeAssignment POST retries when marked idempotent",
   "DeprioritizeAssignment DELETE retries when marked idempotent",
   "Network error on an idempotent POST is retried then succeeds",
+  "A fresh tokened read is stored and revalidated",
 ].freeze)
 
 RUBY_SKIP_REASONS = {
@@ -1873,6 +1909,7 @@ RUBY_SKIP_REASONS = {
   "PrioritizeAssignment POST retries when marked idempotent" => "Ruby SDK only retries GET",
   "DeprioritizeAssignment DELETE retries when marked idempotent" => "Ruby SDK only retries GET",
   "Network error on an idempotent POST is retried then succeeds" => "Ruby SDK only retries GET network errors; mutations go through single_request with no retry",
+  "A fresh tokened read is stored and revalidated" => "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.",
 }.freeze
 
 # Single test case
@@ -1909,6 +1946,27 @@ class TestRunner
     end
 
     setup_mock_responses
+
+    # SPEC §19 priorCalls: made first, in order, on the same client, for what
+    # they leave on it (the read-your-writes jar, whether the origin honours
+    # Idempotency-Key). Their results are not asserted; one that fails
+    # is a fixture error, never the error the case's own assertions read.
+    (@test["priorCalls"] || []).each_with_index do |prior, i|
+      outcome = @mapper.call(
+        prior["operation"],
+        path_params: prior["pathParams"] || {},
+        query_params: prior["queryParams"] || {},
+        body: prior["requestBody"],
+        path: prior["path"] || "",
+        request_options: ConformanceProbe.request_options(prior["requestOptions"])
+      )
+      outcome.to_a if outcome.is_a?(Enumerator)
+    rescue StandardError => e
+      return TestResult.new(@test["name"], false, "fixture error: priorCalls[#{i}] (#{prior["operation"]}) failed: " \
+        "#{e.class}: #{e.message}")
+    end
+    # The implicit path and method checks read the case's own first request.
+    @first_own_request = @tracker.request_count
 
     begin
       result = @mapper.call(
@@ -1966,7 +2024,7 @@ class TestRunner
 
     # Queue up responses
     response_queue = responses.map do |r|
-      if r["networkError"]
+      entry = if r["networkError"]
         { network_error: true }
       else
         {
@@ -1975,6 +2033,8 @@ class TestRunner
           headers: { "Content-Type" => "application/json" }.merge(r["headers"] || {})
         }
       end
+      # A response the mock holds before answering (SPEC §19 delay, ms).
+      entry.merge(delay: r["delay"])
     end
 
     # Method-agnostic catch-all on the active client's origin (derived from
@@ -2001,6 +2061,9 @@ class TestRunner
       if call_count < response_queue.size
         resp = response_queue[call_count]
         call_count += 1
+        delay = resp[:delay]
+        resp = resp.except(:delay)
+        sleep(delay / 1000.0) if delay&.positive?
         # Genuine transport failure for this queued entry only: raise a Faraday
         # connection error (the SDK's rescue Faraday::Error path maps it to a
         # NetworkError). The request is already recorded above, so requestCount
@@ -2148,10 +2211,11 @@ class TestRunner
       index = a["index"] || 0
       (index.negative? ? index + @tracker.request_count : index).zero?
     end
+    own_first = @tracker.requests[@first_own_request || 0]
     if @test["operation"] != "DownloadURL" && !pins_first_request_path &&
-       !@test["path"].to_s.empty? && @tracker.requests.any?
+       !@test["path"].to_s.empty? && own_first
       expected_path = substituted_path
-      actual_path = URI.parse(@tracker.requests.first[:uri]).path
+      actual_path = URI.parse(own_first[:uri]).path
       unless actual_path.include?(expected_path)
         failures << "Expected first request path to contain #{expected_path.inspect}, got #{actual_path.inspect}"
       end
@@ -2163,9 +2227,9 @@ class TestRunner
     # carries no explicit requestMethod assertions, the first request must
     # use the fixture method.
     has_method_assertions = (@test["assertions"] || []).any? { |a| a["type"] == "requestMethod" }
-    if @test["method"] && !has_method_assertions && @tracker.requests.any?
+    if @test["method"] && !has_method_assertions && own_first
       expected_method = @test["method"].upcase
-      actual_method = @tracker.requests.first[:method].to_s.upcase
+      actual_method = own_first[:method].to_s.upcase
       unless actual_method == expected_method
         failures << "Expected first request method #{expected_method.inspect}, got #{actual_method.inspect}"
       end
@@ -2358,6 +2422,20 @@ class TestRunner
         end
         failures << failure if failure
 
+      when "requestHeaderSame"
+        idx = assertion["index"] || 0
+        other = assertion["otherIndex"]
+        request = request_at(idx)
+        other_request = other.nil? ? nil : request_at(other)
+        failure = if request.nil? || other_request.nil?
+          "Expected requestHeaderSame on request indexes #{idx} and #{other.inspect}, but only " \
+            "#{@tracker.request_count} requests were recorded"
+        else
+          RequestHeaderSame.check(request[:headers], other_request[:headers], assertion["path"], \
+            assertion["expected"], idx, other)
+        end
+        failures << failure if failure
+
       when "requestBodyAbsent"
         key_path = assertion["path"]
         idx = assertion["index"] || 0
@@ -2417,8 +2495,12 @@ class TestRunner
                    error.message
                  when "hint"
                    error.respond_to?(:hint) ? error.hint : nil
+                 when "idempotencyKey"
+                   error.respond_to?(:idempotency_key) ? error.idempotency_key : nil
                  when "confirmationPeople.0.id"
                    error.respond_to?(:people) ? error.people.first&.id : nil
+                 when "contentVersion"
+                   error.respond_to?(:content_version) ? error.content_version : nil
                  else
                    failures << "Unknown error field: #{field_path}"
                    next

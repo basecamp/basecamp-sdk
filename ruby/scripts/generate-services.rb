@@ -519,6 +519,14 @@ class ServiceGenerator
   # (SPEC.md section 5, "A group's own route").
   REFUSED_WHEN_NIL = [ 'UpdateTodolistGroup.color' ].freeze
 
+  # Reserved words a generated parameter can be named but not read by
+  # (see read_param).
+  RUBY_KEYWORDS = %w[
+    alias and begin break case class def do else elsif end ensure false for if
+    in module next nil not or redo rescue retry return self super then true
+    undef unless until when while yield
+  ].freeze
+
   # Said on every internal method and on the Internal service itself.
   INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version."
 
@@ -662,9 +670,11 @@ class ServiceGenerator
     return [] unless schema && schema['properties']
 
     required_fields = schema['required'] || []
+    schema_name = schema_ref['$ref']&.split('/')&.last || 'request body'
 
     schema['properties'].map do |name, prop|
       type = schema_to_ruby_type(prop)
+      clearable_id = clearable_id?("#{schema_name}.#{name}", prop, required: required_fields.include?(name))
       format_hint = extract_format_hint(prop)
       # A bare `$ref` member (an open enum such as ProjectPurpose) carries no
       # description of its own; read it off the referenced schema, as the
@@ -673,7 +683,8 @@ class ServiceGenerator
       description ||= resolve_schema_ref(prop)&.fetch('description', nil) if prop['$ref']
       {
         name: name,
-        type: type,
+        type: clearable_id ? "#{type}, String" : type,
+        clearable_id: clearable_id,
         # The member's own JSON type, unmapped: schema_to_ruby_type falls back
         # to String for anything it doesn't know, which would let an explicit
         # clear be spelled "" for a member that isn't a string.
@@ -683,6 +694,30 @@ class ServiceGenerator
         format_hint: format_hint
       }
     end
+  end
+
+  # Whether a request member is an integer marked x-basecamp-clearable, whose
+  # documented type needs a String beside the Integer for the "" that clears it
+  # (SPEC section 18). A clearable string (a date) already takes "". A clearable
+  # member of any other type, or a required one, which could never be left
+  # alone, stops the run naming it.
+  def clearable_id?(where, prop, required:)
+    return false unless prop.key?('x-basecamp-clearable')
+    raise "#{where}: x-basecamp-clearable on a required member, which can never be left alone" if required
+    unless %w[string integer].include?(prop['type'])
+      raise "#{where}: x-basecamp-clearable is supported on a string or an integer only"
+    end
+
+    prop['type'] == 'integer'
+  end
+
+  # What a clearable id's three spellings do, as the last line of its @param.
+  CLEARABLE_ID_DOC = 'Unset (nil) leaves it unchanged, an id sets it, and "" removes it.'
+
+  # The text of a body member's @param tag.
+  def body_param_description(body_param)
+    text = body_param[:description] || to_snake_case(body_param[:name]).gsub('_', ' ')
+    yard_param_description(body_param[:clearable_id] ? "#{text.chomp('.')}.\n#{CLEARABLE_ID_DOC}" : text)
   end
 
   # The clear each JSON type is spelled with (SPEC section 18, Explicit Clears).
@@ -784,11 +819,11 @@ class ServiceGenerator
     # Remove /{accountId} prefix
     path = path.sub(%r{^/\{accountId\}}, '')
     string_params = path_params.select { |p| p[:type] == 'String' }.map { |p| p[:name] }
-    # Convert {camelCaseParam} to #{snake_case_param}
+    # Convert {camelCaseParam} to an interpolation of snake_case_param
     path.gsub(/\{(\w+)\}/) do |_match|
       param = ::Regexp.last_match(1)
-      snake_param = to_snake_case(param)
-      string_params.include?(param) ? "\#{path_segment(#{snake_param})}" : "\#{#{snake_param}}"
+      value = read_param(param)
+      string_params.include?(param) ? "\#{path_segment(#{value})}" : "\#{#{value}}"
     end
   end
 
@@ -813,6 +848,14 @@ class ServiceGenerator
     str.gsub(/([a-z\d])([A-Z])/, '\1_\2')
        .gsub(/([A-Z]+)([A-Z][a-z])/, '\1_\2')
        .downcase
+  end
+
+  # The expression a method body reads a parameter with. A Ruby keyword can name
+  # a keyword argument (`until:`) but not be read by that name, since `until` in
+  # an expression starts a loop, so it is read through the binding instead.
+  def read_param(name)
+    ruby_name = to_snake_case(name)
+    RUBY_KEYWORDS.include?(ruby_name) ? "binding.local_variable_get(:#{ruby_name})" : ruby_name
   end
 
   # Folds a multi-line description into the body of a YARD `@param` tag.
@@ -964,7 +1007,7 @@ class ServiceGenerator
     op[:body_params].each do |b|
       type = b[:type] || 'Object'
       type = "#{type}, nil" unless b[:required]
-      desc = yard_param_description(b[:description] || to_snake_case(b[:name]).gsub('_', ' '))
+      desc = body_param_description(b)
       format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
       lines << "      # @param #{to_snake_case(b[:name])} [#{type}] #{desc}#{format_hint}"
     end
@@ -1102,8 +1145,8 @@ class ServiceGenerator
 
     (op[:body_params] || []).each do |b|
       if REFUSED_WHEN_NIL.include?("#{op[:operation_id]}.#{b[:name]}")
-        name = to_snake_case(b[:name])
-        lines << "        raise Basecamp::UsageError.new(\"#{name} is required\") if #{name}.nil?"
+        lines << "        raise Basecamp::UsageError.new(\"#{to_snake_case(b[:name])} is required\") " \
+                 "if #{read_param(b[:name])}.nil?"
         lines << ''
       end
     end
@@ -1177,7 +1220,7 @@ class ServiceGenerator
         ruby_name = to_snake_case(b[:name])
         type = b[:type] || 'Object'
         type = "#{type}, nil" unless b[:required]
-        desc = yard_param_description(b[:description] || ruby_name.gsub('_', ' '))
+        desc = body_param_description(b)
         format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
         lines << "      # @param #{ruby_name} [#{type}] #{desc}#{format_hint}"
       end
@@ -1271,7 +1314,7 @@ class ServiceGenerator
     path_expr = build_path_expression(op)
     reader = op[:pagination_key] ? "read_page_wrapped(#{path_expr}, key: \"#{op[:pagination_key]}\", " : "read_page(#{path_expr}, "
     if op[:query_params].any?
-      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{read_param(q[:name])}" }
       lines << "          params = compact_query_params(#{param_names.join(', ')})"
       lines << "          #{reader}params: params, operation: \"#{op[:operation_id]}\", continuation: continuation, " \
                'request_options: request_options)'
@@ -1295,8 +1338,8 @@ class ServiceGenerator
     resource_param = op[:path_params].reject { |p| %w[projectId bucketId].include?(p[:name]) }
       .select { |p| p[:name].end_with?("Id") || p[:name] == "id" }.last
 
-    kwargs << "project_id: #{to_snake_case(project_param[:name])}" if project_param
-    kwargs << "resource_id: #{to_snake_case(resource_param[:name])}" if resource_param
+    kwargs << "project_id: #{read_param(project_param[:name])}" if project_param
+    kwargs << "resource_id: #{read_param(resource_param[:name])}" if resource_param
 
     kwargs.join(', ')
   end
@@ -1361,9 +1404,8 @@ class ServiceGenerator
 
     # Build compact_params call with all body params
     param_mappings = op[:body_params].map do |b|
-      ruby_name = to_snake_case(b[:name])
       # Use original API name as key (snake_case), ruby variable as value
-      "#{b[:name]}: #{ruby_name}"
+      "#{b[:name]}: #{read_param(b[:name])}"
     end
 
     compacted = "compact_params(#{param_mappings.join(', ')})"
@@ -1399,7 +1441,7 @@ class ServiceGenerator
       field = op[:multipart_field] || 'file'
       params_arg = ''
       if op[:query_params].any?
-        param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+        param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{read_param(q[:name])}" }
         params_arg = ", params: compact_query_params(#{param_names.join(', ')})"
       end
       lines << "        http_#{http_method}_multipart(#{path_expr}, io: io, filename: filename, " \
@@ -1410,7 +1452,7 @@ class ServiceGenerator
       # decode. Without this branch the void path fell through to a bare
       # http_put and the file never reached the wire.
       path_arg = if op[:query_params].any?
-        query_parts = op[:query_params].map { |q| "#{q[:name]}=\#{URI.encode_www_form_component(#{to_snake_case(q[:name])}.to_s)}" }
+        query_parts = op[:query_params].map { |q| "#{q[:name]}=\#{URI.encode_www_form_component(#{read_param(q[:name])}.to_s)}" }
         path_expr.sub(/"$/, "?#{query_parts.join('&')}\"")
       else
         path_expr
@@ -1429,7 +1471,7 @@ class ServiceGenerator
 
       # Merged with any literal query the path carries (UngroupTodolistGroup's
       # ?ungroup=true): Faraday reads the path's query into the same params.
-      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{read_param(q[:name])}" }
       lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')}), " \
                "request_options: request_options#{op_arg})"
     else
@@ -1444,7 +1486,7 @@ class ServiceGenerator
 
     # Build params hash for query params
     if op[:query_params].any?
-      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{read_param(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
       lines << "        paginate(#{path_expr}, params: params, operation: \"#{op[:operation_id]}\", max_items: max_items" \
                ", request_options: request_options)"
@@ -1459,7 +1501,7 @@ class ServiceGenerator
     lines = []
 
     if op[:query_params].any?
-      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{read_param(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
       lines << "        paginate_wrapped(#{path_expr}, key: \"#{pagination_key}\", params: params, " \
                "operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
@@ -1491,7 +1533,7 @@ class ServiceGenerator
       # Query params must be embedded in the URL
       if op[:query_params].any?
         # Build URL with query string
-        query_parts = op[:query_params].map { |q| "#{q[:name]}=\#{URI.encode_www_form_component(#{to_snake_case(q[:name])}.to_s)}" }
+        query_parts = op[:query_params].map { |q| "#{q[:name]}=\#{URI.encode_www_form_component(#{read_param(q[:name])}.to_s)}" }
         query_string = query_parts.join('&')
         # Modify path_expr to include query string
         path_expr_with_query = path_expr.sub(/"$/, "?#{query_string}\"")
@@ -1506,7 +1548,7 @@ class ServiceGenerator
       lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}#{operation_arg}, " \
                "request_options: request_options)#{json_call}"
     elsif op[:query_params].any?
-      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{read_param(q[:name])}" }
       lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')})" \
                "#{operation_arg}, request_options: request_options)#{json_call}"
     else

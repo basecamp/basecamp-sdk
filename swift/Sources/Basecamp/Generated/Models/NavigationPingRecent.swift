@@ -5,11 +5,14 @@ import BasecampMyAssignments
 import BasecampPings
 import BasecampSharedPerson
 
+/// A recently active Ping in the navigation menu: the Ping projection (see
+/// Ping) plus the latest line's excerpt and author.
 public struct NavigationPingRecent: Codable, Sendable {
     public let appUrl: String
     public let avatarUrl: String
     public let bookmarkUrl: String
     public let createdAt: Date
+    /// The Ping's id, which is also its bucket's id.
     public let id: Int
     public let links: PingLinks
     public let named: Bool
@@ -20,8 +23,10 @@ public struct NavigationPingRecent: Codable, Sendable {
     public let url: String
     public var editTitleUrl: String?
     public var imageUrl: String?
+    /// Plain-text excerpt of the latest line.
     public var textExcerpt: String?
     public var textExcerptAuthor: Person?
+    /// Marks the Ping's transcript read (or unread) for the current user.
     public var unreadUrl: String?
 
     public init(

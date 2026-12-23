@@ -3,6 +3,7 @@ import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse, noteCacheDirective, renderThrown } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
 import { isNotModified } from "./executor.js";
+import { requireFresh, type Consistency } from "./fresh-after.js";
 import {
   applyRequestOptions,
   bindOperation,
@@ -108,6 +109,12 @@ interface DownloadDeps {
    * "Downloads"). Hop 2 never goes through it.
    */
   execute?: (request: Request) => Promise<Response>;
+  /**
+   * The client's read-your-writes tokens (SPEC §13): hop 1 is a GET, so it
+   * carries them and its answer's token is captured. Under an executor the
+   * client's execute path does both.
+   */
+  consistency?: Consistency;
   /**
    * The caller's own `fetch` option, raw — never the client's middleware
    * pipeline, which would authenticate a second time. Every hop-1 attempt
@@ -280,30 +287,40 @@ export function createDownloadURL(
           const signal = requestOptions?.signal
             ? AbortSignal.any([requestOptions.signal, controller.signal])
             : controller.signal;
+          const attemptHeaders = new Headers(headers);
+          // The tokens live now, before the caller's headers (SPEC §13 "Attach").
+          const ticket = execute ? undefined : deps.consistency?.begin(attemptHeaders, "GET", requestOptions, rewrittenURL);
           const request = new Request(rewrittenURL, {
             method: "GET",
-            headers: new Headers(headers),
+            headers: attemptHeaders,
             redirect: "manual",
             signal,
           });
-          if (!requestOptions) return await hop1Fetch(request);
-          // Applying them is attempt preparation: a refusal (a configure that
-          // leaves the origin) is terminal, surfaced as it is, never retried.
-          let prepared: Request;
-          try {
-            prepared = applyRequestOptions(request, requestOptions);
-          } catch (error) {
-            throw new TerminalRetryError(error);
-          }
-          // A configure that returned a following Request is put back to
-          // "manual": hop 1 never follows (SPEC §13 Redirect Handling), and a
-          // followed redirect would carry the call's credentials to storage.
-          if (prepared.redirect !== "manual") {
-            prepared = new Request(prepared, { redirect: "manual" });
-            bindRequestOptions(prepared, requestOptions);
+          let prepared = request;
+          if (requestOptions) {
+            // Applying them is attempt preparation: a refusal (a configure that
+            // leaves the origin) is terminal, surfaced as it is, never retried.
+            try {
+              prepared = applyRequestOptions(request, requestOptions);
+            } catch (error) {
+              throw new TerminalRetryError(error);
+            }
+            // A configure that returned a following Request is put back to
+            // "manual": hop 1 never follows (SPEC §13 Redirect Handling), and a
+            // followed redirect would carry the call's credentials to storage.
+            if (prepared.redirect !== "manual") {
+              prepared = new Request(prepared, { redirect: "manual" });
+              bindRequestOptions(prepared, requestOptions);
+            }
           }
           // Marks a 504 answering only-if-cached: a cache miss, never retried.
-          return noteCacheDirective(prepared.headers, await hop1Fetch(prepared));
+          const answered = noteCacheDirective(prepared.headers, await hop1Fetch(prepared));
+          // Every hop-1 answer from the API origin, a retried one too, before
+          // it is dispatched: its token is captured, and it says what the
+          // origin does with keys (SPEC §13 "Capture", "Support, per origin").
+          // Hop 2, storage's, is never read.
+          deps.consistency?.end(ticket, answered, prepared.url);
+          return answered;
         } finally {
           clearTimeout(timeoutId);
         }
@@ -479,7 +496,12 @@ export function createDownloadURL(
       }
 
       if (response.status >= 200 && response.status < 300) {
-        // Direct download — no second hop
+        // Direct download — no second hop. Hop 1 is a read of the API like any
+        // other: under the require freshness mode its final answer, after
+        // retries, must carry Freshness: fresh, on either transport (SPEC §13
+        // "Freshness mode"). A 3xx is no success, so the dispatch to hop 2
+        // is never judged.
+        requireFresh("GET", requestOptions, response, baseUrl);
         if (!response.body) {
           throw new BasecampError("api_error", "download response has no body");
         }

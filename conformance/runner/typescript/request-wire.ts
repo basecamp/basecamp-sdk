@@ -78,3 +78,33 @@ export function requestHeaderValueFailure(
   if (actual === expected) return undefined;
   return `expected request header ${name}: ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`;
 }
+
+/**
+ * Why two requests' headers fail a `requestHeaderSame` assertion, or undefined
+ * when they pass: the header must be on both exactly once, and `expected` (a
+ * boolean) says whether the two values are equal. Headers are keyed by
+ * lowercased name, as in {@link requestHeaderValueFailure}. fetch's `Headers`
+ * joins a repeated header into one value with ", ", so a value holding a
+ * comma is refused as a repeat: the minted keys this pins hold none.
+ */
+export function requestHeaderSameFailure(
+  headers: Record<string, string>,
+  otherHeaders: Record<string, string>,
+  name: string,
+  expectedValue: unknown,
+): string | undefined {
+  if (typeof expectedValue !== "boolean") {
+    throw new Error(`requestHeaderSame needs a boolean expected, got ${JSON.stringify(expectedValue)}`);
+  }
+  const key = name.toLowerCase();
+  const value = headers[key];
+  const other = otherHeaders[key];
+  if (value === undefined) return `expected request header ${name} on the first request, but it was missing`;
+  if (other === undefined) return `expected request header ${name} on the other request, but it was missing`;
+  if (value.includes(",")) return `expected request header ${name} once on the first request, but it was repeated: ${JSON.stringify(value)}`;
+  if (other.includes(",")) return `expected request header ${name} once on the other request, but it was repeated: ${JSON.stringify(other)}`;
+  if ((value === other) === expectedValue) return undefined;
+  return expectedValue
+    ? `expected request header ${name} to be the same on both requests, got ${JSON.stringify(value)} and ${JSON.stringify(other)}`
+    : `expected request header ${name} to differ between the requests, but both were ${JSON.stringify(value)}`;
+}

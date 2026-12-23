@@ -10,6 +10,7 @@ import BasecampSharedSubtask
 import BasecampSharedTodoBucket
 
 public struct RepositionSubtaskRequest: Codable, Sendable {
+    /// The 1-based position to move it to
     public let position: Int32
 
     public init(position: Int32) {

@@ -249,6 +249,7 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     if schema["deprecated"] as? Bool == true {
         lines += deprecationDocLines(reason: (schema["x-deprecated-reason"] as? String) ?? "deprecated", indent: "")
     }
+    lines += specDocLines(schema, indent: "")
     lines.append("public struct \(typeName): Codable, Sendable {")
 
     // Requiredness and nullability are independent axes:
@@ -268,6 +269,7 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
         let valueOptional = schemaIsNullable(propSchema) || !required
         let propType = baseType + (valueOptional ? "?" : "")
 
+        lines += specDocLines(propSchema, indent: "    ")
         // Documentation-only deprecation (see #406): `///` doc comment on the
         // property, no `@available`.
         if propSchema["deprecated"] as? Bool == true {
@@ -278,7 +280,8 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
         lines.append("    public \(required ? "let" : "var") \(camelName): \(propType)")
         // Add system_label field after FlexibleInt id fields
         if baseType == "FlexibleInt" {
-            lines.append("    /// Label for system actors (e.g. \"basecamp\"). Present when personable_type is \"LocalPerson\".")
+            lines.append("    /// When the id arrives as a word (`\"basecamp\"`, `\"campfire\"`), `\(camelName)` is 0 and this")
+            lines.append("    /// holds the word. Nil when the id is a number.")
             lines.append("    public var systemLabel: String?")
         }
     }
@@ -602,6 +605,17 @@ private func emitExplicitCoding(orderedProps: [String], properties: [String: Any
     return lines
 }
 
+/// The opening of a request body's init: one line up to three parameters, one
+/// line each past that.
+private func requestInitOpening(_ params: [String]) -> [String] {
+    if params.count <= 3 {
+        return ["    public init(\(params.joined(separator: ", "))) {"]
+    }
+    return ["    public init("]
+        + params.enumerated().map { "        \($1)\($0 < params.count - 1 ? "," : "")" }
+        + ["    ) {"]
+}
+
 /// Emits a Swift Codable struct for a request body.
 func emitRequestModel(schemaName: String, schemas: [String: Any]) -> String {
     guard let schema = schemas[schemaName] as? [String: Any],
@@ -625,16 +639,21 @@ func emitRequestModel(schemaName: String, schemas: [String: Any]) -> String {
     lines.append("// @generated from OpenAPI spec \u{2014} do not edit directly")
     lines.append("import Foundation")
     lines.append("")
+    lines += specDocLines(schema, indent: "")
     lines.append("public struct \(typeName): Codable, Sendable {")
 
     // Properties: required use `let`, optional use `var`
     let sortedProps = properties.keys.sorted()
     for propName in sortedProps {
         guard let propSchema = properties[propName] as? [String: Any] else { continue }
-        let swiftType = schemaToSwiftType(propSchema, typedDates: false)
-        let camelName = toCamelCase(propName)
         let isRequired = requiredFields.contains(propName)
+        let swiftType = requestMemberSwiftType(propSchema, at: "\(schemaName).\(propName)", required: isRequired)
+        let camelName = toCamelCase(propName)
 
+        lines += specDocLines(propSchema, indent: "    ")
+        if swiftType == idChangeTypeName {
+            lines.append("    /// Unset leaves it unchanged, ``IdChange/to(_:)`` sets it, and ``IdChange/clear`` removes it.")
+        }
         if isRequired {
             lines.append("    public let \(camelName): \(swiftType)")
         } else {
@@ -645,42 +664,61 @@ func emitRequestModel(schemaName: String, schemas: [String: Any]) -> String {
     // Memberwise init
     lines.append("")
     var initParams: [String] = []
+    var plainIdParams: [String] = []
+    var clearableIds: [String] = []
     for propName in sortedProps {
         guard let propSchema = properties[propName] as? [String: Any] else { continue }
-        let swiftType = schemaToSwiftType(propSchema, typedDates: false)
-        let camelName = toCamelCase(propName)
         let isRequired = requiredFields.contains(propName)
+        let swiftType = requestMemberSwiftType(propSchema, at: "\(schemaName).\(propName)", required: isRequired)
+        let camelName = toCamelCase(propName)
         if isRequired {
             initParams.append("\(camelName): \(swiftType)")
         } else {
             initParams.append("\(camelName): \(swiftType)? = nil")
         }
-    }
-
-    if initParams.count <= 3 {
-        lines.append("    public init(\(initParams.joined(separator: ", "))) {")
-    } else {
-        lines.append("    public init(")
-        for (i, param) in initParams.enumerated() {
-            let comma = i < initParams.count - 1 ? "," : ""
-            lines.append("        \(param)\(comma)")
+        if swiftType == idChangeTypeName {
+            clearableIds.append(camelName)
+            plainIdParams.append("\(camelName): Int?")
+        } else {
+            plainIdParams.append(initParams[initParams.count - 1])
         }
-        lines.append("    ) {")
     }
 
+    lines.append(contentsOf: requestInitOpening(initParams))
     for propName in sortedProps {
         let camelName = toCamelCase(propName)
         lines.append("        self.\(camelName) = \(camelName)")
     }
     lines.append("    }")
 
+    // A second init taking each clearable id as a plain `Int?`, for the callers
+    // written before the member was an IdChange. Disfavored, so a literal `nil`
+    // picks the init above instead of being ambiguous; the id has no default,
+    // so a call that leaves it out matches only that one.
+    if !clearableIds.isEmpty {
+        let ids = clearableIds.map { "`\($0)`" }.joined(separator: " and ")
+        lines.append("")
+        lines.append("    /// Takes \(ids) as a plain id: an id sets it, and nil leaves it unchanged.")
+        lines.append("    @_disfavoredOverload")
+        lines.append(contentsOf: requestInitOpening(plainIdParams))
+        lines.append("        self.init(")
+        for (i, propName) in sortedProps.enumerated() {
+            let camelName = toCamelCase(propName)
+            let value = clearableIds.contains(camelName) ? "\(camelName).map(\(idChangeTypeName).to)" : camelName
+            lines.append("            \(camelName): \(value)\(i < sortedProps.count - 1 ? "," : "")")
+        }
+        lines.append("        )")
+        lines.append("    }")
+    }
+
     lines.append("}")
 
     // SPEC.md §9 "Bearer Members Render Redacted".
     let renderedMembers: [(name: String, type: String, redacted: Bool)] = sortedProps.compactMap { propName in
         guard let propSchema = properties[propName] as? [String: Any] else { return nil }
-        let swiftType = schemaToSwiftType(propSchema, typedDates: false)
-        return (toCamelCase(propName), swiftType + (requiredFields.contains(propName) ? "" : "?"), isRedactedMember(propSchema))
+        let isRequired = requiredFields.contains(propName)
+        let swiftType = requestMemberSwiftType(propSchema, at: "\(schemaName).\(propName)", required: isRequired)
+        return (toCamelCase(propName), swiftType + (isRequired ? "" : "?"), isRedactedMember(propSchema))
     }
     lines.append(contentsOf: emitRedactedRendering(typeName: typeName, members: renderedMembers))
     lines.append("")

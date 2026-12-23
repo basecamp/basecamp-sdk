@@ -201,7 +201,100 @@ Retries follow SPEC §7's three gates: the HTTP method's own idempotency, the mo
 `idempotent` flag for a POST, and the operation's declared `retry_on` statuses. Attempts are
 `min(client cap, operation max)`; a `Retry-After` header is honoured at every retried status,
 and the local backoff is exponential with a 30 s ceiling and 100 ms of jitter. A 401 is
-replayed once after the token provider refreshes, spending an attempt.
+replayed once after the token provider refreshes, spending an attempt. A create (a POST
+whose model is not `idempotent`) joins them while the API origin says it honours
+`Idempotency-Key`; see below.
+
+## Read-your-writes and idempotency keys
+
+Against today's servers two things change on the wire: one `Idempotency-Key` header on each
+create (a POST not marked `idempotent`), which those servers ignore, and one `GetMyProfile`
+after a create's lost response on a client that has had no 2xx yet. The rest switches on
+when a server starts sending the headers below (SPEC §13).
+
+**Read-your-writes.** A response may carry a `Fresh-After` token: the server's word that a
+read carrying it will see what that request wrote. The client keeps the tokens in a jar
+shared by every [`AccountClient`] derived from it, and sends the live ones (each lives 15 s)
+on its GETs and HEADs as `Fresh-After`, with `Cache-Control: no-cache` unless the request
+already has a `Cache-Control`. A header of your own replaces either. Nothing is sent on writes,
+on a cache-only read (`Cache-Control: only-if-cached`), or off the client's origin.
+
+A read that must have seen your writes asks for it with [`FreshnessMode::Require`]: a
+successful answer the server did not mark `Freshness: fresh` fails with
+[`ErrorCode::NotConfirmed`] (`not_confirmed`), and [`Error::freshness`] says what it marked
+instead. On a walk, the first page not confirmed fails the walk. [`FreshnessMode::Omit`] sends
+no token.
+
+```rust,no_run
+use basecamp_sdk::{AccountClient, Error, ErrorCode, FreshnessMode, RequestOptions};
+
+async fn read_back(account: &AccountClient, todo_id: i64) -> Result<(), Error> {
+    let confirmed =
+        account.with_request_options(RequestOptions::new().freshness(FreshnessMode::Require));
+    match confirmed.todos().get(todo_id).await {
+        Ok(todo) => println!("{}", todo.content),
+        Err(error) if error.code() == ErrorCode::NotConfirmed => {
+            println!("not caught up yet: {:?}", error.freshness());
+        }
+        Err(error) => return Err(error),
+    }
+    Ok(())
+}
+```
+
+Traffic the SDK does not send (a web view, your own networking) shares the jar through
+[`Client::fresh_after`]: [`tokens`](crate::FreshAfterJar::tokens) to send,
+[`absorb`](crate::FreshAfterJar::absorb) a token it received, and
+[`clear`](crate::FreshAfterJar::clear) on sign-out.
+
+**Idempotency keys.** Each create carries an `Idempotency-Key`: a quoted lowercase version 7
+UUID, whose first 48 bits are the time it was minted, minted once per call, so every retry and
+the replay after a refreshed 401 send the same one. A server refuses a key older than its
+window without running it, so a forgotten key can never create twice. To make a create safe
+across a restart (an outbox), mint your own version 7 UUID at the write's first send, persist
+it with the pending record, and pass it as a caller header on every send; it is sent exactly
+as given, bare or quoted. Only a value no header can carry as a key (empty, over 257
+characters, or with a character outside printable ASCII) fails with `usage` before anything is
+sent.
+
+```rust,no_run
+use basecamp_sdk::{AccountClient, Error, RequestOptions};
+
+async fn create_once(
+    account: &AccountClient,
+    todolist_id: i64,
+    body: &basecamp_sdk::models::CreateTodoRequestContent,
+    persisted_key: &str, // e.g. "\"00000000-0000-7000-8000-000000000001\""
+) -> Result<(), Error> {
+    let keyed = account
+        .with_request_options(RequestOptions::new().header("Idempotency-Key", persisted_key));
+    keyed.todos().create(todolist_id, body).await?;
+    Ok(())
+}
+```
+
+Whether the API origin honours keys is one thing the client (and every account client
+derived from it) learns from responses: unknown at first, honoured once any response carries
+`Idempotency-Key-Honored: ?1`, and not honoured once a 2xx arrives without it. While it is
+honoured, a create retries as its declared retry block allows, on network errors too, and on
+a 409 whose body's `code` is `idempotency_in_progress` (the first attempt still running,
+`Retry-After` honoured); any other 409 is final. Otherwise a create is sent once. While it is
+unknown, a create whose answer was lost after it was sent sends one `GetMyProfile` on the same
+account, carrying no key and no `Fresh-After`, to find out; if that answer advertises keys,
+the create is resent under the same key, and otherwise its own error surfaces. A status, a 5xx
+included, is an answer and sends no probe. It probes only while the call could still resend: a client
+whose `max_retries` is 1, a connection that was never made, a timed-out attempt (never
+retried) and a spent operation deadline all surface at once, and no probe goes out under an
+app executor.
+
+Every error a create fails with names the key it sent, [`Error::idempotency_key`], so a person
+or an agent can resend under it within the server's window; a create's lost answer is a
+`network` error that is not marked retryable, since resent blind to a server that ignores keys
+it happens twice. A refusal that leaves the outcome unknown (a 409 `idempotency_outcome_unknown`
+or `idempotency_unreplayable`, a 410 `idempotency_key_expired`) is
+[`ErrorCode::OutcomeUnknown`] (`outcome_unknown`, exit 7): check whether the create happened,
+or resend under the same key. A 400 `idempotency_unsupported` refusing a key the SDK minted is
+answered by sending the create once more without one; a caller's key fails as any 400.
 
 ## Bring your own HTTP client
 
@@ -305,8 +398,10 @@ headers go: a caller header naming one, two names that differ only by case, or a
 could not be sent safely fails the call with a `usage` error before any request. The
 `configure` hook is the escape hatch: it runs last on every request, after the SDK's own
 headers and credentials, so it can replace an owned header. It cannot change the request's
-origin (scheme, host or port); a hook that does fails the call with a `usage` error and that
-request is not sent. The download helpers carry no options.
+origin (scheme, host or port), its method, or its `Idempotency-Key` (add, remove or change
+one); a hook that does fails the call with a `usage` error and that request is not sent, on a
+retry too. A caller who wants their own key sets it as a header option. The download helpers
+carry no options.
 
 ## Bring your own executor
 
@@ -383,6 +478,17 @@ fn build(token: &str) -> Result<Client, basecamp_sdk::Error> {
 }
 ```
 
+Read-your-writes and idempotency keys (above) live in the client, above the executor: the
+SDK puts `Fresh-After`, `Cache-Control: no-cache` and `Idempotency-Key` in the request's
+`headers`, and reads `Fresh-After`, `Freshness` and `Idempotency-Key-Honored` from the
+response's. So send those headers as given, hand back the response's headers unchanged, and
+set [`ExecutorResponse::with_url`] when you followed a redirect, so a response from another
+origin is not taken for the API's. A create is `idempotent`, with its operation's retry
+policy, when built while the API origin honours keys; an executor that resends it must resend
+the same key, and the SDK sends no probe through it. A 400 `idempotency_unsupported` refusing
+a minted key comes back to the executor as a second request, without the key. A cache must not store a 2xx
+carrying `Freshness: stale`, nor one marked `no-store`.
+
 An executor with a cache of its own that revalidated a stored response, and was answered
 304, returns the stored 200 marked with [`ExecutorResponse::with_not_modified`]. The SDK
 reads the mark only on a GET answered 2xx and reports it to the hooks as
@@ -431,7 +537,7 @@ firing. Read [`Client::supports_upload_progress`] (or the account client's) and 
 indeterminate state when it is `false`.
 
 With the `executor-conformance` feature, [`executor_conformance::run`](crate::executor_conformance::run)
-checks an executor against SPEC §13's twelve cases over a loopback server and returns a
+checks an executor against SPEC §13's fourteen cases over a loopback server and returns a
 per-case report, no test framework needed: requests sent as given, every status passed
 through (and mapped by a client), a non-idempotent request sent once, a write's redirect
 returned rather than followed (a PUT's 302, a POST's 307 and a client's update answered 302
@@ -439,7 +545,10 @@ each reach the server once, with nothing sent to the `Location`), a cache miss,
 revalidation, a stored copy kept through a 503 and a 500 (a cache-only read that hit before
 the error hits after it with the same body, and one that missed misses), a download's hop 1
 answered by a 302 coming back as the redirect or the file on every read (never the 302's
-empty body stored as a 200), a streamed body sent whole, cancellation, a 304 that arrives
+empty body stored as a 200), a streamed body sent whole, cancellation, a write's
+`Fresh-After` carried on the next read (and a 2xx carrying `Freshness: stale` never stored),
+a GET carrying `Fresh-After` sent to the origin, revalidated and stored, with no
+`Freshness` or `Fresh-After` kept in the store or carried into a 304's answer, a 304 that arrives
 after a newer response was stored refreshing only the entry its own request validated (a
 cache-only read still answers the newer one), and an executor's own error reaching the
 caller as that same box. A cache-only read is a request carrying

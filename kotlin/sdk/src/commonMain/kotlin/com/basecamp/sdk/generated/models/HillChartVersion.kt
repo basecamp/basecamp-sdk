@@ -9,7 +9,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * HillChartVersion entity from the Basecamp API.
+ * A progress update on a hill chart: the note someone wrote when they
+ * updated the chart, and where each tracked todolist sat at that moment.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -29,6 +30,10 @@ data class HillChartVersion(
     val bucket: TodoBucket,
     val creator: Person,
     @SerialName("description_attachments") val descriptionAttachments: List<RichTextAttachment>,
+    /**
+     * Where each tracked todolist sat on the hill when the update was made,
+     * ordered by position.
+     */
     val dots: List<HillChartVersionDot>,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
@@ -36,6 +41,7 @@ data class HillChartVersion(
     @SerialName("comments_url") val commentsUrl: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
+    /** The note written with the update, as rich text. */
     val description: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

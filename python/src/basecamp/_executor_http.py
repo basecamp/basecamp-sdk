@@ -18,8 +18,9 @@ from typing import Any
 
 import httpx
 
-from basecamp import _security
+from basecamp import _consistency, _security
 from basecamp import request_options as _request_options
+from basecamp._consistency import Consistency, KeyedCall, Outgoing
 from basecamp._version import API_VERSION, VERSION
 from basecamp.errors import (
     BasecampError,
@@ -28,6 +29,7 @@ from basecamp.errors import (
     UsageError,
     error_from_response,
     only_if_cached,
+    outcome_unknown_from_response,
 )
 from basecamp.executor import (
     ExecutorCacheMiss,
@@ -86,15 +88,17 @@ def retry_policy_for(
     download: bool = False,
     cap: int | None = None,
     base_delay: float | None = None,
+    honoured: bool = False,
 ) -> RetryPolicy:
     """The operation's own retry policy, from the metadata the default stack reads.
 
     Retry-eligible exactly as the default stack decides: a GET (every GET takes
-    the retry loop), or an operation the behavior model marks idempotent. Not
-    eligible means ``max_attempts == 1``.
+    the retry loop), an operation the behavior model marks idempotent, or a
+    keyed create built while the client's API origin honours ``Idempotency-Key``
+    (``honoured``, SPEC section 7 Gate 2). Not eligible means ``max_attempts == 1``.
     """
     retry = op_meta.get("retry") or {}
-    eligible = method.upper() == "GET" or bool(op_meta.get("idempotent", False))
+    eligible = method.upper() == "GET" or bool(op_meta.get("idempotent", False)) or honoured
     declared_max = retry.get("max")
     # Under the client's cap (SPEC section 13): the declared ceiling only lowers it.
     limit = max(cap, 1) if isinstance(cap, int) else _DEFAULT_RETRY_MAX
@@ -188,13 +192,41 @@ def _revalidated(prepared: _Prepared, response: httpx.Response, result: object) 
 
 
 class _Prepared:
-    __slots__ = ("request", "display_url", "download", "only_if_cached")
+    __slots__ = (
+        "request",
+        "display_url",
+        "download",
+        "only_if_cached",
+        "cache_only",
+        "options",
+        "outgoing",
+        "idempotency_key",
+    )
 
-    def __init__(self, request: ExecutorRequest, display_url: str, download: bool) -> None:
+    def __init__(
+        self,
+        request: ExecutorRequest,
+        display_url: str,
+        download: bool,
+        *,
+        options: RequestOptions | None = None,
+        outgoing: Outgoing | None = None,
+        idempotency_key: str | None = None,
+    ) -> None:
         self.request = request
         self.display_url = display_url
         self.download = download
+        # The directive as handed over: a 504 answering it is a cache miss.
         self.only_if_cached = only_if_cached(_header(request.headers, "cache-control"))
+        # Cache-only to every consistency consumer: a GET or HEAD only (SPEC
+        # section 13); a write carrying the directive still reached the origin.
+        self.cache_only = _consistency.cache_only_request(request.method, request.headers)
+        self.options = options
+        # What the client's jar put on the request (None: it captures nothing).
+        self.outgoing = outgoing
+        # The key the request carried, when it is a keyed create (None on
+        # the keyless resend of a refused minted key).
+        self.idempotency_key = idempotency_key
 
 
 def _header(headers: Any, name: str) -> str | None:
@@ -215,9 +247,13 @@ class _ExecutorHttpBase:
         *,
         user_agent: str | None = None,
         metadata: dict | None = None,
+        consistency: Consistency | None = None,
     ) -> None:
         self._config = config
         self._executor = executor
+        # The client's jar and its API origin's key support (SPEC section 13): tokens
+        # go out in ExecutorRequest.headers and come back in its response's.
+        self._consistency = consistency
         self._hooks = hooks or BasecampHooks()
         self._metadata = metadata or {}
         self._user_agent = user_agent or self.USER_AGENT
@@ -248,6 +284,7 @@ class _ExecutorHttpBase:
         info: OperationInfo | None = None,
         request_options: RequestOptions | None = None,
         download: bool = False,
+        keyed: KeyedCall | None = None,
     ) -> _Prepared:
         options = _request_options.effective(request_options)
         if options is not None and options.configure is not None:
@@ -284,13 +321,46 @@ class _ExecutorHttpBase:
                 headers["Content-Type"] = ctype
             if json_body is not None or files or content is not None:
                 body = RequestBody.from_bytes(built.read(), content_type=ctype)
+        op_meta = (self._metadata.get(operation) or {}) if operation else {}
+        consistency = self._consistency
+        # SPEC section 13 "Idempotency Keys": a keyed create carries the
+        # caller's key or the one minted for the call (an app executor that
+        # resends must resend it); the keyless resend of a refused minted key
+        # carries none.
+        key = keyed.sending if keyed is not None else None
+        if key is not None:
+            headers["Idempotency-Key"] = key
+        # SPEC section 13 "Read-Your-Writes Tokens": after the SDK's own
+        # headers, before the caller's, so a caller's replaces them.
+        outgoing = (
+            consistency.attach(
+                method,
+                headers,
+                options,
+                cache_only=_consistency.cache_only(method, options),
+                on_origin=_security.same_origin(str(built.url), self._config.base_url),
+            )
+            if consistency is not None
+            else None
+        )
         if options is not None:
             for name, value in options.headers.items():
+                # Case-insensitively: a caller's fresh-after replaces the
+                # SDK's Fresh-After rather than going out beside it.
+                for existing in [k for k in headers if k.lower() == name.lower()]:
+                    del headers[existing]
                 headers[name] = value
-        op_meta = (self._metadata.get(operation) or {}) if operation else {}
-        idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False))
+        # SPEC section 7 Gate 2: a keyed create is retry-eligible when the
+        # request is built while the origin honours keys.
+        honoured = key is not None and consistency is not None and consistency.honoured()
+        idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False)) or honoured
         retry_policy = retry_policy_for(
-            op_meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
+            op_meta,
+            method,
+            download=download,
+            cap=self._config.max_retries,
+            base_delay=self._config.base_delay,
+            honoured=honoured,
         )
         if RequestBody._sends_once(body):
             # A body that can be opened once is sent once (SPEC section 18).
@@ -308,7 +378,7 @@ class _ExecutorHttpBase:
             retry_policy=retry_policy,
         )
         display = _security.display_url(full_url) if download else full_url
-        return _Prepared(request, display, download)
+        return _Prepared(request, display, download, options=options, outgoing=outgoing, idempotency_key=key)
 
     def _response(self, prepared: _Prepared, result: object) -> httpx.Response:
         status, headers, body, final_url = _well_formed(result)
@@ -331,13 +401,22 @@ class _ExecutorHttpBase:
             # Hop 1's redirect: download.py reads Location and fetches hop 2.
             return None
         body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None
-        return error_from_response(
+        key = prepared.idempotency_key
+        if key is not None:
+            # SPEC section 13 "Refusals": a keyed create's refusal whose
+            # outcome is unknown; any other error carries the key too.
+            refusal = outcome_unknown_from_response(status, body, dict(response.headers), key)
+            if refusal is not None:
+                return refusal
+        error = error_from_response(
             status,
             body,
             dict(response.headers),
             request_only_if_cached=prepared.only_if_cached,
             request_url=str(response.request.url),
         )
+        error.idempotency_key = key
+        return error
 
     @staticmethod
     def _mapped_exception(prepared: _Prepared, error: Exception) -> Exception:
@@ -347,20 +426,55 @@ class _ExecutorHttpBase:
         outcomes the SDK acts on are translated; anything else is returned as
         the same instance, never wrapped, copied or re-rendered.
         """
+        key = prepared.idempotency_key
         if isinstance(error, BasecampError):
             # Already mapped (a DefaultExecutor's NetworkError, an executor that
-            # raises the SDK's own errors): surfaced as it is.
+            # raises the SDK's own errors): surfaced as it is, with the key a
+            # keyed create sent (SPEC section 13). A keyed create's network
+            # error is not retryable: a blind resend may duplicate it.
+            if key is not None and error.idempotency_key is None:
+                error.idempotency_key = key
+                if isinstance(error, NetworkError):
+                    error.retryable = False
             return error
         if isinstance(error, ExecutorCacheMiss):
             return CacheMissError()
         if isinstance(error, ExecutorTimeout):
-            return NetworkError("Request timed out")
+            timed_out = NetworkError("Request timed out")
+            if key is not None:
+                timed_out.idempotency_key = key
+                timed_out.retryable = False
+            return timed_out
         if prepared.download:
             # SPEC sections 9 and 13: hop 1's URL can carry a signed query, and
             # the executor's error may render it, so hop 1 keeps the fixed
             # network error, never the executor's instance.
             return NetworkError("Network error")
         return error
+
+    def _keyed_call(self, method: str, kwargs: Mapping[str, Any]) -> KeyedCall | None:
+        """SPEC section 13: a keyed create's call state, its key minted once per call."""
+        if self._consistency is None or kwargs.get("download"):
+            return None
+        operation = kwargs.get("operation")
+        op_meta = (self._metadata.get(operation) or {}) if operation else {}
+        if not _consistency.keyed_post(method, operation, op_meta):
+            return None
+        return _consistency.keyed_call(_request_options.effective(kwargs.get("request_options")))
+
+    @staticmethod
+    def _resends(keyed: KeyedCall | None, error: BasecampError, kwargs: Mapping[str, Any]) -> bool:
+        """A 400 idempotency_unsupported refusing the minted key: the executor gets the request once more, keyless.
+
+        Never under an app executor's own retries: the SDK hands it one new
+        request, which is never retried itself. A body that opens once cannot
+        be sent again.
+        """
+        return (
+            keyed is not None
+            and keyed.refused_unsupported(error)
+            and not RequestBody._sends_once(kwargs.get("content"))
+        )
 
     def _start(self, prepared: _Prepared) -> RequestInfo:
         info = RequestInfo(method=prepared.request.method, url=prepared.display_url, attempt=1)
@@ -374,6 +488,22 @@ class _ExecutorHttpBase:
         except BasecampError as e:
             self._end(info, start, error=e)
             raise
+        # SPEC section 13: the executor's response headers are read before
+        # anything is mapped, so an error status captures and tells the
+        # client its key support too. Only a response on the API origin
+        # counts, judged by the URL it answered: a redirect the executor
+        # followed elsewhere is not captured, says nothing about key support,
+        # and is unknown under require.
+        answered_on_origin = _security.same_origin(str(response.request.url), self._config.base_url)
+        consistency = self._consistency
+        # A cache-only answer came from a store, not the origin: an old
+        # response's headers capture no token and say nothing about key
+        # support now. Judged by the request the executor was handed.
+        if consistency is not None and answered_on_origin and not prepared.cache_only:
+            consistency.received(prepared.outgoing, response.headers)
+            consistency.observe(
+                response.status_code, response.headers, revalidated=_revalidated(prepared, response, result)
+            )
         error = self._error_for(prepared, response)
         self._end(
             info,
@@ -384,7 +514,22 @@ class _ExecutorHttpBase:
             from_cache=_revalidated(prepared, response, result),
         )
         if error is not None:
+            # Its error body's code is read for a keyed create's refusal
+            # (SPEC section 13); the request was built here and holds no
+            # credential.
+            error._basecamp_response = response  # type: ignore[attr-defined]
             raise error
+        if not prepared.download:
+            _consistency.require_fresh(
+                prepared.request.method,
+                response,
+                prepared.options,
+                cache_only=prepared.cache_only,
+                on_origin=answered_on_origin,
+            )
+        # The key the request carried as a keyed create, for an answer whose
+        # body then fails to decode (SPEC section 13); None on the keyless resend.
+        _consistency.mark_key(response, prepared.idempotency_key)
         return response
 
     def _end(
@@ -515,6 +660,16 @@ class ExecutorHttpClient(_ExecutorHttpBase):
         pass
 
     def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        keyed = self._keyed_call(method, kwargs)
+        try:
+            return self._send_once(method, url, keyed=keyed, **kwargs)
+        except BasecampError as e:
+            if not self._resends(keyed, e, kwargs):
+                raise
+        keyed.resent = True  # type: ignore[union-attr]
+        return self._send_once(method, url, keyed=keyed, **kwargs)
+
+    def _send_once(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         prepared = self._prepare(method, url, **kwargs)
         info = self._start(prepared)
         start = time.monotonic()
@@ -647,6 +802,16 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
         pass
 
     async def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        keyed = self._keyed_call(method, kwargs)
+        try:
+            return await self._send_once(method, url, keyed=keyed, **kwargs)
+        except BasecampError as e:
+            if not self._resends(keyed, e, kwargs):
+                raise
+        keyed.resent = True  # type: ignore[union-attr]
+        return await self._send_once(method, url, keyed=keyed, **kwargs)
+
+    async def _send_once(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         prepared = self._prepare(method, url, **kwargs)
         info = self._start(prepared)
         start = time.monotonic()

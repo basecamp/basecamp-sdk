@@ -46,7 +46,7 @@ interface BookmarksApi {
         throw NotImplementedError("BookmarksApi.listMyBookmarksPage is not faked: override it in your fake")
 
     /**
-     * Bookmark a readable (a recording or a project) for the current user, by
+     * Bookmark a readable (a recording or a project) for the current user, by its `readable_sgid`.
      * @param readableSgid The readable's signed global id (`readable_sgid`).
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -54,7 +54,7 @@ interface BookmarksApi {
         throw NotImplementedError("BookmarksApi.bookmarkReadable is not faked: override it in your fake")
 
     /**
-     * Bookmark a readable (a recording or a project) for the current user, by
+     * Bookmark a readable (a recording or a project) for the current user, by its `readable_sgid`.
      *
      * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,
@@ -182,7 +182,7 @@ class BookmarksService(client: AccountClient) : BaseService(client), BookmarksAp
     }
 
     /**
-     * Bookmark a readable (a recording or a project) for the current user, by
+     * Bookmark a readable (a recording or a project) for the current user, by its `readable_sgid`.
      * @param readableSgid The readable's signed global id (`readable_sgid`).
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -201,7 +201,7 @@ class BookmarksService(client: AccountClient) : BaseService(client), BookmarksAp
     }
 
     /**
-     * Bookmark a readable (a recording or a project) for the current user, by
+     * Bookmark a readable (a recording or a project) for the current user, by its `readable_sgid`.
      *
      * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,

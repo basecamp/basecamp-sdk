@@ -315,6 +315,7 @@ extension ProjectsServiceProtocol where Self: BasecampFake {
 }
 
 public final class ProjectsService: BaseService, @unchecked Sendable {
+    /// Archive a project, removing it from the active project list (returns 204 No Content).
     public func archive(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "ArchiveProject", resourceType: "project", isMutation: true, projectId: projectId),
@@ -325,6 +326,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a new project
     public func create(req: CreateProjectRequest, requestOptions: RequestOptions = .init()) async throws -> Project {
         return try await request(
             OperationInfo(service: "Projects", operation: "CreateProject", resourceType: "project", isMutation: true),
@@ -336,6 +338,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's home screen: the projects on it (pinned first, then recently visited), their folders, and the order of everything at the root.
     public func home(requestOptions: RequestOptions = .init()) async throws -> GetHomeResponseContent {
         return try await request(
             OperationInfo(service: "Projects", operation: "GetHome", resourceType: "home", isMutation: false),
@@ -346,6 +349,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single project by id
     public func get(projectId: Int, requestOptions: RequestOptions = .init()) async throws -> Project {
         return try await request(
             OperationInfo(service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false, projectId: projectId),
@@ -356,6 +360,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Join the current person to an all-access project. A 302 error means they're already on it.
     public func joinProject(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "JoinProject", resourceType: "project", isMutation: true, projectId: projectId),
@@ -366,6 +371,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List projects (active by default; optionally archived/trashed)
     public func list(options: ListProjectOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Project> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
@@ -409,6 +415,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the project directory: every project the current user can see in the account, including all-access projects they have not joined, alphabetical by name, 100 per page.
     public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ProjectDirectoryEntry> {
         var queryItems: [URLQueryItem] = []
         if let nameFilter = options?.nameFilter {
@@ -464,6 +471,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the projects the current user has most recently visited, most recent visit first.
     public func listRecentProjects(requestOptions: RequestOptions = .init()) async throws -> [Project] {
         return try await request(
             OperationInfo(service: "Projects", operation: "ListRecentProjects", resourceType: "project", isMutation: false),
@@ -474,6 +482,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Record that the current user visited a project, moving it to the front of ListRecentProjects (returns 204 No Content).
     public func recordProjectVisit(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "RecordProjectVisit", resourceType: "project", isMutation: true, projectId: projectId),
@@ -484,6 +493,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove the project's logo (returns 204 even when absent). Wallpaper is unchanged.
     public func removeProjectLogo(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "RemoveProjectLogo", resourceType: "project_logo", isMutation: true, projectId: projectId),
@@ -494,6 +504,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove the project's wallpaper (returns 204 No Content).
     public func removeProjectWallpaper(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "RemoveProjectWallpaper", resourceType: "project_wallpaper", isMutation: true, projectId: projectId),
@@ -504,6 +515,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Star a bucket (a project or a folder) on the current user's home page.
     public func starBucket(bucketId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "StarBucket", resourceType: "resource", isMutation: true, projectId: bucketId),
@@ -528,6 +540,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Trash a project (returns 204 No Content)
     public func trash(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "TrashProject", resourceType: "project", isMutation: true, projectId: projectId),
@@ -538,6 +551,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Restore a project to active status from trash as well as from the archive (returns 204 No Content).
     public func unarchive(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "UnarchiveProject", resourceType: "project", isMutation: true, projectId: projectId),
@@ -548,6 +562,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove the current user's star from a bucket (a project or a folder).
     public func unstarBucket(bucketId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "UnstarBucket", resourceType: "resource", isMutation: true, projectId: bucketId),
@@ -572,6 +587,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing project
     public func update(projectId: Int, req: UpdateProjectRequest, requestOptions: RequestOptions = .init()) async throws -> Project {
         return try await request(
             OperationInfo(service: "Projects", operation: "UpdateProject", resourceType: "project", isMutation: true, projectId: projectId),
@@ -583,6 +599,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload or replace the project's logo (returns 204 No Content).
     public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String, requestOptions: RequestOptions = .init()) async throws {
         let boundary = UUID().uuidString
         let multipartContentType = "multipart/form-data; boundary=\(boundary)"
@@ -607,6 +624,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload or replace the project's wallpaper (returns 204 No Content).
     public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions? = nil, requestOptions: RequestOptions = .init()) async throws {
         var queryItems: [URLQueryItem] = []
         if let mode = options?.mode {

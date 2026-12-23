@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
@@ -143,7 +143,8 @@ class MessagesService(BaseService):
         subject: str | None = None,
         content: str | None = None,
         status: str | None = None,
-        category_id: int | None = None,
+        category_id: int | Literal[""] | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing message.
@@ -153,13 +154,25 @@ class MessagesService(BaseService):
             subject: The subject.
             content: The content.
             status: active|drafted
-            category_id: The category id.
+            category_id: The category id. Unset leaves it unchanged, an id sets it, and "" removes
+                it.
+            content_version: The `content_version` of the read this update is based on. When the
+                message's subject or content has been edited since, Basecamp answers 409
+                (ContentVersionConflictError) and saves nothing. Send the version you read, never
+                one fetched just to send: a fresh version always matches, and the update then erases
+                the edit it should have stopped at. Omitted, the update goes through unchecked.
         """
         return self._request(
             OperationInfo(service="messages", operation="update", is_mutation=True, resource_id=message_id),
             "PUT",
             f"/messages/{message_id}.json",
-            json_body=self._compact(subject=subject, content=content, status=status, category_id=category_id),
+            json_body=self._compact(
+                subject=subject,
+                content=content,
+                status=status,
+                category_id=category_id,
+                content_version=content_version,
+            ),
             operation="UpdateMessage",
             request_options=request_options,
         )
@@ -325,7 +338,8 @@ class AsyncMessagesService(AsyncBaseService):
         subject: str | None = None,
         content: str | None = None,
         status: str | None = None,
-        category_id: int | None = None,
+        category_id: int | Literal[""] | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing message.
@@ -335,13 +349,25 @@ class AsyncMessagesService(AsyncBaseService):
             subject: The subject.
             content: The content.
             status: active|drafted
-            category_id: The category id.
+            category_id: The category id. Unset leaves it unchanged, an id sets it, and "" removes
+                it.
+            content_version: The `content_version` of the read this update is based on. When the
+                message's subject or content has been edited since, Basecamp answers 409
+                (ContentVersionConflictError) and saves nothing. Send the version you read, never
+                one fetched just to send: a fresh version always matches, and the update then erases
+                the edit it should have stopped at. Omitted, the update goes through unchecked.
         """
         return await self._request(
             OperationInfo(service="messages", operation="update", is_mutation=True, resource_id=message_id),
             "PUT",
             f"/messages/{message_id}.json",
-            json_body=self._compact(subject=subject, content=content, status=status, category_id=category_id),
+            json_body=self._compact(
+                subject=subject,
+                content=content,
+                status=status,
+                category_id=category_id,
+                content_version=content_version,
+            ),
             operation="UpdateMessage",
             request_options=request_options,
         )

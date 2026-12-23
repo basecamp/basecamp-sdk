@@ -8160,6 +8160,71 @@
           }
         },
         {
+          "name": "date",
+          "in": "query",
+          "description": "The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today.",
+          "schema": {
+            "description": "The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        {
+          "name": "since",
+          "in": "query",
+          "description": "The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`.",
+          "schema": {
+            "description": "The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        {
+          "name": "until",
+          "in": "query",
+          "description": "The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday.",
+          "schema": {
+            "description": "The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        {
+          "name": "project_ids[]",
+          "in": "query",
+          "description": "Only events in these projects. When omitted, events from every project the caller can access. Projects the caller can't access are left out, so if they can't access any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.",
+          "schema": {
+            "description": "Only events in these projects. When omitted, events from every project the caller can access. Projects the caller can't access are left out, so if they can't access any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "people_ids[]",
+          "in": "query",
+          "description": "Only events created by these people. When omitted, events by everyone. People the caller can't see are left out, so if they can't see any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.",
+          "schema": {
+            "description": "Only events created by these people. When omitted, events by everyone. People the caller can't see are left out, so if they can't see any of these the response is empty. A filter saved on the web's activity page has no effect on the API host, and a request there doesn't change it; JSON requests to the web's own host still apply it.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "filter",
+          "in": "query",
+          "description": "The mode of the web's activity page: everything|people|projects|starred_projects. It doesn't change which events come back: `starred_projects` doesn't limit the feed to starred projects, so send their IDs in `project_ids[]` instead. The server reads an unrecognised value as `everything`.",
+          "schema": {
+            "description": "The mode of the web's activity page: everything|people|projects|starred_projects. It doesn't change which events come back: `starred_projects` doesn't limit the feed to starred projects, so send their IDs in `project_ids[]` instead. The server reads an unrecognised value as `everything`.",
+            "type": "string"
+          }
+        },
+        {
           "name": "page",
           "in": "query",
           "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
@@ -13391,6 +13456,10 @@
           "content": {
             "type": "string"
           },
+          "content_version": {
+            "description": "The `content_version` of the read this update is based on. When the\ndocument's title or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked.",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -16306,9 +16375,14 @@
         "properties": {
           "category_id": {
             "format": "int64",
-            "type": "integer"
+            "type": "integer",
+            "x-basecamp-clearable": {}
           },
           "content": {
+            "type": "string"
+          },
+          "content_version": {
+            "description": "The `content_version` of the read this update is based on. When the\nmessage's subject or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked.",
             "type": "string"
           },
           "status": {

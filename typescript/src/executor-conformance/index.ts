@@ -13,10 +13,11 @@
  *
  * The executor is driven directly, as the SDK would drive it, with requests to
  * the loopback origin, and through a client built on it for the mapping halves. One that adds credentials, a cache or retries of its
- * own still passes, so long as it keeps the thirteen promises below (the two
- * page-walk cases pass an executor that keeps no tags or doesn't stage, and
- * `late-304` one that stores nothing or sends no validators). The
- * fourteenth case, `errors-pass-through`, checks the SDK's side of the seam instead: it
+ * own still passes, so long as it keeps the fifteen promises below (the two
+ * page-walk cases pass an executor that keeps no tags or doesn't stage,
+ * `read-your-writes` and `fresh-after-store` one with no store, and
+ * `late-304` one that stores nothing or sends no validators). The sixteenth case,
+ * `errors-pass-through`, checks the SDK's side of the seam instead: it
  * runs on an executor of its own and never calls the one given.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -51,6 +52,8 @@ export const EXECUTOR_CONFORMANCE_CASES = [
   "cancellation",
   "page-walk-tag",
   "page-walk-staging",
+  "read-your-writes",
+  "fresh-after-store",
   "late-304",
   "errors-pass-through",
 ] as const;
@@ -260,6 +263,86 @@ const STORED_BODY =
 const STORED_PROJECT_PATH = `/1/projects/${STORED_PROJECT_ID}.json`;
 /** The 5xx statuses error-keeps-stored answers the read with, in order. */
 const FAILING_STATUSES = [503, 500] as const;
+
+/** read-your-writes: a project no other case reads (account 1), and the token its update earns. */
+const RYW_PROJECT_ID = 42;
+const RYW_PROJECT_PATH = `/1/projects/${RYW_PROJECT_ID}.json`;
+const RYW_TOKEN = "v1.conformance-ryw";
+const RYW_NAME = "Read your writes";
+const RYW_BODY =
+  '{"id": 42, "status": "active", "created_at": "2025-01-01T00:00:00Z", ' +
+  '"updated_at": "2025-01-01T00:00:00Z", "name": "Read your writes", ' +
+  '"url": "https://3.basecampapi.com/1/projects/42.json", ' +
+  '"app_url": "https://3.basecamp.com/1/projects/42"}';
+
+/** fresh-after-store: a URL no other case reads, the token its reads carry, and the one its server mints. */
+const FAS_PATH = "/fresh-after-store/item.json";
+const FAS_SENT_TOKEN = "v1.conformance-fas-sent";
+const FAS_MINTED_TOKEN = "v1.conformance-fas-minted";
+/** Fresh for an hour: a store that answers a GET carrying Fresh-After from storage does so here. */
+const FAS_CACHE_CONTROL = "private, max-age=3600";
+
+/** One fresh-after-store execute, read whole. */
+type FasAnswer =
+  | { kind: "answer"; status: number; fetched: number | undefined; freshness: string | null; freshAfter: string | null }
+  | { kind: "miss" }
+  | { kind: "threw"; what: string };
+
+async function fasRead(
+  executor: RequestExecutor,
+  loopback: Loopback,
+  headers: Record<string, string>,
+  policy?: "cache-only" | "network-only",
+): Promise<FasAnswer> {
+  let response: Response;
+  try {
+    response = await executor(
+      request(loopback, { method: "GET", path: FAS_PATH, headers, ...(policy ? { values: { [CACHE_POLICY]: policy } } : {}) }),
+    );
+  } catch (error) {
+    const missed = error instanceof CacheMissError || (error instanceof Error && error.name === "CacheMissError")
+      || (error instanceof BasecampError && error.code === "cache_miss");
+    if (policy === "cache-only" && missed) return { kind: "miss" };
+    return { kind: "threw", what: describe(error) };
+  }
+  if (policy === "cache-only" && response.status === 504) {
+    void response.body?.cancel().catch(() => {});
+    return { kind: "miss" };
+  }
+  let fetched: number | undefined;
+  try {
+    const body = (await response.json()) as { fetched?: unknown };
+    fetched = typeof body.fetched === "number" ? body.fetched : undefined;
+  } catch {
+    fetched = undefined;
+  }
+  return {
+    kind: "answer",
+    status: response.status,
+    fetched,
+    freshness: response.headers.get("Freshness"),
+    freshAfter: response.headers.get("Fresh-After"),
+  };
+}
+
+function describeFas(answer: FasAnswer): string {
+  if (answer.kind === "miss") return "missed";
+  if (answer.kind === "threw") return `threw ${answer.what}`;
+  return `came back ${answer.status} with version ${answer.fetched ?? "unknown"}`;
+}
+
+/** The freshness claims an answer carries, named, or undefined when it carries none. */
+function fasClaims(answer: FasAnswer): string | undefined {
+  if (answer.kind !== "answer") return undefined;
+  const claims = [
+    answer.freshness !== null ? `Freshness: ${answer.freshness}` : undefined,
+    answer.freshAfter !== null ? `Fresh-After: ${answer.freshAfter}` : undefined,
+  ].filter((claim) => claim !== undefined);
+  return claims.length > 0 ? claims.join(" and ") : undefined;
+}
+
+const isSuccess = (answer: FasAnswer): answer is Extract<FasAnswer, { kind: "answer" }> =>
+  answer.kind === "answer" && answer.status >= 200 && answer.status <= 299;
 
 /** redirected-read-whole: a download's hop 1, answered with a long-lived 302 and no body, to the file on the same origin. */
 const DOWNLOAD_PATH = "/download/hop1";
@@ -719,6 +802,202 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         `the ${probe} probe was flagged notModified, but came back with ${JSON.stringify(text.slice(0, 200))}, not the stored body`,
       );
     }
+  },
+
+  /**
+   * SPEC §13 "Read-Your-Writes Tokens", through a client: an update answered
+   * with a Fresh-After token, then a read of the same project, which must
+   * reach the server carrying that token exactly once. The server answers it
+   * 200 with an ETag, `Freshness: stale` and `Cache-Control: private,
+   * no-store`, and the read returns that body. A cache-only read of the
+   * project must then miss: an executor that stored the stale answer fails.
+   * One with no store, or one that honours no-store, passes.
+   */
+  async "read-your-writes"(executor, loopback) {
+    loopback.reset((received, res) => {
+      if (carriesOnlyIfCached(received)) return reply(504, { error: "not cached" })(received, res);
+      if (received.path.split("?")[0] !== RYW_PROJECT_PATH) return void res.writeHead(404).end();
+      if (received.method === "PUT") {
+        res.writeHead(200, { "Content-Type": "application/json", "Fresh-After": RYW_TOKEN });
+        return void res.end(RYW_BODY);
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        ETag: '"ryw-stale"',
+        Freshness: "stale",
+        "Cache-Control": "private, no-store",
+      });
+      res.end(RYW_BODY);
+    });
+    const client = clientOn(executor, loopback, "1");
+    try {
+      await client.projects.update(RYW_PROJECT_ID, { name: RYW_NAME });
+    } catch (error) {
+      throw new Failure(`the update failed: ${surfaced(error)}`);
+    }
+    const failures: string[] = [];
+    try {
+      const project = await client.projects.get(RYW_PROJECT_ID);
+      if (project.name !== RYW_NAME) failures.push(`the read came back as ${project.name}, not the body the server sent`);
+    } catch (error) {
+      throw new Failure(`the read failed: ${surfaced(error)}`);
+    }
+    const reads = loopback.received.filter((r) => r.method === "GET" && r.path.split("?")[0] === RYW_PROJECT_PATH);
+    const read = reads[0];
+    if (!read) {
+      failures.push("the read never reached the server");
+    } else {
+      const tokens = arrivals(read, "fresh-after");
+      if (tokens.length !== 1 || tokens[0] !== RYW_TOKEN) {
+        failures.push(`the read reached the server with Fresh-After ${JSON.stringify(tokens)}, not ${RYW_TOKEN} exactly once`);
+      }
+    }
+    try {
+      const cached = await client.projects.get(RYW_PROJECT_ID, { values: { [CACHE_POLICY]: "cache-only" } });
+      failures.push(`the cache-only read after it was a hit (${String(cached.name)}): the executor stored an answer that said Freshness: stale`);
+    } catch (error) {
+      if (!(error instanceof BasecampError && error.code === "cache_miss")) {
+        failures.push(`the cache-only read after it surfaced ${surfaced(error)}, not cache_miss`);
+      }
+    }
+    failWith(failures);
+  },
+
+  /**
+   * A GET carrying `Fresh-After` goes to the origin, revalidates and is
+   * stored, and no freshness claim is stored (SPEC §13 "Cache Policy and
+   * Reactive Reads", "Reads that carry `Fresh-After`"). Six direct executes
+   * on a URL no other case reads, whose server answers a matching
+   * `If-None-Match` with a bare 304 and anything else 200 with the current
+   * version, fresh for an hour: (1) a plain GET stores version 1; (2) a
+   * network-only GET shows whether the executor sends validators; (3) a
+   * cache-only GET whether it has a store; (4) a default-policy GET carrying
+   * `Fresh-After` and `Cache-Control: no-cache`, as the SDK sends it, must
+   * reach the server whatever the policy in its options says (with version
+   * 1's validator, for an executor that sends them), answered 200 with
+   * version 2, `Freshness: fresh` and a token, and come back as that 200,
+   * both headers included; (5) a cache-only GET must answer version 2
+   * carrying neither header; (6) a GET carrying `Fresh-After` and `Cache-Control: no-cache`
+   * must reach the server (with version 2's validator), and its answer, the
+   * stored 200 for the bare 304, must carry neither. An executor with no store
+   * passes by missing in (3) and (5).
+   */
+  async "fresh-after-store"(executor, loopback) {
+    let version = 1;
+    let claim = false;
+    const etagOf = (v: number) => `"fresh-after-store-${v}"`;
+    loopback.reset((received, res) => {
+      if (carriesOnlyIfCached(received)) return reply(504, { error: "not cached" })(received, res);
+      if (received.path.split("?")[0] !== FAS_PATH) return void res.writeHead(404).end();
+      if (received.headers["if-none-match"] === etagOf(version)) {
+        res.writeHead(304, { ETag: etagOf(version), "Cache-Control": FAS_CACHE_CONTROL });
+        return void res.end();
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        ETag: etagOf(version),
+        "Cache-Control": FAS_CACHE_CONTROL,
+        ...(claim ? { Freshness: "fresh", "Fresh-After": FAS_MINTED_TOKEN } : {}),
+      });
+      res.end(JSON.stringify({ fetched: version }));
+    });
+    /** The reads that reached the server, cache-only ones (answered 504) aside. */
+    const reached = () => loopback.received.filter((r) => r.method === "GET" && !carriesOnlyIfCached(r));
+    const validatorOf = (received: Received | undefined) => {
+      const value = received?.headers["if-none-match"];
+      return value === undefined ? "none" : String(value);
+    };
+
+    // (1) Version 1, stored by a plain read.
+    const first = await fasRead(executor, loopback, {});
+    if (!isSuccess(first) || first.fetched !== 1) throw new Failure(`step 1: the plain GET ${describeFas(first)}, not version 1`);
+
+    // (2) Whether the executor sends validators.
+    const beforeSecond = reached().length;
+    const second = await fasRead(executor, loopback, { "Cache-Control": "no-cache" }, "network-only");
+    if (!isSuccess(second) || second.fetched !== 1) throw new Failure(`step 2: the networkOnly GET ${describeFas(second)}, not version 1`);
+    const secondSent = reached()[beforeSecond];
+    if (!secondSent) throw new Failure("step 2: the networkOnly GET never reached the server");
+    const validates = validatorOf(secondSent) === etagOf(1);
+
+    // (3) Whether it has a store.
+    const third = await fasRead(executor, loopback, { "Cache-Control": "only-if-cached" }, "cache-only");
+    if (third.kind === "threw" || (third.kind === "answer" && !isSuccess(third))) {
+      throw new Failure(`step 3: the cache-only GET ${describeFas(third)}`);
+    }
+    const stores = third.kind === "answer";
+    if (stores && third.fetched !== 1) throw new Failure(`step 3: the cache-only GET ${describeFas(third)}, not version 1`);
+
+    const failures: string[] = [];
+    // (4) A default-policy GET carrying Fresh-After and no-cache, as the SDK
+    // sends a read after a write, its copy fresh for an hour: a store keyed on
+    // the policy option alone would answer it from storage.
+    version = 2;
+    claim = true;
+    const beforeFourth = reached().length;
+    let fourth: FasAnswer;
+    try {
+      fourth = await fasRead(executor, loopback, { "Fresh-After": FAS_SENT_TOKEN, "Cache-Control": "no-cache" });
+    } finally {
+      claim = false;
+    }
+    const fourthSent = reached()[beforeFourth];
+    if (!fourthSent) {
+      failures.push("step 4: a GET carrying Fresh-After never reached the server: it was answered from storage");
+    } else {
+      if (validates && validatorOf(fourthSent) !== etagOf(1)) {
+        failures.push(
+          `step 4: a GET carrying Fresh-After reached the server with If-None-Match ${validatorOf(fourthSent)}, not ${etagOf(1)} as the networkOnly GET did: the store stepped aside for it`,
+        );
+      }
+      if (!isSuccess(fourth) || fourth.status !== 200 || fourth.fetched !== 2) {
+        failures.push(`step 4: a GET carrying Fresh-After ${describeFas(fourth)}, not the server's 200 with version 2`);
+      } else if (fourth.freshness !== "fresh" || fourth.freshAfter !== FAS_MINTED_TOKEN) {
+        // The 200 comes back whole: the SDK captures its token and reads its
+        // Freshness for require from what the executor returns.
+        failures.push(
+          `step 4: the 200 for a GET carrying Fresh-After came back with Freshness ${fourth.freshness ?? "absent"} and Fresh-After ${fourth.freshAfter ?? "absent"}, not the server's fresh and ${FAS_MINTED_TOKEN}: the store stripped them from the answer it returned`,
+        );
+      }
+    }
+
+    // (5) The store holds version 2, with no freshness claim.
+    const fifth = await fasRead(executor, loopback, { "Cache-Control": "only-if-cached" }, "cache-only");
+    if (fifth.kind === "threw" || (fifth.kind === "answer" && !isSuccess(fifth))) {
+      failures.push(`step 5: the cache-only GET ${describeFas(fifth)}`);
+    } else if (fifth.kind === "answer") {
+      if (fifth.fetched !== 2) {
+        failures.push(`step 5: the cache-only GET after a GET carrying Fresh-After answered version ${fifth.fetched ?? "unknown"}, not version 2: the store did not store that GET's answer`);
+      }
+      const claims = fasClaims(fifth);
+      if (claims) failures.push(`step 5: the cache-only GET carried ${claims}: the store kept a freshness claim`);
+    } else if (stores) {
+      failures.push("step 5: the cache-only GET missed after a GET carrying Fresh-After, though step 3's was answered: the store dropped what it held");
+    }
+
+    // (6) Fresh-After and no-cache, as the SDK sends a read after a write.
+    const beforeSixth = reached().length;
+    const sixth = await fasRead(executor, loopback, { "Fresh-After": FAS_SENT_TOKEN, "Cache-Control": "no-cache" });
+    const sixthSent = reached()[beforeSixth];
+    if (!sixthSent) {
+      failures.push("step 6: a GET carrying Fresh-After and Cache-Control: no-cache never reached the server");
+    } else {
+      // Judged only against a store that holds version 2: one that holds
+      // version 1 already failed above, and sends that one's validator.
+      if (validates && isSuccess(fifth) && fifth.fetched === 2 && validatorOf(sixthSent) !== etagOf(2)) {
+        failures.push(
+          `step 6: a GET carrying Fresh-After reached the server with If-None-Match ${validatorOf(sixthSent)}, not ${etagOf(2)}`,
+        );
+      }
+      if (!isSuccess(sixth) || sixth.fetched !== 2) {
+        failures.push(`step 6: a GET carrying Fresh-After ${describeFas(sixth)}, not version 2`);
+      } else {
+        const claims = fasClaims(sixth);
+        const answeredBy = validatorOf(sixthSent) === etagOf(2) ? "a bare 304" : "a 200 that carried none";
+        if (claims) failures.push(`step 6: the answer to a GET carrying Fresh-After, answered by ${answeredBy}, carried ${claims}: the store carried a stored freshness claim into it`);
+      }
+    }
+    failWith(failures);
   },
 
   /**

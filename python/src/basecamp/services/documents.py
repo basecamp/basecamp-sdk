@@ -42,10 +42,12 @@ class _DocumentEditBase(TrackedEdit):
         self._document_id = document_id
         self._request_options = request_options
         self._read: Any = None
+        self._content_version: str | None = None
 
     def _load(self, document: object) -> None:
         self._read = document
         record = as_record(document)
+        self._content_version = record.get("content_version")
         self._seed({"title": record.get("title") or "", "content": record.get("content") or ""})
 
 
@@ -74,7 +76,10 @@ class DocumentEdit(_DocumentEditBase):
             body = self._assigned_fields()
             self._finish(
                 self._service._replace_partial(
-                    document_id=self._document_id, request_options=self._request_options, **body
+                    document_id=self._document_id,
+                    content_version=self._content_version,
+                    request_options=self._request_options,
+                    **body,
                 )
                 if self._writes(body)
                 else self._read
@@ -101,7 +106,10 @@ class AsyncDocumentEdit(_DocumentEditBase):
             body = self._assigned_fields()
             self._finish(
                 await self._service._replace_partial(
-                    document_id=self._document_id, request_options=self._request_options, **body
+                    document_id=self._document_id,
+                    content_version=self._content_version,
+                    request_options=self._request_options,
+                    **body,
                 )
                 if self._writes(body)
                 else self._read
@@ -118,6 +126,7 @@ class DocumentsService(_GeneratedDocumentsService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Set the given fields on a document, in one PUT.
@@ -125,9 +134,19 @@ class DocumentsService(_GeneratedDocumentsService):
         Only the arguments you pass are sent. A field left as ``None`` stays
         off the wire, and Basecamp keeps it as it is; ``""`` clears it. Use
         :meth:`replace` to write the whole document.
+
+        It reads nothing, so without ``content_version`` it overwrites an edit
+        someone saved after your read. Pass the ``content_version`` of that read
+        and the update raises :class:`~basecamp.ContentVersionConflictError`
+        instead, saving nothing. Never pass one fetched just to send: a fresh
+        version always matches.
         """
         return self._replace_partial(
-            document_id=document_id, title=title, content=content, request_options=request_options
+            document_id=document_id,
+            title=title,
+            content=content,
+            content_version=content_version,
+            request_options=request_options,
         )
 
     def edit(self, *, document_id: int, request_options: RequestOptions | None = None) -> DocumentEdit:
@@ -137,6 +156,13 @@ class DocumentsService(_GeneratedDocumentsService):
         ``content``. Exiting cleanly PUTs only the fields the block assigned
         (assigning a field its current value still sends it); a block that
         assigns nothing sends no PUT. If the block raises, nothing is written.
+
+        The PUT carries the ``content_version`` the GET read. If anyone edits the
+        title or content between the two, exiting the block raises
+        :class:`~basecamp.ContentVersionConflictError` and saves nothing,
+        whichever field the block assigned. Run the ``with`` block again to redo
+        the change on the document as it is now; it never reruns by itself.
+
         ``.result`` holds the written document, or the read when nothing was
         sent::
 
@@ -157,11 +183,16 @@ class AsyncDocumentsService(_GeneratedAsyncDocumentsService):
         document_id: int,
         title: str | None = None,
         content: str | None = None,
+        content_version: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`DocumentsService.update`."""
         return await self._replace_partial(
-            document_id=document_id, title=title, content=content, request_options=request_options
+            document_id=document_id,
+            title=title,
+            content=content,
+            content_version=content_version,
+            request_options=request_options,
         )
 
     def edit(self, *, document_id: int, request_options: RequestOptions | None = None) -> AsyncDocumentEdit:

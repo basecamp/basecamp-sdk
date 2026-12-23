@@ -137,6 +137,69 @@ type TimelineListOptions struct {
 	Page int
 }
 
+// ProgressOptions specifies options for the account-wide activity feed.
+type ProgressOptions struct {
+	// Limit is the maximum number of events to return.
+	// If 0, uses DefaultTimelineLimit (100). Any negative value means unlimited.
+	Limit int
+
+	// Page, if positive, fetches only that page of the day or range and
+	// disables auto-pagination (SPEC §8).
+	Page int
+
+	// Date is the day to read, from midnight to midnight UTC. The zero Date
+	// means today. Pagination stays within the day. To read several days, set
+	// Since instead; Date can't be combined with Since or Until.
+	Date Date
+
+	// Since is the first day of a range to read, and Until the last. Both are
+	// included in full, from midnight to midnight UTC, and pagination runs
+	// across the whole range, newest events first. The zero Until means today;
+	// Until needs Since. Limit still applies, so set it to -1 to read every
+	// event of a busy range.
+	//
+	// Basecamp refuses a range of more than three months. To go further back,
+	// read one range at a time.
+	//
+	// New events go at the top of the feed, so while you page through a range
+	// that includes today, an event can move to the next page and show up
+	// twice. Skip IDs you've already seen, or end the range yesterday.
+	Since Date
+	Until Date
+
+	// ProjectIDs limits the feed to these projects. When empty, the feed covers
+	// every project the caller can access. Projects the caller can't access are
+	// left out, so if they can't access any of these there are no events.
+	//
+	// Filters saved on the web's activity page have no effect on the API host,
+	// and a request there doesn't change them. JSON requests to the web's own
+	// host still apply them.
+	ProjectIDs []int64
+
+	// PeopleIDs limits the feed to events these people created. When empty, the
+	// feed covers everyone. People the caller can't see are left out, so if
+	// they can't see any of these there are no events. Filters saved on the web
+	// count here as they do for ProjectIDs.
+	PeopleIDs []int64
+
+	// Filter is the mode of the web's activity page. It doesn't change which
+	// events come back: ProgressFilterStarredProjects doesn't limit the feed to
+	// starred projects, so pass their IDs in ProjectIDs instead.
+	Filter ProgressFilter
+}
+
+// ProgressFilter is a mode of the web's activity page, ProgressOptions.Filter.
+type ProgressFilter string
+
+// The modes of the web's activity page. None of them changes which events the
+// feed returns; see ProgressOptions.Filter.
+const (
+	ProgressFilterEverything      ProgressFilter = "everything"
+	ProgressFilterPeople          ProgressFilter = "people"
+	ProgressFilterProjects        ProgressFilter = "projects"
+	ProgressFilterStarredProjects ProgressFilter = "starred_projects"
+)
+
 // TimelineListResult contains the results from listing timeline events.
 type TimelineListResult struct {
 	// Events is the list of timeline events returned.
@@ -162,16 +225,13 @@ func NewTimelineService(client *AccountClient) *TimelineService {
 	return &TimelineService{client: client}
 }
 
-// Progress returns the account-wide activity feed.
-// This shows recent activity across all projects.
-//
-// Pagination options:
-//   - Limit: maximum number of events to return (0 = DefaultTimelineLimit, negative = unlimited)
-//   - Page: if positive, fetches only that page and disables auto-pagination
+// Progress returns the account-wide activity feed: today's events, unless
+// opts.Date names another day or opts.Since and opts.Until a range of them. See
+// ProgressOptions for the filters.
 //
 // The returned TimelineListResult includes pagination metadata (TotalCount from
 // X-Total-Count header) when available.
-func (s *TimelineService) Progress(ctx context.Context, opts *TimelineListOptions) (result *TimelineListResult, err error) {
+func (s *TimelineService) Progress(ctx context.Context, opts *ProgressOptions) (result *TimelineListResult, err error) {
 	op := OperationInfo{
 		Service: "Timeline", Operation: "Progress",
 		ResourceType: "timeline_event", IsMutation: false,
@@ -245,7 +305,7 @@ func (s *TimelineService) Progress(ctx context.Context, opts *TimelineListOption
 // item cap (Limit or a per-operation default) applies. A continuation that is
 // not an absolute URL on the client's base-URL origin, or whose path is not the
 // one this call's arguments build, fails with a usage error before any request.
-func (s *TimelineService) ProgressPage(ctx context.Context, opts *TimelineListOptions, continuation string) (result *Page[TimelineEvent], err error) {
+func (s *TimelineService) ProgressPage(ctx context.Context, opts *ProgressOptions, continuation string) (result *Page[TimelineEvent], err error) {
 	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
 		Service: "Timeline", Operation: "Progress",
 		ResourceType: "timeline_event", IsMutation: false,
@@ -265,16 +325,11 @@ func (s *TimelineService) ProgressPage(ctx context.Context, opts *TimelineListOp
 
 // progressFirst sends the first request Progress and ProgressPage share and
 // checks its status.
-func (s *TimelineService) progressFirst(ctx context.Context, opts *TimelineListOptions) (*generated.GetProgressReportResponse, error) {
-	var err error
+func (s *TimelineService) progressFirst(ctx context.Context, opts *ProgressOptions) (*generated.GetProgressReportResponse, error) {
 	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.GetProgressReportParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(ctx, opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.GetProgressReportParams{Page: page}
+	params, err := progressParams(ctx, opts)
+	if err != nil {
+		return nil, err
 	}
 
 	resp, err := s.client.parent.gen.GetProgressReportWithResponse(ctx, s.client.accountID, params)
@@ -285,6 +340,66 @@ func (s *TimelineService) progressFirst(ctx context.Context, opts *TimelineListO
 		return nil, err
 	}
 	return resp, nil
+}
+
+// progressParams refuses what Basecamp would misread: it reads an impossible
+// date as today, an unknown filter as everything, and an ID that can't exist as
+// one that matches nothing. It also refuses the ranges Basecamp always answers
+// with a 400, but leaves the longest range to Basecamp. ProgressPage's path
+// probe skips all of it: a continuation read ignores these options, and the
+// probe reads only the path, which they don't change.
+func progressParams(ctx context.Context, opts *ProgressOptions) (params *generated.GetProgressReportParams, err error) {
+	params = &generated.GetProgressReportParams{}
+	if opts == nil || probingPath(ctx) {
+		return params, nil
+	}
+	if opts.Page > 0 {
+		if params.Page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+	}
+	for _, date := range []Date{opts.Date, opts.Since, opts.Until} {
+		if !date.IsValid() {
+			return nil, ErrUsage(fmt.Sprintf("progress date %#v is not a calendar date", date))
+		}
+	}
+	if !opts.Date.IsZero() && (!opts.Since.IsZero() || !opts.Until.IsZero()) {
+		return nil, ErrUsage("progress takes either Date, or Since and Until, but not both")
+	}
+	if opts.Since.IsZero() && !opts.Until.IsZero() {
+		return nil, ErrUsage("progress Until needs Since")
+	}
+	if !opts.Until.IsZero() && opts.Since.After(opts.Until) {
+		return nil, ErrUsage(fmt.Sprintf("progress Since %s is after Until %s", opts.Since, opts.Until))
+	}
+	params.Date = omitzero(opts.Date.String())
+	params.Since = omitzero(opts.Since.String())
+	params.Until = omitzero(opts.Until.String())
+	if params.ProjectIds, err = progressIDs("project", opts.ProjectIDs); err != nil {
+		return nil, err
+	}
+	if params.PeopleIds, err = progressIDs("person", opts.PeopleIDs); err != nil {
+		return nil, err
+	}
+	switch opts.Filter {
+	case "", ProgressFilterEverything, ProgressFilterPeople, ProgressFilterProjects, ProgressFilterStarredProjects:
+	default:
+		return nil, ErrUsage(fmt.Sprintf("progress filter %q is not one of everything, people, projects or starred_projects", opts.Filter))
+	}
+	params.Filter = omitzero(string(opts.Filter))
+	return params, nil
+}
+
+func progressIDs(kind string, ids []int64) (*[]int64, error) {
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, ErrUsage(fmt.Sprintf("progress %s ID %d is not an ID", kind, id))
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return &ids, nil
 }
 
 // ProjectTimeline returns the activity timeline for a specific project.

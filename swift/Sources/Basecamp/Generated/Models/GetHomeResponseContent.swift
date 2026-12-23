@@ -6,8 +6,11 @@ import BasecampSharedAdmissionsPolicy
 import BasecampSharedProject
 
 public struct GetHomeResponseContent: Codable, Sendable {
+    /// Bucket ids of the home screen's top-level items, projects and folders, in display order.
     public let orderedRootBucketIds: [Int]
+    /// Pinned projects, then recently visited ones.
     public let projects: [Project]
+    /// The current user's folders.
     public let stacks: [Folder]
 
     public init(orderedRootBucketIds: [Int], projects: [Project], stacks: [Folder]) {

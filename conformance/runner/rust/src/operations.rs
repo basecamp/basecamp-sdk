@@ -29,8 +29,8 @@ use basecamp_sdk::services::{
     timeline, timesheets, todolist_groups, todos,
 };
 use basecamp_sdk::{
-    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, ListResult, Page,
-    PageRead,
+    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, IdChange,
+    ListResult, Page, PageRead,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -92,17 +92,57 @@ impl Outcome {
 #[derive(Debug)]
 pub struct Harness(pub String);
 
+/// What a case's run answered: the result of its own call, and where its own requests
+/// start among those recorded, after its prior calls'.
+pub struct Executed {
+    pub outcome: Result<Outcome, Error>,
+    pub own_start: usize,
+}
+
 pub async fn execute_case(
     case: &TestCase,
     transport: ScriptedTransport,
-) -> Result<Result<Outcome, Error>, Harness> {
-    let account = match client_for(case, transport) {
+) -> Result<Executed, Harness> {
+    let account = match client_for(case, transport.clone()) {
         Ok(account) => account,
-        Err(error) => return Ok(Err(error)),
+        Err(error) => {
+            return Ok(Executed {
+                outcome: Err(error),
+                own_start: 0,
+            });
+        }
     };
-    // Harness failures travel as usage errors tagged `harness:` so the arms can use `?`
-    // uniformly; they are separated from SDK errors here, before any assertion runs.
-    match dispatch(&account, case).await {
+    // SPEC §19 priorCalls: on the same client, in order, each with its own options rather
+    // than the case's. A prior call exists to leave state for the case, so one that fails
+    // is a fixture error, never a result an assertion could accept.
+    for (i, prior) in case.prior_calls.iter().enumerate() {
+        let scoped = match &prior.request_options {
+            None => account.clone(),
+            Some(fixture) => account.with_request_options(options_for(fixture)?),
+        };
+        if let Err(error) = harnessed(dispatch(&scoped, &prior.as_case()).await)? {
+            return Err(Harness(format!(
+                "fixture error: priorCalls[{i}] ({}) failed: {} ({error})",
+                prior.operation,
+                error.code()
+            )));
+        }
+    }
+    let own_start = transport.recorded().methods.len();
+    let scoped = match &case.request_options {
+        None => account,
+        Some(fixture) => account.with_request_options(options_for(fixture)?),
+    };
+    Ok(Executed {
+        outcome: harnessed(dispatch(&scoped, case).await)?,
+        own_start,
+    })
+}
+
+/// Harness failures travel as usage errors tagged `harness:` so the arms can use `?`
+/// uniformly; they are separated from SDK errors here, before any assertion runs.
+fn harnessed(result: Result<Outcome, Error>) -> Result<Result<Outcome, Error>, Harness> {
+    match result {
         Err(error)
             if error.code() == basecamp_sdk::ErrorCode::Usage
                 && error.message().starts_with("harness:") =>
@@ -111,6 +151,34 @@ pub async fn execute_case(
         }
         other => Ok(other),
     }
+}
+
+/// SPEC §13: a fixture's headers become caller headers, its probe an opaque value under a
+/// key this runner owns (the `Probe` type), which only the probe transport reads, and its
+/// freshness the call's freshness mode.
+fn options_for(
+    fixture: &crate::fixtures::RequestOptionsFixture,
+) -> Result<basecamp_sdk::RequestOptions, Harness> {
+    let mut options = basecamp_sdk::RequestOptions::new();
+    for (name, value) in &fixture.headers {
+        options = options.header(name, value);
+    }
+    if let Some(probe) = &fixture.probe {
+        options = options.value(Probe(probe.clone()));
+    }
+    if let Some(freshness) = &fixture.freshness {
+        options = options.freshness(match freshness.as_str() {
+            "automatic" => basecamp_sdk::FreshnessMode::Automatic,
+            "require" => basecamp_sdk::FreshnessMode::Require,
+            "omit" => basecamp_sdk::FreshnessMode::Omit,
+            other => {
+                return Err(Harness(format!(
+                    "harness: requestOptions.freshness {other:?} is not automatic, require or omit"
+                )));
+            }
+        });
+    }
+    Ok(options)
 }
 
 fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountClient, Error> {
@@ -139,26 +207,12 @@ fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountCl
                 .map(|origin| origin.replace("{{foreignOrigin}}", FOREIGN_ORIGIN)),
         )
         .build()?;
-    let account = client.for_account(ACCOUNT_ID);
-    // SPEC §13: the case's headers become caller headers and its probe an opaque value
-    // under a key this runner owns (the `Probe` type), which only the probe transport
-    // reads. Attached to the account scope, so every arm's call carries them, except the
-    // download arms (UploadsDownload, DownloadURL): `AccountClient::download_url` sends both
-    // its hops without options, so `uploads().download` carries them only on its `GetUpload`
-    // (SPEC §13: the download helpers do not take request options yet).
-    Ok(match &case.request_options {
-        None => account,
-        Some(fixture) => {
-            let mut options = basecamp_sdk::RequestOptions::new();
-            for (name, value) in &fixture.headers {
-                options = options.header(name, value);
-            }
-            if let Some(probe) = &fixture.probe {
-                options = options.value(Probe(probe.clone()));
-            }
-            account.with_request_options(options)
-        }
-    })
+    // The case's request options (`options_for`) are attached to the account scope by the
+    // caller, so every arm's call carries them, except the download arms (UploadsDownload,
+    // DownloadURL): `AccountClient::download_url` sends both its hops without options, so
+    // `uploads().download` carries them only on its `GetUpload` (SPEC §13: the download
+    // helpers do not take request options yet).
+    Ok(client.for_account(ACCOUNT_ID))
 }
 
 /// The `max_items` cap a case asks for, threaded to `collect_all`.
@@ -973,8 +1027,19 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = UpdateDocumentRequest {
                 title: optional_string_param(body, "title"),
                 content: optional_string_param(body, "content"),
+                content_version: optional_string_param(body, "content_version"),
             };
             unit(account.documents().update(id("documentId"), &request).await)
+        }
+        "UpdateMessage" => {
+            let request = UpdateMessageRequestContent {
+                subject: optional_string_param(body, "subject"),
+                content: optional_string_param(body, "content"),
+                category_id: id_change_param(body, "category_id")?,
+                content_version: optional_string_param(body, "content_version"),
+                ..UpdateMessageRequestContent::default()
+            };
+            unit(account.messages().update(id("messageId"), &request).await)
         }
         "EditDocument" => {
             let title = optional_string_param(body, "title");
@@ -1197,6 +1262,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = ReplaceDocumentRequestContent {
                 title: optional_string_param(body, "title"),
                 content: optional_string_param(body, "content"),
+                content_version: optional_string_param(body, "content_version"),
             };
             unit(
                 account
@@ -1598,7 +1664,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             .await
         }
         "GetProgressReport" => {
-            let params = reports::GetProgressReportParams::default();
+            let params = reports::GetProgressReportParams {
+                date: optional_string_param(&case.query_params, "date"),
+                since: optional_string_param(&case.query_params, "since"),
+                until: optional_string_param(&case.query_params, "until"),
+                ..Default::default()
+            };
             list(account, case, account.reports().progress(&params).await).await
         }
         "GetPersonProgress" => {
@@ -2073,6 +2144,19 @@ fn date_change_param(params: &Params, key: &str) -> Result<Option<DateChange>, E
         })
         .transpose()
 }
+
+/// An id the fixture carries for an `x-basecamp-clearable` member: absent leaves it alone,
+/// `""` clears it, an integer sets it, and anything else is a harness error.
+fn id_change_param(params: &Params, key: &str) -> Result<Option<IdChange>, Error> {
+    params
+        .get(key)
+        .map(|value| {
+            serde_json::from_value(value.clone())
+                .map_err(|error| harness(format!("{key}={value} is not an id change ({error})")))
+        })
+        .transpose()
+}
+
 /// A to-do's repetition schedule the fixture carries, decoded into the typed value the
 /// request sends: absent stays absent, and a shape the type cannot hold is a harness error
 /// rather than a silent drop.

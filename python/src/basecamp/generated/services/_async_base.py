@@ -4,7 +4,7 @@ import time
 from typing import Any
 from urllib.parse import quote
 
-from basecamp import _security
+from basecamp import _consistency, _security
 from basecamp._decoding import decoded_array, decoded_envelope_array, decoded_object
 from basecamp._pagination import (
     require_unless_continuation,
@@ -110,9 +110,15 @@ class AsyncBaseService:
                 )
             else:
                 raise ValueError(f"Unsupported method: {method}")
-            result = response.json()
-            _normalize_person_ids(result, embedded_people=_embedded_people(response))
-            _decode_person_id_sites(result, _PERSON_ID_SITES, operation)
+            try:
+                result = response.json()
+                _normalize_person_ids(result, embedded_people=_embedded_people(response))
+                _decode_person_id_sites(result, _PERSON_ID_SITES, operation)
+            except Exception as e:
+                # SPEC section 13: a keyed create's answer that fails to decode
+                # carries the key its request sent, keeping its type.
+                _consistency.carry_key(e, response)
+                raise
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
@@ -281,9 +287,15 @@ class AsyncBaseService:
                 request_options=request_options,
                 method=method,
             )
-            result = response.json()
-            _normalize_person_ids(result, embedded_people=_embedded_people(response))
-            _decode_person_id_sites(result, _PERSON_ID_SITES, operation)
+            try:
+                result = response.json()
+                _normalize_person_ids(result, embedded_people=_embedded_people(response))
+                _decode_person_id_sites(result, _PERSON_ID_SITES, operation)
+            except Exception as e:
+                # SPEC section 13: a keyed create's answer that fails to decode
+                # carries the key its request sent, keeping its type.
+                _consistency.carry_key(e, response)
+                raise
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result

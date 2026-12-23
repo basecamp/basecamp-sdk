@@ -40,6 +40,39 @@ func WithBaseURL(baseURL string) ClientOption {
 	}
 }
 
+// parseResponse parses rsp with parse, and hands a failure to read or decode
+// it to the client's ResponseError, when it has one, telling it which failed.
+func parseResponse[T any](ctx context.Context, ci ClientInterface, rsp *http.Response, parse func(*http.Response) (T, error)) (T, error) {
+	c, _ := ci.(*{{ $clientTypeName }})
+	if c == nil || c.ResponseError == nil {
+		return parse(rsp)
+	}
+	body := &readFailureBody{rc: rsp.Body}
+	rsp.Body = body
+	parsed, err := parse(rsp)
+	if err != nil {
+		return parsed, c.ResponseError(ctx, rsp, err, body.failed)
+	}
+	return parsed, nil
+}
+
+// readFailureBody records whether reading a response body failed: an error
+// other than io.EOF.
+type readFailureBody struct {
+	rc     io.ReadCloser
+	failed bool
+}
+
+func (b *readFailureBody) Read(p []byte) (int, error) {
+	n, err := b.rc.Read(p)
+	if err != nil && err != io.EOF {
+		b.failed = true
+	}
+	return n, err
+}
+
+func (b *readFailureBody) Close() error { return b.rc.Close() }
+
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 {{range . -}}
@@ -123,7 +156,7 @@ func (c *ClientWithResponses) {{$opid}}{{if .HasBody}}WithBody{{end}}WithRespons
     if err != nil {
         return nil, err
     }
-    return Parse{{genResponseTypeName $opid | ucFirst}}(rsp)
+    return parseResponse(ctx, c.ClientInterface, rsp, Parse{{genResponseTypeName $opid | ucFirst}})
 }
 
 {{$hasParams := .RequiresParamObject -}}
@@ -136,7 +169,7 @@ func (c *ClientWithResponses) {{$opid}}{{.Suffix}}WithResponse(ctx context.Conte
     if err != nil {
         return nil, err
     }
-    return Parse{{genResponseTypeName $opid | ucFirst}}(rsp)
+    return parseResponse(ctx, c.ClientInterface, rsp, Parse{{genResponseTypeName $opid | ucFirst}})
 }
 {{end}}
 {{end}}
@@ -155,7 +188,7 @@ func (c *ClientWithResponses) {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}WithRe
     if err != nil {
         return nil, err
     }
-    return Parse{{genResponseTypeName $opid | ucFirst}}(rsp)
+    return parseResponse(ctx, c.ClientInterface, rsp, Parse{{genResponseTypeName $opid | ucFirst}})
 }
 
 {{range .Bodies}}
@@ -165,7 +198,7 @@ func (c *ClientWithResponses) {{$opid}}AtURL{{.Suffix}}WithResponse(ctx context.
     if err != nil {
         return nil, err
     }
-    return Parse{{genResponseTypeName $opid | ucFirst}}(rsp)
+    return parseResponse(ctx, c.ClientInterface, rsp, Parse{{genResponseTypeName $opid | ucFirst}})
 }
 {{end}}
 {{end}}

@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::types::{AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, SensitiveString};
+use crate::types::{
+    AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, IdChange, SensitiveString,
+};
 
 /// The `Account` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1486,6 +1488,20 @@ pub struct CommentOriginal {
     /// `Comment` (BC3 #15104).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<RecordingType>,
+}
+
+/// 409 from UpdateMessage and ReplaceDocument: the message or document was
+/// edited after the read whose `content_version` the update carried, and nothing
+/// was saved (BC3 #15108). Read it again, reapply the change to what is there
+/// now, and send that read's version. Resending the same body with the version
+/// below overwrites the edit the conflict protected.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ContentVersionConflictErrorResponseContent {
+    /// `error`.
+    pub error: String,
+    /// The version Basecamp holds now.
+    pub content_version: String,
 }
 
 /// The `CopyRecordingRequestContent` shape of the Basecamp API.
@@ -3381,6 +3397,13 @@ pub struct Document {
     /// no label (BC3 #14775).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Identifies the document's current title and content: it changes when
+    /// either is edited, and not for a comment, boost, pin, or a change of
+    /// subscribers or status. Send it back with an update to have
+    /// Basecamp refuse the update if someone edited the document in between
+    /// (BC3 #15108). Opaque: compare for equality only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 impl Document {
@@ -3851,6 +3874,9 @@ pub struct EverythingFile {
     /// and white both mean no label (BC3 #14775). Attachments omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Present on a document (BC3 #15108): see `Document.content_version`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 impl EverythingFile {
@@ -5823,6 +5849,13 @@ pub struct Message {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// Identifies the message's current subject and content: it changes when
+    /// either is edited, and not for a comment, boost, pin, or a change of
+    /// subscribers, status or category. Send it back with an update to have
+    /// Basecamp refuse the update if someone edited the message in between
+    /// (BC3 #15108). Opaque: compare for equality only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 impl Message {
@@ -6424,6 +6457,10 @@ pub struct Notification {
     /// of everyone when there are more. Absent on BC4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar_url: Option<SensitiveString>,
+    /// The web address a link announcement points to, usually outside Basecamp;
+    /// present only when the item is a link announcement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_url: Option<String>,
 }
 
 impl Notification {
@@ -8132,6 +8169,10 @@ pub struct Recording {
     pub bucket: RecordingBucket,
     /// `creator`.
     pub creator: Person,
+    /// Present on a message or document (BC3 #15108): see `Message.content_version`
+    /// and `Document.content_version`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 impl Recording {
@@ -8895,6 +8936,14 @@ pub struct ReplaceDocumentRequestContent {
     /// `content`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// The `content_version` of the read this update is based on. When the
+    /// document's title or content has been edited since, Basecamp answers 409
+    /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+    /// never one fetched just to send: a fresh version always matches, and the
+    /// update then erases the edit it should have stopped at. Omitted, the update
+    /// goes through unchecked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 /// `ReplaceDocumentResponseContent`.
@@ -9565,6 +9614,10 @@ pub struct SearchResult {
     /// `nil` to strip the large HTML body out of the search payload. The key is
     /// therefore guaranteed present on every result — required — and its value is
     /// guaranteed null. Read `plain_text_content` instead.
+    ///
+    /// BC3 also renders `content_version` on a message or document result. It is
+    /// left out here on purpose: a version vouches for the content read with it,
+    /// and a result carries none. Read the message or document before updating it.
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub content: Option<String>,
     /// Always present, always null — the description-attribute counterpart to
@@ -11782,7 +11835,15 @@ pub struct UpdateMessageRequestContent {
     pub status: Option<String>,
     /// `category_id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub category_id: Option<i64>,
+    pub category_id: Option<IdChange>,
+    /// The `content_version` of the read this update is based on. When the
+    /// message's subject or content has been edited since, Basecamp answers 409
+    /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+    /// never one fetched just to send: a fresh version always matches, and the
+    /// update then erases the edit it should have stopped at. Omitted, the update
+    /// goes through unchecked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 /// `UpdateMessageResponseContent`.

@@ -5,10 +5,10 @@ import XCTest
 @testable import BasecampGenerator
 @testable import BasecampSDKCore
 
-/// SPEC §10, "Nullable Numeric Dimensions": a width or height a few ulps off an
-/// integer is that integer, and a real fraction is refused. The rows are the
-/// ones Go's `TestFlexInt_UnmarshalTable` and Rust's
-/// `dimensions_round_float_noise_and_refuse_real_fractions` hold.
+/// SPEC §10, "Nullable Numeric Dimensions": a width or height reads as the
+/// nearest integer, half away from zero, and a value that rounds outside Int32
+/// is refused. The rows are the ones Go's `TestFlexInt_UnmarshalTable` and
+/// Rust's `dimensions_round_fractions_half_away_from_zero` hold.
 final class PixelDimensionTests: XCTestCase {
     private func width(_ literal: String) throws -> Int32? {
         try JSONDecoder().decode(TimelineAttachment.self, from: Data("{\"width\": \(literal)}".utf8)).width
@@ -20,6 +20,21 @@ final class PixelDimensionTests: XCTestCase {
             ("752.0000000000001", 752), ("496.00000000000006", 496), ("751.9999999999999", 752),
             ("-752.0000000000001", -752), ("752.0000009", 752),
             ("2147483647.0000002", Int32.max), ("-2147483648.0000002", Int32.min),
+            ("2147483647.4", Int32.max), ("-2147483648.4", Int32.min),
+        ] as [(String, Int32)] {
+            XCTAssertEqual(try width(literal), expected, literal)
+        }
+    }
+
+    /// As served: upload metadata (PDF page sizes in points, scaled images) and
+    /// rich-text attachment sizes.
+    func testRoundsARealFractionHalfAwayFromZero() throws {
+        for (literal, expected) in [
+            ("538.125", 538), ("1012.5", 1013), ("1188.99", 1189), ("1447.619", 1448), ("2113.76", 2114),
+            ("628.0261175288799", 628), ("3413.333333333333", 3413), ("214.437", 214), ("1078.22", 1078),
+            ("1024.5", 1025), ("752.001", 752), ("752.0000011", 752),
+            ("752.5", 753), ("-752.5", -753), ("0.5", 1), ("-0.5", -1), ("0.49999999999999994", 0),
+            ("-538.125", -538), ("-1012.5", -1013),
         ] as [(String, Int32)] {
             XCTAssertEqual(try width(literal), expected, literal)
         }
@@ -30,9 +45,9 @@ final class PixelDimensionTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(TimelineAttachment.self, from: Data("{}".utf8)).width)
     }
 
-    func testRefusesAFractionAnOverflowAndAString() {
+    func testRefusesAnOverflowAndAString() {
         for literal in [
-            "1024.5", "752.001", "752.0000011", "0.5", "2147483647.5", "2147483647.9999998",
+            "2147483647.5", "-2147483648.5", "2147483647.9999998",
             "2147483648", "9007199254740993", "1e20", "\"752\"", "true",
         ] {
             XCTAssertThrowsError(try width(literal), literal) { error in
@@ -78,16 +93,19 @@ final class PixelDimensionTests: XCTestCase {
         let body = """
         [
           {"id": 900, "type": "Upload", "filename": "clip.mp4", "width": 1280, "height": 752.0000000000001},
-          {"id": 901, "type": "Attachment", "filename": "notes.txt", "width": null, "height": null}
+          {"id": 901, "type": "Attachment", "filename": "notes.txt", "width": null, "height": null},
+          {"id": 902, "type": "Upload", "filename": "deck.pdf", "width": 538.125, "height": 1012.5}
         ]
         """
-        let transport = MockTransport(statusCode: 200, data: Data(body.utf8), headers: ["X-Total-Count": "2"])
+        let transport = MockTransport(statusCode: 200, data: Data(body.utf8), headers: ["X-Total-Count": "3"])
         let files = try await makeTestAccountClient(transport: transport).everything.everythingFiles()
 
-        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(files.count, 3)
         XCTAssertEqual(files[0].width, 1280)
         XCTAssertEqual(files[0].height, 752)
         XCTAssertNil(files[1].height)
+        XCTAssertEqual(files[2].width, 538)
+        XCTAssertEqual(files[2].height, 1013)
     }
 
     func testOnlyAMarkedMemberReadsAsADimension() {

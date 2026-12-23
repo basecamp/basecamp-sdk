@@ -30,7 +30,8 @@ module Basecamp
     # The case names, in the order they run.
     CASES = %w[
       sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
-      error-keeps-stored redirected-read-whole streaming-body cancellation late-304 errors-pass-through
+      error-keeps-stored redirected-read-whole streaming-body read-your-writes fresh-after-store cancellation late-304
+      errors-pass-through
     ].freeze
 
     # One case's outcome.
@@ -90,6 +91,14 @@ module Basecamp
     STORED_BODY = %({"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", ) +
       %("updated_at": "2025-01-01T00:00:00Z", "name": "Stored", ) +
       %("url": "https://3.basecampapi.com/1/projects/9.json", "app_url": "https://3.basecamp.com/1/projects/9"})
+    # read-your-writes' project, read by no other case: a PUT answers 200 with
+    # RYW_TOKEN as Fresh-After, a GET 200 with an ETag, Freshness: stale and
+    # Cache-Control: private, no-store.
+    RYW_ID = 7070
+    RYW_TOKEN = "v1.conformance-ryw"
+    RYW_BODY = %({"id": 7070, "status": "active", "created_at": "2025-01-01T00:00:00Z", ) +
+      %("updated_at": "2025-01-01T00:00:00Z", "name": "Stale", ) +
+      %("url": "https://3.basecampapi.com/1/projects/7070.json", "app_url": "https://3.basecamp.com/1/projects/7070"})
     # The 5xx statuses error-keeps-stored answers the stored resource with, in turn.
     FAILING_STATUSES = [ 503, 500 ].freeze
     # The account (and project id) of write-redirect-not-followed's client
@@ -115,6 +124,16 @@ module Basecamp
     # How long the cancellation case waits for the held request to arrive,
     # and for the cancelled call to return.
     ARRIVAL_LIMIT = 5
+    # The URL fresh-after-store reads, the ETag of each version of it, the
+    # Cache-Control every 200 for it carries (fresh for an hour), the token
+    # its reads carry, and the one the server mints on step 4's 200.
+    FAS_PATH = "/fresh-after-store/plain.json"
+    FAS_ETAGS = { 1 => %("fas-1"), 2 => %("fas-2") }.freeze
+    FAS_CACHE_CONTROL = "private, max-age=3600"
+    FAS_TOKEN = "v1.conformance-fas"
+    FAS_MINTED = "v1.conformance-fas-read"
+    # The response headers that describe one exchange, which no store keeps.
+    FAS_CLAIMS = %w[Freshness Fresh-After].freeze
     # The URL late-304 reads, and the ETag of each version of it.
     LATE_PATH = "/late-304/plain.json"
     LATE_ETAGS = { 1 => %("late-304-1"), 2 => %("late-304-2") }.freeze
@@ -475,6 +494,112 @@ module Basecamp
         end
       end
 
+      # SPEC §13 "Read-Your-Writes Tokens" through the seam, on one client: an
+      # update answered with Fresh-After, then a read, which must reach the
+      # server carrying that token exactly once (so the executor returned the
+      # update's header and sent the read's as given). The server answers the
+      # read stale, marked private, no-store, and the read returns that body.
+      # Then a cache-only read of the project must miss: an executor that
+      # stored the stale answer fails; one with no store, or one honouring
+      # no-store, passes.
+      def read_your_writes
+        client, = counted_client
+        path = "/1/projects/#{RYW_ID}.json"
+        update = capture { client.projects.update(project_id: RYW_ID, name: "Fresh") }
+        check(!update.is_a?(Exception), "the update failed: #{describe(update)}")
+        read = capture { client.projects.get(project_id: RYW_ID) }
+        reads = @server.requests_for(path).select { |sent| sent[:method] == "GET" }
+        check(reads.size == 1, "the read reached the server #{reads.size} times, not once")
+        sent = values_of(reads.first, "Fresh-After")
+        check(sent == [ RYW_TOKEN ], "the read reached the server with Fresh-After #{sent.inspect}, expected " \
+          "#{RYW_TOKEN.inspect} exactly once: return the update's Fresh-After as the server sent it, and send the " \
+          "read's as given")
+        check(read.is_a?(Hash) && read["name"] == "Stale", "the stale read gave #{describe(read)}, not its body")
+        cached = capture { client.projects.get(project_id: RYW_ID, request_options: CACHE_ONLY) }
+        unless cached.is_a?(Basecamp::Error) && cached.code == ErrorCode::CACHE_MISS
+          check(false, "the cache-only read after it #{surfaced(cached)}, not cache_miss: a 2xx answered " \
+            "Freshness: stale (and Cache-Control: no-store) is never stored")
+        end
+      end
+
+      # SPEC §13 "Reads that carry Fresh-After": such a GET goes to the
+      # origin, is revalidated and its 2xx stored, and no store keeps
+      # Freshness or Fresh-After. Six direct executes on a URL no other case
+      # reads: (1) a plain GET stores version 1, fresh for an hour; (2) a
+      # networkOnly GET shows whether the executor sends validators; (3) a
+      # cacheOnly GET shows whether it has a store; (4) a default-policy GET
+      # carrying Fresh-After and no-cache, as the SDK sends it, must reach
+      # the server (a store that keys on a policy of its own and answers it
+      # from storage fails), with If-None-Match for
+      # version 1 from an executor that validates) and come back as its 200
+      # for version 2, which carries Freshness: fresh and a token; (5) a
+      # cacheOnly GET must answer version 2 from a store, carrying neither
+      # claim, and miss without one; (6) a GET carrying Fresh-After and
+      # no-cache must reach the server (with If-None-Match for version 2 from
+      # an executor that validates), whose bare 304 carries no claim, and
+      # come back as version 2 carrying neither.
+      def fresh_after_store
+        failures = []
+        @server.fas_version = 1
+        first = capture { @executor.call(request("GET", FAS_PATH, headers: fas_headers)) }
+        check(fas_version_of(first) == 1, "step 1: the plain GET gave #{describe(first)}, not version 1")
+        sent = fas_sent { @executor.call(request("GET", FAS_PATH, headers: fas_headers("Cache-Control" => "no-cache"))) }
+        validates = sent.any? { |req| req[:headers]["if-none-match"] == FAS_ETAGS.fetch(1) }
+        stored = cached_version(FAS_PATH)
+        check(stored.first != :other, "step 3: the cache-only read #{stored[1]}")
+        has_store = stored.first == :hit
+        check(!has_store || stored[1] == 1, "step 3: the cache-only read #{describe_late(stored)}, not version 1")
+
+        @server.fas_version = 2
+        @server.fas_claims = true
+        fourth = nil
+        sent = fas_sent do
+          fourth = capture do
+            @executor.call(request("GET", FAS_PATH,
+              headers: fas_headers("Fresh-After" => FAS_TOKEN, "Cache-Control" => "no-cache")))
+          end
+        end
+        @server.fas_claims = false
+        fas_reached(4, sent, validates ? FAS_ETAGS.fetch(1) : nil, failures,
+          "a store's copy predates the write; a GET carrying Fresh-After is not answered from storage")
+        if !(status_of(fourth) == 200 && fas_version_of(fourth) == 2)
+          failures << "step 4: the GET carrying Fresh-After gave #{describe_versioned(fourth)}, not the server's 200 " \
+            "with version 2"
+        elsif fas_claims(fourth) != "Freshness: fresh and Fresh-After: #{FAS_MINTED}"
+          failures << "step 4: the server's 200 came back carrying #{fas_claims(fourth).then { |c| c.empty? ? "neither claim" : c }}, " \
+            "not Freshness: fresh and Fresh-After: #{FAS_MINTED}: a store keeps neither, but returns the 200 as received"
+        end
+
+        fifth = cached_version(FAS_PATH)
+        if fifth.first == :other
+          failures << "step 5: the cache-only read #{fifth[1]}"
+        elsif has_store && fifth[0..1] != [ :hit, 2 ]
+          failures << "step 5: the cache-only read #{describe_late(fifth)}, not version 2: a GET carrying Fresh-After " \
+            "has its 2xx stored like any other (a store that steps aside for it keeps the body from before the write)"
+        end
+        failures << "step 5: the cache-only read carried #{fas_claims(fifth[2])}: a store keeps neither response " \
+          "header" if fifth.first == :hit && !fas_claims(fifth[2]).empty?
+
+        sixth = nil
+        sent = fas_sent do
+          sixth = capture do
+            @executor.call(request("GET", FAS_PATH,
+              headers: fas_headers("Fresh-After" => FAS_TOKEN, "Cache-Control" => "no-cache")))
+          end
+        end
+        fas_reached(6, sent, validates ? FAS_ETAGS.fetch(2) : nil, failures, "a GET carrying no-cache goes to the origin")
+        if !(status_of(sixth).is_a?(Integer) && status_of(sixth).between?(200, 299) && fas_version_of(sixth) == 2)
+          failures << "step 6: the GET carrying Fresh-After and no-cache gave #{describe_versioned(sixth)}, not " \
+            "version 2"
+        elsif !fas_claims(sixth).empty?
+          failures << "step 6: the answer to a bare 304 carried #{fas_claims(sixth)}: a 304 answered from the store " \
+            "carries the 304's own, never the stored response's"
+        end
+        check(failures.empty?, failures.join("; "))
+      ensure
+        @server.fas_claims = false
+      end
+
       # Cancels only once the server has the request: a call cancelled before
       # its request is on the wire proves nothing about the executor's
       # transport. The cancellation is Ruby's own, Thread#raise with an
@@ -636,29 +761,80 @@ module Basecamp
       # the body names none), [:miss] on CacheMiss or a 504, or [:other, what
       # came back].
       def late_read
-        response = @executor.call(request("GET", LATE_PATH, headers: late_headers(only_if_cached: true)))
+        cached_version(LATE_PATH).first(2)
+      end
+
+      # A cache-only read of a versioned resource ({"fetched":N}):
+      # [:hit, version, response] (version nil when the body names none),
+      # [:miss] on CacheMiss or a 504, or [:other, what came back].
+      def cached_version(path)
+        response = @executor.call(request("GET", path, headers: late_headers(only_if_cached: true)))
         status = status_of(response)
         if status == 504
           [ :miss ]
         elsif status.is_a?(Integer) && status.between?(200, 299)
-          fetched = JSON.parse(response.body.to_s)
-          [ :hit, fetched.is_a?(Hash) ? fetched["fetched"] : nil ]
+          [ :hit, fas_version_of(response), response ]
         else
           [ :other, "came back as #{describe(response)}" ]
         end
       rescue Executor::CacheMiss
         [ :miss ]
-      rescue JSON::ParserError
-        [ :hit, nil ]
       rescue StandardError => e
         [ :other, "raised #{e.class}: #{e.message}" ]
       end
 
+      # The version a {"fetched":N} body names, or nil.
+      def fas_version_of(response)
+        fetched = response.respond_to?(:body) ? JSON.parse(response.body.to_s) : nil
+        fetched.is_a?(Hash) ? fetched["fetched"] : nil
+      rescue JSON::ParserError
+        nil
+      end
+
+      # describe, naming the version a response's body carries.
+      def describe_versioned(outcome)
+        version = status_of(outcome) ? fas_version_of(outcome) : nil
+        version ? "#{describe(outcome)} with version #{version}" : describe(outcome)
+      end
+
+      # A fresh-after-store read's headers, as the SDK's reads carry them.
+      def fas_headers(extra = {})
+        { "User-Agent" => Http::USER_AGENT, "Accept" => "application/json" }.merge(extra)
+      end
+
+      # The requests for fresh-after-store's URL that reached the server
+      # while the block ran, cache-only ones aside.
+      def fas_sent
+        before = @server.requests_for(FAS_PATH).size
+        yield
+        @server.requests_for(FAS_PATH).drop(before).reject do |sent|
+          Http.only_if_cached?(sent[:headers]["cache-control"])
+        end
+      end
+
+      # Notes in failures a step's GET that never reached the server, or
+      # reached it without If-None-Match: validator when one is expected.
+      def fas_reached(step, sent, validator, failures, reason)
+        if sent.empty?
+          failures << "step #{step}: the GET carrying Fresh-After never reached the server (#{reason})"
+        elsif validator && sent.last[:headers]["if-none-match"] != validator
+          failures << "step #{step}: the GET carrying Fresh-After reached the server with If-None-Match " \
+            "#{sent.last[:headers]["if-none-match"].inspect}, not #{validator}: a store sends the validators it " \
+            "would for that URL, rather than stepping aside"
+        end
+      end
+
+      # "Freshness: fresh and Fresh-After: …" for the claims a response
+      # carries, or "" when it carries neither.
+      def fas_claims(response)
+        FAS_CLAIMS.filter_map { |name| (value = header_of(response, name)) && "#{name}: #{value}" }.join(" and ")
+      end
+
       def describe_late(read)
         case read.first
-        when :hit then "answered version #{read.last || "unknown"}"
+        when :hit then "answered version #{read[1] || "unknown"}"
         when :miss then "missed"
-        else read.last
+        else read[1]
         end
       end
 
@@ -819,6 +995,9 @@ module Basecamp
     #   standing in for a shared cache in front of the origin that holds
     #   nothing for it (RFC 9111 §5.2.1.7);
     # - /echo/... answers 201 with X-Conformance-Reply and "echo-body";
+    # - .../projects/7070(.json) answers a GET 200 with ETag "vryw",
+    #   Freshness: stale and Cache-Control: private, no-store, and anything
+    #   else 200 with Fresh-After: v1.conformance-ryw;
     # - .../projects/4242(.json) answers 200 with ETag "v1", or a bare 304 when
     #   the request carries If-None-Match: "v1"; .../projects/4243(.json)
     #   likewise with ETag "v2";
@@ -837,6 +1016,11 @@ module Basecamp
     # - /upload/... answers 200 once the whole body has arrived;
     # - .../hold answers 200 only when released (or after 10 seconds), and
     #   records each held request closed if the client ends it while held;
+    # - /fresh-after-store/plain.json answers 200 with {"fetched":N}, ETag
+    #   "fas-N" and Cache-Control: private, max-age=3600 for its current
+    #   version N ({#fas_version=}), or a bare 304 to If-None-Match for that
+    #   version; while {#fas_claims=} is on, its 200 also carries
+    #   Freshness: fresh and Fresh-After: v1.conformance-fas-read;
     # - /late-304/plain.json answers 200 with {"fetched":N} and ETag
     #   "late-304-N" for its current version N ({#late_version=}), or a bare
     #   304 to If-None-Match for that version; once {#hold_next_late=} arms
@@ -857,6 +1041,8 @@ module Basecamp
         @failing = nil
         @closed = []
         @late_version = 1
+        @fas_version = 1
+        @fas_claims = false
         @hold_next_late = false
         @late_release = nil
         @threads = []
@@ -899,6 +1085,16 @@ module Basecamp
       # late-304's resource's current version.
       def late_version=(version)
         @mutex.synchronize { @late_version = version }
+      end
+
+      # fresh-after-store's resource's current version.
+      def fas_version=(version)
+        @mutex.synchronize { @fas_version = version }
+      end
+
+      # Whether fresh-after-store's 200 carries Freshness and Fresh-After.
+      def fas_claims=(on)
+        @mutex.synchronize { @fas_claims = on }
       end
 
       # Whether the next request carrying If-None-Match for late-304's
@@ -1039,6 +1235,13 @@ module Basecamp
           status = failing_status
           status ? status_response(status) : revalidated(request[:headers]["if-none-match"], STORED_ETAG, STORED_BODY,
             "Cache-Control" => "max-age=3600")
+        elsif path.match?(%r{/projects/#{RYW_ID}(\.json)?\z})
+          if request[:method] == "GET"
+            [ 200, { "Content-Type" => "application/json", "ETag" => %("vryw"), "Freshness" => "stale",
+                     "Cache-Control" => "private, no-store" }, RYW_BODY ]
+          else
+            [ 200, { "Content-Type" => "application/json", "Fresh-After" => RYW_TOKEN }, RYW_BODY ]
+          end
         elsif path.start_with?("/echo/")
           [ 201, { "X-Conformance-Reply" => "reply-value", "Content-Type" => "text/plain" }, "echo-body" ]
         elsif path.match?(%r{/projects/#{REVALIDATED_ID}(\.json)?\z})
@@ -1053,6 +1256,11 @@ module Basecamp
           [ 200, { "Content-Type" => "application/json" }, %({"size":#{request[:body].bytesize}}) ]
         elsif path.end_with?("/hold")
           [ 200, { "Content-Type" => "application/json" }, "{}" ]
+        elsif path == FAS_PATH
+          version, claims = @mutex.synchronize { [ @fas_version, @fas_claims ] }
+          extra = { "Cache-Control" => FAS_CACHE_CONTROL }
+          extra.update("Freshness" => "fresh", "Fresh-After" => FAS_MINTED) if claims
+          revalidated(request[:headers]["if-none-match"], FAS_ETAGS.fetch(version), %({"fetched":#{version}}), extra)
         elsif path == LATE_PATH
           version = @mutex.synchronize { @late_version }
           revalidated(request[:headers]["if-none-match"], LATE_ETAGS.fetch(version), %({"fetched":#{version}}))

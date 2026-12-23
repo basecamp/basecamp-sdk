@@ -107,6 +107,7 @@ extension CommentsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CommentsService: BaseService, @unchecked Sendable {
+    /// Create a new comment on a recording
     public func create(recordingId: Int, req: CreateCommentRequest, requestOptions: RequestOptions = .init()) async throws -> Comment {
         return try await request(
             OperationInfo(service: "Comments", operation: "CreateComment", resourceType: "comment", isMutation: true, resourceId: recordingId),
@@ -118,6 +119,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single comment by id
     public func get(commentId: Int, requestOptions: RequestOptions = .init()) async throws -> Comment {
         return try await request(
             OperationInfo(service: "Comments", operation: "GetComment", resourceType: "comment", isMutation: false, resourceId: commentId),
@@ -128,6 +130,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List comments on a recording
     public func list(recordingId: Int, options: ListCommentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Comment> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -165,6 +168,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing comment
     public func update(commentId: Int, req: UpdateCommentRequest, requestOptions: RequestOptions = .init()) async throws -> Comment {
         return try await request(
             OperationInfo(service: "Comments", operation: "UpdateComment", resourceType: "comment", isMutation: true, resourceId: commentId),

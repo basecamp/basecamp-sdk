@@ -11,7 +11,355 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.63.0
+
+### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)
+
+An upload's or attachment's `width` and `height` used to be refused when they
+were more than `1e-6` from an integer, and one such record failed the whole
+response. Basecamp serves real fractions there (a PDF's page size in points,
+`538.125`; a scaled image, `1012.5`). Every finite number now reads as its
+nearest integer, ties rounded half away from zero, so `538.125` is `538` and
+`1012.5` is `1013`. A value that rounds outside int32 range is still refused.
+Ruby's `parse_integer` rounds a Float where it used to truncate it, so
+`751.9999999999999` now reads `752`. SPEC.md §10 "Nullable Numeric Dimensions"
+has the rule.
+
+What to change:
+
+- Code that relied on a decode error to spot a fractional dimension gets the
+  rounded integer instead.
+- **Go** `types.FlexIntTolerance` and **Kotlin**
+  `FlexibleIntSerializer.TOLERANCE` are deprecated, and stay. Nothing reads
+  them any more. Kotlin warns where you read it.
+
+### A message update can remove the category (TypeScript, Python, Ruby, Kotlin, Swift)
+
+Basecamp keeps a message's category when an update leaves `category_id` out,
+and removes it when the update sends `"category_id": ""`. These five SDKs could
+only leave or set it. They can now remove it too, as Go and Rust already could.
+Leaving it unset still keeps the category, and an id still sets it.
+
+| SDK | Removes the category |
+|-----|----------------------|
+| TypeScript | `client.messages.update(id, { categoryId: "" })` |
+| Python | `account.messages.update(message_id=id, category_id="")` |
+| Ruby | `account.messages.update(message_id: id, category_id: "")` |
+| Kotlin | `account.messages.update(id, UpdateMessageBody(categoryId = IdChange.Clear))` |
+| Swift | `account.messages.update(messageId: id, req: UpdateMessageRequest(categoryId: .clear))` |
+
+What breaks, all of it at compile time or in a type checker:
+
+- **TypeScript**: `UpdateMessageRequest["categoryId"]` is now
+  `number | "" | undefined`, as is `category_id` on the raw client's
+  `UpdateMessageRequestContent`. Code that reads either as a number must
+  handle `""`. Code that only sets it is unaffected.
+- **Python**: nothing at runtime. `category_id` is typed
+  `int | Literal[""] | None` on both clients, and `int | Literal[""]` on the
+  `UpdateMessageRequestContent` `TypedDict`. A type checker flags a subclass or
+  fake that overrides `update` with the old type, and code that reads the
+  `TypedDict` member as an `int`.
+- **Ruby**: nothing. Only the documented type changed.
+- **Kotlin**: `UpdateMessageBody.categoryId` is an `IdChange?`, not a `Long?`.
+  Building one with a `Long` or a `Long?` still compiles, through a second
+  constructor. Three uses don't: a literal `null` for the category (name the
+  arguments and leave that one out), `copy(categoryId = id)` (write
+  `IdChange.To(id)`), and reading the member as a `Long?`.
+- **Swift**: `UpdateMessageRequest.categoryId` is an `IdChange?`, not an `Int?`.
+  Building one with an `Int`, an `Int?`, a literal or `nil` still compiles,
+  through a second initializer. Two uses don't: assigning an `Int` variable to
+  the property (write `request.categoryId = .to(id)`; a literal still works),
+  and reading it as an `Int?`. JSON you encoded from the old type still
+  decodes.
+
+### Activity feed: read a range of days (every SDK)
+
+`GetProgressReport` takes `since` and `until`, the first and last day of a
+range, so you can page through several days in one read instead of stepping
+`date` back a day at a time. Both days are included, `until` defaults to today,
+and events come newest first across the whole range. Days run from midnight to
+midnight UTC, for `date` too.
+
+| SDK | The events of August 2026 |
+|-----|---------------------------|
+| Go | `account.Timeline().Progress(ctx, &basecamp.ProgressOptions{Since: first, Until: last, Limit: -1})`, where `first` and `last` are `basecamp.Date`s |
+| TypeScript | `client.reports.progress({ since: "2026-08-01", until: "2026-08-31" })` |
+| Python | `account.reports.progress(since="2026-08-01", until="2026-08-31")` |
+| Ruby | `account.reports.progress(since: "2026-08-01", until: "2026-08-31")` |
+| Kotlin | `account.reports.progress(GetProgressReportOptions(since = "2026-08-01", until = "2026-08-31"))` |
+| Swift | `account.reports.progress(options: ProgressReportOptions(since: "2026-08-01", until: "2026-08-31"))` |
+| Rust | `account.reports().progress(&GetProgressReportParams { since: Some("2026-08-01".into()), until: Some("2026-08-31".into()), ..Default::default() })` |
+
+Basecamp answers 400 when `until` comes without `since`, `since` is after
+`until`, they're more than three months apart, either isn't a real date, or
+either is sent with `date`. Go refuses all of those but the three months with a
+usage error before sending anything. The other SDKs send what you give them, as
+they do for `date`.
+
+While you page through a range that includes today, new events push older ones
+onto the next page, so the same event can come back twice. Skip IDs you've
+already seen, or end the range yesterday.
+
+What breaks: a Rust `GetProgressReportParams` literal that names every field
+needs `since` and `until`, or `..Default::default()`. A Go `ProgressOptions`
+literal without field names stops compiling; name the fields. Calls that send
+`date`, the filters or nothing make the same requests as before.
+
+### Activity feed: filters saved on the web no longer apply
+
+The v0.62.0 notes below say an omitted project or people list falls back to the
+filter the person last saved on the web's activity page, and that a list
+matching nothing clears it. Basecamp's API no longer does either. An omitted
+list now means every project, or everyone, the caller can see, and a request
+leaves the saved filter alone. If you sent a list of every project to get
+around the saved filter, you can leave it out. JSON requests to the web's own
+host, rather than the API host, still use the saved filter.
+
+Those notes also say to send `filter=everything` so a saved "Starred projects"
+view doesn't limit the feed. You don't need to: `filter` has never changed
+which events come back, and `filter=starred_projects` doesn't limit the feed to
+starred projects. Send their IDs in `project_ids[]` instead. The parameter is
+still there, and its docs now say this.
+
+---
+
+# v0.62.0
+
+### Read-your-writes tokens and idempotency keys (breaking)
+
+No signature changed, but two behaviours did, and code that relied on either
+needs a change:
+
+1. **A `configure` hook may not touch `Idempotency-Key`** (TypeScript, Ruby,
+   Python, Kotlin, Rust and Swift; Go has no hook). The SDK now owns the key,
+   as it owns the request's origin and method. A hook that adds, removes or
+   changes the header fails the call with a `usage` error before that attempt
+   is sent; before, the request went out with whatever key the hook set. To
+   send your own key, pass it in the call's request-option `headers`: the SDK
+   sends a caller's key exactly as given. One case fails silently: a hook that
+   set its key only when the request had none now finds the SDK's key there,
+   does nothing, and the create goes out under the SDK's key, not yours. Move
+   that key to `headers` too.
+2. **A create's lost response is no longer retryable** (every SDK but Swift).
+   Code that resent a create because its network error said it was retryable
+   should resend it under the key that error carries, or not at all. The
+   table below has the details for each SDK.
+
+Against today's Basecamp servers two things differ on the wire:
+
+- Every POST that isn't already safe to resend (a create, an upload, a
+  publish) carries `Idempotency-Key: "<uuidv7>"`, which today's servers ignore.
+- A client that has had no successful response yet, whose create then fails
+  with its response lost (a network error or timeout), sends one
+  `GetMyProfile` to ask whether the server honours keys. Today's answer is no,
+  and the create's error surfaces as it always did.
+
+No create is resent and nothing is read differently. What changes is a
+create's error: each gains the key it sent, and a create's lost response is no
+longer marked retryable (in every SDK but Swift, whose `BasecampError.network`
+derives it from the case), since a blind resend of a create duplicates it on a
+server that doesn't honour keys. Code that resent a create because its network
+error said retryable should resend it under the key that error carries, or not
+at all. In Go and TypeScript the lost response was the transport's raw error,
+which carried no `retryable` at all; it is now the SDK's network error, which
+keeps the raw one as its cause.
+
+| SDK | A create's lost response | The key on it |
+|-----|--------------------------|---------------|
+| Go | `*basecamp.Error`, code `network`, `Retryable` false; it was the transport's raw error, which it now wraps, so `errors.Is` and `errors.As` still reach it but a direct type assertion on it no longer matches | `Error.IdempotencyKey` |
+| TypeScript | `BasecampError`, code `network`, `retryable` false; it was the raw fetch rejection (a `TypeError`), now its `cause` | `idempotencyKey` |
+| Ruby | `Basecamp::NetworkError`, `retryable?` false (was true) | `idempotency_key` |
+| Python | `NetworkError`, `retryable` False (was True) | `idempotency_key` |
+| Kotlin | `BasecampException.Network`, `retryable` false (was true) | `idempotencyKey` |
+| Rust | `Error` with `ErrorCode::Network`, not retryable (was) | `Error::idempotency_key()` |
+| Swift | `BasecampError.network`, unchanged, still `isRetryable` | none: pass your own key |
+
+One more Go-only edge: net/http treats a request carrying `Idempotency-Key` as
+safe to resend on its own after a reused connection drops, so the Go client
+keeps that resend from a create its server doesn't honour keys for. With a
+body it drops the body's replay (and with it the replay on a 307 or 308
+redirect, which Basecamp doesn't send for a create); a bodiless create
+(`JoinProject`, `PinMessage`, `EnableTool`) goes out with the header named
+`idempotency-key` in lower case, the same bytes on the wire, which net/http's
+check doesn't count.
+
+Both mechanisms switch on by themselves as the servers ship their halves (SPEC
+§13 "Read-Your-Writes Tokens" and "Idempotency Keys").
+
+**Read-your-writes.** A write's response will carry a `Fresh-After` token. The
+client keeps each for 15 seconds, up to the four newest (a newer token never
+replaces an older one), and sends them, with
+`Cache-Control: no-cache`, on its GETs, so a read answered by a lagging replica
+either waits for your write or says it didn't (`Freshness: stale`). A stale
+answer is never stored in the ETag cache. To confirm a write, read in the
+`require` freshness mode: anything short of `Freshness: fresh` fails with a
+not-confirmed error instead of handing you an old copy.
+
+Set it per call, with the request options every operation takes:
+
+| SDK | Options | Error |
+|-----|---------|-------|
+| Go | `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Freshness: basecamp.FreshnessRequire})` | `*basecamp.NotConfirmedError` |
+| TypeScript | `{ values: { [FRESHNESS_MODE]: "require" } }` | `NotConfirmedError` |
+| Ruby | `Basecamp::RequestOptions.new(freshness: :require)` | `Basecamp::NotConfirmedError` |
+| Python | `RequestOptions(freshness="require")` | `basecamp.NotConfirmedError` |
+| Swift | `RequestOptions().with(FreshnessMode.Key.self, .require)` | `NotConfirmedError` |
+| Kotlin | `RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require)` | `NotConfirmedException` |
+| Rust | `RequestOptions::new().freshness(FreshnessMode::Require)` | `ErrorCode::NotConfirmed` |
+
+The error is its own type (Swift's and Kotlin's sit outside the closed
+`BasecampError`, so exhaustive switches still compile) and carries what the
+server said (`stale` or `unknown`). A CLI exits 7 on it, as on
+any `api_error`. Until a server sends tokens, `require` always
+fails: use it only where you would otherwise hold and re-read. `omit` sends no
+token, for background pollers.
+
+The client's jar is reachable for traffic the SDK doesn't send:
+`client.freshAfter` (`tokens()`, `absorb(token)`, `clear()`; Go
+`client.FreshAfter()`, Ruby and Python `client.fresh_after`, Rust
+`client.fresh_after()`). Hand `tokens()` to your own networking or a WebView,
+and `absorb` a token it received.
+
+**App executors.** Nothing new to implement: the token goes out in
+`ExecutorRequest.headers` and comes back in `ExecutorResponse.headers`. Things
+to check in yours, which the executor conformance suite's new
+`read-your-writes` and `fresh-after-store` cases check:
+
+- Return the response's headers unchanged (a revalidated 304: the 304's
+  `Freshness`), and send the request's as given.
+- Don't store a response marked `Freshness: stale`. The server also sends
+  `Cache-Control: private, no-store` with it, so a cache that honours
+  `no-store` already complies.
+- For 15 s after a write every GET carries `Fresh-After`. If your store
+  decides what to cache by the request's headers, don't let `Fresh-After`
+  turn it off: send that GET to the origin (never answer it from storage),
+  with the validators you would send anyway, and store the 200 it brings back.
+  A store that steps aside for it keeps the body from before the write, and
+  the next cache-first read shows the old state.
+- Never store the `Fresh-After` or `Freshness` response headers, and answer a
+  304 with the 304's own, not the stored response's. A stored `fresh` would
+  confirm a `require` read the server never confirmed.
+
+**Idempotency keys.** Every non-idempotent POST of a generated operation
+carries a key: a UUIDv7, minted at the call's first send and the same on every
+attempt. A server that honours keys says so with `Idempotency-Key-Honored: ?1`
+on its responses, and from then on the client retries a create as it retries
+any other request (its declared statuses, network errors, and a 409 meaning
+the first attempt is still running), with the same key. A 2xx without that
+header withdraws it. The window a server remembers keys for is its own
+setting; the SDK reads no number. A key the server has forgotten is one it
+refuses, never one it runs again.
+
+When the outcome can't be known, the SDK says so instead of guessing:
+
+- A server's refusal of a key that is too old, or of a resend whose first
+  attempt failed midway, raises the outcome-unknown error, which names the
+  key: `OutcomeUnknownError` (TypeScript, Ruby, Python, Swift),
+  `OutcomeUnknownException` (Kotlin), `outcome_unknown` (Go, Rust). It exits 7.
+- Any other error a create fails with keeps its type and carries the key it
+  sent (`idempotencyKey`, `IdempotencyKey`, `idempotency_key`), so a person or
+  agent can resend under it. Not in Swift, whose closed `BasecampError` can't
+  gain a member: pass your own key there. Nor in Go when a create's answer
+  isn't the JSON expected: that stays `encoding/json`'s own error.
+
+To resend a create after a restart (an outbox), mint a UUIDv7 at the write's
+first send, persist it with the pending record, and pass it as the caller
+header every time. The SDK sends a caller's `Idempotency-Key` exactly as
+given, so a key you already pass through request options keeps working; it
+refuses (`usage`, before sending) only an empty key, one over 257 characters,
+or one with a character outside printable ASCII, which earlier versions sent
+and no server can honour. A key that isn't a UUIDv7 is honoured for the
+server's window and then forgotten, so only a UUIDv7 is safe to resend late.
+
+Pass your key as that header, not from a `configure` hook (not in Go, which
+has none). The `Idempotency-Key` is now the SDK's as the origin and method
+are: a `configure` that adds, removes or changes it fails with `usage` before
+the request is sent, on every attempt. Earlier versions sent whatever a hook
+set; a hook that set the key now needs to move it to the caller header.
+
+Under an app executor, a create built while the origin honours keys arrives
+with `idempotent: true` and its declared `retryPolicy`; resend it only with
+the same key.
+
+### The executor conformance suite checks reads that carry `Fresh-After` (every SDK)
+
+The executor conformance suite in every SDK has a new case,
+`fresh-after-store` (SPEC §13 "Cache Policy and Reactive Reads"), after
+`read-your-writes`. An app executor with its own store that passed before can
+fail it: one that skips its store for a GET carrying `Fresh-After` (sending no
+validators and storing nothing), one that answers such a GET from a fresh
+entry, or one that keeps `Freshness` or `Fresh-After` from a stored response.
+The checklist under "App executors" above says what to do. An executor that
+stores nothing passes.
+
+### Message and document updates can refuse to overwrite a newer edit (every SDK)
+
+Messages and documents now read back a `content_version`, and their updates
+take it (basecamp/bc3#15108). Send the version you read, and if someone has
+edited the record since, in the browser say, Basecamp answers 409, saves
+nothing, and the SDK reports a content version conflict carrying the version
+Basecamp holds now. Without it, an update still overwrites that edit without
+telling anyone.
+
+```ts
+const doc = await client.documents.get(123);
+const content = await rework(doc.content); // may take minutes
+await client.documents.update(123, { content, contentVersion: doc.content_version });
+```
+
+On a conflict, read the record again and reapply your change to what is there
+now. Don't resend the same update with the version from the error, and don't
+read a version just to send it: both always match, and both erase the edit.
+
+**What changes without you asking:**
+
+- **Documents `edit` can now fail with that conflict.** It sends the version its
+  own read answered with. An edit saved to the title or content between `edit`'s
+  read and its write used to be overwritten if it touched the same field, and
+  kept if it didn't. Now `edit` saves nothing in either case. Call it again to
+  run your callback on the document as it is now.
+- **Swift and Kotlin: the error type has a new case.** An exhaustive `switch`
+  over `BasecampError` needs an arm for `contentVersionConflict`, and an
+  exhaustive `when` over `BasecampException` needs one for
+  `ContentVersionConflict`, unless it has a `default` or `else`.
+- **Rust: `UpdateDocumentRequest` and the generated `UpdateMessageRequestContent`
+  and `ReplaceDocumentRequestContent` have a new `content_version` field.** A
+  struct literal that names every field needs it, or `..Default::default()`.
+
+### Activity feed: read any day, and filter by project and person
+
+Basecamp's account-wide activity feed (`GetProgressReport`) serves one day
+per request, today unless told otherwise, and pages within that day. The SDKs
+could send only `page`, so no caller could read past midnight. Every SDK now
+sends `date`, `project_ids[]` and `people_ids[]`; read history by stepping
+`date` back a day at a time. `GetProjectTimeline` and `GetPersonProgress` do
+not take them, because Basecamp ignores them there.
+
+Two server behaviours to know before you send the ID lists. An omitted list
+is not "all": Basecamp applies the projects or people the user last picked in
+the web's activity view. And a list naming no ID the user can see returns no
+events and clears that saved web filter, so send only IDs the API just gave
+you.
+
+The feed also takes `filter`, which overrides the saved web view's mode for
+one request. Send `filter=everything` with `project_ids[]`: a user whose web
+view is set to "Starred projects" otherwise gets only starred projects,
+whatever IDs you send.
+
+Go's `TimelineService.Progress` takes `*ProgressOptions` instead of
+`*TimelineListOptions`, which breaks source that passes options. Rename the
+type: `Limit` and `Page` mean what they did. `ProgressOptions` adds `Date`,
+`ProjectIDs`, `PeopleIDs` and `Filter`, and `Progress` refuses an impossible
+`Date`, a non-positive ID or an unknown `Filter` with a usage error rather
+than sending it. Its single-page sibling, `ProgressPage`, takes
+`*ProgressOptions` for the same reason and breaks the same way; passing `nil`
+still compiles.
+
+Rust's `GetProgressReportParams` gains four public fields, so a struct
+literal that names only `page`, such as `GetProgressReportParams { page:
+Some(2) }`, stops compiling. Add `..Default::default()` or set `date`,
+`project_ids`, `people_ids` and `filter`. `&Default::default()` is
+unaffected. The other SDKs only gain optional parameters.
 
 ### The executor conformance suite checks a late 304 (every SDK)
 
@@ -30,6 +378,15 @@ regardless of what was stored meanwhile, or holds it for a walk's commit.
 Hold or store a 304's refresh only while the stored entry still carries the
 ETag the request sent. An executor that stores nothing, or sends no
 validators, passes.
+
+### Rust: a message update can clear the category
+
+`UpdateMessageRequestContent.category_id` was `Option<i64>`, which can leave
+a message's category alone or set one but never send the `"category_id": ""`
+that removes it. It is now `Option<IdChange>`, which breaks source that sets
+it. Write `Some(id.into())` where you wrote `Some(id)`, and clear with
+`Some(IdChange::Clear)`. `IdChange` is at `basecamp_sdk::IdChange`. `None`
+still leaves the category unchanged.
 
 ---
 

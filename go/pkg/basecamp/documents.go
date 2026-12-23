@@ -42,6 +42,13 @@ type UpdateDocumentRequest struct {
 	// ClearContent clears the body: it goes on the wire as "". It wins over
 	// Content when both are set. A control flag, not a wire field.
 	ClearContent bool `json:"-"`
+	// ContentVersion is the ContentVersion of the read this update is based on.
+	// When the document has been edited since, the update fails with a
+	// *ContentVersionConflictError and nothing is saved. Send the version you
+	// read, never one fetched just to send: a fresh version always matches, and
+	// the update then erases the edit it should have stopped at. Empty leaves it
+	// off the wire, and the update goes through unchecked.
+	ContentVersion string `json:"content_version,omitempty"`
 }
 
 // ReplaceDocumentRequest specifies a document's complete new representation.
@@ -64,6 +71,13 @@ type ReplaceDocumentRequest struct {
 	// Content is the document body in HTML. Nil and a pointer to "" both send
 	// "", which clears it.
 	Content *string `json:"content,omitempty"`
+	// ContentVersion is the ContentVersion of the read this update is based on.
+	// When the document has been edited since, the update fails with a
+	// *ContentVersionConflictError and nothing is saved. Send the version you
+	// read, never one fetched just to send: a fresh version always matches, and
+	// the update then erases the edit it should have stopped at. Empty leaves it
+	// off the wire, and the update goes through unchecked.
+	ContentVersion string `json:"content_version,omitempty"`
 }
 
 // DocumentFields is a document's writable state, handed to the Edit
@@ -212,6 +226,10 @@ func documentDecodeError(err error) error {
 // field, sent as "" in the same PUT. A request that sets nothing is sent as an
 // empty body, which Basecamp accepts and changes nothing by.
 //
+// Because it reads nothing, an Update without ContentVersion overwrites an edit
+// someone saved after your read. Set ContentVersion from that read to have the
+// update refused instead, with a *ContentVersionConflictError.
+//
 // Hooks observe one wire operation, Documents.Replace.
 func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *UpdateDocumentRequest) (*Document, error) {
 	return s.replaceDocument(ctx, documentID, func() (generated.ReplaceDocumentJSONRequestBody, error) {
@@ -221,8 +239,9 @@ func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *Up
 		// Both generated members are optional pointers, so the generated request
 		// type sends exactly what is set.
 		return generated.ReplaceDocumentJSONRequestBody{
-			Title:   clearable(req.Title, req.ClearTitle),
-			Content: clearable(req.Content, req.ClearContent),
+			Title:          clearable(req.Title, req.ClearTitle),
+			Content:        clearable(req.Content, req.ClearContent),
+			ContentVersion: optionalString(req.ContentVersion),
 		}, nil
 	})
 }
@@ -230,8 +249,12 @@ func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *Up
 // Edit applies a callback to a document: GETs the current document, hands the
 // callback its writable state, and PUTs exactly the fields it set (SPEC.md §5,
 // Partial Updates). A field the callback set is sent even when it set the
-// value it read; a field it never set is left out, and Basecamp keeps it, so a
-// change someone else makes to it between the GET and the PUT stands. If the
+// value it read; a field it never set is left out, and Basecamp keeps it.
+//
+// The PUT carries the ContentVersion the GET read. If anyone edits the title or
+// content between the two, Edit fails with a *ContentVersionConflictError and
+// saves nothing, whichever field the callback set. Call Edit again to run the
+// callback on the document as it is now; Edit never does so by itself. If the
 // callback sets nothing, Edit sends no PUT and returns the document it read.
 // If the callback returns an error, the edit aborts and nothing is written.
 //
@@ -255,6 +278,7 @@ func (s *DocumentsService) Edit(ctx context.Context, documentID int64, fn func(*
 	if !edited {
 		return current, nil
 	}
+	body.ContentVersion = optionalString(current.ContentVersion)
 
 	return s.replaceDocument(ctx, documentID, func() (generated.ReplaceDocumentJSONRequestBody, error) {
 		return body, nil
@@ -272,8 +296,9 @@ func (s *DocumentsService) Replace(ctx context.Context, documentID int64, req *R
 			return generated.ReplaceDocumentJSONRequestBody{}, ErrUsage("replace request is required")
 		}
 		body := generated.ReplaceDocumentJSONRequestBody{
-			Title:   req.Title,
-			Content: req.Content,
+			Title:          req.Title,
+			Content:        req.Content,
+			ContentVersion: optionalString(req.ContentVersion),
 		}
 		if req.Title == nil && req.Content == nil {
 			// A body naming neither field changes nothing on Basecamp

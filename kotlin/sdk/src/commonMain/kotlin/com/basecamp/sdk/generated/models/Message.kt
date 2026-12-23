@@ -37,7 +37,15 @@ data class Message(
     @SerialName("comments_url") val commentsUrl: String? = null,
     val category: RecordingCategory? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
-    @SerialName("boosts_url") val boostsUrl: String? = null
+    @SerialName("boosts_url") val boostsUrl: String? = null,
+    /**
+     * Identifies the message's current subject and content: it changes when
+     * either is edited, and not for a comment, boost, pin, or a change of
+     * subscribers, status or category. Send it back with an update to have
+     * Basecamp refuse the update if someone edited the message in between
+     * (BC3 #15108). Opaque: compare for equality only.
+     */
+    @SerialName("content_version") val contentVersion: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

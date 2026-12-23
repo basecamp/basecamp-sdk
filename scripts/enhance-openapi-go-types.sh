@@ -527,6 +527,9 @@ walk(
 #     (bc3 PR 14775).
 #   CampfireLine.uuid: chats/lines/_line.json.jbuilder writes the line uuid
 #     column, nil when its sender gave none (bc3 PR 14759).
+#   Notification.external_url: my/readings/readables/bulletins/_link.json.jbuilder
+#     (gems/saas) writes the url of a link announcement, a nullable column
+#     nothing validates.
 #   SearchResult.summary: schedules/entries/_entry.json.jbuilder writes the entry
 #     summary, a nullable column nothing validates.
 .components.schemas.Project.properties.description += { "nullable": true }
@@ -542,6 +545,8 @@ walk(
 .components.schemas.Notification.properties.unread_at += { "nullable": true }
 |
 .components.schemas.Notification.properties.read_at += { "nullable": true }
+|
+.components.schemas.Notification.properties.external_url += { "nullable": true }
 |
 .components.schemas.Person.properties.attachable_sgid += { "nullable": true }
 |

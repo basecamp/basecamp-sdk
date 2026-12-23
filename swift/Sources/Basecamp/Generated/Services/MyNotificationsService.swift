@@ -174,6 +174,7 @@ extension MyNotificationsServiceProtocol where Self: BasecampFake {
 }
 
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
+    /// Turn the current user's notifications off until they turn them on again.
     public func disableMyNotifications(requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
         return try await request(
             OperationInfo(service: "MyNotifications", operation: "DisableMyNotifications", resourceType: "my_notification", isMutation: true),
@@ -184,6 +185,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Turn the current user's notifications on. The answered `state` may still be off.
     public func enableMyNotifications(requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
         return try await request(
             OperationInfo(service: "MyNotifications", operation: "EnableMyNotifications", resourceType: "my_notification", isMutation: true),
@@ -194,6 +196,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
     public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BasecampNotification> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -231,6 +234,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's notification settings: whether notifications are on, and how they are shown.
     public func myNotificationSettings(requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
         return try await request(
             OperationInfo(service: "MyNotifications", operation: "GetMyNotificationSettings", resourceType: "my_notification_setting", isMutation: false),
@@ -241,6 +245,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's notifications (the "Hey!" menu in Basecamp 4).
     public func myNotifications(options: MyNotificationsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetMyNotificationsResponseContent {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
@@ -258,6 +263,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Mark specified items as read
     public func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkAsRead", resourceType: "resource", isMutation: true),
@@ -269,6 +275,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Mark one readable read for the current user, by its `readable_sgid`.
     public func markReadableRead(readableSgid: String, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkReadableRead", resourceType: "resource", isMutation: true),
@@ -293,6 +300,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Mark one readable unread for the current user, by its `readable_sgid`.
     public func markReadableUnread(readableSgid: String, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkReadableUnread", resourceType: "resource", isMutation: true),
@@ -317,6 +325,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Snooze the current user's notifications for `duration` seconds.
     public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest, requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
         return try await request(
             OperationInfo(service: "MyNotifications", operation: "SnoozeMyNotifications", resourceType: "my_notification", isMutation: true),
@@ -328,6 +337,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Choose whether Pings come first among the current user's notifications.
     public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
         return try await request(
             OperationInfo(service: "MyNotifications", operation: "UpdateMyNotificationSettings", resourceType: "my_notification_setting", isMutation: true),

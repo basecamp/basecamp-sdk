@@ -15,7 +15,7 @@ import httpx
 import pytest
 import respx
 
-from basecamp import AsyncClient, Client
+from basecamp import ApiError, AsyncClient, Client, ContentVersionConflictError
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 BASE = "https://3.basecampapi.com/12345"
@@ -118,7 +118,7 @@ class TestSyncEdit:
             assert d.content == "<div>The plan so far.</div>"
             d.content = ""
 
-        assert _put_body(put_route) == {"content": ""}
+        assert _put_body(put_route) == {"content": "", "content_version": "1069479400"}
         assert d.result["title"] == "written"
 
     @respx.mock
@@ -128,7 +128,7 @@ class TestSyncEdit:
         with _sync_documents().edit(document_id=5001) as d:
             d.title = d.title
 
-        assert _put_body(put_route) == {"title": "Project Overview"}
+        assert _put_body(put_route) == {"title": "Project Overview", "content_version": "1069479400"}
 
     @respx.mock
     def test_a_block_that_assigns_nothing_sends_no_put_and_returns_the_read(self):
@@ -222,7 +222,7 @@ class TestAsyncEdit:
         async with _async_documents().edit(document_id=5001) as d:
             d.title = f"🚨 {d.title}"
 
-        assert _put_body(put_route) == {"title": "🚨 Project Overview"}
+        assert _put_body(put_route) == {"title": "🚨 Project Overview", "content_version": "1069479400"}
 
     @respx.mock
     @pytest.mark.asyncio
@@ -267,3 +267,91 @@ class TestAsyncReplace:
         await _async_documents().replace(document_id=5001)
 
         assert _put_body(put_route) == {}
+
+
+_CONFLICT = {"error": "This document changed after you read it.", "content_version": "1069479412"}
+
+
+def _stale_routes() -> tuple[respx.Route, respx.Route]:
+    get = respx.get(f"{BASE}/documents/5001.json").mock(return_value=httpx.Response(200, json=_document()))
+    put = respx.put(f"{BASE}/documents/5001.json").mock(return_value=httpx.Response(409, json=_CONFLICT))
+    return get, put
+
+
+class TestContentVersion:
+    @respx.mock
+    def test_update_and_replace_send_the_version_given_and_read_none(self):
+        get, put = _routes()
+
+        _sync_documents().update(document_id=5001, content="new", content_version="1")
+        assert _put_body(put) == {"content": "new", "content_version": "1"}
+        _sync_documents().update(document_id=5001, content="new")
+        assert _put_body(put) == {"content": "new"}
+        _sync_documents().replace(document_id=5001, title="T", content_version="1")
+        assert _put_body(put) == {"title": "T", "content": "", "content_version": "1"}
+        assert not get.called
+
+    @respx.mock
+    def test_replace_given_only_a_version_clears_nothing(self):
+        _, put = _routes()
+
+        _sync_documents().replace(document_id=5001, content_version="1")
+
+        assert _put_body(put) == {"content_version": "1"}
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_replace_given_only_a_version_clears_nothing(self):
+        _, put = _routes()
+
+        await _async_documents().replace(document_id=5001, content_version="1")
+
+        assert _put_body(put) == {"content_version": "1"}
+
+    @respx.mock
+    def test_a_stale_update_raises_the_conflict_after_one_request(self):
+        _, put = _stale_routes()
+
+        with pytest.raises(ContentVersionConflictError) as caught:
+            _sync_documents().update(document_id=5001, content="new", content_version="1")
+
+        assert caught.value.content_version == "1069479412"
+        assert (caught.value.code, caught.value.http_status, caught.value.retryable) == ("api_error", 409, False)
+        assert put.call_count == 1
+
+    @respx.mock
+    def test_an_edit_saved_between_the_read_and_the_write_is_not_overwritten(self):
+        get, put = _stale_routes()
+
+        with pytest.raises(ContentVersionConflictError), _sync_documents().edit(document_id=5001) as d:
+            d.title = "New"
+
+        assert _put_body(put) == {"title": "New", "content_version": "1069479400"}
+        assert (get.call_count, put.call_count) == (1, 1)
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_twins(self):
+        _, put = _stale_routes()
+
+        with pytest.raises(ContentVersionConflictError):
+            await _async_documents().update(document_id=5001, content="new", content_version="1")
+        with pytest.raises(ContentVersionConflictError):
+            async with _async_documents().edit(document_id=5001) as d:
+                d.title = "New"
+
+        assert _put_body(put) == {"title": "New", "content_version": "1069479400"}
+        assert put.call_count == 2
+
+    @pytest.mark.parametrize(
+        "body", [{"error": "Someone is editing"}, {"content_version": ""}, {"content_version": 12}]
+    )
+    @respx.mock
+    def test_another_409_stays_a_plain_api_error(self, body):
+        respx.put(f"{BASE}/documents/5001.json").mock(return_value=httpx.Response(409, json=body))
+
+        with pytest.raises(ApiError) as caught:
+            _sync_documents().update(document_id=5001, content="new")
+
+        assert type(caught.value) is ApiError
+        assert caught.value.http_status == 409

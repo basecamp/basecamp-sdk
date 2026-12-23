@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -395,6 +396,74 @@ func TestMyNotificationsService_Get_ReadingAndPingFields(t *testing.T) {
 	if got := result.BubbleUps[0].IconType; got != "message" {
 		t.Errorf("bubble-up IconType = %q, want message", got)
 	}
+}
+
+// TestMyNotificationsService_ExternalURL checks that a link announcement keeps
+// its external_url on both operations that return notifications, and that an
+// item without one, or with a null one, reads as empty and encodes without it.
+func TestMyNotificationsService_ExternalURL(t *testing.T) {
+	fixture, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "fixtures", "my_notifications", "get.json"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	var lists struct {
+		BubbleUps json.RawMessage `json:"bubble_ups"`
+	}
+	if err := json.Unmarshal(fixture, &lists); err != nil {
+		t.Fatalf("parse fixture: %v", err)
+	}
+	null := `[{"id":5,"created_at":"2026-07-21T00:00:00Z","updated_at":"2026-07-21T00:00:00Z","type":"Bulletin","external_url":null}]`
+
+	check := func(t *testing.T, items []Notification) {
+		t.Helper()
+		if len(items) != 2 {
+			t.Fatalf("expected 2 bubble-ups, got %d", len(items))
+		}
+		message, link := items[0], items[1]
+		if link.Type != "Bulletin" || link.ExternalURL != "https://37signals.com/" {
+			t.Errorf("link announcement: Type=%q ExternalURL=%q", link.Type, link.ExternalURL)
+		}
+		if message.ExternalURL != "" {
+			t.Errorf("message: ExternalURL=%q, want none", message.ExternalURL)
+		}
+		encoded, err := json.Marshal(message)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		if strings.Contains(string(encoded), "external_url") {
+			t.Errorf("message encodes an external_url it never had: %s", encoded)
+		}
+	}
+	serve := func(body []byte) *MyNotificationsService {
+		return testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(body)
+		})
+	}
+
+	t.Run("Get", func(t *testing.T) {
+		result, err := serve(fixture).Get(context.Background(), 0)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		check(t, result.BubbleUps)
+	})
+	t.Run("BubbleUps", func(t *testing.T) {
+		result, err := serve(lists.BubbleUps).BubbleUps(context.Background(), 0)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		check(t, result.BubbleUps)
+	})
+	t.Run("null", func(t *testing.T) {
+		result, err := serve([]byte(null)).BubbleUps(context.Background(), 0)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := result.BubbleUps[0].ExternalURL; got != "" {
+			t.Errorf("ExternalURL = %q, want none", got)
+		}
+	})
 }
 
 // TestMyNotificationsService_Get_PreviewableAttachments checks every field bc3

@@ -9,8 +9,11 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 public struct GaugeNeedlePayload: Codable, Sendable {
+    /// Position of the needle (0-100)
     public let position: Int32
+    /// Status color: green (default), yellow, or red
     public var color: String?
+    /// Rich text (HTML) description of the progress update
     public var description: String?
 
     public init(position: Int32, color: String? = nil, description: String? = nil) {

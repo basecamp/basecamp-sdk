@@ -16,6 +16,9 @@ import BasecampSharedTodolist
 public struct CreateTodolistRequest: Codable, Sendable {
     public var description: String?
     public let name: String
+    /// true plots the new list on the project's hill chart. Omitted, the list is
+    /// not tracked. Ignored where there is no hill chart, or one the caller can't
+    /// change. The response doesn't say whether the list is tracked.
     public var trackTodolist: Bool?
     public var visibleToClients: Bool?
 

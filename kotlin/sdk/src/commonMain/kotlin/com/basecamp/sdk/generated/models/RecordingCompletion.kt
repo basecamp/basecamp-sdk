@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * RecordingCompletion entity from the Basecamp API.
+ * Who completed a to-do, card or subtask, and when.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

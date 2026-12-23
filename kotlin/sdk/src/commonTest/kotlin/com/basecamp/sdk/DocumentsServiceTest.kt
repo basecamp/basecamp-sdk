@@ -177,6 +177,85 @@ class DocumentsServiceTest {
         client.close()
     }
 
+    /** Serves a read at version 1069479400, and refuses every PUT with [conflict] as someone saved since. */
+    private fun staleClient(capture: WriteCapture, conflict: String): BasecampClient = mockClient { request ->
+        capture.methods.add(request.method.value)
+        val put = request.method == HttpMethod.Put
+        if (put) {
+            capture.putBody = json.parseToJsonElement(
+                (request.body as io.ktor.http.content.TextContent).text
+            ).jsonObject
+        }
+        respond(
+            content = if (put) conflict else fullDocumentJson().replaceFirst("{", """{"content_version": "1069479400","""),
+            status = if (put) HttpStatusCode.Conflict else HttpStatusCode.OK,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+        )
+    }
+
+    @Test
+    fun aStaleUpdateIsRefusedWithTheVersionBasecampHoldsNow() = runTest {
+        val capture = WriteCapture()
+        val client = staleClient(capture, """{"error": "It changed.", "content_version": "1069479412"}""")
+
+        val conflict = assertFailsWith<BasecampException.ContentVersionConflict> {
+            client.forAccount("12345").documents.update(42, UpdateDocumentBody(content = "new", contentVersion = "1"))
+        }
+
+        assertEquals("1069479412", conflict.contentVersion)
+        assertEquals("api_error", conflict.code)
+        assertEquals(409, conflict.httpStatus)
+        assertEquals(false, conflict.retryable)
+        assertEquals(listOf("PUT"), capture.methods)
+        assertEquals(json.parseToJsonElement("""{"content":"new","content_version":"1"}""").jsonObject, capture.putBody)
+
+        client.close()
+    }
+
+    @Test
+    fun anEditSavedBetweenTheReadAndTheWriteIsNotOverwritten() = runTest {
+        val capture = WriteCapture()
+        val client = staleClient(capture, """{"error": "It changed.", "content_version": "1069479412"}""")
+
+        assertFailsWith<BasecampException.ContentVersionConflict> {
+            client.forAccount("12345").documents.edit(42) { title = "New" }
+        }
+
+        assertEquals(listOf("GET", "PUT"), capture.methods)
+        assertEquals(
+            json.parseToJsonElement("""{"title":"New","content_version":"1069479400"}""").jsonObject,
+            capture.putBody,
+        )
+
+        client.close()
+    }
+
+    @Test
+    fun replaceGivenOnlyAVersionClearsNothing() = runTest {
+        val capture = WriteCapture()
+        val client = staleClient(capture, """{"error": "It changed.", "content_version": "1069479412"}""")
+
+        assertFailsWith<BasecampException.ContentVersionConflict> {
+            client.forAccount("12345").documents.replace(42, ReplaceDocumentBody(contentVersion = "1"))
+        }
+
+        assertEquals(json.parseToJsonElement("""{"content_version":"1"}""").jsonObject, capture.putBody)
+
+        client.close()
+    }
+
+    @Test
+    fun aConflictNamingNoVersionStaysAPlainApiError() = runTest {
+        for (body in listOf("""{"error": "Someone is editing"}""", """{"content_version": ""}""", """{"content_version": 12}""")) {
+            val client = staleClient(WriteCapture(), body)
+            val error = assertFailsWith<BasecampException.Api> {
+                client.forAccount("12345").documents.update(42, UpdateDocumentBody(content = "new"))
+            }
+            assertEquals(409, error.httpStatus)
+            client.close()
+        }
+    }
+
     @Test
     fun editBlockErrorAbortsWithoutPut() = runTest {
         val capture = WriteCapture()

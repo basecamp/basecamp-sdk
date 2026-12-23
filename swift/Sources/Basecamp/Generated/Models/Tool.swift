@@ -13,17 +13,29 @@ public struct Tool: Codable, Sendable {
     public let id: Int
     public let inheritsStatus: Bool
     public let title: String
+    /// The tool's recordable type, e.g. `Chat::Transcript`, `Todoset`, `Vault`.
     public let type: String
     public let updatedAt: Date
     public let visibleToClients: Bool
     public var appUrl: String?
     public var bookmarkUrl: String?
     public var bucket: RecordingBucket?
+    /// Not emitted by this projection. The dock array on a project
+    /// (`DockItem$enabled`) is the authoritative enabled flag; on a docked tool's
+    /// own response, an absent `position` is the equivalent signal.
     public var enabled: Bool?
+    /// Not emitted by this projection. The dock array on a project
+    /// (`DockItem$name`) carries the tool's slug; this key is absent from every
+    /// GetTool/CreateTool/UpdateTool response.
     public var name: String?
     public var parent: RecordingParent?
+    /// Emitted only for a positioned recording. For a docked tool that makes an
+    /// absent position the disabled signal — disabling removes the tool from the
+    /// dock without deleting it. Positioning is independent of dockedness, so
+    /// this does not generalize: a nested vault is not docked and is positioned.
     public var position: Int32?
     public var status: RecordingStatus?
+    /// Absent for tool types that are not subscribable.
     public var subscriptionUrl: String?
     public var url: String?
 

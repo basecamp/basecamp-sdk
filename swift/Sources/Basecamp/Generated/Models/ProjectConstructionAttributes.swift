@@ -25,9 +25,20 @@ import BasecampSharedWormhole
 
 public struct ProjectConstructionAttributes: Codable, Sendable {
     public let name: String
+    /// Who can join the new project: invite, employee or team. Basecamp stores this with the construction
+    /// and applies it when the project is built, so a value outside the enum
+    /// isn't refused up front: the construction fails.
     public var admissions: AdmissionsPolicy?
     public var description: String?
+    /// Date the new project starts on. Template dates are relative to the start
+    /// of the template's first week, and template weeks start on a Sunday, so
+    /// the project's dates are anchored to the Sunday on or before this date.
+    /// Omitted, they are anchored to the week in which the construction is
+    /// processed.
     public var startDate: String?
+    /// Turn on the new project's timesheet. Basecamp ignores this when the
+    /// caller can't use timesheets (the account lacks them, or the caller is a
+    /// client).
     public var timesheetEnabled: Bool?
 
     public init(

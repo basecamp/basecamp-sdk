@@ -27,6 +27,9 @@ public struct Card: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// Comment count of the card: the singular branch-partial key that
+    /// kanban/cards/_card.json.jbuilder emits beside the envelope's plural
+    /// `comments_count`. The same pair a gauge needle carries.
     public var commentCount: Int32?
     public var commentsCount: Int32?
     public var commentsUrl: String?
@@ -42,9 +45,14 @@ public struct Card: Codable, Sendable {
     public var description: String?
     public var dueOn: CalendarDate?
     public var position: Int32?
+    /// The first 100 subtasks, embedded read-only. A card with more than 100
+    /// reports the total in `subtasks_count`; fetch the rest from `subtasks_url`.
     public var steps: [Subtask]?
     public var subscriptionUrl: String?
     public var subtasksCompletedCount: Int32?
+    /// Subtask accounting (BC3 #12659). `subtasks_count` is the real total,
+    /// `subtasks_completed_count` how many are done, and `subtasks_url` the
+    /// paginated listing of all of them (`ListSubtasks`).
     public var subtasksCount: Int32?
     public var subtasksUrl: String?
 

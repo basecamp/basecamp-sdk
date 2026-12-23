@@ -15,7 +15,9 @@ public struct Chatbot: Codable, Sendable {
     public let serviceName: String
     public let updatedAt: Date
     public var appUrl: String?
+    /// Only present when the requester is an account administrator; possession of this URL is enough to command the bot.
     public var commandUrl: String?
+    /// Only present when the requester is an account administrator; possession of this URL is enough to post lines as the bot.
     public var linesUrl: String?
     public var url: String?
 

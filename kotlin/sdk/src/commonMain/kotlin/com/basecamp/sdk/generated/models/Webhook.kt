@@ -23,5 +23,9 @@ data class Webhook(
     @SerialName("app_url") val appUrl: String,
     val active: Boolean? = null,
     val types: List<String>? = null,
+    /**
+     * Up to the 25 most recent delivery exchanges, most recent first.
+     * Empty when the webhook hasn't delivered anything yet.
+     */
     @SerialName("recent_deliveries") val recentDeliveries: List<WebhookDelivery>? = null
 )

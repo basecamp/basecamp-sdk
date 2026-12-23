@@ -6,7 +6,9 @@
 
 Official Swift SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
-**Upgrading to v0.14.0?** Read [MIGRATING.md](../MIGRATING.md) before you bump the version. The compiler catches the `listVersions` retype and any `switch` over `BasecampError` without a `default` (it gains `case limitExceeded`); what it will not catch is a `switch` **with** a `default`, where storage, project and webhook limit failures — previously the retryable `case api` — now land silently. Coming from v0.12.0 or earlier, read v0.13.0's section too.
+**Looking for a method or a field?** [REFERENCE.md](REFERENCE.md) lists every service method with its signature and every model with its fields.
+
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
 
 ## Features
 
@@ -191,6 +193,16 @@ for project in projects {
 }
 ```
 
+### One client per signed-in user
+
+Make one `BasecampClient` per signed-in user and share it across your services, view models and background work. The client remembers what it just wrote (its [read-your-writes tokens](#reading-your-own-writes)), so its next reads show it. A second client doesn't know about those writes and can read old data.
+
+`forAccount` is cheap, and every account client of one `BasecampClient` shares its tokens. Two clients don't, even over the same executor, transport or cache. Where you must have two, in an app and its extension say, hand the tokens over: pass each of `writer.freshAfter.tokens()` to `reader.freshAfter.absorb(token)`.
+
+### Ids that arrive as words
+
+Basecamp itself sometimes appears as a person, and its `id` arrives as a word such as `"basecamp"` or `"campfire"`. The SDK gives that `Person` an `id` of 0 and puts the word in `systemLabel`, which is `nil` for everyone else. Every such person has id 0, so check `systemLabel` before you look one up or key a list by id.
+
 ## Configuration
 
 ```swift
@@ -284,7 +296,7 @@ let client = BasecampClient(
 
 ## Services
 
-The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; see `Sources/Basecamp/Generated/Services/` for the full set.
+The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; [REFERENCE.md](REFERENCE.md#services) has every service and method.
 
 ### Projects & Organization
 
@@ -697,6 +709,127 @@ the first 200 itself and answer the origin's 304 with it, so the ETag cache (and
 skips the URLCache of a session you pass to `URLSessionTransport(session:)` too;
 any other request is that session's to cache.
 
+## Reading your own writes
+
+Basecamp answers some reads from replicas that can trail the primary by a
+moment, so a read sent right after a write may not show it yet. A server that
+supports read-your-writes tokens answers a write with a short opaque
+`Fresh-After` token; the SDK keeps it and sends it back on the client's reads
+for the next 15 seconds, and the server answers those from data that reflects
+the write.
+
+It is automatic. One jar per `BasecampClient`, shared by every account client
+it makes and no one else ([one client per user](#one-client-per-signed-in-user)), in memory only:
+
+- Every response's `Fresh-After` is captured, whatever the method. Each token
+  is kept for its 15 seconds and a newer one never replaces an older one, so
+  serial writes and writes in flight at once alike keep every token (at most
+  four are held, the earliest received dropped first).
+- Every GET and HEAD to the API origin carries the live tokens, oldest first,
+  with `Cache-Control: no-cache` so no cache in between answers it from a copy
+  stored before the write. Writes, cache-only reads and requests to any other
+  origin carry none. A `Cache-Control` or `Fresh-After` you set per call
+  replaces the SDK's.
+- A response the server marks `Freshness: stale` is returned to you but never
+  stored in the ETag cache, and a stale 304 answers from the stored copy
+  without refreshing it.
+
+To make a read fail when the server did not confirm it reflects your writes,
+ask for `require`. It throws `NotConfirmedError`, a separate type (so an
+exhaustive `switch` over `BasecampError` still compiles), carrying the
+server's `freshness` (`stale` or `unknown`) and the HTTP status. It
+is never retried; keep the write's pending state, and read again with
+`require` while a token is live. `omit` sends no token (a background poller);
+`automatic` is the default.
+
+```swift
+do {
+    let todo = try await account.todos.get(
+        todoId: todoId, requestOptions: .init().with(FreshnessMode.Key.self, .require))
+} catch let error as NotConfirmedError {
+    // error.freshness, error.httpStatus
+}
+```
+
+On every page of a walk under `require`, the first page not marked fresh
+fails it. A cache-only read under `require` always fails (a store cannot
+confirm a write), and against a server that sends no tokens, so does every
+`require` read: it is opt-in for that reason.
+
+The jar is reachable for traffic the SDK does not send (your own networking,
+a web view, a token carried across processes):
+
+```swift
+let tokens = client.freshAfter.tokens()   // the live ones, oldest first
+try client.freshAfter.absorb(token)       // one received elsewhere; a value that
+                                          // is not a token throws .usage
+client.freshAfter.clear()                 // drop them all
+```
+
+## Idempotency keys
+
+Every POST of an operation that is not idempotent (a create, a comment, a
+completion) carries an `Idempotency-Key`: a quoted lowercase version 7 UUID,
+minted at the call's first send, so every attempt of that call sends the same
+one. A UUIDv7 carries the time it was minted, so a server that keeps keys for
+a window refuses one older than that window instead of creating again.
+
+To make a create safe across an app restart (an outbox), mint your own
+UUIDv7 when the write is first sent, persist it with the pending record, and
+pass it on every send; it goes out exactly as given:
+
+```swift
+let key = pendingTodo.idempotencyKey   // minted at first send, stored with the draft
+let todo = try await account.todos.create(
+    todolistId: listId, req: CreateTodoRequest(content: "Ship it"),
+    requestOptions: RequestOptions(headers: ["Idempotency-Key": key]))
+```
+
+Your key is never quoted or unquoted: a bare token or a quoted string goes
+out exactly as you pass it. Only a value no header can carry as a key (an
+empty one, one over 257 characters, or one with a character outside printable
+ASCII, 0x20 to 0x7E) throws `.usage` before anything is sent.
+
+The client learns from its API origin whether it honours keys: a response
+carrying `Idempotency-Key-Honored: ?1`, to any request at any status, says it
+does, and a 2xx without it says it doesn't. That is kept in memory per
+client, shared by its account clients. While the origin honours keys, a
+create retries like any idempotent request under its declared retry policy,
+network errors included, along with a 409 `idempotency_in_progress` after its
+`Retry-After`; until then a create is sent once. If a create's response is
+lost (a network error or timeout after it may have been sent) before the
+client knows, it sends one `GET /my/profile.json` on the same account to find
+out, and resends the create under the same key only if that answer says keys
+are honoured. A status, a 500 included, is the server's answer and sends no
+probe; nor does a call that could not resend anyway (retries off, no attempt
+left, or cancelled).
+
+A server that honours keys can refuse one. A 409 `idempotency_outcome_unknown`
+or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`, throws
+`OutcomeUnknownError`: the create may or may not have happened. It carries the
+`idempotencyKey` the request sent and the `httpStatus`, and is never retryable
+(exit code 7). It is its own type, outside `BasecampError`, so your exhaustive
+`switch` still compiles:
+
+```swift
+do {
+    _ = try await account.todos.create(todolistId: listId, req: req, requestOptions: options)
+} catch let error as OutcomeUnknownError {
+    // Check whether it was created, or resend under error.idempotencyKey.
+}
+```
+
+A 400 `idempotency_unsupported` to a key the SDK minted is sent once more
+without one; to your own key it fails as any 400. Other errors a create fails
+with are the `BasecampError`s they always were, with no key on them: a
+`BasecampError` case can't gain one without breaking your `switch`, so pass
+your own key if you need it after a failure.
+
+Against today's servers the changes on the wire are the `Idempotency-Key`
+header on non-idempotent POSTs, which they ignore, and one `GET
+/my/profile.json` after a create's ambiguous failure on a client that has had
+no 2xx yet. No create is resent, and errors are the ones they were.
+
 ## Per-Call Request Options
 
 An app that brings its own `Transport` often needs to tell it something about one
@@ -741,8 +874,10 @@ let projects = try await account.projects.list(
   the call your own conditional GET: the ETag cache leaves that request alone.
 - **`configure`** (`@Sendable (inout URLRequest) -> Void`) runs on every attempt
   and page, after the SDK's own headers and yours, and may change anything but
-  the request's origin: a changed scheme, host or port throws
-  `BasecampError.usage` and that request is not sent.
+  the request's origin, its method and its `Idempotency-Key`: a changed
+  scheme, host, port or method, or an added, removed or changed key, throws
+  `BasecampError.usage` and that request is not sent (on a retry, the call
+  ends there). Pass your own key in `headers`.
 - **Redirects:** `URLSessionTransport` follows only a read's redirect. It
   strips your header names, with `Authorization`, from a redirect that leaves
   the API origin, and does not follow such a redirect at all when `configure`
@@ -841,7 +976,9 @@ What the SDK does and doesn't do on this path:
   set), retry, backoff, ETag cache or redirect policy: those are the
   executor's. `request.idempotent` says whether a retry is safe; a
   non-idempotent request must not be resent once it may have reached the
-  server. `request.retryPolicy` is the operation's own retry policy (the
+  server. A create carrying an `Idempotency-Key` is idempotent when it is
+  built while the API origin honours keys; resend it only with the same key.
+  The SDK sends no support probe on this path. `request.retryPolicy` is the operation's own retry policy (the
   default stack's attempts, statuses, base delay and backoff; `maxAttempts`
   is 1 when a resend is not safe or the client has `enableRetry` off; a
   download's first hop carries the download set, 429/502/503/504), for an
@@ -1007,7 +1144,7 @@ let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: 
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks fourteen cases: requests sent as given, every status passed through
+It checks sixteen cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a write's
 redirect returned rather than followed (a PUT's 302, a POST's 307, and a
 client's update answered 302 must each reach the server once, with nothing
@@ -1028,7 +1165,19 @@ declares `supportsUploadProgress`), cancellation, the two page-walk cases
 above, a 304 that arrives after a newer 200 was stored refreshing only the
 entry its own request validated (`late-304`), and that an error an
 executor throws reaches the caller as that same instance (the suite supplies
-that executor: this case checks the SDK version you link). Point your
+that executor: this case checks the SDK version you link), a page walk's
+tag and staging, and read-your-writes (an update's `Fresh-After` returned
+through the executor, the next read sending it once as given, and that read's
+`Freshness: stale` answer never stored: an executor whose store honours
+`no-store`, or that has none, passes), and `fresh-after-store` (a read
+carrying `Fresh-After` and `no-cache`, as the SDK sends it, goes to the
+server whatever the policy in its options says, revalidating any stored copy
+with its ETag rather than stepping aside or answering from a fresh entry,
+and comes back as the server's 200 with its `Freshness` and `Fresh-After`; a
+store keeps that 200, so a later cache-only read sees the write; and a
+stored copy keeps neither `Freshness` nor `Fresh-After`, so a 304 merged
+with it carries no claim the server did not make: keep only the headers you
+need, never the response's whole set). Point your
 executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling

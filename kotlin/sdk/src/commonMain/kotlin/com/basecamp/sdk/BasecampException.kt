@@ -54,6 +54,16 @@ sealed class BasecampException(
     val exitCode: Int get() = exitCodeFor(code)
 
     /**
+     * The `Idempotency-Key` the failed request sent, when it was a POST of a
+     * create that carries one (SPEC.md §13 "Idempotency Keys", "The key on an
+     * ambiguous failure"); null on every other request. Within the server's
+     * window, resending the create with this value as its `Idempotency-Key`
+     * header cannot create it twice on a server that honours keys.
+     */
+    var idempotencyKey: String? = null
+        internal set
+
+    /**
      * Authentication error — a 401, or an OAuth token endpoint refusing a
      * grant or client by error code on another status (SPEC §16 "Token
      * Endpoint Error Classification"), which carries that status.
@@ -100,12 +110,26 @@ sealed class BasecampException(
         cause: Throwable? = null,
     ) : BasecampException(message, CODE_RATE_LIMIT, hint, 429, true, requestId, cause, retryAfterSeconds)
 
-    /** Network error (connection failures, DNS, timeout). Retryable. */
-    class Network(
-        message: String = "Network error",
-        hint: String? = "Check your network connection",
-        cause: Throwable? = null,
-    ) : BasecampException(message, CODE_NETWORK, hint, null, true, null, cause)
+    /**
+     * Network error (connection failures, DNS, timeout). Retryable, except a
+     * create's lost answer (SPEC.md §13 "Idempotency Keys"): resent blind, it
+     * can create twice, so it is resent only under its [idempotencyKey].
+     */
+    class Network internal constructor(
+        message: String,
+        hint: String?,
+        cause: Throwable?,
+        retryable: Boolean,
+    ) : BasecampException(message, CODE_NETWORK, hint, null, retryable, null, cause) {
+        // @JvmOverloads keeps the no-argument constructor Java callers had
+        // when this was the primary constructor, every parameter defaulted.
+        @kotlin.jvm.JvmOverloads
+        constructor(
+            message: String = "Network error",
+            hint: String? = "Check your network connection",
+            cause: Throwable? = null,
+        ) : this(message, hint, cause, true)
+    }
 
     /**
      * Generic API error (5xx or unexpected status codes).
@@ -288,6 +312,23 @@ sealed class BasecampException(
         requestId: String? = null,
         fieldErrors: Map<String, List<String>>? = null,
     ) : Validation(message, hint, 422, requestId, fieldErrors)
+
+    /**
+     * An update carried the `contentVersion` of a read, and the message or
+     * document has been edited since (409, BC3 #15108). Nothing was saved.
+     *
+     * Read the record again, reapply the change to what is there now, and send
+     * that read's version. Do not resend the same update with [contentVersion]:
+     * that overwrites the edit the conflict protected.
+     */
+    class ContentVersionConflict(
+        message: String,
+        /** The version Basecamp holds now. */
+        val contentVersion: String,
+        hint: String? = null,
+        requestId: String? = null,
+        retryAfterSeconds: Int? = null,
+    ) : BasecampException(message, CODE_API, hint, 409, false, requestId, retryAfterSeconds = retryAfterSeconds)
 
     /**
      * An account limit blocks the request (507) — file storage exhausted, or a

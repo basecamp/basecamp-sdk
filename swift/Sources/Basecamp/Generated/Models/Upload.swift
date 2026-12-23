@@ -29,6 +29,9 @@ public struct Upload: Codable, Sendable {
     public var boostsCount: Int32?
     public var boostsUrl: String?
     public var byteSize: Int?
+    /// The upload's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
     public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?

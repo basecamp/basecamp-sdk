@@ -12,7 +12,9 @@ import io.ktor.http.HttpMethod
  * only while it still carries the ETag the request sent (SPEC §17 step 2: a
  * late 304 never writes an older entry back). With [tags] it keeps
  * each request's [PageWalk.tag] by SPEC §13's rule and returns it as
- * [ExecutorResponse.walkTag]; without, it keeps none.
+ * [ExecutorResponse.walkTag]; without, it keeps none. A GET carrying
+ * `Fresh-After` goes to the origin like any other, and an entry keeps no
+ * `Freshness` or `Fresh-After` (SPEC §13 "Reads that carry `Fresh-After`").
  *
  * It does not stage: [StagingStore] is the one that implements
  * [PageWalkStaging]. Not thread-safe; the tests call it from one thread (late-304's
@@ -28,6 +30,13 @@ internal open class TaggingStore(
      */
     private val late304Unconditional: Boolean = false,
     private val send: suspend (ExecutorRequest) -> ExecutorResponse,
+    /** Wrong when true: an entry keeps the response's `Freshness` and `Fresh-After`. */
+    private val keepsClaims: Boolean = false,
+    /**
+     * Wrong when true: a GET carrying `Fresh-After` skips the store (no
+     * validator sent, nothing stored), as bc3-ios's allowlisting store did.
+     */
+    private val skipsFreshAfter: Boolean = false,
 ) : RequestExecutor {
     class Entry(val response: ExecutorResponse, val tag: String?, val stamp: Long?)
 
@@ -55,6 +64,7 @@ internal open class TaggingStore(
             val hit = live[request.url] ?: throw ExecutorException.CacheMiss()
             return ExecutorResponse(hit.response.status, hit.response.headers, hit.response.body, walkTag = hit.tag)
         }
+        if (get && skipsFreshAfter && request.headers["Fresh-After"] != null) return send(request)
         val stored = live[request.url]
         val etag = stored?.response?.headers?.get("ETag")
         val sent = if (get && etag != null) {
@@ -70,7 +80,11 @@ internal open class TaggingStore(
         if (!get) return response
         val walk = if (tags) request.requestOptions[PageWalk.Key] else null
         when (response.status) {
-            in 200..299 -> write(request.url, walk, Entry(response, walk?.tag, null))
+            // A store never keeps a stale answer, nor one the server marked
+            // no-store (SPEC §13 "Read-Your-Writes Tokens").
+            in 200..299 -> if (storable(response)) {
+                write(request.url, walk, Entry(if (keepsClaims) response else withoutClaims(response), walk?.tag, null))
+            }
             304 -> if (stored != null) {
                 revalidated.add(request.url)
                 // A bare 304 under a walk retags; outside one it keeps the tag
@@ -88,6 +102,22 @@ internal open class TaggingStore(
         }
         return response
     }
+
+    private fun storable(response: ExecutorResponse): Boolean =
+        !response.headers["Freshness"].equals("stale", ignoreCase = true) &&
+            response.headers.getAll("Cache-Control").orEmpty().flatMap { it.split(',') }
+                .none { it.trim().equals("no-store", ignoreCase = true) }
+
+    /** [response] without the headers a store never keeps: `Freshness` and `Fresh-After`. */
+    private fun withoutClaims(response: ExecutorResponse): ExecutorResponse = ExecutorResponse(
+        response.status,
+        Headers.build {
+            response.headers.forEach { name, values ->
+                if (!name.equals("Freshness", true) && !name.equals("Fresh-After", true)) appendAll(name, values)
+            }
+        },
+        response.body, response.url, response.notModified, response.walkTag,
+    )
 
     /** A write: held when [walk] was begun on this store, else live at once. */
     private fun write(url: String, walk: PageWalk?, entry: Entry) {
@@ -111,8 +141,10 @@ internal class StagingStore(
     private val mode: Mode = Mode.Correct,
     private val capacity: Int = 8,
     late304Unconditional: Boolean = false,
+    keepsClaims: Boolean = false,
+    skipsFreshAfter: Boolean = false,
     send: suspend (ExecutorRequest) -> ExecutorResponse,
-) : TaggingStore(true, true, late304Unconditional, send), PageWalkStaging {
+) : TaggingStore(true, true, late304Unconditional, send, keepsClaims, skipsFreshAfter), PageWalkStaging {
     enum class Mode {
         Correct,
 

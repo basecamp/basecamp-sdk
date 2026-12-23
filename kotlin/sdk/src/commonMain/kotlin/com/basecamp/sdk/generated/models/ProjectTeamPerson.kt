@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * ProjectTeamPerson entity from the Basecamp API.
+ * A person as a project's team sample renders them: id, name and avatar only.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

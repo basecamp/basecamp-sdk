@@ -60,6 +60,10 @@ data class QueryParam(
     val deprecated: Boolean = false,
     val deprecationReason: String? = null,
 )
+
+/** The SDK type of a clearable id (com.basecamp.sdk.IdChange): set to an id, or cleared. */
+internal const val ID_CHANGE_TYPE = "IdChange"
+
 data class BodyProperty(
     val name: String,
     val type: String,
@@ -446,7 +450,7 @@ class OperationParser(
 
         return properties.entries.map { (name, prop) ->
             val propObj = prop.jsonObject
-            val type = api.schemaToKotlinType(propObj)
+            val type = clearableType("$schemaRef.$name", propObj, api.schemaToKotlinType(propObj), name in required)
             val desc = propObj["description"]?.jsonPrimitive?.content
             val goType = api.getGoType(propObj)
             val formatHint = when {
@@ -458,6 +462,22 @@ class OperationParser(
             }
             BodyProperty(name, type, name in required, desc, formatHint, redacted = isRedactedMember(propObj))
         }
+    }
+
+    /**
+     * The type of a member the caller can clear (`x-basecamp-clearable`,
+     * SPEC.md §18): one that can say leave, set and clear. An int64 id becomes
+     * the SDK's [ID_CHANGE_TYPE], since a `Long?` can't spell the `""` that
+     * clears it; a String (a date) already can. Any other type is refused, and
+     * so is a required member, which could never be left alone.
+     */
+    private fun clearableType(where: String, schema: JsonObject, type: String, required: Boolean): String {
+        if ("x-basecamp-clearable" !in schema) return type
+        require(!required) { "$where: x-basecamp-clearable on a required member, which can never be left alone" }
+        require(type == "Long" || type == "String") {
+            "$where: x-basecamp-clearable is supported on an int64 or a string only, got $type"
+        }
+        return if (type == "Long") ID_CHANGE_TYPE else type
     }
 
     private fun isVoidResponse(responses: JsonObject?): Boolean {

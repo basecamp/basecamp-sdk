@@ -12,10 +12,15 @@ import BasecampSharedTodoBucket
 public struct CreateGoogleDocumentRequest: Codable, Sendable {
     public var description: String?
     public let documentType: GoogleDocumentType
+    /// active|drafted — defaults to drafted
     public var status: String?
     public var subscriptions: [Int]?
     public var title: String?
     public let url: String
+    /// Whether the document is visible to the project's clients. Applies only
+    /// when creating directly in the tool's vault — an item created inside a
+    /// folder inherits the folder's visibility and ignores this. A client caller
+    /// always creates client-visible records regardless of what is sent.
     public var visibleToClients: Bool?
 
     public init(

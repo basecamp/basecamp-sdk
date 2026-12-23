@@ -29,6 +29,7 @@ extension TodosetsServiceProtocol where Self: BasecampFake {
 }
 
 public final class TodosetsService: BaseService, @unchecked Sendable {
+    /// Get a todoset (container for todolists in a project)
     public func get(todosetId: Int, requestOptions: RequestOptions = .init()) async throws -> Todoset {
         return try await request(
             OperationInfo(service: "Todosets", operation: "GetTodoset", resourceType: "todoset", isMutation: false, resourceId: todosetId),

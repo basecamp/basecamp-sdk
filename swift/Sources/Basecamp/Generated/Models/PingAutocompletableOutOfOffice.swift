@@ -2,6 +2,8 @@
 import Foundation
 import BasecampSDKCore
 
+/// Out-of-office dates as display strings localized for the viewer, such as
+/// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
 public struct PingAutocompletableOutOfOffice: Codable, Sendable {
     public let backOnDate: String
     public let endDate: String

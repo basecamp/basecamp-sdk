@@ -9,7 +9,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * Door entity from the Basecamp API.
+ * An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
+ * UpdateDoor render it: the shared recording envelope plus the outside `url`,
+ * the `service` struct and `description`. Docked, so it carries no `parent`.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -23,6 +25,13 @@ data class Door(
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
+    /**
+     * The external link's outside address (e.g. the Figma URL) — NOT this
+     * record's API URL. The door partial renders the shared recording partial
+     * and then `json.(recording.recordable, :url, :service, :description)`,
+     * which overwrites the recording's url key. `app_url` is still this record's
+     * Basecamp URL (a redirector to the outside address).
+     */
     val url: String,
     @SerialName("app_url") val appUrl: String,
     val bucket: RecordingBucket,
@@ -30,7 +39,9 @@ data class Door(
     val service: DoorService,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
+    /** Ordinal position within the project's External links section. */
     val position: Int? = null,
+    /** Rich-text (HTML) description shown beneath the link. */
     val description: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

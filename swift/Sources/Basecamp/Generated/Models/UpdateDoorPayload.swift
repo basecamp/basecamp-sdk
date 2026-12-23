@@ -7,9 +7,13 @@ import BasecampSharedRecordingBucket
 import BasecampSharedRecordingStatus
 
 public struct UpdateDoorPayload: Codable, Sendable {
+    /// Rich-text (HTML) description shown beneath the title.
     public var description: String?
+    /// Short identifier for the external service, as for CreateDoor.
     public var service: String?
+    /// Name shown in the External links section.
     public var title: String?
+    /// The address the link points to.
     public var url: String?
 
     public init(

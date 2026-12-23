@@ -2,7 +2,11 @@
 import Foundation
 import BasecampSDKCore
 
+/// The project's logo, included only in single-project responses when attached.
+/// Project lists and home responses omit it. Absent logos omit this member, not null.
 public struct ProjectLogo: Codable, Sendable {
+    /// An authenticated API-host URL that redirects to storage, not a public image link.
+    /// Use the SDK's authenticated download helper rather than an image element.
     public let url: String
 
     public init(url: String) {

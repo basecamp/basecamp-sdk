@@ -21,22 +21,43 @@ public struct Todoset: Codable, Sendable {
     public let visibleToClients: Bool
     /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
     public var appTodolistsUrl: String?
+    /// In-app URL for viewing the todoset's todos (BC5 addition).
     public var appTodosUrl: String?
+    /// In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+    /// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+    /// its API doc); this member models that spelling because it is the one
+    /// that arrives.
     public var appTodoslistsUrl: String?
+    /// To-do lists archived in the to-do set.
     public var archivedTodolistsCount: Int32?
+    /// Loose to-dos archived directly in the to-do set (BC3 #14599).
     public var archivedTodosCount: Int32?
     public var bookmarkUrl: String?
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
     public var canMove: Bool?
+    /// See `can_move`.
     public var canSharePublicly: Bool?
     public var completed: Bool?
+    /// Count of completed loose todos at the todoset level (BC5 addition).
     public var completedLooseTodosCount: Int32?
     public var completedRatio: String?
+    /// API URL of the to-do set's hill chart. Present only when the to-do set
+    /// has hill charts active or enabled.
     public var hillChartUrl: String?
     public var position: Int32?
+    /// The to-do set's lists, in position order, as previews: enough to render
+    /// a list's row without reading it. Emitted on every read of the to-do set;
+    /// not an expanded-only field.
     public var todolists: [TodosetTodolist]?
     public var todolistsCount: Int32?
     public var todolistsUrl: String?
+    /// Total count of todos across all todolists in this todoset (BC5 addition).
     public var todosCount: Int32?
+    /// API URL for listing todos directly under this todoset (BC5 addition).
     public var todosUrl: String?
 
     public init(

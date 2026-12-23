@@ -23,6 +23,8 @@ import BasecampSharedTodoBucket
 import BasecampSharedTodolist
 import BasecampSharedWormhole
 
+/// The record of templatifying a recording into the library. Carries no
+/// destination parent, unlike a copy: the destination is always the library.
 public struct Templatification: Codable, Sendable {
     public let id: Int
     public let sourceRecordingId: Int

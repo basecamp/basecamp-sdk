@@ -2,10 +2,15 @@
 import Foundation
 import BasecampSDKCore
 
+/// One addressed delivery. `addressing_id` is the item's own identity — the
+/// dedupe key — since one event can address the same principal for several
+/// reasons.
 public struct InboxItem: Codable, Sendable {
     public let addressedAt: Date
     public let addressingId: Int
     public let event: FeedEvent
+    /// Why the principal was addressed: `mentioned`, `assigned`, `subscribed`,
+    /// `watched`, `pinged`, or `boosted`.
     public let reason: String
 
     public init(

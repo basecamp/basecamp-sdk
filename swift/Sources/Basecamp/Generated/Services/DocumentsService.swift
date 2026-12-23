@@ -106,6 +106,7 @@ extension DocumentsServiceProtocol where Self: BasecampFake {
 }
 
 public final class DocumentsService: BaseService, @unchecked Sendable {
+    /// Create a new document in a vault
     public func create(vaultId: Int, req: CreateDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "CreateDocument", resourceType: "document", isMutation: true, resourceId: vaultId),
@@ -117,6 +118,7 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single document by id
     public func get(documentId: Int, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "GetDocument", resourceType: "document", isMutation: false, resourceId: documentId),
@@ -127,6 +129,7 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List documents in a vault
     public func list(vaultId: Int, options: ListDocumentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Document> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -164,6 +167,8 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Replace a document with a new complete representation.
+    ///
     /// A full replace. Each of these left unset is sent cleared, so the write
     /// clears it on any server (SPEC §18, Explicit Clears): `title` as `""`, `content` as `""`.
     /// A request with no member set is sent as is.

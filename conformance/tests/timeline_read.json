@@ -46,6 +46,87 @@
     ]
   },
   {
+    "name": "GetProgressReport sends a range of days as since and until",
+    "description": "since and until name the first and last day of the range, and date stays off: bc3 answers 400 to a request that carries both (doc/api/sections/timeline.md).",
+    "operation": "GetProgressReport",
+    "method": "GET",
+    "path": "/reports/progress.json",
+    "queryParams": {
+      "since": "2026-08-01",
+      "until": "2026-08-30"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestQueryParam",
+        "path": "since",
+        "expected": "2026-08-01"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "until",
+        "expected": "2026-08-30"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "date",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "query"
+    ]
+  },
+  {
+    "name": "GetProgressReport sends one day as date alone",
+    "description": "A caller that reads one day sends date and neither end of a range, so bc3 reads the day as it did before ranges existed.",
+    "operation": "GetProgressReport",
+    "method": "GET",
+    "path": "/reports/progress.json",
+    "queryParams": {
+      "date": "2026-08-30"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestQueryParam",
+        "path": "date",
+        "expected": "2026-08-30"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "since",
+        "index": 0
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "until",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "query"
+    ]
+  },
+  {
     "name": "GetProjectTimeline decodes a timeline event whose bucket has no type",
     "description": "A timeline event's bucket carries id, name, url and app_url, and no type (bc3 app/views/api/timelines/events/_event.json.jbuilder; doc/api/sections/timeline.md). A strict decoder that required the recording bucket's type failed every non-empty feed.",
     "operation": "GetProjectTimeline",
@@ -150,8 +231,8 @@
     ]
   },
   {
-    "name": "GetProjectTimeline decodes an attachment whose height is a few ulps off an integer",
-    "description": "Basecamp computes an uploaded video's size in floating point, so its height can arrive as 752.0000000000001, and a file Basecamp couldn't measure has null dimensions. A number within 1e-6 of an integer is that integer (SPEC.md §10 \"Nullable Numeric Dimensions\"); one refused dimension failed the whole feed. An upload event carries the upload itself as its one attachment (bc3 app/views/api/timelines/events/_event.json.jbuilder).",
+    "name": "GetProjectTimeline decodes an attachment whose dimensions are fractional",
+    "description": "Basecamp serves fractional dimensions: floating-point noise on a video's size (752.0000000000001) and real fractions from the file analyzer (1012.5), and a file Basecamp couldn't measure has null dimensions. Any finite number reads as its nearest integer, half away from zero (SPEC.md §10 \"Nullable Numeric Dimensions\"); one refused dimension failed the whole feed. An upload event carries the upload itself as its one attachment (bc3 app/views/api/timelines/events/_event.json.jbuilder).",
     "operation": "GetProjectTimeline",
     "method": "GET",
     "path": "/projects/{projectId}/timeline.json",
@@ -191,7 +272,7 @@
                 "filename": "clip.mp4",
                 "content_type": "video/mp4",
                 "byte_size": 204800,
-                "width": 1280,
+                "width": 1012.5,
                 "height": 752.0000000000001
               }
             ]

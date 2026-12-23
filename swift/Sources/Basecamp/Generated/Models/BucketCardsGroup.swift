@@ -16,6 +16,8 @@ import BasecampSharedSubtask
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// One project's slice of a filtered card listing: the parent project and the
+/// matching cards (each carrying its steps).
 public struct BucketCardsGroup: Codable, Sendable {
     public let bucket: RecordingBucket
     public let cards: [Card]

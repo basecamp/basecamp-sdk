@@ -24,6 +24,7 @@ data class MyAssignment(
     val assignees: List<MyAssignmentAssignee>? = null,
     @SerialName("comments_count") val commentsCount: Int? = null,
     @SerialName("has_description") val hasDescription: Boolean? = null,
+    /** Present on priority items */
     @SerialName("priority_recording_id") val priorityRecordingId: Long? = null,
     val parent: MyAssignmentParent? = null,
     val children: List<MyAssignment>? = null
