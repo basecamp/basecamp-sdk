@@ -9,7 +9,8 @@ for a field in camel case (`bubble_up_at` is `bubbleUpAt`). The [README](README.
   last `requestOptions:` parameter, left out below.
 - To fake a service in a test, conform to its protocol: `TodosServiceProtocol` for `TodosService`.
 - `list` methods read every page; a `…Page` sibling reads one.
-- An optional field is `nil` when Basecamp leaves it out. In a request, leaving it out sends nothing.
+- An optional field is `nil` when Basecamp leaves it out. In a request, a field left out isn't sent, and
+  `update` normally keeps its value. `replace` and `replaceEntry` clear the text, dates and people you leave out.
 - An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `rawValue`
   is that string, `isKnown` says whether it is listed, `X(rawValue:)` makes one, and `X.allKnown` lists them.
 

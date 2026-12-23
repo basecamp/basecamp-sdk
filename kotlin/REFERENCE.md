@@ -9,7 +9,8 @@ for a field in camel case (`bubble_up_at` is `bubbleUpAt`). The [README](README.
   a last `requestOptions` parameter, left out below.
 - To fake a service in a test, implement its interface: `TodosApi` for `TodosService`.
 - `list` methods read every page; a `…Page` sibling reads one.
-- A `?` type is null when Basecamp leaves the field out. In a request, leaving it out sends nothing.
+- A `?` type is null when Basecamp leaves the field out. In a request, a field left out isn't sent, and
+  `update` normally keeps its value. `replace` and `replaceEntry` clear the text, dates and people you leave out.
 - An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `value` is
   that string, `isKnown` says whether it is listed, `X("…")` or `X.of("…")` makes one, and `X.entries` lists them.
 - Import accessors from `com.basecamp.sdk.generated`, models from `.generated.models`, and requests and options
@@ -2833,7 +2834,7 @@ Request body for MarkAsRead.
 
 The upcoming schedule with its two entry arrays merged into one list: the result of `ReportsService.upcomingMerged` and `ReportsService.myUpcomingScheduleMerged` (SPEC.md §18, "Merged Upcoming Schedule").
 
-`scheduleEntries: List<UpcomingScheduleEntry>`, `assignables: List<UpcomingAssignable>`
+`scheduleEntries: List<UpcomingScheduleEntry>`, `assignables: List<UpcomingAssignable>`, `constructor(scheduleEntries: List<UpcomingScheduleEntry>, assignables: List<UpcomingAssignable>)`
 
 #### `Message`
 
@@ -3359,7 +3360,7 @@ Who completed a to-do, card or subtask, and when.
 
 Points at one recording the way an event feed row does.
 
-`bucketId: Long`, `recordingId: Long`, `eventType: String = ""`, `recordingType: String = ""`
+`bucketId: Long`, `recordingId: Long`, `eventType: String = ""`, `recordingType: String = ""`, `constructor(bucketId: Long, recordingId: Long, eventType: String = "", recordingType: String = "")`
 
 #### `RecordingStatus`
 
@@ -3369,7 +3370,7 @@ A recording's status. Values from bc3 app/models/recording/status.rb (`enum_with
 
 The compact projection `RecordingsService.summarize` returns.
 
-`id: Long`, `status: RecordingStatus`, `type: String`, `title: String`, `appUrl: String`, `parent: RecordingParent?`, `bucket: TodoBucket?`, `creator: Person?`, `assignees: List<Person>?`, `mentionedPersonIds: List<Long>`, `content: String`, `updatedAt: Instant`, `campfireId: Long?`
+`id: Long`, `status: RecordingStatus`, `type: String`, `title: String`, `appUrl: String`, `parent: RecordingParent?`, `bucket: TodoBucket?`, `creator: Person?`, `assignees: List<Person>?`, `mentionedPersonIds: List<Long>`, `content: String`, `updatedAt: Instant`, `campfireId: Long?`, `constructor(id: Long, status: RecordingStatus, type: String, title: String, appUrl: String, parent: RecordingParent? = null, bucket: TodoBucket? = null, creator: Person? = null, assignees: List<Person>? = null, mentionedPersonIds: List<Long>, content: String, updatedAt: Instant, campfireId: Long? = null)`
 
 #### `RecordingType`
 
@@ -4324,7 +4325,7 @@ The file a version event recorded — a reduced projection, not an Upload.
 
 An attachment whose direct upload was created (SPEC §18): its sgid can go into a draft at once, but rich text naming it saves only once its PUT has answered.
 
-`attachableSgid: String`, `filename: String`, `contentType: String`, `byteSize: Long`, `previewable: Boolean?`, `previewStatusUrl: String?`
+`attachableSgid: String`, `filename: String`, `contentType: String`, `byteSize: Long`, `previewable: Boolean?`, `previewStatusUrl: String?`, `constructor(attachableSgid: String, filename: String, contentType: String, byteSize: Long, previewable: Boolean? = null, previewStatusUrl: String? = null)`
 
 - `fun richTextTag(caption: String? = null): String`: `<bc-attachment sgid="…"></bc-attachment>`, with ` caption="…"` when `caption` is given, each value escaped for an HTML attribute.
 
@@ -4435,7 +4436,7 @@ Builder DSL for configuring a `BasecampClient`.
 
 Configuration for a `BasecampClient`.
 
-`BasecampConfig.VERSION`, `BasecampConfig.API_VERSION`, `BasecampConfig.DEFAULT_BASE_URL`, `BasecampConfig.DEFAULT_USER_AGENT`, `BasecampConfig.DEFAULT_MAX_RETRIES`, `BasecampConfig.DEFAULT_MAX_PAGES`, `BasecampConfig.DEFAULT_TIMEOUT: Duration`
+`constructor(baseUrl: String = DEFAULT_BASE_URL, userAgent: String = DEFAULT_USER_AGENT, enableCache: Boolean = false, enableRetry: Boolean = true, timeout: Duration = DEFAULT_TIMEOUT, maxRetries: Int = DEFAULT_MAX_RETRIES, maxPages: Int = DEFAULT_MAX_PAGES, baseRetryDelay: Duration = 1.seconds, developmentHttpHosts: Set<String> = emptySet(), webOrigins: Set<String> = emptySet())`, `BasecampConfig.VERSION`, `BasecampConfig.API_VERSION`, `BasecampConfig.DEFAULT_BASE_URL`, `BasecampConfig.DEFAULT_USER_AGENT`, `BasecampConfig.DEFAULT_MAX_RETRIES`, `BasecampConfig.DEFAULT_MAX_PAGES`, `BasecampConfig.DEFAULT_TIMEOUT: Duration`
 
 - `baseUrl: String = DEFAULT_BASE_URL`: Base URL for the Basecamp API.
 - `userAgent: String = DEFAULT_USER_AGENT`: User-Agent header value.
@@ -4454,7 +4455,7 @@ Configuration for a `BasecampClient`.
 
 Why a `developmentHttpHosts` or `webOrigins` entry is refused: the `entry` as given and a human-readable `reason`. Returned by `developmentHttpHostRefusal` and `webOriginRefusal`.
 
-`entry: String`, `reason: String`
+`entry: String`, `reason: String`, `constructor(entry: String, reason: String)`
 
 #### `BasecampException`
 
@@ -4477,6 +4478,8 @@ Sealed class hierarchy for Basecamp API errors.
 #### `BasecampException.Ambiguous`
 
 Ambiguous match error (multiple resources match a name/identifier).
+
+`constructor(resource: String, matches: List<String> = emptyList(), hint: String? = if (matches.isNotEmpty() && matches.size <= 5) "Did you mean: ${matches.joinToString(", ")}" else "Be more specific")`
 
 - `resource: String`: The type of resource that was ambiguous.
 - `matches: List<String> = emptyList()`: The matching resources.
@@ -4508,11 +4511,15 @@ A `CachePolicy.CacheOnly` read found nothing usable stored (SPEC.md §6, §13): 
 
 An update carried the `contentVersion` of a read, and the message or document has been edited since (409, BC3 #15108). Nothing was saved.
 
+`constructor(message: String, contentVersion: String, hint: String? = null, requestId: String? = null, retryAfterSeconds: Int? = null)`
+
 - `contentVersion: String`: The version Basecamp holds now.
 
 #### `BasecampException.DeviceFlow`
 
 Terminal RFC 8628 device authorization grant failure (SPEC.md §16). A single `reason` carries the precise outcome; the parent `code` (and thus `exitCode`) is DERIVED from it so callers can branch on either the precise `reason` or the coarse `code`:
+
+`constructor(reason: String, message: String = deviceFlowDefaultMessage(reason), cause: Throwable? = null)`
 
 - `reason: String`: Typed device-flow outcome; see the table above.
 
@@ -4520,15 +4527,21 @@ Terminal RFC 8628 device authorization grant failure (SPEC.md §16). A single `r
 
 Hard resource-first OAuth discovery selection/validation failure (SPEC.md §16). THROWN, never returned as a Launchpad fallback, so no consumer can convert it into a Launchpad request. `reason` carries the typed failure token (e.g. `ambiguous_issuers`, `issuer_mismatch`).
 
+`constructor(reason: String, message: String, hint: String? = null, cause: Throwable? = null)`
+
 - `reason: String`: Typed selection failure token; see SPEC.md §16 fallback table.
 
 #### `BasecampException.Forbidden`
 
 Forbidden error (403).
 
+`constructor(message: String = "Access denied", hint: String? = "You do not have permission to access this resource", requestId: String? = null, cause: Throwable? = null)`
+
 #### `BasecampException.LimitExceeded`
 
 An account limit blocks the request (507) — file storage exhausted, or a webhook ceiling reached.
+
+`constructor(message: String = "Account limit reached", hint: String? = null, requestId: String? = null)`
 
 #### `BasecampException.Network`
 
@@ -4540,15 +4553,21 @@ Network error (connection failures, DNS, timeout). Retryable, except a create's 
 
 Not found error (404).
 
+`constructor(message: String = "Resource not found", hint: String? = null, requestId: String? = null, cause: Throwable? = null)`
+
 #### `BasecampException.PeopleConfirmationRequired`
 
 A template copy requires confirmation before granting project access.
+
+`constructor(message: String, people: List<com.basecamp.sdk.generated.models.TemplateLibraryConfirmationPerson>, hint: String? = null, requestId: String? = null, fieldErrors: Map<String, List<String>>? = null)`
 
 - `people: List<com.basecamp.sdk.generated.models.TemplateLibraryConfirmationPerson>`: The people who need destination-project access.
 
 #### `BasecampException.RateLimit`
 
 Rate limit error (429). Retryable with optional Retry-After.
+
+`constructor(retryAfterSeconds: Int? = null, message: String = "Rate limit exceeded", hint: String? = retryAfterSeconds?.let { "Retry after $it seconds" } ?: "Please slow down requests", requestId: String? = null, cause: Throwable? = null)`
 
 #### `BasecampException.RecordingSummaryFailure`
 
@@ -4566,9 +4585,13 @@ A `RecordingsService.summarize` failure that is the composite's OWN identity rat
 
 Usage error (bad arguments, configuration errors).
 
+`constructor(message: String, hint: String? = null)`
+
 #### `BasecampException.Validation`
 
 Validation error (400, 422).
+
+`constructor(message: String, hint: String? = null, httpStatus: Int = 422, requestId: String? = null, fieldErrors: Map<String, List<String>>? = null)`
 
 - `fieldErrors: Map<String, List<String>>?`: Field-keyed validation messages from a 400/422 body — either `{"errors": {"field": ["msg", ...]}}`, the Rails RecordInvalid rendering, or the same map with no wrapper at all (`{"field": ["msg", ...]}`), which some controllers emit. Null for every other error shape. The flattened form is also folded into the message; this slot preserves the raw, untruncated per-field messages.
 
@@ -4586,6 +4609,8 @@ Observability hooks for the Basecamp SDK.
 
 Bearer token authentication strategy (default). Sets the Authorization header with "Bearer {token}" from a `TokenProvider`.
 
+`constructor(tokenProvider: TokenProvider)`
+
 #### `CachePolicy`
 
 The per-call cache policy (SPEC.md §13 "Cache Policy and Reactive Reads"), carried as a `RequestOptions` value under `Key`. It, `PageWalk.Key` and `FreshnessMode.Key` are the only value keys the SDK reads. Each value means what the matching RFC 9111 request directive means, one request wide. It has no effect on a request that is not a GET.
@@ -4599,7 +4624,7 @@ The per-call cache policy (SPEC.md §13 "Cache Policy and Reactive Reads"), carr
 
 A calendar day as the API sends it: an RFC 3339 full-date (`2024-02-29`), the OpenAPI `format: date` (SPEC.md §10, Date/Time Fields).
 
-`year: Int`, `month: Int`, `day: Int`
+`year: Int`, `month: Int`, `day: Int`, `constructor(year: Int, month: Int, day: Int)`
 
 - `fun CalendarDate.parse(text: String): CalendarDate`: Parses exactly `YYYY-MM-DD`, the only spelling the API sends and the only one whose re-encoding is byte-identical.
 - `fun CalendarDate.parseOrNull(text: String): CalendarDate?`: `parse`, or null where it would throw.
@@ -4612,6 +4637,8 @@ The default serializer of `CalendarDate`: a JSON string, exactly `YYYY-MM-DD` bo
 
 Combines multiple hooks. Start events fire in order, end events in reverse order (proper nesting of spans/traces).
 
+`constructor(hooks: List<BasecampHooks>)`
+
 #### `DefaultExecutor`
 
 The SDK's own stack behind the `RequestExecutor` interface (SPEC.md §13 "Request Executor"): authentication, retry (§7, honouring `ExecutorRequest.idempotent`), the caller's headers, values and `configure`, and the Ktor client beneath, exactly as a client built with no executor sends. The final response is returned whole, whatever its status, save any redirect its redirect interceptor refuses (SPEC §13 "Redirect Handling": a write's, on any origin; a hop down to http; a bad `Location` or one hop too many, for example): that throws `BasecampException.Api` carrying the 3xx's status and request id. A 3xx the interceptor passes through (one without a `Location`, say) is returned, and a service maps it to the same error.
@@ -4620,7 +4647,7 @@ The SDK's own stack behind the `RequestExecutor` interface (SPEC.md §13 "Reques
 
 A device/user code pair from the authorization server (RFC 8628 §3.2).
 
-`deviceCode: String`, `userCode: String`, `verificationUri: String`, `verificationUriComplete: String?`, `expiresIn: Long`, `interval: Long`
+`deviceCode: String`, `userCode: String`, `verificationUri: String`, `verificationUriComplete: String?`, `expiresIn: Long`, `interval: Long`, `constructor(deviceCode: String, userCode: String, verificationUri: String, verificationUriComplete: String?, expiresIn: Long, interval: Long)`
 
 #### `DiscoveryResult`
 
@@ -4630,19 +4657,19 @@ Result of `discoverFromResource`: either a selected AS config, or a soft fallbac
 
 No BC5 AS was committed; the caller should fall back to Launchpad.
 
-`reason: FallbackReason`
+`reason: FallbackReason`, `constructor(reason: FallbackReason)`
 
 #### `DiscoveryResult.Selected`
 
 A BC5 authorization server was selected and its metadata bound.
 
-`config: OAuthConfig`, `issuer: String`
+`config: OAuthConfig`, `issuer: String`, `constructor(config: OAuthConfig, issuer: String)`
 
 #### `DownloadResult`
 
 Result of downloading file content from a URL.
 
-`body: ByteArray`, `contentType: String`, `contentLength: Long`, `filename: String`
+`body: ByteArray`, `contentType: String`, `contentLength: Long`, `filename: String`, `constructor(body: ByteArray, contentType: String, contentLength: Long, filename: String)`
 
 #### `ExecutorException`
 
@@ -4652,15 +4679,19 @@ The typed outcomes an executor throws (SPEC.md §13 "Request Executor").
 
 An `only-if-cached` read (the call's `CachePolicy` is `CachePolicy.CacheOnly`) that the executor cannot answer from its cache. Surfaces as `BasecampException.CacheMiss`, not retryable.
 
+`constructor(message: String = "Nothing is cached for this request", cause: Throwable? = null)`
+
 #### `ExecutorException.Timeout`
 
 The executor gave up waiting. Surfaces as a retryable `BasecampException.Network`; the SDK never resends.
+
+`constructor(message: String = "The request executor timed out", cause: Throwable? = null)`
 
 #### `ExecutorRequest`
 
 One request, as the SDK built it (SPEC.md §13 "ExecutorRequest").
 
-`headers: Headers`
+`headers: Headers`, `constructor(operation: OperationInfo, method: HttpMethod, url: String, headers: Headers, body: RequestBody?, idempotent: Boolean, requestOptions: RequestOptions, retryPolicy: RetryPolicy = RetryPolicy.OPERATION_DEFAULT)`
 
 - `operation: OperationInfo`: What the call is (SPEC §12).
 - `method: HttpMethod`: The method the SDK built; never changed after this point.
@@ -4674,7 +4705,7 @@ One request, as the SDK built it (SPEC.md §13 "ExecutorRequest").
 
 The final response an executor got, whatever its status (SPEC.md §13 "ExecutorResponse"): `status` is from 200 to 599. A 1xx is an interim response the executor's HTTP stack should have consumed; it, or a number outside 100 to 599, is refused with `BasecampException.Usage`.
 
-`status: Int`, `headers: Headers = Headers.Empty`, `body: ByteArray = ByteArray(0)`
+`status: Int`, `headers: Headers = Headers.Empty`, `body: ByteArray = ByteArray(0)`, `constructor(status: Int, headers: Headers = Headers.Empty, body: ByteArray = ByteArray(0), url: String? = null, notModified: Boolean = false, walkTag: String? = null)`
 
 - `url: String?`: Where the final response came from, when the executor followed a redirect; null otherwise.
 - `notModified: Boolean = false`: Whether this is a revalidation (SPEC.md §13 "Revalidated responses"): the executor's cache sent its validators for this request, the origin answered 304, and this is the stored 200. Set it only then: not for a response the cache served as fresh without asking the origin, nor for a cache-only answer, since a wrong true hides a change. Left false, it costs only a redraw.
@@ -4718,7 +4749,7 @@ A schedule entry bound (`starts_at`, `ends_at`), which the API writes as a calen
 
 A calendar day (`2026-06-01`): an all-day entry's bound.
 
-`day: CalendarDate`
+`day: CalendarDate`, `constructor(day: CalendarDate)`
 
 #### `FlexibleTime.DateTime`
 
@@ -4759,11 +4790,13 @@ Remove the id. Sent as `""`, never as `null` (SPEC.md section 18).
 
 Set it to `id`.
 
-`id: Long`
+`id: Long`, `constructor(id: Long)`
 
 #### `ListMeta`
 
 Metadata about a paginated list response.
+
+`constructor(totalCount: Long, truncated: Boolean)`
 
 - `totalCount: Long`: Total number of items across all pages (from X-Total-Count header).
 - `truncated: Boolean`: True only when the result is incomplete: items were dropped by the maxItems cap, or more pages remained (a next Link) when collection stopped — at maxItems or at the page safety cap. False means the result is definitely complete.
@@ -4771,6 +4804,8 @@ Metadata about a paginated list response.
 #### `ListResult`
 
 A list of results with pagination metadata.
+
+`constructor(items: List<T>, meta: ListMeta)`
 
 - `meta: ListMeta`: Pagination metadata (total count, truncation status).
 
@@ -4782,7 +4817,7 @@ No-op hooks implementation. Zero overhead when unused.
 
 A read made under `FreshnessMode.Require` that the server did not confirm fresh (SPEC.md §13 "Read-Your-Writes Tokens"). Never retryable, and not one of SPEC §6's status-mapped errors: a separate type, so an exhaustive `when` over the sealed `BasecampException` still compiles.
 
-`NotConfirmedException.CODE`
+`constructor(freshness: String, httpStatus: Int)`, `NotConfirmedException.CODE`
 
 - `freshness: String`: `stale` or `unknown` (no `Freshness`, any other value, or a cache-only read).
 - `httpStatus: Int`: The status of the response that was not confirmed.
@@ -4794,13 +4829,13 @@ A read made under `FreshnessMode.Require` that the server did not confirm fresh 
 
 OAuth 2.0 server configuration from an RFC 8414 discovery endpoint.
 
-`issuer: String`, `authorizationEndpoint: String?`, `tokenEndpoint: String`, `registrationEndpoint: String?`, `scopesSupported: List<String> = emptyList()`, `grantTypesSupported: List<String> = emptyList()`, `deviceAuthorizationEndpoint: String?`
+`issuer: String`, `authorizationEndpoint: String?`, `tokenEndpoint: String`, `registrationEndpoint: String?`, `scopesSupported: List<String> = emptyList()`, `grantTypesSupported: List<String> = emptyList()`, `deviceAuthorizationEndpoint: String?`, `constructor(issuer: String, authorizationEndpoint: String? = null, tokenEndpoint: String, registrationEndpoint: String? = null, scopesSupported: List<String> = emptyList(), grantTypesSupported: List<String> = emptyList(), deviceAuthorizationEndpoint: String? = null)`
 
 #### `OAuthToken`
 
 OAuth access token response.
 
-`accessToken: String`, `refreshToken: String?`, `tokenType: String`, `expiresIn: Long?`, `scope: String?`
+`accessToken: String`, `refreshToken: String?`, `tokenType: String`, `expiresIn: Long?`, `scope: String?`, `constructor(accessToken: String, refreshToken: String?, tokenType: String, expiresIn: Long?, expiresAt: Long?, scope: String?, resource: String? = null)`
 
 - `expiresAt: Long?`: Computed wall-clock expiration time (epoch milliseconds).
 - `resource: String?`: RFC 8707 resource indicator the token is bound to (BC5: `urn:bc:account:<id>`). Echo it as the `resource` parameter when refreshing — BC5 multi-account refresh tokens reject a refresh without it (SPEC §16). Appended last: earlier parameters keep their positions.
@@ -4809,13 +4844,13 @@ OAuth access token response.
 
 One emission of `BasecampClient.observe` (SPEC.md §13 "Reactive Reads").
 
-`value: T`, `source: ObservedSource`, `notModified: Boolean = false`
+`value: T`, `source: ObservedSource`, `notModified: Boolean = false`, `constructor(value: T, source: ObservedSource, notModified: Boolean = false)`
 
 #### `ObservedPages`
 
 One emission of `BasecampClient.observePages` (SPEC.md §13 "Reactive Reads").
 
-`pages: List<Page<T>>`, `source: ObservedSource`, `complete: Boolean`, `notModified: Boolean = false`
+`pages: List<Page<T>>`, `source: ObservedSource`, `complete: Boolean`, `notModified: Boolean = false`, `constructor(pages: List<Page<T>>, source: ObservedSource, complete: Boolean, notModified: Boolean = false)`
 
 #### `ObservedSource`
 
@@ -4826,6 +4861,8 @@ Where an `Observed` value came from.
 #### `OperationInfo`
 
 Describes a semantic SDK operation.
+
+`constructor(service: String, operation: String, resourceType: String, isMutation: Boolean, projectId: Long? = null, resourceId: Long? = null)`
 
 - `service: String`: Logical service (e.g., "Projects", "Todos").
 - `operation: String`: Specific method (e.g., "List", "Create", "Complete").
@@ -4838,6 +4875,8 @@ Describes a semantic SDK operation.
 
 Result of a service operation.
 
+`constructor(duration: Duration, error: Throwable? = null)`
+
 - `duration: Duration`: Operation duration.
 - `error: Throwable?`: Error if the operation failed.
 
@@ -4845,7 +4884,7 @@ Result of a service operation.
 
 A keyed create the server refused without running it, because it cannot tell whether an earlier attempt under the same key happened (SPEC.md §13 "Idempotency Keys", "The outcome-unknown error"): a 409 `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`. The create may or may not have happened.
 
-`OutcomeUnknownException.CODE`, `OutcomeUnknownException.EXIT_CODE`
+`constructor(idempotencyKey: String, httpStatus: Int, message: String = DEFAULT_MESSAGE, requestId: String? = null)`, `OutcomeUnknownException.CODE`, `OutcomeUnknownException.EXIT_CODE`
 
 - `idempotencyKey: String`: The `Idempotency-Key` the refused request sent, as it went on the wire.
 - `httpStatus: Int`: The refusal's status: 409 or 410.
@@ -4859,6 +4898,8 @@ A keyed create the server refused without running it, because it cannot tell whe
 
 One page of a link-paginated list, as an operation's page sibling returns it (SPEC section 8, "Single-Page Reads").
 
+`constructor(items: List<T>, next: String?, totalCount: Long?)`
+
 - `items: List<T>`: This page's items, decoded exactly as the walking method decodes them.
 - `next: String?`: The continuation for the page after this one: the absolute URL of the response's `Link: rel="next"` target, already checked to be on the request's origin. Null on the last page.
 - `totalCount: Long?`: The `X-Total-Count` header as an integer, or null when the response did not carry one. Unlike `ListMeta.totalCount`, absence is not reported as 0.
@@ -4867,6 +4908,8 @@ One page of a link-paginated list, as an operation's page sibling returns it (SP
 #### `PageWalk`
 
 One page of a page walk (SPEC.md §13 "Page walks"): a request option under `Key` that marks a request as page `page` of the read `id`, so a store can keep `tag` with what it stores and never join two reads' pages.
+
+`constructor(id: String, page: Int)`
 
 - `id: String`: Fresh per walk (a UUID); never contains "/".
 - `page: Int`: 1 for the first page, k for the k-th.
@@ -4884,12 +4927,16 @@ What an app executor whose store holds a page walk's writes until the walk ends 
 
 Options for controlling pagination behavior.
 
+`constructor(maxItems: Int? = null, page: Long? = null)`
+
 - `maxItems: Int?`: Maximum number of items to return across all pages. When null or 0, all pages are fetched.
 - `page: Long?`: Selects a single page. A positive `page` returns exactly that page in exactly one request: `Link: rel="next"` is not followed, and `ListMeta.truncated` reports whether a further page existed. When null, 0, or negative, auto-pagination walks the whole collection.
 
 #### `Pkce`
 
 PKCE (Proof Key for Code Exchange) values for OAuth 2.0.
+
+`constructor(verifier: String, challenge: String)`
 
 - `verifier: String`: The code verifier — a random string sent during token exchange.
 - `challenge: String`: The code challenge — SHA-256 hash of the verifier, sent during authorization.
@@ -4910,7 +4957,7 @@ An operation's exact request, built and authorized but not sent (SPEC.md §13 "P
 
 RFC 9728 protected-resource metadata (hop 1 of resource-first discovery).
 
-`resource: String`, `authorizationServers: List<String>?`
+`resource: String`, `authorizationServers: List<String>?`, `constructor(resource: String, authorizationServers: List<String>? = null)`
 
 #### `RequestBody`
 
@@ -4932,19 +4979,19 @@ Where the bytes come from.
 
 #### `RequestBody.Source.Bytes`
 
-`bytes: ByteArray`
+`bytes: ByteArray`, `constructor(bytes: ByteArray)`
 
 #### `RequestBody.Source.File`
 
 A file on the local filesystem.
 
-`path: String`
+`path: String`, `constructor(path: String)`
 
 #### `RequestBody.Source.Stream`
 
 A factory for the body's bytes. Called once per send; each call must return a fresh channel positioned at the start.
 
-`open: suspend () -> ByteReadChannel`
+`open: suspend () -> ByteReadChannel`, `constructor(open: suspend () -> ByteReadChannel)`
 
 #### `RequestExecutor`
 
@@ -4957,6 +5004,8 @@ The seam above the SDK's retry, auth and cache loop (SPEC.md §13 "Request Execu
 #### `RequestInfo`
 
 Information about an HTTP request.
+
+`constructor(method: String, url: String, attempt: Int)`
 
 - `method: String`: HTTP method (GET, POST, etc.).
 - `url: String`: Full request URL.
@@ -4984,6 +5033,8 @@ Per-call request options (SPEC.md §13 "Per-Call Request Options"): what a calle
 
 Result of an HTTP request.
 
+`constructor(statusCode: Int, duration: Duration, fromCache: Boolean = false, error: Throwable? = null)`
+
 - `statusCode: Int`: HTTP status code (0 if request failed before response).
 - `duration: Duration`: Request duration.
 - `fromCache: Boolean = false`: Whether the response was served from cache.
@@ -5007,15 +5058,19 @@ Not a URL the resolver will read.
 
 An address in another account: hand it to the client for `accountId` (padded to seven digits).
 
+`constructor(accountId: String)`
+
 #### `ResolvedUrl.Resource`
 
 The URL addresses a modeled read; `resource` names it.
 
-`resource: ResourceRef`
+`resource: ResourceRef`, `constructor(accountId: String, resource: ResourceRef)`
 
 #### `ResolvedUrl.Unrecognized`
 
 This client's Basecamp, but no modeled read (a collection page, an `edit` page, the account root): open it in a web view. `accountId` is set when the path named this client's account.
+
+`constructor(accountId: String?)`
 
 #### `ResourceKind`
 
@@ -5108,19 +5163,19 @@ One label of a `ResourceRef`: an integer id, or the date `GetScheduleEntryOccurr
 
 A calendar date written `YYYY-MM-DD`, as the generated method takes it.
 
-`value: String`
+`value: String`, `constructor(name: String, value: String)`
 
 #### `ResourceParam.Id`
 
 An id from 1 to 2^53 − 1.
 
-`value: Long`
+`value: Long`, `constructor(name: String, value: Long)`
 
 #### `ResourceRef`
 
 A modeled read and the ids it takes. This is the address the URL spells, not a promise that the record exists: the read finds out.
 
-`kind: ResourceKind`, `bucketId: Long?`, `params: List<ResourceParam>`, `anchor: Long?`, `hasUnappliedQuery: Boolean = false`
+`kind: ResourceKind`, `bucketId: Long?`, `params: List<ResourceParam>`, `anchor: Long?`, `hasUnappliedQuery: Boolean = false`, `constructor(kind: ResourceKind, bucketId: Long?, params: List<ResourceParam>, anchor: Long?, hasUnappliedQuery: Boolean = false)`
 
 - `operation: String`: The id of the generated operation that reads `kind`, e.g. `GetTodo`.
 - `fun id(name: String): Long?`: The integer label `name` (`todoId`), or null when the read takes no such id.
@@ -5130,7 +5185,7 @@ A modeled read and the ids it takes. This is the address the URL spells, not a p
 
 An operation's retry policy (SPEC.md §7), as `ExecutorRequest.retryPolicy` carries it. A Retry-After on a retried status replaces the computed delay.
 
-`backoff: Backoff`
+`backoff: Backoff`, `constructor(maxAttempts: Int, retryOn: Set<Int>, baseDelayMs: Long, backoff: Backoff)`
 
 - `maxAttempts: Int`: Total attempts, the first included: 1 when the request is not retry-eligible.
 - `retryOn: Set<Int>`: The statuses the default stack retries.
@@ -5145,6 +5200,8 @@ An operation's retry policy (SPEC.md §7), as `ExecutorRequest.retryPolicy` carr
 #### `StaticTokenProvider`
 
 A `TokenProvider` that always returns the same token.
+
+`constructor(token: String)`
 
 #### `TokenProvider`
 

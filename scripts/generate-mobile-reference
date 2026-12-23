@@ -214,7 +214,10 @@ class Walker
     decl = Decl.new(kind: kind, name: name, doc: doc, mods: mods, deprecated: deprecated, members: [], file: @file,
                     sig: signature(kind, header))
     if TYPES.include?(kind)
-      decl.members.concat(constructor_members(header_from, stop)) if @lang == :kotlin
+      if @lang == :kotlin
+        decl.members.concat(constructor_members(header_from, stop))
+        decl.members.concat(primary_constructor(header_from, stop)) if kind == 'class' && (mods & %w[sealed abstract]).empty?
+      end
       decl.members.concat(scope(*body, outer: decl)) if body
     end
     [decl, after]
@@ -306,6 +309,19 @@ class Walker
                doc: doc_between(a, at),
                sig: signature('param', @src.code[a + m.end(2)...b]).sub(/\? = null\z/, '?'))
     end
+  end
+
+  # What an app passes to make a class, defaults included.
+  def primary_constructor(from, to)
+    open = @bare.index('(', from)
+    return [] unless open && open < to && !@bare[from...open].match?(/:|\b(?:private|internal|protected)\b/)
+
+    params = pieces(open + 1, balanced(open) - 1).filter_map do |a, b|
+      name = @bare[a...b].match(/(\w+)\s*:/) or next
+      @src.code[(a + name.begin(1))...b].strip
+    end
+    [Decl.new(kind: 'constructor', name: 'constructor', mods: [], members: [], file: @file,
+              sig: signature('constructor', "(#{params.join(', ')})"))]
   end
 
   # [from, to) of each comma-separated piece, generics and brackets kept whole.
@@ -525,7 +541,8 @@ class Page
           a last `requestOptions` parameter, left out below.
         - To fake a service in a test, implement its interface: `TodosApi` for `TodosService`.
         - `list` methods read every page; a `…Page` sibling reads one.
-        - A `?` type is null when Basecamp leaves the field out. In a request, leaving it out sends nothing.
+        - A `?` type is null when Basecamp leaves the field out. In a request, a field left out isn't sent, and
+          `update` normally keeps its value. `replace` and `replaceEntry` clear the text, dates and people you leave out.
         - An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `value` is
           that string, `isKnown` says whether it is listed, `X("…")` or `X.of("…")` makes one, and `X.entries` lists them.
         - Import accessors from `com.basecamp.sdk.generated`, models from `.generated.models`, and requests and options
@@ -544,7 +561,8 @@ class Page
           last `requestOptions:` parameter, left out below.
         - To fake a service in a test, conform to its protocol: `TodosServiceProtocol` for `TodosService`.
         - `list` methods read every page; a `…Page` sibling reads one.
-        - An optional field is `nil` when Basecamp leaves it out. In a request, leaving it out sends nothing.
+        - An optional field is `nil` when Basecamp leaves it out. In a request, a field left out isn't sent, and
+          `update` normally keeps its value. `replace` and `replaceEntry` clear the text, dates and people you leave out.
         - An open enum lists the values Basecamp sends today. One added later still decodes, keeping its string: `rawValue`
           is that string, `isKnown` says whether it is listed, `X(rawValue:)` makes one, and `X.allKnown` lists them.
       MARKDOWN
