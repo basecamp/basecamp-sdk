@@ -338,7 +338,7 @@
   ],
   "reads": [],
   "memories": [],
-  "bubble_ups_count": 1,
+  "bubble_ups_count": 2,
   "scheduled_bubble_ups_count": 1,
   "bubble_ups": [
     {
@@ -392,6 +392,32 @@
       "bookmark_url": "https://3.basecampapi.com/195539477/my/bookmarks/BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiLmdpZDovL2JjMy9SZWNvcmRpbmcvMTA2OTQ3OTg0Mj9leHBpcmVzX2luBjsAVEkiCHB1cgY7AFRJIg1yZWFkYWJsZQY7AFQ=--1708f8c9adb5dd70ebcc6837a0c054bacaf792fe.json",
       "memory_url": "https://3.basecampapi.com/195539477/my/readings/2/memory.json",
       "bubble_up_url": "https://3.basecampapi.com/195539477/my/readings/2/bubble_up.json",
+      "subscribed": false
+    },
+    {
+      "id": 4,
+      "created_at": "2026-07-20T15:00:00.000Z",
+      "updated_at": "2026-07-20T15:04:12.310Z",
+      "section": "bubbles",
+      "unread_count": 0,
+      "unread_at": null,
+      "read_at": "2026-07-20T15:04:12.310Z",
+      "readable_sgid": "BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiLmdpZDovL2JjMy9SZWNvcmRpbmcvMTA2OTQ3OTkwMT9leHBpcmVzX2luBjsAVEkiCHB1cgY7AFRJIg1yZWFkYWJsZQY7AFQ=--0b1f6c2d9e8a7b3c4d5e6f708192a3b4c5d6e7f8",
+      "readable_identifier": "Z2lkOi8vYmMzL1JlY29yZGluZy8xMDY5NDc5OTAx",
+      "title": "Check us out!",
+      "type": "Bulletin",
+      "icon_type": "bulletin",
+      "bucket_name": "Announcement",
+      "content_excerpt": "",
+      "subscription_url": "https://3.basecampapi.com/195539477/buckets/1/recordings/1069479901/subscription.json",
+      "attachments_sample": [],
+      "previewable_attachments": [],
+      "app_url": "https://3.basecamp.com/195539477/bulletins/1069479901",
+      "external_url": "https://37signals.com/",
+      "unread_url": "https://3.basecampapi.com/195539477/my/unreads/BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiLmdpZDovL2JjMy9SZWNvcmRpbmcvMTA2OTQ3OTkwMT9leHBpcmVzX2luBjsAVEkiCHB1cgY7AFRJIg1yZWFkYWJsZQY7AFQ=--0b1f6c2d9e8a7b3c4d5e6f708192a3b4c5d6e7f8.json",
+      "bookmark_url": "https://3.basecampapi.com/195539477/my/bookmarks/BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiLmdpZDovL2JjMy9SZWNvcmRpbmcvMTA2OTQ3OTkwMT9leHBpcmVzX2luBjsAVEkiCHB1cgY7AFRJIg1yZWFkYWJsZQY7AFQ=--0b1f6c2d9e8a7b3c4d5e6f708192a3b4c5d6e7f8.json",
+      "memory_url": "https://3.basecampapi.com/195539477/my/readings/4/memory.json",
+      "bubble_up_url": "https://3.basecampapi.com/195539477/my/readings/4/bubble_up.json",
       "subscribed": false
     }
   ],

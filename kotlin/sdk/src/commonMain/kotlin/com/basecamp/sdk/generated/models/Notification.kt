@@ -42,7 +42,8 @@ data class Notification(
     val participants: List<Person>? = null,
     val named: Boolean? = null,
     @SerialName("image_url") val imageUrl: String? = null,
-    @SerialName("avatar_url") val avatarUrl: String? = null
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("external_url") val externalUrl: String? = null
 ) {
     /** [unreadUrl] as a typed [UnreadLink] (SPEC.md §24), for the `…ByLink` methods. */
     val unreadLink: UnreadLink? get() = unreadUrl?.let { UnreadLink(it) }

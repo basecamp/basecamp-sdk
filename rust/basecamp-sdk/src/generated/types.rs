@@ -6457,6 +6457,10 @@ pub struct Notification {
     /// of everyone when there are more. Absent on BC4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar_url: Option<SensitiveString>,
+    /// The web address a link announcement points to, usually outside Basecamp;
+    /// present only when the item is a link announcement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_url: Option<String>,
 }
 
 impl Notification {

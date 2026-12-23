@@ -53,6 +53,11 @@ def test_previewable_attachment_type_declares_what_basecamp_sends():
         assert hints[key] == NotRequired[bool], key
 
 
+def test_notification_type_declares_an_optional_external_url():
+    hints = get_type_hints(types.Notification, include_extras=True)
+    assert hints["external_url"] == NotRequired[str | None]
+
+
 class TestSyncMyNotifications:
     @respx.mock
     def test_get_my_notifications_passes_icon_type_and_ping_avatar_url_through(self):
@@ -107,6 +112,24 @@ class TestSyncMyNotifications:
         assert result[0]["title"] == "We won Leto!"
         assert result[0]["type"] == "Message"
         assert result[1]["bubble_up_at"] == "2026-08-01T00:00:00Z"
+
+    @respx.mock
+    def test_link_announcement_keeps_its_external_url(self):
+        fixture = json.loads(FIXTURE.read_text())
+        respx.get("https://3.basecampapi.com/12345/my/readings.json").mock(
+            return_value=httpx.Response(200, json=fixture)
+        )
+        respx.get("https://3.basecampapi.com/12345/my/readings/bubble_ups.json").mock(
+            return_value=httpx.Response(200, json=fixture["bubble_ups"])
+        )
+
+        with Client(access_token="test-token") as c:
+            service = c.for_account("12345").my_notifications
+            lists = [service.get_my_notifications()["bubble_ups"], service.get_bubble_ups()]
+
+        for message, link in lists:
+            assert (link["type"], link["external_url"]) == ("Bulletin", "https://37signals.com/")
+            assert "external_url" not in message
 
     @respx.mock
     def test_get_bubble_ups_propagates_not_found(self):
