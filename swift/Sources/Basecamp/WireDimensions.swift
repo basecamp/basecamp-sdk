@@ -4,12 +4,13 @@ extension KeyedDecodingContainer {
     /// An optional pixel dimension (SPEC §10, "Nullable Numeric Dimensions"):
     /// absent or `null` is nil.
     ///
-    /// Basecamp computes a video's size in floating point, so an integer can
-    /// arrive a few ulps off (`752.0000000000001`). `Int32`'s own decoding
-    /// refuses that, and one refused dimension fails the whole response. A number
-    /// within `1e-6` of an integer (Go's `types.FlexIntTolerance`) is that
-    /// integer. A real fraction (`1024.5`) and a value outside `Int32` are still
-    /// refused.
+    /// Basecamp serves fractional dimensions: floating-point noise on a video's
+    /// size (`752.0000000000001`), a PDF page size in points (`538.125`), a
+    /// scaled image (`1012.5`). `Int32`'s own decoding refuses those, and one
+    /// refused dimension fails the whole response, though a dimension is only a
+    /// display hint. So any number reads as the nearest integer, half away from
+    /// zero as Go's `math.Round`: `538.125` is `538`, `1012.5` is `1013`. A value
+    /// that rounds outside `Int32` is still refused.
     ///
     /// A value the decoder can't read as a `Double` gets `Int32`'s own reading,
     /// so nothing that decoded before fails now: `JSONDecoder` refuses `1e-400`
@@ -23,10 +24,9 @@ extension KeyedDecodingContainer {
             return try decodeIfPresent(Int32.self, forKey: key)
         }
         guard let number = read else { return nil }
-        let rounded = number.rounded()
-        guard abs(number - rounded) <= 1e-6, let dimension = Int32(exactly: rounded) else {
+        guard let dimension = Int32(exactly: number.rounded(.toNearestOrAwayFromZero)) else {
             throw DecodingError.dataCorruptedError(
-                forKey: key, in: self, debugDescription: "Expected a whole number of pixels, got \(number)")
+                forKey: key, in: self, debugDescription: "Expected a number of pixels within Int32, got \(number)")
         }
         return dimension
     }

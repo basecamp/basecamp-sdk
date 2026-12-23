@@ -70,7 +70,7 @@ class CommentsServiceTest < Minitest::Test
   # The typed decode (Basecamp::Types::Comment → RichTextAttachment) carries the
   # rich-text content's inline files. Pixel dimensions arrive float-spelled
   # (1024.0) for images and null for non-image blobs; parse_integer decodes
-  # both faithfully — 1024.0 → 1024 (to_i) and null → nil. This is a
+  # both faithfully — 1024.0 → 1024 (a Float rounds) and null → nil. This is a
   # decode-only assertion: re-encoding a nil dimension is out of scope here,
   # since to_h calls .compact and drops the nil key (an SDK-wide encoder
   # behavior documented in SPEC.md §10 Type Fidelity).
@@ -108,5 +108,31 @@ class CommentsServiceTest < Minitest::Test
     # null dimensions decode to nil (not a sentinel 0).
     assert_nil pdf.width
     assert_nil pdf.height
+  end
+
+  # BC3 serves real fractions for pixel dimensions: an upload's width/height
+  # straight from the file analyzer (a PDF page in points, a scaled image), and
+  # computed rich-text and search attachment sizes. Each reads as the nearest
+  # integer, half away from zero, as the other SDKs read it.
+  def test_fractional_dimensions_round_half_away_from_zero
+    upload = Basecamp::Types::Upload.new(
+      "id" => 101, "filename" => "deck.pdf", "width" => 538.125, "height" => 1012.5,
+      "description_attachments" => [
+        { "id" => 201, "filename" => "chart.png", "width" => 628.0261175288799, "height" => 3413.333333333333 }
+      ]
+    )
+    assert_equal [ 538, 1013 ], [ upload.width, upload.height ]
+    chart = upload.description_attachments.first
+    assert_equal [ 628, 3413 ], [ chart.width, chart.height ]
+
+    hit = Basecamp::Types::SearchResult.new("width" => 1188.99, "height" => 751.9999999999999)
+    assert_equal [ 1189, 752 ], [ hit.width, hit.height ]
+
+    {
+      -752.5 => -753, 752.5 => 753, 0.5 => 1, -0.5 => -1, 0.49999999999999994 => 0,
+      1024 => 1024, "752" => 752
+    }.each do |wire, expected|
+      assert_equal expected, Basecamp::Types::Upload.new("width" => wire).width, wire.inspect
+    end
   end
 end

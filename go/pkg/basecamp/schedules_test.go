@@ -1558,7 +1558,7 @@ func TestSchedulesService_EditEntryNoopSendsNothing(t *testing.T) {
 // The table spans several decoder error types on purpose, because
 // getEntryWithBody classifies by ORIGIN rather than by an allowlist: created_at
 // is time.Time, whose UnmarshalJSON returns *time.ParseError rather than an
-// encoding/json sentinel, and a non-integral attachment dimension is rejected by
+// encoding/json sentinel, and an attachment dimension past int32 is rejected by
 // types.FlexInt with a plain fmt.Errorf that is no named type at all.
 func TestSchedulesService_EditEntryWrapsADecodeFailureAsStatuslessAPIError(t *testing.T) {
 	base := scheduleEntryReadBack(t)
@@ -1571,8 +1571,8 @@ func TestSchedulesService_EditEntryWrapsADecodeFailureAsStatuslessAPIError(t *te
 		{"all_day is a string", map[string]any{"all_day": "yes"}},
 		{"starts_at is unparseable", map[string]any{"starts_at": "the ides of March"}},
 		{"created_at is not a timestamp", map[string]any{"created_at": "not-a-timestamp"}},
-		{"attachment height is non-integral", map[string]any{
-			"description_attachments": []any{map[string]any{"height": 1024.5}},
+		{"attachment height overflows int32", map[string]any{
+			"description_attachments": []any{map[string]any{"height": 1e20}},
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

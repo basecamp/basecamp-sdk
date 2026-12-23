@@ -62,8 +62,39 @@ class FlexibleIntSerializerTest {
     }
 
     @Test
-    fun rejectsRealFractionsAndOverflowPastTheTolerance() {
-        for (input in listOf("752.5", "752.001", "752.0000011", "0.5", "2147483647.5", "2147483647.9999998", "9007199254740993")) {
+    fun roundsRealFractionsHalfAwayFromZero() {
+        // As served: upload metadata (PDF page sizes in points, scaled images)
+        // and rich-text attachment sizes.
+        for ((input, expected) in listOf(
+            "538.125" to 538,
+            "1012.5" to 1013,
+            "1188.99" to 1189,
+            "1447.619" to 1448,
+            "2113.76" to 2114,
+            "628.0261175288799" to 628,
+            "3413.333333333333" to 3413,
+            "214.437" to 214,
+            "1078.22" to 1078,
+            "752.001" to 752,
+            "752.0000011" to 752,
+            "752.5" to 753,
+            "-752.5" to -753,
+            "0.5" to 1,
+            "-0.5" to -1,
+            "0.49999999999999994" to 0,
+            "-538.125" to -538,
+            "-1012.5" to -1013,
+            "2147483647.4" to Int.MAX_VALUE,
+            "-2147483648.4" to Int.MIN_VALUE,
+        )) {
+            assertEquals(expected, json.decodeFromString<Wrapper>("{\"width\": $input}").width, input)
+        }
+        assertEquals(1013, json.decodeFromString<Wrapper>("""{"width": "1012.5"}""").width)
+    }
+
+    @Test
+    fun rejectsValuesThatRoundOutsideInt() {
+        for (input in listOf("2147483647.5", "-2147483648.5", "2147483647.9999998", "2147483648", "9007199254740993", "1e20")) {
             assertFailsWith<SerializationException>(input) {
                 json.decodeFromString<Wrapper>("{\"width\": $input}")
             }
@@ -80,10 +111,8 @@ class FlexibleIntSerializerTest {
     }
 
     @Test
-    fun rejectsFractionalValue() {
-        assertFailsWith<SerializationException> {
-            json.decodeFromString<Wrapper>("""{"width": 1024.5}""")
-        }
+    fun roundsFractionalValue() {
+        assertEquals(1025, json.decodeFromString<Wrapper>("""{"width": 1024.5}""").width)
     }
 
     @Test
