@@ -4374,7 +4374,7 @@ Metadata about a paginated list response.
 
 A paginated list result that conforms to `RandomAccessCollection`.
 
-`typealias Index = Int`, `(position: Int) -> Element`
+`typealias Index = Int`, `subscript(position: Int) -> Element`
 
 - `items: [Element]`: The underlying items.
 - `meta: ListMeta`: Pagination metadata.
@@ -4494,7 +4494,7 @@ A create whose outcome the server could not tell: an earlier attempt under the s
 
 One page of a link-paginated list, read with a page sibling such as `projects.listPage()` (SPEC section 8, "Single-Page Reads").
 
-`typealias Index = Int`, `(position: Int) -> Item`
+`typealias Index = Int`, `subscript(position: Int) -> Item`
 
 - `items: [Item]`: This page's items, decoded exactly as the walking method decodes them.
 - `next: String?`: The continuation for the page after this one: the absolute URL of the response's `Link: rel="next"` target. Nil on the last page.
@@ -4597,6 +4597,8 @@ Information about an HTTP request.
 
 A caller-defined key for a value carried in `RequestOptions`.
 
+- `associatedtype Value: Sendable`: The type of the value stored under this key.
+
 #### `RequestOptions`
 
 Per-call options carried, unread, to the caller's `Transport` on every request a call makes: each retry attempt and every page a walk fetches (SPEC §13 "Per-Call Request Options").
@@ -4605,7 +4607,7 @@ Per-call options carried, unread, to the caller's `Transport` on every request a
 - `configure: (@Sendable (inout URLRequest) -> Void)?`: Mutates the native request just before each send — every retry attempt and every page — after the SDK's last word on it. It may change anything but the origin, the method and the `Idempotency-Key`; a changed scheme, host, port or method, or an added, removed or changed key, is a `usage` error and that request is not sent.
 - `init(headers: [String: String] = [:], configure: (@Sendable (inout URLRequest) -> Void)? = nil)`: Creates request options. The no-argument form is the empty default.
 - `func with<K: RequestOptionKey>(_ key: K.Type, _ value: K.Value) -> RequestOptions`: Returns a copy carrying `value` under `key`.
-- `<K: RequestOptionKey>(_ key: K.Type) -> K.Value?`: The value stored under `key`, or nil.
+- `subscript<K: RequestOptionKey>(_ key: K.Type) -> K.Value?`: The value stored under `key`, or nil.
 - `func value<K: RequestOptionKey>(for key: K.Type) -> K.Value?`: The value stored under `key`, or nil. Same as the subscript.
 - `isEmpty: Bool`: True when there are no values, no headers and no `configure` hook.
 

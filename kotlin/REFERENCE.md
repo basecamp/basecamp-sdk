@@ -4570,6 +4570,8 @@ Rate limit error (429). Retryable with optional Retry-After.
 
 `constructor(retryAfterSeconds: Int? = null, message: String = "Rate limit exceeded", hint: String? = retryAfterSeconds?.let { "Retry after $it seconds" } ?: "Please slow down requests", requestId: String? = null, cause: Throwable? = null)`
 
+- `retryAfterSeconds: Int?`: Number of seconds to wait before retrying, from the Retry-After header.
+
 #### `BasecampException.RecordingSummaryFailure`
 
 A `RecordingsService.summarize` failure that is the composite's OWN identity rather than one of its constituent reads' (SPEC.md §18, Appendix F "Recording Summaries and Mention Helpers").
@@ -4610,7 +4612,7 @@ Observability hooks for the Basecamp SDK.
 
 Bearer token authentication strategy (default). Sets the Authorization header with "Bearer {token}" from a `TokenProvider`.
 
-`constructor(tokenProvider: TokenProvider)`
+`constructor(tokenProvider: TokenProvider)`, `suspend fun authenticate(request: HttpRequestBuilder)`
 
 #### `CachePolicy`
 
@@ -4625,7 +4627,7 @@ The per-call cache policy (SPEC.md §13 "Cache Policy and Reactive Reads"), carr
 
 A calendar day as the API sends it: an RFC 3339 full-date (`2024-02-29`), the OpenAPI `format: date` (SPEC.md §10, Date/Time Fields).
 
-`year: Int`, `month: Int`, `day: Int`, `constructor(year: Int, month: Int, day: Int)`
+`year: Int`, `month: Int`, `day: Int`, `constructor(year: Int, month: Int, day: Int)`, `fun compareTo(other: CalendarDate): Int`
 
 - `fun CalendarDate.parse(text: String): CalendarDate`: Parses exactly `YYYY-MM-DD`, the only spelling the API sends and the only one whose re-encoding is byte-identical.
 - `fun CalendarDate.parseOrNull(text: String): CalendarDate?`: `parse`, or null where it would throw.
@@ -4638,11 +4640,15 @@ The default serializer of `CalendarDate`: a JSON string, exactly `YYYY-MM-DD` bo
 
 Combines multiple hooks. Start events fire in order, end events in reverse order (proper nesting of spans/traces).
 
-`constructor(hooks: List<BasecampHooks>)`
+`constructor(hooks: List<BasecampHooks>)`, `fun onOperationStart(info: OperationInfo)`, `fun onOperationEnd(info: OperationInfo, result: OperationResult)`, `fun onRequestStart(info: RequestInfo)`, `fun onRequestEnd(info: RequestInfo, result: RequestResult)`, `fun onRetry(info: RequestInfo, attempt: Int, error: Throwable, delayMs: Long)`
 
 #### `DefaultExecutor`
 
 The SDK's own stack behind the `RequestExecutor` interface (SPEC.md §13 "Request Executor"): authentication, retry (§7, honouring `ExecutorRequest.idempotent`), the caller's headers, values and `configure`, and the Ktor client beneath, exactly as a client built with no executor sends. The final response is returned whole, whatever its status, save any redirect its redirect interceptor refuses (SPEC §13 "Redirect Handling": a write's, on any origin; a hop down to http; a bad `Location` or one hop too many, for example): that throws `BasecampException.Api` carrying the 3xx's status and request id. A 3xx the interceptor passes through (one without a `Location`, say) is returned, and a service maps it to the same error.
+
+`suspend fun execute(request: ExecutorRequest): ExecutorResponse`, `fun close()`
+
+- `supportsUploadProgress: Boolean`: Ktor reports a body's upload progress, which the stack forwards to `RequestBody.onProgress`.
 
 #### `DeviceAuthorization`
 
@@ -4750,13 +4756,13 @@ A schedule entry bound (`starts_at`, `ends_at`), which the API writes as a calen
 
 A calendar day (`2026-06-01`): an all-day entry's bound.
 
-`day: CalendarDate`, `constructor(day: CalendarDate)`
+`day: CalendarDate`, `constructor(day: CalendarDate)`, `wireValue: String`
 
 #### `FlexibleTime.DateTime`
 
 An instant (`2026-06-01T09:00:00.000Z`): a timed entry's bound. One built from an `Instant` is spelled as `Instant.toString` spells it; one decoded keeps the API's spelling. Two are equal when both the instant and the spelling are.
 
-`at: Instant`, `constructor(at: Instant)`
+`at: Instant`, `wireValue: String`, `constructor(at: Instant)`
 
 #### `FlexibleTimeSerializer`
 
@@ -4899,7 +4905,7 @@ A keyed create the server refused without running it, because it cannot tell whe
 
 One page of a link-paginated list, as an operation's page sibling returns it (SPEC section 8, "Single-Page Reads").
 
-`constructor(items: List<T>, next: String?, totalCount: Long?)`
+`constructor(items: List<T>, next: String?, totalCount: Long?)`, `fun iterator(): Iterator<T>`
 
 - `items: List<T>`: This page's items, decoded exactly as the walking method decodes them.
 - `next: String?`: The continuation for the page after this one: the absolute URL of the response's `Link: rel="next"` target, already checked to be on the request's origin. Null on the last page.
@@ -5059,19 +5065,19 @@ Not a URL the resolver will read.
 
 An address in another account: hand it to the client for `accountId` (padded to seven digits).
 
-`constructor(accountId: String)`
+`accountId: String`, `constructor(accountId: String)`
 
 #### `ResolvedUrl.Resource`
 
 The URL addresses a modeled read; `resource` names it.
 
-`resource: ResourceRef`, `constructor(accountId: String, resource: ResourceRef)`
+`accountId: String`, `resource: ResourceRef`, `constructor(accountId: String, resource: ResourceRef)`
 
 #### `ResolvedUrl.Unrecognized`
 
 This client's Basecamp, but no modeled read (a collection page, an `edit` page, the account root): open it in a web view. `accountId` is set when the path named this client's account.
 
-`constructor(accountId: String?)`
+`accountId: String?`, `constructor(accountId: String?)`
 
 #### `ResourceKind`
 
@@ -5164,13 +5170,13 @@ One label of a `ResourceRef`: an integer id, or the date `GetScheduleEntryOccurr
 
 A calendar date written `YYYY-MM-DD`, as the generated method takes it.
 
-`value: String`, `constructor(name: String, value: String)`
+`name: String`, `value: String`, `constructor(name: String, value: String)`
 
 #### `ResourceParam.Id`
 
 An id from 1 to 2^53 − 1.
 
-`value: Long`, `constructor(name: String, value: Long)`
+`name: String`, `value: Long`, `constructor(name: String, value: Long)`
 
 #### `ResourceRef`
 
@@ -5202,7 +5208,7 @@ An operation's retry policy (SPEC.md §7), as `ExecutorRequest.retryPolicy` carr
 
 A `TokenProvider` that always returns the same token.
 
-`constructor(token: String)`
+`constructor(token: String)`, `suspend fun accessToken(): String`
 
 #### `TokenProvider`
 

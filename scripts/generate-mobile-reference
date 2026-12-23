@@ -138,7 +138,7 @@ class Walker
   ].freeze
   KEYWORDS = {
     kotlin: 'fun interface|enum class|companion object|class|interface|object|fun|val|var|typealias|constructor|init',
-    swift: 'struct|class|enum|protocol|extension|actor|func|var|let|case|init|typealias|subscript'
+    swift: 'struct|class|enum|protocol|extension|actor|func|var|let|case|init|typealias|associatedtype|subscript'
   }.freeze
   TYPES = ['fun interface', 'enum class', 'companion object', 'class', 'interface', 'object',
            'struct', 'enum', 'protocol', 'extension', 'actor'].freeze
@@ -456,6 +456,9 @@ class Page
 
   NOISE = %w[toString hashCode equals encode customMirror debugDescription startIndex endIndex errorDescription].freeze
 
+  # What a kotlinx serializer implements.
+  SERIALIZER = /\((?:encoder: Encoder|decoder: Decoder)|: SerialDescriptor\z/
+
   def type_body(decl, members)
     if (values = open_enum_values(decl, members))
       return [clean(paragraph(decl.doc.sub(/\b(?:An open enum|Open: Basecamp can add a value).*/m, ''))), "Open enum: #{values}."].reject(&:empty?).join(' ')
@@ -463,7 +466,7 @@ class Page
 
     statics = kotlin? ? members.select { |m| m.kind == 'companion object' }.flat_map(&:members) : []
     listed = (members + statics.map { |m| m.dup.tap { |c| c.sig = "#{decl.name}.#{m.sig}" } }).reject do |m|
-      Walker::TYPES.include?(m.kind) || NOISE.include?(m.name) || m.mods.include?('override') || noise_init?(m)
+      Walker::TYPES.include?(m.kind) || NOISE.include?(m.name) || m.sig.match?(SERIALIZER) || noise_init?(m)
     end.uniq(&:sig)
     plain, noted = listed.partition { |m| m.deprecated.nil? && clean(paragraph(m.doc)).empty? }
     [clean(paragraph(decl.doc)), (deprecation(decl.deprecated) if decl.deprecated),
@@ -484,8 +487,8 @@ class Page
   def member_sig(decl)
     case decl.kind
     when 'fun', 'func' then "#{'suspend ' if decl.mods.include?('suspend')}#{'static ' if decl.mods.include?('static')}#{decl.kind} #{decl.sig}"
-    when 'init', 'constructor' then "#{decl.kind}#{decl.sig}"
-    when 'typealias' then "typealias #{decl.sig}"
+    when 'init', 'constructor', 'subscript' then "#{decl.kind}#{decl.sig}"
+    when 'typealias', 'associatedtype' then "#{decl.kind} #{decl.sig}"
     else "#{'static ' if decl.mods.include?('static')}#{decl.sig}"
     end
   end
