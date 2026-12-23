@@ -8216,7 +8216,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `uploads_download.json` | UploadsDownload errors when upload has no download_url | §14, §18 |
 | `recording_summary.json` | RecordingsSummarize: comment.created routes to one typed read and reports mentioned person ids; every other routed event type — every action the feed catalogues plus the planned `card.moved`, not only `.created`; the planned `*.updated` actions route by subject in Go but are not pinned until bc3 emits them — and every routed recording type, the `Chat::Lines::*` path through Campfire discovery included: the full routing matrix, each projecting type, id, status, title, app_url, content, mentions, the nested bucket/creator/parent/assignee identities and updated_at (34 cases); boost.created refused with no request and its own error identity; a chat line found under the second visible Campfire after the dock and the Ping read both 404; a Ping's line found under its Campfire with no listing; "unresolved" as an identity distinct from a candidate's 403; a truncated Campfire listing as `campfire_discovery_incomplete`; a recording type outside the routing table; a read that answered from another bucket — with the canonical CODE pinned alongside the identity on all five; and the depth of the nested decode (card 39) — a wrong-typed string, bool, company member, parent member, bucket member and parent bucket each failing the read, a malformed member of an assignee PAST THE FIRST failing it too, against three cases pinning the other direction so the rule cannot be satisfied by refusing too much: an unknown key dropped, a `bucket` key ignored on a `TodoParent`, and a person id read as the `FlexibleInt64` it is and EMITTED decoded; and the two id readers kept apart — a parent's and a nested bucket's are plain `int64` where a person's is flexible (56 cases in all) | §18, Appendix F |
 | `recording_summary.json` | CommentsCreateWithMentions: people read before the POST, mention written from attachable_sgid inside the first block (1 case) | §18, Appendix F |
-| `recordings_filing_wait.json` | RecordingsMoveAndWait and RecordingsCopyAndWait: the start sent once, then GetFiling polled until the filing completes and names its destination recording; a failed filing, a refused start that polls nothing, and a 503 start never resent, each with its own error identity (4 cases) | §18, Appendix F |
+| `recordings_filing_wait.json` | RecordingsMoveAndWait and RecordingsCopyAndWait: the start sent once, then GetFiling polled until the filing completes and names its destination recording; a failed filing, a refused start that polls nothing, and a 503 start never resent, each with its own error identity; a 409 or 410 about the start's key read as may have started; a start resent under one key where the origin honours keys (8 cases) | §18, Appendix F |
 | `uploads_write.json` | create-version presence states (unaddressed / clear / set) | §5 (Cards, Uploads), §18 |
 | `uploads_write.json` | update presence states (unaddressed / clear) | §5 (Cards, Uploads), §18 |
 | `uploads_write.json` | list-versions decodes the version payload | §10 (One Renderer, One Schema) |
@@ -8536,9 +8536,10 @@ and copy-and-wait starts the filing with one MoveRecording or CopyRecording
 call, because each new copy makes another. That call is a keyed POST like any
 other (§13 "Idempotency Keys"), so the SDK resends it only under the call's one
 key, to an origin known to honour keys, which can't file it twice; to any other
-origin it is sent once. The wait then polls GetFiling with backoff (250 ms doubling to 2 s) until the filing
-completes or fails, or a caller-bounded wait ends (a minute by default). The
-outcome is one of four, named alike in every SDK by the fixture vocabulary:
+origin it is sent once. The wait then polls GetFiling with backoff (250 ms
+doubling to 2 s) until the filing completes or fails, or a caller-bounded wait
+ends (a minute by default). The outcome is one of four, named alike in every SDK
+by the fixture vocabulary:
 `filing_refused` (a 4xx answer other than a 409 or 410, or a refusal before the
 request was sent: nothing was filed, so trying again is safe),
 `filing_may_have_started` (a 5xx or a dropped connection on the start, or a 409
@@ -8548,7 +8549,11 @@ or 410, which Basecamp answers a move or copy with only about its key (§13
 pending or processing when the wait ended, or a GetFiling that failed,
 carrying the filing so a caller can poll it). Only a refusal lends its cause's
 code and retryability: a 404 from a poll or a 503 on a start that may have
-filed must not read as an invitation to start again. Each SDK also carries the
+filed must not read as an invitation to start again. The outcome is read from
+the start's last answer alone, so one gap is open: a start whose first answer was
+lost, resent to an origin that honours keys and then refused with another 4xx
+(a 403, 404 or 429), reads as `filing_refused` though its first send may have
+filed. Each SDK also carries the
 table from a recordable type, and its parent's type, to the kind of container
 a filing names as `filing_destination_id`, by dock name.
 
