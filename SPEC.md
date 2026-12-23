@@ -2141,7 +2141,7 @@ only residual is a pre-existing encoder behavior in three SDKs, noted below:
 |-----|-------------|--------------|-----------------|
 | **Go** | `*types.FlexInt` → `*int32` | `nil` | `1024` (+ re-encodes as `"width": null`) |
 | **Swift** | `Int32?` via `decodeDimensionIfPresent` | `nil` | `1024` |
-| **Ruby** | nilable (`parse_integer`) | `nil` | `1024` (`to_i`) |
+| **Ruby** | nilable (`parse_integer`) | `nil` | `1024` (a Float rounds) |
 | **TypeScript** | `width?: number \| null` | `null` | `1024` (JS number) |
 | **Python** | `NotRequired[Optional[int \| float]]` | `None` | `1024.0` (float, no coercion) |
 | **Kotlin** | `Int?` via `FlexibleIntSerializer` | `null` | `1024` |
@@ -2168,24 +2168,36 @@ only residual is a pre-existing encoder behavior in three SDKs, noted below:
   SDK-wide *encoder* behavior, **out of scope** for this response field (`todos
   show --json` surfaces it via the Go SDK, which round-trips faithfully).
 
-**Floating-point noise.** The API computes some dimensions in floating point, so
-an integral dimension can arrive a few ulps off (`752.0000000000001`,
-`496.00000000000006`). A number within **`1e-6`** of an integer is that integer;
-anything further off (`1024.5`, `1024.001`) is a real fraction and is refused,
-as is a rounded value outside int32 range. `1e-6` sits above float64's spacing
-everywhere in int32 range (under `5e-7` even at 2^31) and far below any
-fraction a pixel count could mean. Go (`types.FlexIntTolerance`), Kotlin
-(`FlexibleIntSerializer.TOLERANCE`), Rust (`flex_int::TOLERANCE`) and Swift
-(`decodeDimensionIfPresent`) implement it. TypeScript and Python pass the number
-through unchanged. Kotlin also reads a quoted number (`"752"`), which the
-others refuse; Swift reads a value it can't take as a `Double` the way `Int32`
-always has. Residual: Ruby's `parse_integer` truncates with `to_i`, so
-`751.9999999999999` reads `751` and `1024.5` reads `1024` instead of being
-refused.
+**Fractional dimensions round.** The API serves fractions in these members.
+Some are floating-point noise on an integer (`752.0000000000001`,
+`496.00000000000006`); some are real: an upload's `width`/`height` come
+straight from the file analyzer, so a PDF's are its page size in points
+(`538.125`) and a scaled image's are fractional (`1012.5`, `1188.99`), and
+rich-text and search attachments carry computed sizes (`628.0261175288799`,
+`3413.333333333333`). A dimension is a display hint, and refusing one fails
+the whole response it sits in (a page of uploads, a search, a timeline), so
+**any finite number reads as its nearest integer, ties rounded half away from
+zero** (Go's `math.Round`): `538.125` is `538`, `1012.5` is `1013`, `-752.5`
+is `-753`. A value whose rounding falls outside int32 range (`2147483647.5`,
+`1e20`, an id-sized `9007199254740993`) is refused, as are a string (except
+in Kotlin, below) and a bool. JSON has no NaN or infinity, and a literal past
+float64 (`1e400`) is refused by the parser. Go (`types.FlexInt`), Kotlin
+(`FlexibleIntSerializer`), Rust (`flex_int`), Swift
+(`decodeDimensionIfPresent`) and Ruby (`parse_integer`, for a `Float`)
+implement it; Kotlin writes the tie rule out, since `kotlin.math.round`
+rounds ties to even. TypeScript and Python pass the number through unchanged.
+Kotlin also reads a quoted number (`"752"`), which the others but Ruby
+refuse; Swift reads a value it can't take as a `Double` the way `Int32`
+always has. Ruby does no range check, and reads a string or an Integer with
+`to_i` as before.
 
-The rule covers the members the OpenAPI marks `x-go-type: types.FlexInt`. The
-noise comes from uploaded videos, whose size Basecamp computes in floating
-point. `PreviewableAttachment` is not marked: a notification lists only the
+This replaced a rule that refused anything more than `1e-6` from an integer
+(#1028), which matched the int32 schema but failed every response carrying a
+real fraction.
+
+The rule covers the members the OpenAPI marks `x-go-type: types.FlexInt`
+(Ruby's `parse_integer` reads every integer member, but only a dimension is
+served as a fraction). `PreviewableAttachment` is not marked: a notification lists only the
 files in a rich text, and everything in Basecamp that measures those writes
 integers.
 

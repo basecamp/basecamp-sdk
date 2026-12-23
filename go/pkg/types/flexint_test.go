@@ -47,10 +47,13 @@ func TestFlexInt_UnmarshalNegative(t *testing.T) {
 	}
 }
 
-func TestFlexInt_RejectsFractional(t *testing.T) {
+func TestFlexInt_RoundsFractional(t *testing.T) {
 	var fi FlexInt
-	if err := json.Unmarshal([]byte("1024.5"), &fi); err == nil {
-		t.Fatalf("expected error for fractional value, got %d", fi)
+	if err := json.Unmarshal([]byte("1024.5"), &fi); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if fi != 1025 {
+		t.Errorf("expected 1025, got %d", fi)
 	}
 }
 
@@ -107,11 +110,12 @@ func TestFlexInt_RoundTrip(t *testing.T) {
 	}
 }
 
-// The API computes some dimensions in floating point and can serve an
-// integer one ulp off (Sentry BC-MCP-K/M: 752.0000000000001 failed every
-// list_uploads, search and timeline call that carried it). Noise rounds to
-// the integer; a real fraction, a non-number or an out-of-range value is
-// still refused.
+// The API serves fractional dimensions: floating-point noise
+// (752.0000000000001, Sentry BC-MCP-K/M), PDF page sizes in points and scaled
+// images (538.125, 1012.5), and rich-text attachment sizes
+// (628.0261175288799). A dimension is a display hint, so each rounds half away
+// from zero rather than failing the response. A non-number, or a value whose
+// rounding leaves int32 range, is still refused.
 func TestFlexInt_UnmarshalTable(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
@@ -128,17 +132,38 @@ func TestFlexInt_UnmarshalTable(t *testing.T) {
 		{in: "-752.0000000000001", want: -752},
 		{in: "7.52e2", want: 752},
 		{in: "752.0000009", want: 752},
+
+		// Real fractions as served: upload metadata and attachment sizes.
+		{in: "538.125", want: 538},
+		{in: "1012.5", want: 1013},
+		{in: "1188.99", want: 1189},
+		{in: "1447.619", want: 1448},
+		{in: "2113.76", want: 2114},
+		{in: "628.0261175288799", want: 628},
+		{in: "3413.333333333333", want: 3413},
+		{in: "214.437", want: 214},
+		{in: "1078.22", want: 1078},
+		{in: "752.001", want: 752},
+		{in: "752.0000011", want: 752},
+
+		// Ties round half away from zero, as math.Round does.
+		{in: "752.5", want: 753},
+		{in: "-752.5", want: -753},
+		{in: "0.5", want: 1},
+		{in: "-0.5", want: -1},
+		{in: "0.49999999999999994", want: 0},
+		{in: "-538.125", want: -538},
+		{in: "-1012.5", want: -1013},
+
 		{in: "2147483647", want: math.MaxInt32},
 		{in: "2147483647.0000002", want: math.MaxInt32},
+		{in: "2147483647.4", want: math.MaxInt32},
 		{in: "-2147483648", want: math.MinInt32},
 		{in: "-2147483648.0000002", want: math.MinInt32},
+		{in: "-2147483648.4", want: math.MinInt32},
 
-		{in: "752.5", err: "flexint: 752.5 is not an integer"},
-		{in: "752.001", err: "flexint: 752.001 is not an integer"},
-		{in: "752.0000011", err: "flexint: 752.0000011 is not an integer"},
-		{in: "-752.5", err: "flexint: -752.5 is not an integer"},
-		{in: "0.5", err: "flexint: 0.5 is not an integer"},
-		{in: "2147483647.5", err: "flexint: 2147483647.5 is not an integer"},
+		{in: "2147483647.5", err: "flexint: 2147483647.5 overflows int32"},
+		{in: "-2147483648.5", err: "flexint: -2147483648.5 overflows int32"},
 		{in: "2147483648", err: "flexint: 2147483648 overflows int32"},
 		{in: "2147483647.9999998", err: "flexint: 2147483647.9999998 overflows int32"},
 		{in: "-2147483649", err: "flexint: -2147483649 overflows int32"},
@@ -147,6 +172,9 @@ func TestFlexInt_UnmarshalTable(t *testing.T) {
 		// it rather than round it into a wrong int32.
 		{in: "9007199254740993", err: "flexint: 9007199254740993 overflows int32"},
 		{in: "1e20", err: "flexint: 1e20 overflows int32"},
+		// JSON has no NaN or infinity; a number past float64 is refused by the
+		// parser before it could become one.
+		{in: "1e400", err: "cannot unmarshal number 1e400"},
 		{in: `"752"`, err: "cannot unmarshal string"},
 		{in: "true", err: "cannot unmarshal bool"},
 	} {

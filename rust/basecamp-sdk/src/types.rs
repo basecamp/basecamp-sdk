@@ -318,11 +318,10 @@ impl fmt::Display for FlexibleTime {
 pub(crate) mod flex_int {
     use serde::{Deserialize, Deserializer};
 
-    /// How far from an integer a number may sit and still read as it: the API computes some
-    /// dimensions in floating point and serves `752.0000000000001`. Go's `types.FlexIntTolerance`.
-    const TOLERANCE: f64 = 1e-6;
-
-    /// `null` is `None`; an integer, or a float within `TOLERANCE` of one, is the integer.
+    /// `null` is `None`; any finite number is the nearest integer, rounded half away from zero
+    /// as Go's `math.Round`. The API serves real fractions for some dimensions (a PDF page
+    /// size in points, `538.125`), and a dimension is a display hint, so one must not fail the
+    /// response. A value that rounds outside `i32` is refused.
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Option<i32>, D::Error> {
@@ -335,9 +334,7 @@ pub(crate) mod flex_int {
                         .map_err(|_| serde::de::Error::custom("dimension out of range"))
                 } else if let Some(value) = number.as_f64() {
                     let rounded = value.round();
-                    if (value - rounded).abs() > TOLERANCE {
-                        Err(serde::de::Error::custom("dimension is not integral"))
-                    } else if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&rounded) {
+                    if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&rounded) {
                         #[allow(clippy::cast_possible_truncation)]
                         Ok(Some(rounded as i32))
                     } else {
@@ -760,7 +757,12 @@ mod tests {
                 .width,
             Some(1024)
         );
-        assert!(serde_json::from_str::<Dimensions>(r#"{"width": 2.5}"#).is_err());
+        assert_eq!(
+            serde_json::from_str::<Dimensions>(r#"{"width": 2.5}"#)
+                .unwrap()
+                .width,
+            Some(3)
+        );
         assert_eq!(
             serde_json::from_str::<Dimensions>(r#"{"width": 2147483647.0}"#)
                 .unwrap()
@@ -770,18 +772,40 @@ mod tests {
         assert!(serde_json::from_str::<Dimensions>(r#"{"width": 2147483648.0}"#).is_err());
     }
 
-    /// Sentry BC-MCP-K/M: the API served `752.0000000000001` and `496.00000000000006`.
-    /// Floating-point noise reads as the integer; a real fraction or overflow is refused.
+    /// The API serves fractional dimensions: floating-point noise (`752.0000000000001`, Sentry
+    /// BC-MCP-K/M), PDF page sizes in points and scaled images (`538.125`, `1012.5`), and
+    /// rich-text attachment sizes (`628.0261175288799`). Each rounds half away from zero; a
+    /// value that rounds outside `i32` is refused.
     #[test]
-    fn dimensions_round_float_noise_and_refuse_real_fractions() {
+    fn dimensions_round_fractions_half_away_from_zero() {
         for (input, expected) in [
             ("752.0000000000001", 752),
             ("496.00000000000006", 496),
             ("751.9999999999999", 752),
             ("-752.0000000000001", -752),
             ("752.0000009", 752),
+            ("538.125", 538),
+            ("1012.5", 1013),
+            ("1188.99", 1189),
+            ("1447.619", 1448),
+            ("2113.76", 2114),
+            ("628.0261175288799", 628),
+            ("3413.333333333333", 3413),
+            ("214.437", 214),
+            ("1078.22", 1078),
+            ("752.001", 752),
+            ("752.0000011", 752),
+            ("752.5", 753),
+            ("-752.5", -753),
+            ("0.5", 1),
+            ("-0.5", -1),
+            ("0.49999999999999994", 0),
+            ("-538.125", -538),
+            ("-1012.5", -1013),
             ("2147483647.0000002", i32::MAX),
+            ("2147483647.4", i32::MAX),
             ("-2147483648.0000002", i32::MIN),
+            ("-2147483648.4", i32::MIN),
         ] {
             let json = format!(r#"{{"width": {input}}}"#);
             assert_eq!(
@@ -791,13 +815,15 @@ mod tests {
             );
         }
         for input in [
-            "752.5",
-            "752.001",
-            "752.0000011",
-            "0.5",
             "2147483647.5",
+            "-2147483648.5",
             "2147483647.9999998",
+            "2147483648",
             "9007199254740993",
+            "1e20",
+            "1e400",
+            r#""752""#,
+            "true",
         ] {
             let json = format!(r#"{{"width": {input}}}"#);
             assert!(

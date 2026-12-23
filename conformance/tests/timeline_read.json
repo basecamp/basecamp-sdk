@@ -231,8 +231,8 @@
     ]
   },
   {
-    "name": "GetProjectTimeline decodes an attachment whose height is a few ulps off an integer",
-    "description": "Basecamp computes an uploaded video's size in floating point, so its height can arrive as 752.0000000000001, and a file Basecamp couldn't measure has null dimensions. A number within 1e-6 of an integer is that integer (SPEC.md §10 \"Nullable Numeric Dimensions\"); one refused dimension failed the whole feed. An upload event carries the upload itself as its one attachment (bc3 app/views/api/timelines/events/_event.json.jbuilder).",
+    "name": "GetProjectTimeline decodes an attachment whose dimensions are fractional",
+    "description": "Basecamp serves fractional dimensions: floating-point noise on a video's size (752.0000000000001) and real fractions from the file analyzer (1012.5), and a file Basecamp couldn't measure has null dimensions. Any finite number reads as its nearest integer, half away from zero (SPEC.md §10 \"Nullable Numeric Dimensions\"); one refused dimension failed the whole feed. An upload event carries the upload itself as its one attachment (bc3 app/views/api/timelines/events/_event.json.jbuilder).",
     "operation": "GetProjectTimeline",
     "method": "GET",
     "path": "/projects/{projectId}/timeline.json",
@@ -272,7 +272,7 @@
                 "filename": "clip.mp4",
                 "content_type": "video/mp4",
                 "byte_size": 204800,
-                "width": 1280,
+                "width": 1012.5,
                 "height": 752.0000000000001
               }
             ]

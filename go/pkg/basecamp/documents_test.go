@@ -637,15 +637,15 @@ func TestDocumentsService_EditWrapsADecodeFailureAsStatuslessAPIError(t *testing
 		{"content is an object", map[string]any{"content": map[string]any{"a": 1}}},
 		// The two shapes an allowlist of encoding/json sentinels misses.
 		// created_at is time.Time, so a bad timestamp is *time.ParseError.
-		// A non-integral attachment dimension is rejected by
+		// An attachment dimension past int32 is rejected by
 		// types.FlexInt.UnmarshalJSON itself, which returns a plain
 		// fmt.Errorf that is no named type at all — the case that shows an
 		// allowlist can never be completed, only extended. (A *string-typed*
 		// height would surface as *json.UnmarshalTypeError from the nested
 		// json.Unmarshal and so would not discriminate.)
 		{"created_at is not a timestamp", map[string]any{"created_at": "not-a-timestamp"}},
-		{"attachment height is non-integral", map[string]any{
-			"content_attachments": []any{map[string]any{"height": 1024.5}},
+		{"attachment height overflows int32", map[string]any{
+			"content_attachments": []any{map[string]any{"height": 1e20}},
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
