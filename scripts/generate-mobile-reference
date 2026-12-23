@@ -384,7 +384,7 @@ class Page
       type = a.sig[/(\w+)\z/, 1]
       names = kotlin? ? [type, type.sub(/Service\z/, 'Api')] : [type]
       members = @decls.select { |d| names.include?(d.name) && Walker::TYPES.include?(d.kind) }
-                      .sort_by { |d| d.kind == 'interface' ? 0 : 1 }.flat_map(&:members)
+                      .partition { |d| d.kind == 'interface' }.flatten.flat_map(&:members)
       [a.name, [type, members]]
     end
   end
@@ -422,7 +422,7 @@ class Page
   end
 
   def render_types(decls, prefix = '')
-    decls.sort_by(&:name).flat_map do |d|
+    decls.sort_by { |d| [d.name, d.file] }.flat_map do |d|
       name = prefix + d.name
       members = d.members + extension_members(d)
       nested = members.select { |m| Walker::TYPES.include?(m.kind) && m.kind != 'companion object' && m.name != 'Serializer' }
@@ -475,7 +475,7 @@ class Page
   # Everything declared outside a type but the service accessors.
   def render_top_level
     listed = @decls.select { |d| %w[typealias val var let fun func].include?(d.kind) && !d.sig.match?(/Service\z/) }
-    lines = listed.sort_by(&:name).map { |d| entry(member_sig(d), d, clean(paragraph(d.doc))) }
+    lines = listed.sort_by { |d| [d.name, d.sig] }.map { |d| entry(member_sig(d), d, clean(paragraph(d.doc))) }
     ["### Aliases, constants and functions\n\n#{lines.join("\n")}\n"]
   end
 
