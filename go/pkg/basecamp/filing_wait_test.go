@@ -182,7 +182,9 @@ func TestRecordingsServiceFilingAndWaitRefusesWithoutADestination(t *testing.T) 
 }
 
 func TestRecordingsServiceFilingAndWaitNeverRetriesTheStart(t *testing.T) {
-	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
+	// A 409 or 410 is about the start's Idempotency-Key, whose earlier request
+	// may have filed (SPEC §13 "Refusals"), so it is no refusal.
+	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusConflict, http.StatusGone} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			requests := 0
 			// Counted: the start alone. A 500 on an origin not known to

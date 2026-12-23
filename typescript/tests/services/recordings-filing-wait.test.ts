@@ -4,6 +4,7 @@ import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import {
+  FilingMayHaveStartedError,
   FilingUnsettledError,
   filingContainerFor,
   filingContainerTakesFolders,
@@ -56,6 +57,27 @@ describe("RecordingsService.copyAndWait", () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(FilingUnsettledError);
     expect(((err as FilingUnsettledError).cause as BasecampError).httpStatus).toBe(404);
+  });
+});
+
+describe("RecordingsService.copyAndWait whose start may have filed", () => {
+  // A 409 or 410 is about the start's Idempotency-Key, whose earlier request may
+  // have filed (SPEC §13 "Refusals"), so it is no refusal.
+  it.each([500, 503, 409, 410])("sends a start answered %i once", async (status) => {
+    let starts = 0;
+    server.use(
+      http.post(`${BASE_URL}/recordings/3001/copies.json`, () => {
+        starts++;
+        return HttpResponse.json({}, { status });
+      }),
+    );
+
+    const err = await createBasecampClient({ accountId: "12345", accessToken: "test-token" })
+      .recordings.copyAndWait(3001, { filingDestinationId: 789 })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(FilingMayHaveStartedError);
+    expect(((err as FilingMayHaveStartedError).cause as BasecampError).httpStatus).toBe(status);
+    expect(starts).toBe(1);
   });
 });
 

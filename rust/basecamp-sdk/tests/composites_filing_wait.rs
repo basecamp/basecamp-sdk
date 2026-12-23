@@ -181,7 +181,9 @@ async fn a_refused_start_polls_nothing() {
 
 #[tokio::test]
 async fn a_start_that_may_have_filed_is_sent_once() {
-    for status in [500, 503] {
+    // A 409 or 410 is about the start's Idempotency-Key, whose earlier request may have filed
+    // (SPEC §13 "Refusals"), so it is no refusal.
+    for status in [500, 503, 409, 410] {
         let server = MockServer::start().await;
         mount_start(
             &server,

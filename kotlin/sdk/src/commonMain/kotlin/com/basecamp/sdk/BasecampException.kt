@@ -502,9 +502,10 @@ sealed class BasecampException(
      * or `copyAndWait` could not complete (SPEC.md Appendix F, Filing Waits).
      * [reason] says how far it got and is the thing to branch on:
      * [FILING_REFUSED] (nothing was filed; safe to try again),
-     * [FILING_MAY_HAVE_STARTED] (a 5xx or dropped connection on the start; look
-     * before trying again), [FILING_FAILED] or [FILING_UNSETTLED] (still running
-     * when the wait ended; poll [filing]'s id).
+     * [FILING_MAY_HAVE_STARTED] (a 5xx or dropped connection on the start, or a
+     * 409 or 410 about its `Idempotency-Key`, whose earlier request may have
+     * filed; look before trying again), [FILING_FAILED] or [FILING_UNSETTLED]
+     * (still running when the wait ended; poll [filing]'s id).
      *
      * Only a refusal takes its cause's [code] and [retryable]. The others report
      * `api_error`, not retryable, so a 404 from a poll or a 503 on a start that

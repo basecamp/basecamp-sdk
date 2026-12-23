@@ -4315,7 +4315,7 @@ How far a move or copy got when it did not complete. Only `refused(_:)` is safe 
 `message: String`
 
 - `refused(BasecampError)`: Basecamp refused to start it (a 4xx), or the SDK refused before sending it: nothing was filed.
-- `mayHaveStarted(any Error & Sendable)`: The start failed without Basecamp refusing it, such as a 5xx or a dropped connection. It may have been filed, so look before trying again.
+- `mayHaveStarted(any Error & Sendable)`: The start failed without Basecamp refusing it, such as a 5xx, a dropped connection, or a 409 or 410 about its `Idempotency-Key` (an earlier request under that key may have filed). It may have been filed, so look before trying again.
 - `failed(Filing)`: Basecamp started it and reported it failed.
 - `unsettled(Filing, cause: (any Error & Sendable)?)`: Basecamp started it and had not finished when the wait ended. The filing is its last known state; poll `getFiling(filingId:)` with its id rather than starting it again. `cause` is a `getFiling` that failed, or nil when the timeout ended the wait.
 - `kind: String`: The fixture vocabulary's name for this outcome.

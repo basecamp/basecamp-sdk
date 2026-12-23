@@ -100,7 +100,9 @@ class RecordingsFilingWaitTest < Minitest::Test
   end
 
   def test_start_never_retried
-    [ 500, 503 ].each do |status|
+    # A 409 or 410 is about the start's Idempotency-Key, whose earlier request
+    # may have filed (SPEC.md section 13 "Refusals"), so it is no refusal.
+    [ 500, 503, 409, 410 ].each do |status|
       WebMock.reset!
       start = stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(status, {}))
 

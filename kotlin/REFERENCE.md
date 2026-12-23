@@ -4545,7 +4545,7 @@ Hard resource-first OAuth discovery selection/validation failure (SPEC.md §16).
 
 #### `BasecampException.FilingFailure`
 
-A move or copy that `com.basecamp.sdk.services.RecordingsService.moveAndWait` or `copyAndWait` could not complete (SPEC.md Appendix F, Filing Waits). `reason` says how far it got and is the thing to branch on: `FILING_REFUSED` (nothing was filed; safe to try again), `FILING_MAY_HAVE_STARTED` (a 5xx or dropped connection on the start; look before trying again), `FILING_FAILED` or `FILING_UNSETTLED` (still running when the wait ended; poll `filing`'s id).
+A move or copy that `com.basecamp.sdk.services.RecordingsService.moveAndWait` or `copyAndWait` could not complete (SPEC.md Appendix F, Filing Waits). `reason` says how far it got and is the thing to branch on: `FILING_REFUSED` (nothing was filed; safe to try again), `FILING_MAY_HAVE_STARTED` (a 5xx or dropped connection on the start, or a 409 or 410 about its `Idempotency-Key`, whose earlier request may have filed; look before trying again), `FILING_FAILED` or `FILING_UNSETTLED` (still running when the wait ended; poll `filing`'s id).
 
 `reason: String`
 

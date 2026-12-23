@@ -11,6 +11,42 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Move or copy a recording and wait for it (TypeScript, Python, Ruby, Rust, Kotlin, Swift)
+
+Go's `MoveAndWait` and `CopyAndWait` are now in all seven SDKs. Each starts the
+move or copy with one call, then polls the filing until Basecamp finishes it, a
+minute by default. When it doesn't finish, the error says how far it got, and
+only a refused start is safe to try again.
+
+| SDK | Methods | When it doesn't finish |
+|-----|---------|------------------------|
+| TypeScript | `recordings.moveAndWait` / `copyAndWait` | a `FilingError` subclass, not a `BasecampError` |
+| Python | `recordings.move_and_wait` / `copy_and_wait` | a `FilingError` subclass, not a `BasecampError` |
+| Ruby | `recordings.move_and_wait` / `copy_and_wait` | a `Basecamp::FilingError` subclass, not a `Basecamp::Error` |
+| Rust | `recordings().move_and_wait` / `copy_and_wait` | an `Error` to match with `FilingError::of` |
+| Kotlin | `recordings.moveAndWait` / `copyAndWait` | `BasecampException.FilingFailure` |
+| Swift | `recordings.moveAndWait` / `copyAndWait` | `FilingError`, not a `BasecampError` |
+
+What to change:
+
+- **Kotlin**: `BasecampException` is sealed, so an exhaustive `when` over it
+  needs a branch for `FilingFailure`. Nothing but these two methods throws it.
+
+### A 409 or 410 no longer reads as a refused move or copy (Go)
+
+Since v0.62.0 a move or copy carries an `Idempotency-Key`, and Basecamp can
+answer one with a 409 or 410 about that key: an earlier request under it is
+still running, or may already have filed. `MoveAndWait` and `CopyAndWait`
+returned a `*FilingRefusedError` for these, which says nothing was filed and
+trying again is safe, so trying again could make a second copy. They now return
+a `*FilingMayHaveStartedError`.
+
+What to change: nothing, if you check for the result after a
+`*FilingMayHaveStartedError`. Code that looked for a 409 or 410 inside a
+`*FilingRefusedError` finds it in `FilingMayHaveStartedError.Err` instead.
+
 # v0.63.0
 
 ### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)

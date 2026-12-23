@@ -178,7 +178,14 @@ class FilingWaitTest {
 
     @Test
     fun aStartThatMayHaveFiledIsSentOnce() = runTest {
-        for (status in listOf(HttpStatusCode.InternalServerError, HttpStatusCode.ServiceUnavailable)) {
+        // A 409 or 410 is about the start's Idempotency-Key, whose earlier request
+        // may have filed (SPEC.md §13 "Refusals"), so it is no refusal.
+        for (status in listOf(
+            HttpStatusCode.InternalServerError,
+            HttpStatusCode.ServiceUnavailable,
+            HttpStatusCode.Conflict,
+            HttpStatusCode.Gone,
+        )) {
             var requests = 0
             val client = mockClient {
                 requests++

@@ -72,6 +72,9 @@ private val MAX_POLL = 2.seconds
 
 private fun refusedBeforeFiling(e: BasecampException): Boolean {
     val status = e.httpStatus ?: 0
+    // Basecamp answers a move or copy 409 or 410 only about its Idempotency-Key
+    // (SPEC.md §13 "Refusals"), whose earlier request may have filed.
+    if (status == 409 || status == 410) return false
     return status in 400..499 ||
         e.code == BasecampException.CODE_USAGE ||
         e.code == BasecampException.CODE_RATE_LIMIT

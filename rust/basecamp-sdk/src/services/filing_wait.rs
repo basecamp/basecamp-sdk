@@ -2,9 +2,10 @@
 //! described in Appendix F "Filing Waits", ported from `go/pkg/basecamp/filing_wait.go`.
 //!
 //! [`RecordingsService::move_and_wait`](crate::services::recordings::RecordingsService::move_and_wait)
-//! and `copy_and_wait` send the start once and never again, because each copy request makes
-//! another copy, then poll `GetFiling` with backoff until the filing completes or fails, or the
-//! wait ends. Every request is a generated operation under its own hook identity.
+//! and `copy_and_wait` start the filing with one call, because each new copy makes another. The
+//! SDK resends it only under its `Idempotency-Key`, to a server known to honour keys (SPEC §13),
+//! which can't file it twice. They then poll `GetFiling` with backoff until the filing completes
+//! or fails, or the wait ends. Every request is a generated operation under its own hook identity.
 
 use std::fmt;
 use std::future::Future;
@@ -110,7 +111,8 @@ pub enum FilingError {
     /// Basecamp refused to start it (a 4xx), or the SDK refused before sending it: nothing
     /// was filed. The refusal is its source, and the outer [`Error`] carries its code.
     Refused(Error),
-    /// The start failed without Basecamp refusing it, such as a 5xx or a dropped connection.
+    /// The start failed without Basecamp refusing it, such as a 5xx, a dropped connection, or a
+    /// 409 or 410 about its `Idempotency-Key` (an earlier request under that key may have filed).
     /// It may have been filed, so look before trying again. The failure is not exposed as a
     /// source, so a retryable error inside it cannot read as permission to send it again.
     MayHaveStarted(Error),
@@ -174,6 +176,11 @@ const MAX_POLL: Duration = Duration::from_secs(2);
 
 fn refused_before_filing(error: &Error) -> bool {
     let status = error.http_status().unwrap_or(0);
+    // Basecamp answers a move or copy 409 or 410 only about its `Idempotency-Key` (SPEC §13
+    // "Refusals"), whose earlier request may have filed.
+    if matches!(status, 409 | 410) {
+        return false;
+    }
     (400..500).contains(&status) || matches!(error.code(), ErrorCode::Usage | ErrorCode::RateLimit)
 }
 

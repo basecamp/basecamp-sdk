@@ -133,7 +133,9 @@ final class FilingWaitTests: XCTestCase {
     }
 
     func testAStartThatMayHaveFiledIsSentOnce() async throws {
-        for status in [500, 503] {
+        // A 409 or 410 is about the start's Idempotency-Key, whose earlier request
+        // may have filed (SPEC §13 "Refusals"), so it is no refusal.
+        for status in [500, 503, 409, 410] {
             let transport = MockTransport(statusCode: status, data: Data("{}".utf8))
             let account = makeTestAccountClient(transport: transport, enableRetry: true)
 

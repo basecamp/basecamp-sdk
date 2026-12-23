@@ -1,9 +1,10 @@
 """Move or copy a recording and wait for Basecamp to finish it.
 
 SPEC section 18 and Appendix F "Filing Waits", ported from
-``go/pkg/basecamp/filing_wait.go``. The start is sent once and never resent,
-because each copy request makes another copy; GetFiling is then polled with
-backoff until the filing completes or fails, or the wait ends.
+``go/pkg/basecamp/filing_wait.go``. The start is one call, because each new copy
+makes another. The SDK resends it only under its Idempotency-Key, to a server
+known to honour keys (SPEC section 13), which can't file it twice. GetFiling is
+then polled with backoff until the filing completes or fails, or the wait ends.
 """
 
 from __future__ import annotations
@@ -81,8 +82,9 @@ class FilingRefusedError(FilingError):
 
 
 class FilingMayHaveStartedError(FilingError):
-    """The start failed without Basecamp refusing it, such as a 5xx or a dropped
-    connection. It may have been filed, so look before trying again."""
+    """The start failed without Basecamp refusing it, such as a 5xx, a dropped
+    connection, or a 409 or 410 about its Idempotency-Key (an earlier request under
+    that key may have filed). It may have been filed, so look before trying again."""
 
     kind = "filing_may_have_started"
 
@@ -114,7 +116,10 @@ class FilingUnsettledError(FilingError):
 def _start_error(err: Exception) -> FilingError:
     if isinstance(err, BasecampError):
         status = err.http_status or 0
-        if 400 <= status < 500 or err.code in (ErrorCode.USAGE, ErrorCode.RATE_LIMIT):
+        # Basecamp answers a move or copy 409 or 410 only about its Idempotency-Key
+        # (SPEC section 13 "Refusals"), whose earlier request may have filed.
+        about_the_key = status in (409, 410)
+        if not about_the_key and (400 <= status < 500 or err.code in (ErrorCode.USAGE, ErrorCode.RATE_LIMIT)):
             return FilingRefusedError(f"filing refused: {err}")
     return FilingMayHaveStartedError(f"filing may have started: {err}")
 

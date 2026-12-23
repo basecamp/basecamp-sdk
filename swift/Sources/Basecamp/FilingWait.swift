@@ -60,8 +60,10 @@ public enum FilingError: Error, Sendable, LocalizedError {
     /// Basecamp refused to start it (a 4xx), or the SDK refused before sending
     /// it: nothing was filed.
     case refused(BasecampError)
-    /// The start failed without Basecamp refusing it, such as a 5xx or a
-    /// dropped connection. It may have been filed, so look before trying again.
+    /// The start failed without Basecamp refusing it, such as a 5xx, a dropped
+    /// connection, or a 409 or 410 about its `Idempotency-Key` (an earlier
+    /// request under that key may have filed). It may have been filed, so look
+    /// before trying again.
     case mayHaveStarted(any Error & Sendable)
     /// Basecamp started it and reported it failed.
     case failed(Filing)
@@ -135,7 +137,10 @@ extension RecordingsService {
             let refused: Bool
             switch error {
             case .usage, .rateLimit: refused = true
-            default: refused = (400..<500).contains(status)
+            // Basecamp answers a move or copy 409 or 410 only about its
+            // Idempotency-Key (SPEC §13 "Refusals"), whose earlier request may
+            // have filed.
+            default: refused = (400..<500).contains(status) && status != 409 && status != 410
             }
             throw refused ? FilingError.refused(error) : FilingError.mayHaveStarted(error)
         } catch {

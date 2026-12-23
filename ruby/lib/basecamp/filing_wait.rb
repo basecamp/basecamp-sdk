@@ -3,9 +3,10 @@
 module Basecamp
   # Move or copy a recording and wait for Basecamp to finish it (SPEC.md section
   # 18, Appendix F "Filing Waits"), ported from +go/pkg/basecamp/filing_wait.go+.
-  # The start is sent once and never resent, because each copy request makes
-  # another copy; GetFiling is then polled with backoff until the filing
-  # completes or fails, or the wait ends.
+  # The start is one call, because each new copy makes another. The SDK resends
+  # it only under its Idempotency-Key, to a server known to honour keys (SPEC.md
+  # section 13), which can't file it twice. GetFiling is then polled with backoff
+  # until the filing completes or fails, or the wait ends.
   module FilingWait
     # The kind of container a move or copy files a recording into, by recordable
     # type. Every value but "todolist" is a tool's dock name: the destination
@@ -102,6 +103,10 @@ module Basecamp
 
     def refused?(error)
       status = error.http_status.to_i
+      # Basecamp answers a move or copy 409 or 410 only about its Idempotency-Key
+      # (SPEC.md section 13 "Refusals"), whose earlier request may have filed.
+      return false if [ 409, 410 ].include?(status)
+
       (status >= 400 && status < 500) || [ ErrorCode::USAGE, ErrorCode::RATE_LIMIT ].include?(error.code)
     end
 

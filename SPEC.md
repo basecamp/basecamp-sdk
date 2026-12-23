@@ -8532,14 +8532,18 @@ written; a port's unescaper must do the same, or compare the raw attribute.
 Moving or copying a recording into another project, and waiting for Basecamp
 to finish it, is implemented in all seven SDKs, Go first as the reference the
 others ported against (`go/pkg/basecamp/filing_wait.go`). Each SDK's move-and-wait
-and copy-and-wait starts the filing once through MoveRecording or
-CopyRecording, never resending it (each copy request makes another copy), then
-polls GetFiling with backoff (250 ms doubling to 2 s) until the filing
+and copy-and-wait starts the filing with one MoveRecording or CopyRecording
+call, because each new copy makes another. That call is a keyed POST like any
+other (§13 "Idempotency Keys"), so the SDK resends it only under the call's one
+key, to an origin known to honour keys, which can't file it twice; to any other
+origin it is sent once. The wait then polls GetFiling with backoff (250 ms doubling to 2 s) until the filing
 completes or fails, or a caller-bounded wait ends (a minute by default). The
 outcome is one of four, named alike in every SDK by the fixture vocabulary:
-`filing_refused` (a 4xx answer, or a refusal before the request was sent:
-nothing was filed, so trying again is safe), `filing_may_have_started` (a 5xx
-or a dropped connection on the start: it may have been filed),
+`filing_refused` (a 4xx answer other than a 409 or 410, or a refusal before the
+request was sent: nothing was filed, so trying again is safe),
+`filing_may_have_started` (a 5xx or a dropped connection on the start, or a 409
+or 410, which Basecamp answers a move or copy with only about its key (§13
+"Refusals"): it, or an earlier request under its key, may have been filed),
 `filing_failed` (Basecamp reported it failed) and `filing_unsettled` (still
 pending or processing when the wait ended, or a GetFiling that failed,
 carrying the filing so a caller can poll it). Only a refusal lends its cause's

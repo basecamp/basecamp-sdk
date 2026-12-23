@@ -120,7 +120,9 @@ class TestCopyAndWait:
         assert start.call_count == 1
 
     @respx.mock
-    @pytest.mark.parametrize("status", [500, 503])
+    # A 409 or 410 is about the start's Idempotency-Key, whose earlier request may
+    # have filed (SPEC section 13 "Refusals"), so it is no refusal.
+    @pytest.mark.parametrize("status", [500, 503, 409, 410])
     def test_start_never_retried(self, status):
         start = respx.post(f"{BASE}/recordings/456/copies.json").mock(return_value=httpx.Response(status, json={}))
         client, account = make_account()

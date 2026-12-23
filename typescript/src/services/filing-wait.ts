@@ -2,8 +2,9 @@
  * Move or copy a recording and wait for Basecamp to finish it (SPEC §18,
  * Appendix F "Filing Waits"), ported from `go/pkg/basecamp/filing_wait.go`.
  *
- * The start is sent once and never resent, because each copy request makes
- * another copy. GetFiling is then polled with backoff until the filing
+ * The start is one call, because each new copy makes another. The SDK resends
+ * it only under its Idempotency-Key, to a server known to honour keys (SPEC
+ * §13), which can't file it twice. GetFiling is then polled with backoff until the filing
  * completes or fails, or the wait ends. Every request is a generated operation
  * under its own hook identity.
  */
@@ -109,8 +110,10 @@ export class FilingRefusedError extends FilingError {
 }
 
 /**
- * The start failed without Basecamp refusing it, such as a 5xx or a dropped
- * connection. It may have been filed, so look before trying again.
+ * The start failed without Basecamp refusing it, such as a 5xx, a dropped
+ * connection, or a 409 or 410 about its Idempotency-Key (an earlier request
+ * under that key may have filed). It may have been filed, so look before trying
+ * again.
  */
 export class FilingMayHaveStartedError extends FilingError {
   constructor(cause: unknown) {
@@ -152,6 +155,9 @@ const MAX_POLL_MS = 2_000;
 function refusedBeforeFiling(err: unknown): err is BasecampError {
   if (!(err instanceof BasecampError)) return false;
   const status = err.httpStatus ?? 0;
+  // Basecamp answers a move or copy 409 or 410 only about its Idempotency-Key
+  // (SPEC §13 "Refusals"), whose earlier request may have filed.
+  if (status === 409 || status === 410) return false;
   return (status >= 400 && status < 500) || err.code === "usage" || err.code === "rate_limit";
 }
 

@@ -229,7 +229,7 @@
   },
   {
     "name": "RecordingsCopyAndWait never resends a copy whose start answered 503",
-    "description": "Each copy request makes another copy, and a 5xx can follow a copy Basecamp already began, so the start is sent once and the error says the copy may have started rather than offering a retry.",
+    "description": "A 5xx can follow a copy Basecamp already began, and an origin not known to honour Idempotency-Key would take a resend as another copy (SPEC section 13), so the start is sent once and the error says the copy may have started rather than offering a retry.",
     "operation": "RecordingsCopyAndWait",
     "method": "POST",
     "path": "/recordings/456/copies.json",
@@ -274,6 +274,267 @@
     "tags": [
       "filing-wait",
       "error"
+    ]
+  },
+  {
+    "name": "RecordingsCopyAndWait reads an outcome-unknown 409 as a copy that may have started",
+    "description": "SPEC section 13 Refusals: an earlier request under this key failed after it may have committed. That is a 4xx, but not a refusal of the copy: copying again under a new key could make a second one.",
+    "operation": "RecordingsCopyAndWait",
+    "method": "POST",
+    "path": "/recordings/456/copies.json",
+    "pathParams": {
+      "recordingId": 456
+    },
+    "requestBody": {
+      "filing_destination_id": 789
+    },
+    "mockResponses": [
+      {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "Refused",
+          "code": "idempotency_outcome_unknown"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorType",
+        "expected": "filing_may_have_started"
+      }
+    ],
+    "tags": [
+      "filing-wait",
+      "idempotency-key",
+      "error"
+    ]
+  },
+  {
+    "name": "RecordingsCopyAndWait reads a 409 in progress as a copy that may have started",
+    "description": "SPEC section 13 Refusals: an earlier request under this key is still running, and the origin is not known to honour keys, so the start is not resent. The copy may be under way, so it is not a refusal.",
+    "operation": "RecordingsCopyAndWait",
+    "method": "POST",
+    "path": "/recordings/456/copies.json",
+    "pathParams": {
+      "recordingId": 456
+    },
+    "requestBody": {
+      "filing_destination_id": 789
+    },
+    "mockResponses": [
+      {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "Refused",
+          "code": "idempotency_in_progress"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorType",
+        "expected": "filing_may_have_started"
+      }
+    ],
+    "tags": [
+      "filing-wait",
+      "idempotency-key",
+      "error"
+    ]
+  },
+  {
+    "name": "RecordingsCopyAndWait reads an expired key's 410 as a copy that may have started",
+    "description": "SPEC section 13 Refusals: the server no longer knows what an earlier request under this key did, so the copy may have been made.",
+    "operation": "RecordingsCopyAndWait",
+    "method": "POST",
+    "path": "/recordings/456/copies.json",
+    "pathParams": {
+      "recordingId": 456
+    },
+    "requestBody": {
+      "filing_destination_id": 789
+    },
+    "mockResponses": [
+      {
+        "status": 410,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "Refused",
+          "code": "idempotency_key_expired"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorType",
+        "expected": "filing_may_have_started"
+      }
+    ],
+    "tags": [
+      "filing-wait",
+      "idempotency-key",
+      "error"
+    ]
+  },
+  {
+    "name": "RecordingsCopyAndWait resends its start under one key where the origin honours keys",
+    "description": "SPEC section 13 Idempotency Keys: an earlier response advertised Idempotency-Key-Honored: ?1, so the copy's 503 is retried under the call's one key, which can't make a second copy. The wait then polls the filing the resend answered with.",
+    "operation": "RecordingsCopyAndWait",
+    "method": "POST",
+    "path": "/recordings/456/copies.json",
+    "pathParams": {
+      "recordingId": 456
+    },
+    "requestBody": {
+      "filing_destination_id": 789
+    },
+    "priorCalls": [
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 503,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": 503,
+          "error": "Service Unavailable"
+        }
+      },
+      {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 4,
+          "status": "pending",
+          "type": "Copy",
+          "source_recording_id": 456,
+          "url": "https://3.basecampapi.com/999/filings/4.json"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 4,
+          "status": "completed",
+          "type": "Copy",
+          "source_recording_id": 456,
+          "url": "https://3.basecampapi.com/999/filings/4.json",
+          "destination_recording": {
+            "id": 1069480270,
+            "type": "Message",
+            "url": "https://3.basecampapi.com/999/buckets/2085958505/messages/1069480270.json",
+            "app_url": "https://3.basecamp.com/999/buckets/2085958505/messages/1069480270"
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 4
+      },
+      {
+        "type": "requestMethod",
+        "index": 0,
+        "expected": "GET"
+      },
+      {
+        "type": "requestMethod",
+        "index": 1,
+        "expected": "POST"
+      },
+      {
+        "type": "requestMethod",
+        "index": 2,
+        "expected": "POST"
+      },
+      {
+        "type": "requestPath",
+        "index": 2,
+        "expected": "/999/recordings/456/copies.json"
+      },
+      {
+        "type": "requestHeaderSame",
+        "path": "Idempotency-Key",
+        "index": 1,
+        "otherIndex": 2,
+        "expected": true
+      },
+      {
+        "type": "requestMethod",
+        "index": 3,
+        "expected": "GET"
+      },
+      {
+        "type": "requestPath",
+        "index": 3,
+        "expected": "/999/filings/4.json"
+      },
+      {
+        "type": "responseBody",
+        "path": "destination_recording.id",
+        "expected": 1069480270
+      }
+    ],
+    "tags": [
+      "filing-wait",
+      "idempotency-key",
+      "retry"
     ]
   }
 ]

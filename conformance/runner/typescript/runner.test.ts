@@ -3254,7 +3254,8 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     filename === "network-retry.json" ||
     filename === "downloads.json" ||
     filename === "request_options.json" ||
-    filename === "idempotency_key.json"
+    filename === "idempotency_key.json" ||
+    filename === "recordings_filing_wait.json"
   ) {
     // network-retry.json's CreateTodo safety case must run retry-ENABLED so it
     // actually proves the SDK doesn't re-send a non-idempotent POST on a network
@@ -3267,6 +3268,7 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     // idempotency_key.json pins that a create on an honoured origin retries
     // and one on an origin not known to honour keys is attempted once, and
     // when the probe goes out, which only means something with retry on.
+    // recordings_filing_wait.json pins the same two answers for a copy's start.
     return true;
   }
 
