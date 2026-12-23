@@ -5,6 +5,7 @@ import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import {
   FilingMayHaveStartedError,
+  FilingRefusedError,
   FilingUnsettledError,
   filingContainerFor,
   filingContainerTakesFolders,
@@ -107,6 +108,39 @@ describe("RecordingsService.moveAndWait request options", () => {
       });
     expect(done.status).toBe("completed");
     expect(seen).toEqual(["t1", "t1", "t1"]);
+  });
+
+  it.each(["moveAndWait", "copyAndWait"] as const)("keep the values %s was called with", async (method) => {
+    const seen: (string | null)[] = [];
+    const requestOptions = { headers: { "X-Trace": "t1" } };
+    server.use(
+      http.post(`${BASE_URL}/recordings/3001/:verb`, ({ request }) => {
+        seen.push(request.headers.get("X-Trace"));
+        requestOptions.headers["X-Trace"] = "changed";
+        return HttpResponse.json(filing("pending"), { status: 201 });
+      }),
+      http.get(`${BASE_URL}/filings/4.json`, ({ request }) => {
+        seen.push(request.headers.get("X-Trace"));
+        return HttpResponse.json({
+          ...filing("completed"),
+          destination_recording: { id: 900, type: "Message" },
+        });
+      }),
+    );
+
+    await createBasecampClient({ accountId: "12345", accessToken: "test-token" })
+      .recordings[method](3001, { filingDestinationId: 789 }, undefined, requestOptions);
+    expect(seen).toEqual(["t1", "t1"]);
+  });
+
+  it("the SDK refuses are a refused filing that sends nothing", async () => {
+    const err = await createBasecampClient({ accountId: "12345", accessToken: "test-token" })
+      .recordings.copyAndWait(3001, { filingDestinationId: 789 }, undefined, {
+        headers: { "Idempotency-Key": "" },
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(FilingRefusedError);
+    expect(((err as FilingRefusedError).cause as BasecampError).code).toBe("usage");
   });
 });
 

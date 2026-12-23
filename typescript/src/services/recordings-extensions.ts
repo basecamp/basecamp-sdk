@@ -1361,9 +1361,15 @@ export class RecordingsService extends GeneratedRecordingsService {
     opts?: FilingWaitOptions,
     requestOptions?: RequestOptions,
   ): Promise<Filing> {
+    // The call's one frozen snapshot, used by the start and every poll. Taken
+    // inside the start, so options it refuses are a refused filing.
+    let call: RequestOptions | undefined;
     return fileAndWait(
-      () => this.move(recordingId, req, requestOptions),
-      (id) => this.getFiling(id, requestOptions),
+      () => {
+        call = snapshotRequestOptions(requestOptions);
+        return this.move(recordingId, req, call);
+      },
+      (id) => this.getFiling(id, call),
       opts,
     );
   }
@@ -1381,9 +1387,15 @@ export class RecordingsService extends GeneratedRecordingsService {
     opts?: FilingWaitOptions,
     requestOptions?: RequestOptions,
   ): Promise<Filing> {
+    // The call's one frozen snapshot, used by the start and every poll. Taken
+    // inside the start, so options it refuses are a refused filing.
+    let call: RequestOptions | undefined;
     return fileAndWait(
-      () => this.copy(recordingId, req, requestOptions),
-      (id) => this.getFiling(id, requestOptions),
+      () => {
+        call = snapshotRequestOptions(requestOptions);
+        return this.copy(recordingId, req, call);
+      },
+      (id) => this.getFiling(id, call),
       opts,
     );
   }
