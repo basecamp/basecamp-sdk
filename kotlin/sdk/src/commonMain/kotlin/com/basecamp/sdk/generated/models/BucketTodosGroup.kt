@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * BucketTodosGroup entity from the Basecamp API.
+ * One project's slice of a filtered to-do listing: the parent project and the
+ * matching to-dos (each carrying its steps).
  *
  * @generated from OpenAPI spec — do not edit directly
  */

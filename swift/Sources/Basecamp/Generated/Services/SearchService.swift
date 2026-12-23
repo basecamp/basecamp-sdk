@@ -218,6 +218,7 @@ extension SearchServiceProtocol where Self: BasecampFake {
 }
 
 public final class SearchService: BaseService, @unchecked Sendable {
+    /// Get search metadata (available filter options)
     public func metadata(requestOptions: RequestOptions = .init()) async throws -> SearchMetadata {
         return try await request(
             OperationInfo(service: "Search", operation: "GetSearchMetadata", resourceType: "search_metadata", isMutation: false),
@@ -228,6 +229,7 @@ public final class SearchService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Search for content across the account
     public func search(q: String, options: SearchSearchOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<SearchResult> {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "q", value: q))

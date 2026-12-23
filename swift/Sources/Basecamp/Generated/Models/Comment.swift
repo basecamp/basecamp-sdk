@@ -27,11 +27,20 @@ public struct Comment: Codable, Sendable {
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
+    /// Every boost on the comment, oldest first. Sent only by the list of a
+    /// recording's comments, where it is empty when there are none; everywhere
+    /// else a comment has `boosts_count` and `boosts_url` alone
+    /// (BC3 #14769).
     public var boosts: [Boost]?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// The part of the quoted comment the reply picked out, as plain text.
+    /// Present only when the reply was created with one; show it instead of the
+    /// original's `content`.
     public var excerpt: String?
     public var original: CommentOriginal?
+    /// The ID of the comment this one replies to (BC3 #14768). Absent when the
+    /// comment is not a reply; kept after the quoted comment is deleted.
     public var originalId: Int?
 
     public init(

@@ -90,6 +90,7 @@ extension CardColumnsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CardColumnsService: BaseService, @unchecked Sendable {
+    /// Create a column in a card table
     public func create(cardTableId: Int, req: CreateCardColumnRequest, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "CreateCardColumn", resourceType: "card_column", isMutation: true, resourceId: cardTableId),
@@ -101,6 +102,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Disable on-hold section in a column
     public func disableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "DisableCardColumnOnHold", resourceType: "card_column_on_hold", isMutation: true, projectId: bucketId, resourceId: columnId),
@@ -111,6 +113,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Enable on-hold section in a column
     public func enableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "EnableCardColumnOnHold", resourceType: "card_column_on_hold", isMutation: true, projectId: bucketId, resourceId: columnId),
@@ -121,6 +124,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a card column by ID
     public func get(columnId: Int, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "GetCardColumn", resourceType: "card_column", isMutation: false, resourceId: columnId),
@@ -131,6 +135,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Move a column to a slot within its card table. target_id is the card table's own id (the same as cardTableId), not a column; position is the 1-based slot among the columns, not counting Triage, Not Now or Done.
     public func move(cardTableId: Int, req: MoveCardColumnRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "CardColumns", operation: "MoveCardColumn", resourceType: "card_column", isMutation: true, resourceId: cardTableId),
@@ -142,6 +147,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Set the color of a column
     public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "SetCardColumnColor", resourceType: "card_column_color", isMutation: true, projectId: bucketId, resourceId: columnId),
@@ -153,6 +159,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Subscribe to a card column (watch for changes)
     public func subscribeToColumn(columnId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "CardColumns", operation: "SubscribeToCardColumn", resourceType: "to_card_column", isMutation: true, resourceId: columnId),
@@ -163,6 +170,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Unsubscribe from a card column (stop watching for changes)
     public func unsubscribeFromColumn(columnId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "CardColumns", operation: "UnsubscribeFromCardColumn", resourceType: "from_card_column", isMutation: true, resourceId: columnId),
@@ -173,6 +181,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing column
     public func update(columnId: Int, req: UpdateCardColumnRequest, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "UpdateCardColumn", resourceType: "card_column", isMutation: true, resourceId: columnId),

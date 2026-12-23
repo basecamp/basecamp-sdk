@@ -2,8 +2,13 @@
 import Foundation
 import BasecampSDKCore
 
+/// The current user's bubble-up of one recording.
 public struct BubbleUpStatus: Codable, Sendable {
+    /// When a scheduled bubble-up resurfaces the recording. Always present;
+    /// `null` when none is scheduled, including while it is bubbled up now.
+    /// Required-presence with nullable value, like `Draft.scheduled_posting_at`.
     public let bubbleUpAt: Date?
+    /// True while the recording is bubbled up for the current user.
     public let bubbled: Bool
 
     public init(bubbleUpAt: Date?, bubbled: Bool) {

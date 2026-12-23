@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface PingsApi {
     /**
-     * List the people, groups and Pings the current user can start a Ping with:
+     * List the people, groups and Pings the current user can start a Ping with: the Pings people-picker.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -26,14 +26,14 @@ interface PingsApi {
         throw NotImplementedError("PingsApi.listPingAutocompletables is not faked: override it in your fake")
 
     /**
-     * Get Pings: the caller's active Pings that have a line in them, most
+     * Get Pings: the caller's active Pings that have a line in them, most recently updated first, in one unpaginated response.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun list(requestOptions: RequestOptions = RequestOptions.Default): List<Ping> =
         throw NotImplementedError("PingsApi.list is not faked: override it in your fake")
 
     /**
-     * Create a Ping with people, or return the one that already holds exactly
+     * Create a Ping with people, or return the one that already holds exactly them.
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -51,7 +51,7 @@ recordings carry is the id GetPing takes.
         throw NotImplementedError("PingsApi.get is not faked: override it in your fake")
 
     /**
-     * Find the group Pings that already hold everyone someone is about to ping,
+     * Find the group Pings that already hold everyone someone is about to ping, so they can pick one up instead of starting another.
      * @param personIds Person ids of the people to ping, at most 20. The caller is counted in
 whether or not their own id is among them.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -68,7 +68,7 @@ whether or not their own id is among them.
 class PingsService(client: AccountClient) : BaseService(client), PingsApi {
 
     /**
-     * List the people, groups and Pings the current user can start a Ping with:
+     * List the people, groups and Pings the current user can start a Ping with: the Pings people-picker.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -94,7 +94,7 @@ class PingsService(client: AccountClient) : BaseService(client), PingsApi {
     }
 
     /**
-     * Get Pings: the caller's active Pings that have a line in them, most
+     * Get Pings: the caller's active Pings that have a line in them, most recently updated first, in one unpaginated response.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     override suspend fun list(requestOptions: RequestOptions): List<Ping> {
@@ -114,7 +114,7 @@ class PingsService(client: AccountClient) : BaseService(client), PingsApi {
     }
 
     /**
-     * Create a Ping with people, or return the one that already holds exactly
+     * Create a Ping with people, or return the one that already holds exactly them.
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -161,7 +161,7 @@ recordings carry is the id GetPing takes.
     }
 
     /**
-     * Find the group Pings that already hold everyone someone is about to ping,
+     * Find the group Pings that already hold everyone someone is about to ping, so they can pick one up instead of starting another.
      * @param personIds Person ids of the people to ping, at most 20. The caller is counted in
 whether or not their own id is among them.
      * @param requestOptions Per-call options carried to the transport on every request this call makes

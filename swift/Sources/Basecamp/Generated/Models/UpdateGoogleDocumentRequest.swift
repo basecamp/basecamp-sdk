@@ -12,6 +12,7 @@ import BasecampSharedTodoBucket
 public struct UpdateGoogleDocumentRequest: Codable, Sendable {
     public var description: String?
     public let documentType: GoogleDocumentType
+    /// active|drafted
     public var status: String?
     public var subscriptions: [Int]?
     public var title: String?

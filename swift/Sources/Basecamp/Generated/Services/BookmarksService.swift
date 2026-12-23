@@ -136,6 +136,7 @@ extension BookmarksServiceProtocol where Self: BasecampFake {
 }
 
 public final class BookmarksService: BaseService, @unchecked Sendable {
+    /// Bookmark a readable (a recording or a project) for the current user, by its `readable_sgid`.
     public func bookmarkReadable(readableSgid: String, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Bookmarks", operation: "BookmarkReadable", resourceType: "resource", isMutation: true),
@@ -160,6 +161,7 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Bookmark a recording for the current user.
     public func createBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Bookmark {
         return try await request(
             OperationInfo(service: "Bookmarks", operation: "CreateBookmark", resourceType: "bookmark", isMutation: true, resourceId: recordingId),
@@ -170,6 +172,7 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove the current user's bookmark from a recording (returns 204 No Content).
     public func deleteBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Bookmarks", operation: "DeleteBookmark", resourceType: "bookmark", isMutation: true, resourceId: recordingId),
@@ -194,6 +197,7 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Report whether the current user has bookmarked the recording.
     public func getBookmark(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> BookmarkStatus {
         return try await request(
             OperationInfo(service: "Bookmarks", operation: "GetBookmark", resourceType: "bookmark", isMutation: false, resourceId: recordingId),
@@ -218,6 +222,7 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the current user's bookmarks, most recently bookmarked first (paginated).
     public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Bookmark> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {

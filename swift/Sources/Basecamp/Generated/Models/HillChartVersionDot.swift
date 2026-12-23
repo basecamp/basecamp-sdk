@@ -9,11 +9,16 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
+/// A todolist's place on the hill in one progress update.
 public struct HillChartVersionDot: Codable, Sendable {
     public let color: String
+    /// The todolist's full name at the time of the update.
     public let label: String
+    /// Position on the same 0–100 scale as the hill chart's dots.
     public let position: Int32
     public var appUrl: String?
+    /// The todolist's ID, or null when it has since been permanently deleted
+    /// or moved to another project; `url` and `app_url` are then omitted.
     public var id: Int?
     public var url: String?
 

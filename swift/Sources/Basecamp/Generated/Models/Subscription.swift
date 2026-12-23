@@ -6,6 +6,8 @@ import BasecampSharedPerson
 public struct Subscription: Codable, Sendable {
     public let count: Int32
     public let subscribed: Bool
+    /// This subscription resource's own URL, the same link a recording's
+    /// `subscription_url` carries.
     public let url: String
     public var subscribers: [Person]?
 

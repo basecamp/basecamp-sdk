@@ -450,6 +450,10 @@ private func emitMethod(
         }
     }
 
+    if !pageSibling && !partialSibling, !op.description.isEmpty {
+        lines.append("    /// \(summaryLine(op.description))")
+    }
+
     // Required query params are emitted directly in the signature (optional ones
     // live on the options struct and carry their own /// marker). A deprecated
     // *required* param therefore needs a method-level `- Parameter` doc note to
@@ -464,6 +468,7 @@ private func emitMethod(
     }
 
     if op.isInternal {
+        lines.append("    ///")
         lines.append("    /// \(internalNotice)")
     }
 
@@ -471,7 +476,8 @@ private func emitMethod(
         lines.append("    /// `\(op.methodName)` sending exactly the members `req` sets: no explicit")
         lines.append("    /// clears and no required member (SPEC §18, Explicit Clears). Basecamp keeps")
         lines.append("    /// what the body leaves out. Internal: the service's composites send through it.")
-    } else if !pageSibling {
+    } else if !pageSibling, !op.explicitClears.isEmpty {
+        lines.append("    ///")
         lines += explicitClearDocLines(op)
     }
 

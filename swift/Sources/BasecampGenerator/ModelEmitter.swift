@@ -249,6 +249,7 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     if schema["deprecated"] as? Bool == true {
         lines += deprecationDocLines(reason: (schema["x-deprecated-reason"] as? String) ?? "deprecated", indent: "")
     }
+    lines += specDocLines(schema, indent: "")
     lines.append("public struct \(typeName): Codable, Sendable {")
 
     // Requiredness and nullability are independent axes:
@@ -268,6 +269,7 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
         let valueOptional = schemaIsNullable(propSchema) || !required
         let propType = baseType + (valueOptional ? "?" : "")
 
+        lines += specDocLines(propSchema, indent: "    ")
         // Documentation-only deprecation (see #406): `///` doc comment on the
         // property, no `@available`.
         if propSchema["deprecated"] as? Bool == true {
@@ -278,7 +280,8 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
         lines.append("    public \(required ? "let" : "var") \(camelName): \(propType)")
         // Add system_label field after FlexibleInt id fields
         if baseType == "FlexibleInt" {
-            lines.append("    /// Label for system actors (e.g. \"basecamp\"). Present when personable_type is \"LocalPerson\".")
+            lines.append("    /// When the id arrives as a word (`\"basecamp\"`, `\"campfire\"`), `\(camelName)` is 0 and this")
+            lines.append("    /// holds the word. Nil when the id is a number.")
             lines.append("    public var systemLabel: String?")
         }
     }
@@ -636,6 +639,7 @@ func emitRequestModel(schemaName: String, schemas: [String: Any]) -> String {
     lines.append("// @generated from OpenAPI spec \u{2014} do not edit directly")
     lines.append("import Foundation")
     lines.append("")
+    lines += specDocLines(schema, indent: "")
     lines.append("public struct \(typeName): Codable, Sendable {")
 
     // Properties: required use `let`, optional use `var`
@@ -646,6 +650,7 @@ func emitRequestModel(schemaName: String, schemas: [String: Any]) -> String {
         let swiftType = requestMemberSwiftType(propSchema, at: "\(schemaName).\(propName)", required: isRequired)
         let camelName = toCamelCase(propName)
 
+        lines += specDocLines(propSchema, indent: "    ")
         if swiftType == idChangeTypeName {
             lines.append("    /// Unset leaves it unchanged, ``IdChange/to(_:)`` sets it, and ``IdChange/clear`` removes it.")
         }

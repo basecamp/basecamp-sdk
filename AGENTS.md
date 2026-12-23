@@ -57,6 +57,8 @@ All `339` operations across the ~50-service per-SDK layer are generated. Hand-wr
 | Edit plumbing shared by those composites: assignment tracking, the revalidating read, read-error helpers (Go and Rust track assignment with setters in their service files) | `typescript/src/services/edit-fields.ts`, `ruby/lib/basecamp/services/edits.rb`, `ruby/lib/basecamp/services/read_errors.rb`, `python/src/basecamp/services/_edit.py` |
 | One-pass person decoding: a generated person labels a sentinel id's `system_label` while it decodes, replacing the pre-decode body rewrite (SPEC.md "Person Ids Off the Wire") | `kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/serialization/OnePassPersonSerializer.kt`, `swift/Sources/Basecamp/PersonList.swift` (`decodePersonID`) |
 
+`kotlin/REFERENCE.md` and `swift/REFERENCE.md` list every public method, model and field for app developers. `scripts/generate-mobile-reference` reads them from the SDK sources, hand-written ones included: after changing a public Kotlin or Swift declaration or its doc comment, run `make mobile-reference` (`make generate` does).
+
 Hand-written service files in `typescript/src/services/` and `ruby/lib/basecamp/services/` beyond the table above are NOT loaded at runtime. They exist only as reference implementations.
 
 ### Smithy Spec vs Actual API Responses

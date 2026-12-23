@@ -21,13 +21,24 @@ public struct CardColumn: Codable, Sendable {
     public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
+    /// Cards archived in the column, on hold included (BC3 #14599).
     public var archivedCardsCount: Int32?
     public var bookmarkUrl: String?
+    /// See `can_move`.
     public var canArchiveOrTrash: Bool?
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    /// Only a column of type `Kanban::Column` carries these two; the triage,
+    /// Not now and Done lists have neither.
     public var canMove: Bool?
     public var cardsCount: Int32?
     public var cardsUrl: String?
     public var color: String?
+    /// How many comments the column has. The list partial renders the envelope
+    /// without its comment keys, so a column has no `comments_count`.
     public var commentCount: Int32?
     /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead
     public var commentsCount: Int32?

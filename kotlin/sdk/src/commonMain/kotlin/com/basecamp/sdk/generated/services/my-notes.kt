@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface MyNotesApi {
     /**
-     * Get the authenticated user's note — a per-person notebook singleton at
+     * Get the authenticated user's note — a per-person notebook singleton at /my/notes.json.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun getMyNote(requestOptions: RequestOptions = RequestOptions.Default): MyNote =
@@ -41,7 +41,7 @@ interface MyNotesApi {
 class MyNotesService(client: AccountClient) : BaseService(client), MyNotesApi {
 
     /**
-     * Get the authenticated user's note — a per-person notebook singleton at
+     * Get the authenticated user's note — a per-person notebook singleton at /my/notes.json.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     override suspend fun getMyNote(requestOptions: RequestOptions): MyNote {

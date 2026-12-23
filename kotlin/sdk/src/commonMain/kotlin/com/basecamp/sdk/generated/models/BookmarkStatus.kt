@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * BookmarkStatus entity from the Basecamp API.
+ * The current user's bookmark state for one recording.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * PingAutocompletableOutOfOffice entity from the Basecamp API.
+ * Out-of-office dates as display strings localized for the viewer, such as
+ * `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

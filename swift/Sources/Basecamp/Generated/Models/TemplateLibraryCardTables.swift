@@ -25,6 +25,8 @@ import BasecampSharedWormhole
 
 public struct TemplateLibraryCardTables: Codable, Sendable {
     public let bucket: RecordingBucket
+    /// Active templates in title order, as recording projections: read one through
+    /// GetCardTable to see its columns.
     public let cardTables: [Recording]
     public let kanbanBoardset: RecordingParent?
 

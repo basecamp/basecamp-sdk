@@ -58,6 +58,7 @@ extension DoorsServiceProtocol where Self: BasecampFake {
 }
 
 public final class DoorsService: BaseService, @unchecked Sendable {
+    /// Create an external link in a project
     public func create(bucketId: Int, req: CreateDoorRequest, requestOptions: RequestOptions = .init()) async throws -> Door {
         return try await request(
             OperationInfo(service: "Doors", operation: "CreateDoor", resourceType: "door", isMutation: true, projectId: bucketId),
@@ -69,6 +70,7 @@ public final class DoorsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete an external link (returns 204 No Content)
     public func delete(doorId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Doors", operation: "DeleteDoor", resourceType: "door", isMutation: true, resourceId: doorId),
@@ -79,6 +81,7 @@ public final class DoorsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get an external link by id
     public func get(doorId: Int, requestOptions: RequestOptions = .init()) async throws -> Door {
         return try await request(
             OperationInfo(service: "Doors", operation: "GetDoor", resourceType: "door", isMutation: false, resourceId: doorId),
@@ -89,6 +92,7 @@ public final class DoorsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the active external links in a project
     public func list(bucketId: Int, requestOptions: RequestOptions = .init()) async throws -> [Door] {
         return try await request(
             OperationInfo(service: "Doors", operation: "ListDoors", resourceType: "door", isMutation: false, projectId: bucketId),
@@ -99,6 +103,7 @@ public final class DoorsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an external link
     public func update(doorId: Int, req: UpdateDoorRequest, requestOptions: RequestOptions = .init()) async throws -> Door {
         return try await request(
             OperationInfo(service: "Doors", operation: "UpdateDoor", resourceType: "door", isMutation: true, resourceId: doorId),

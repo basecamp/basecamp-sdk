@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 
+/// The project a draft lives in (drafts-specific projection: id, name, app_url).
 public struct DraftBucket: Codable, Sendable {
     public let appUrl: String
     public let id: Int

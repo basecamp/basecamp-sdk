@@ -5,18 +5,28 @@ import BasecampSharedPerson
 import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 
+/// The line a reply quotes, as carried in a reply's `original`
+/// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+/// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
 public struct CampfireLineOriginal: Codable, Sendable {
     public let appUrl: String
     public let createdAt: Date
     public let creator: Person
     public let id: Int
+    /// The quoted line's recording status (`app/models/recording/status.rb`).
     public let status: RecordingStatus
+    /// The quoted line as plain text, cut to its first 100 characters.
     public let title: String
+    /// The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
     public let type: RecordingType
     public let url: String
     public var attachments: [CampfireLineAttachment]?
     public var content: String?
+    /// The part of the quoted line the reply picked out, as plain text. Present
+    /// only when the reply was created with an `excerpt`.
     public var excerpt: String?
+    /// Search results only: the quoted line as plain text, up to 300
+    /// characters, with no highlighting.
     public var plainTextContent: String?
 
     public init(

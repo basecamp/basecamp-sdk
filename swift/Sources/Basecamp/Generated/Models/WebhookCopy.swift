@@ -11,6 +11,7 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// Reference to a copied/moved recording in copy events.
 public struct WebhookCopy: Codable, Sendable {
     public var appUrl: String?
     public var bucket: WebhookCopyBucket?

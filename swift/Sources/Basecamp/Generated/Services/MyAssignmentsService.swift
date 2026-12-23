@@ -272,6 +272,7 @@ extension MyAssignmentsServiceProtocol where Self: BasecampFake {
 }
 
 public final class MyAssignmentsService: BaseService, @unchecked Sendable {
+    /// Remove a recording from Up Next (returns 204 No Content).
     public func deprioritizeAssignment(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MyAssignments", operation: "DeprioritizeAssignment", resourceType: "resource", isMutation: true, resourceId: recordingId),
@@ -282,6 +283,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's active assignments grouped into priorities and non_priorities.
     public func myAssignments(requestOptions: RequestOptions = .init()) async throws -> GetMyAssignmentsResponseContent {
         return try await request(
             OperationInfo(service: "MyAssignments", operation: "GetMyAssignments", resourceType: "my_assignment", isMutation: false),
@@ -292,6 +294,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's completed assignments.
     public func myCompletedAssignments(requestOptions: RequestOptions = .init()) async throws -> [MyAssignment] {
         return try await request(
             OperationInfo(service: "MyAssignments", operation: "GetMyCompletedAssignments", resourceType: "my_completed_assignment", isMutation: false),
@@ -302,6 +305,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's assignments filtered by due date scope.
     public func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [MyAssignment] {
         var queryItems: [URLQueryItem] = []
         if let scope = options?.scope {
@@ -316,6 +320,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the to-dos and cards the current user assigned to other people that aren't completed or overdue, grouped by project and list in the same shape and order as ListMyAssignmentsByProject.
     public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignmentProject> {
         return try await requestPaginated(
             OperationInfo(service: "MyAssignments", operation: "ListMyAssigningsByProject", resourceType: "my_assignings_by_project", isMutation: false),
@@ -343,6 +348,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the current user's active assignments that aren't in Up Next, grouped as the My Tasks page groups them: by project, then by list.
     public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignmentProject> {
         return try await requestPaginated(
             OperationInfo(service: "MyAssignments", operation: "ListMyAssignmentsByProject", resourceType: "my_assignments_by_project", isMutation: false),
@@ -370,6 +376,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the completed to-dos, cards and steps the current user assigned to other people, most recently completed first (paginated).
     public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignment> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -407,6 +414,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the current user's completed assignments, most recently completed first, a page at a time (paginated).
     public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignment> {
         return try await requestPaginated(
             OperationInfo(service: "MyAssignments", operation: "ListMyCompletedAssignments", resourceType: "my_completed_assignment", isMutation: false),
@@ -434,6 +442,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the overdue to-dos, cards and steps the current user assigned to other people that aren't completed: oldest due date first, then by project name, with the assignments of one list together.
     public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignment> {
         return try await requestPaginated(
             OperationInfo(service: "MyAssignments", operation: "ListMyOverdueAssignings", resourceType: "my_overdue_assigning", isMutation: false),
@@ -461,6 +470,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Add a recording to Up Next — the current user's ordered list of prioritized assignments (the priorities returned by GetMyAssignments).
     public func prioritizeAssignment(req: PrioritizeAssignmentRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MyAssignments", operation: "PrioritizeAssignment", resourceType: "resource", isMutation: true),
@@ -472,6 +482,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Move an already-prioritized recording to a new 1-based position in Up Next (returns 204 No Content).
     public func reorderUpNext(req: ReorderUpNextRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "MyAssignments", operation: "ReorderUpNext", resourceType: "resource", isMutation: true),

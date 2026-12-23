@@ -1,0 +1,552 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Generate kotlin/REFERENCE.md and swift/REFERENCE.md: every public service
+# method, model, request, option and client type, with its doc comment.
+#
+# It reads the SDK sources, not openapi.json, so a hand-written method
+# (`todos.edit`, `attachments.upload`) is listed beside the generated ones and
+# a signature is the one the compiler sees. It needs neither Kotlin nor Swift.
+# Run it after the two generators, as `make generate` does.
+#
+# The scanner knows declarations, not the languages: it blanks comments and
+# strings, then walks each brace scope for public declarations. A service class
+# that lists no method, or a service accessor with no class, stops the run.
+#
+# Usage:
+#   scripts/generate-mobile-reference           write both pages
+#   scripts/generate-mobile-reference --check   exit 1 if either is out of date
+
+ROOT = File.expand_path('..', __dir__)
+
+Decl = Struct.new(:kind, :name, :sig, :doc, :mods, :deprecated, :members, :file, keyword_init: true)
+
+# One source file: `code` has comments blanked, `bare` has string contents
+# blanked too. Offsets are the same in all three: bytes, since a source is read
+# as binary (indexing UTF-8 is linear), and the text taken from it is UTF-8 again.
+class Source
+  attr_reader :code, :bare, :docs
+
+  def initialize(text, lang)
+    @text = text
+    @lang = lang
+    @code = text.dup
+    @bare = text.dup
+    @docs = [] # [start, end, text]
+    scan(0, nil)
+    merge_line_docs if lang == :swift
+  end
+
+  private
+
+  def blank(buffer, from, to)
+    buffer[from...to] = buffer[from...to].gsub(/[^\n]/, ' ')
+  end
+
+  # Scans code from i, up to the `closer` that ends an interpolation.
+  def scan(i, closer)
+    opener = { '}' => '{', ')' => '(' }[closer]
+    depth = 0
+    while i < @text.length
+      if @text[i, 2] == '//'
+        stop = @text.index("\n", i) || @text.length
+        @docs << [i, stop, @text[i + 3...stop].to_s.sub(/\A /, '')] if @lang == :swift && @text[i, 3] == '///'
+        blank(@code, i, stop)
+        blank(@bare, i, stop)
+        i = stop
+      elsif @text[i, 2] == '/*'
+        stop = comment_end(i)
+        @docs << [i, stop, kdoc_text(@text[i...stop])] if @text[i, 3] == '/**' && stop > i + 4
+        blank(@code, i, stop)
+        blank(@bare, i, stop)
+        i = stop
+      elsif @text[i] == '"'
+        stop = string_end(i)
+        blank(@bare, i + 1, stop - 1)
+        i = stop
+      elsif @lang == :kotlin && (m = @text.match(/\G'(?:\\u\h{4}|\\.|[^'\\]{1,4})'/, i))
+        blank(@bare, i + 1, i + m[0].length - 1)
+        i += m[0].length
+      elsif closer && @text[i] == closer && depth.zero?
+        return i + 1
+      else
+        depth += 1 if closer && @text[i] == opener
+        depth -= 1 if closer && @text[i] == closer
+        i += 1
+      end
+    end
+    i
+  end
+
+  # Both languages nest block comments.
+  def comment_end(i)
+    depth = 0
+    loop do
+      m = @text.match(%r{/\*|\*/}, i) or abort 'unterminated comment'
+      depth += m[0] == '/*' ? 1 : -1
+      i = m.end(0)
+      return i if depth.zero?
+    end
+  end
+
+  def string_end(i)
+    raw = @lang == :swift && i.positive? && @text[i - 1] == '#'
+    quote = @text[i, 3] == '"""' ? '"""' : '"'
+    quote += '#' if raw
+    i += quote.delete('#').length
+    until @text[i, quote.length] == quote
+      abort 'unterminated string' if i >= @text.length
+      if @lang == :kotlin && @text[i, 2] == '${'
+        i = scan(i + 2, '}')
+      elsif @lang == :swift && !raw && @text[i, 2] == '\\('
+        i = scan(i + 2, ')')
+      elsif @text[i] == '\\' && !raw && !(@lang == :kotlin && quote == '"""')
+        i += 2
+      else
+        i += 1
+      end
+    end
+    i += 1 while quote == '"""' && @text[i + 3] == '"' # """"" ends in a quote
+    i + quote.length
+  end
+
+  def kdoc_text(comment)
+    comment.sub(%r{\A/\*\*}, '').sub(%r{\*/\z}, '').lines.map { |l| l.strip.sub(/\A\* ?/, '') }.join("\n").strip
+  end
+
+  # Consecutive `///` lines are one doc comment.
+  def merge_line_docs
+    merged = []
+    @docs.each do |d|
+      if merged.any? && @text[merged.last[1]...d[0]].match?(/\A\n[ \t]*\z/)
+        merged.last[1] = d[1]
+        merged.last[2] += "\n#{d[2]}"
+      else
+        merged << d.dup
+      end
+    end
+    @docs = merged
+  end
+end
+
+# Walks a source for its public declarations.
+class Walker
+  MODIFIERS = %w[
+    public private internal protected package fileprivate open abstract final override suspend inline
+    data sealed lateinit const operator infix tailrec external expect actual value annotation inner
+    static convenience required mutating nonmutating nonisolated indirect weak lazy
+  ].freeze
+  KEYWORDS = {
+    kotlin: 'fun interface|enum class|companion object|class|interface|object|fun|val|var|typealias|constructor|init',
+    swift: 'struct|class|enum|protocol|extension|actor|func|var|let|case|init|typealias|subscript'
+  }.freeze
+  TYPES = ['fun interface', 'enum class', 'companion object', 'class', 'interface', 'object',
+           'struct', 'enum', 'protocol', 'extension', 'actor'].freeze
+
+  def initialize(path, lang)
+    @lang = lang
+    @file = path
+    @src = Source.new(File.binread(path), lang)
+    @bare = @src.bare
+  end
+
+  def decls = scope(0, @bare.length, outer: nil)
+
+  private
+
+  def scope(from, to, outer:)
+    out = []
+    i = from
+    out.concat(enum_entries(from, to)) if outer&.kind == 'enum class'
+    prior = from
+    while (i = @bare.index(/[^\s;,]/, i)) && i < to
+      decl, i = declaration(i, prior, to, outer)
+      prior = i
+      out << decl if decl
+    end
+    out
+  end
+
+  # The declaration at i, and where the next one may start.
+  def declaration(i, prior, to, outer)
+    start = i
+    mods = []
+    deprecated = nil
+    loop do
+      if (m = @bare.match(/\G@[\w.:]+/, i))
+        i = m.end(0)
+        if @bare[i] == '('
+          stop = balanced(i)
+          deprecated = strings(@src.code[i...stop]) if m[0] == '@Deprecated'
+          i = stop
+        end
+      elsif (m = @bare.match(/\G(#{MODIFIERS.join('|')})(\(\w+\))?(?=\s)/, i))
+        break if m[1] == 'lazy' && @lang == :kotlin
+        mods << m[0]
+        i = m.end(0)
+      else
+        break
+      end
+      i = @bare.index(/\S/, i) || to
+    end
+    m = @bare.match(/\G(#{KEYWORDS[@lang]})\b(?!:)/, i)
+    return [nil, skip_statement(start, to)] unless m
+
+    kind = m[1]
+    stop = header_end(m.end(0), to)
+    header = @src.code[m.end(0)...stop]
+    header_from = m.end(0)
+    name = name_of(kind, header)
+    body = nil
+    after = stop
+    if @bare[stop] == '{'
+      after = balanced(stop)
+      body = [stop + 1, after - 1]
+    elsif @bare[stop] == '='
+      after = skip_statement(stop + 1, to)
+      header = @src.code[header_from...after] if kind == 'typealias'
+    end
+    return [nil, after] unless name && visible?(kind, mods, outer)
+
+    doc = doc_between(prior, m.begin(0))
+    decl = Decl.new(kind: kind, name: name, doc: doc, mods: mods, deprecated: deprecated, members: [], file: @file,
+                    sig: signature(kind, header))
+    if TYPES.include?(kind)
+      decl.members.concat(constructor_members(header_from, stop)) if @lang == :kotlin
+      decl.members.concat(scope(*body, outer: decl)) if body
+    end
+    [decl, after]
+  end
+
+  def visible?(kind, mods, outer)
+    if @lang == :kotlin
+      (mods & %w[private internal protected actual]).empty?
+    else
+      return true if kind == 'extension' || (kind == 'case' && outer)
+      return true if outer && (outer.kind == 'protocol' || (outer.kind == 'extension' && outer.mods.include?('public')))
+      (mods & %w[public open]).any?
+    end
+  end
+
+  def name_of(kind, header)
+    case kind
+    when 'init', 'constructor', 'subscript' then kind
+    when 'companion object' then header[/\A\s*(\w+)/, 1] || 'Companion'
+    when 'fun' then header[/\A\s*(?:<.*?>\s*)?(?:[\w.<>]+\.)?`?(\w+)`?\s*\(/m, 1]
+    when 'val', 'var' then header[/\A\s*(?:[\w.<>]+\.)?`?(\w+)`?/, 1]
+    when 'extension' then header[/\A\s*([\w.]+)/, 1]
+    else header[/\A\s*`?(\w+)`?/, 1]
+    end
+  end
+
+  # Where a header ends: its body, its initializer, or the end of its line.
+  def header_end(i, to)
+    while i < to
+      case @bare[i]
+      when '(', '[' then i = balanced(i)
+      when '{', '=' then return i
+      when "\n"
+        rest = @bare.match(/\s*/, i).end(0)
+        continued = @bare[...i].match?(/(?:[,:&]|->)\s*\z/) || @bare.match?(/\G(?:[:{]|->|where\b)/, rest)
+        return i unless continued
+        i = rest
+      else i += 1
+      end
+    end
+    to
+  end
+
+  def skip_statement(i, to)
+    i = @bare.index(/\S/, i) || to
+    while i < to && @bare[i] != "\n"
+      i = '([{'.include?(@bare[i]) ? balanced(i) : i + 1
+    end
+    i
+  end
+
+  def balanced(i)
+    depth = 0
+    loop do
+      i = @bare.index(/[()\[\]{}]/, i) or abort "#{@file}: unbalanced brackets"
+      depth += '([{'.include?(@bare[i]) ? 1 : -1
+      i += 1
+      return i if depth.zero?
+    end
+  end
+
+  # The last doc comment between two offsets.
+  def doc_between(from, to) = utf8(@src.docs.reverse_each.find { |d| d[0] >= from && d[1] <= to }&.last)
+
+  def utf8(text) = text&.dup&.force_encoding(Encoding::UTF_8)
+
+  def strings(code) = utf8(code[/"((?:[^"\\]|\\.)*)"/, 1]&.gsub(/\\(.)/, '\1'))
+
+  def signature(kind, header)
+    text = header.dup
+    text = text.sub(/\s+(?:get\(\)|by\s).*\z/m, '') if @lang == :kotlin && %w[val var].include?(kind)
+    text = text.sub(/\s:\s*(?:this|super)\(.*\z/m, '') if kind == 'constructor'
+    text.gsub(/\s+/, ' ').gsub(/([(\[]) /, '\1').gsub(/,? ([)\]])/, '\1').strip.then { |s| utf8(s) }
+  end
+
+  # The `val` and `var` parameters of a primary constructor.
+  def constructor_members(from, to)
+    open = @bare.index('(', from)
+    return [] unless open && open < to && !@bare[from...open].include?(':')
+
+    pieces(open + 1, balanced(open) - 1).filter_map do |a, b|
+      m = @bare[a...b].match(/(?:\A|\s)((?:(?:public|private|internal|protected|override|open)\s+)*)(val|var)\s+(\w+)/)
+      next if m.nil? || m[1].match?(/private|internal|protected/)
+
+      at = a + m.begin(2)
+      annotations = @src.code[a...at]
+      Decl.new(kind: m[2], name: m[3], mods: m[1].split, members: [], file: @file,
+               deprecated: annotations[/@Deprecated\((.*)\)/m] && strings(annotations[/@Deprecated.*/m]),
+               doc: doc_between(a, at),
+               sig: signature('param', @src.code[a + m.end(2)...b]).sub(/\? = null\z/, '?'))
+    end
+  end
+
+  # [from, to) of each comma-separated piece, generics and brackets kept whole.
+  def pieces(from, to)
+    out = []
+    start = i = from
+    angle = 0
+    while i < to
+      case @bare[i]
+      when '(', '[', '{' then next i = balanced(i)
+      when '<' then angle += 1
+      when '>' then angle -= 1 unless @bare[i - 1] == '-'
+      when ','
+        if angle.zero?
+          out << [start, i]
+          start = i + 1
+        end
+      end
+      i += 1
+    end
+    out << [start, to]
+  end
+
+  def enum_entries(from, to)
+    stop = from
+    stop = '([{'.include?(@bare[stop]) ? balanced(stop) : stop + 1 while stop < to && @bare[stop] != ';'
+    pieces(from, stop).filter_map do |a, b|
+      name = @bare[a...b][/\A\s*(\w+)/, 1] or next
+      Decl.new(kind: 'case', name: name, sig: name, doc: doc_between(a, b), mods: [], members: [], file: @file)
+    end
+  end
+end
+
+# The page for one platform.
+class Page
+  def initialize(lang)
+    @lang = lang
+    @decls = files.flat_map { |f| Walker.new(f, lang).decls }
+  end
+
+  def render
+    services = render_services
+    types = @decls.select { |d| Walker::TYPES.include?(d.kind) && d.kind != 'extension' && !service?(d) }
+    api, runtime = types.partition { |d| api_file?(d.file) }
+    out = [intro, "## Services\n", *services, "## Models, requests and options\n", *render_types(api),
+           "## Client and shared types\n", *render_types(runtime), *render_top_level]
+    "#{out.join("\n").gsub(/\n{3,}/, "\n\n").strip}\n"
+  end
+
+  private
+
+  def kotlin? = @lang == :kotlin
+
+  def files
+    globs = if kotlin?
+              %w[kotlin/sdk/src/commonMain/kotlin/**/*.kt kotlin/sdk/src/jvmMain/kotlin/**/*.kt kotlin/cio/src/commonMain/**/*.kt]
+            else
+              %w[swift/Sources/Basecamp/**/*.swift]
+            end
+    globs.flat_map { |g| Dir[File.join(ROOT, g)] }.reject { |f| f.include?('/testing/') }.sort
+  end
+
+  def api_file?(file)
+    file.match?(%r{/(?:generated|generated-compat|Generated)/|/sdk/services/|ServiceExtensions\.swift\z}) &&
+      !file.match?(%r{/(?:Links|ResourceRoutes|Metadata)\.swift\z})
+  end
+
+  def service?(decl)
+    decl.name.match?(/(?:Service|Api|ServiceProtocol)\z/) && %w[class interface protocol].include?(decl.kind) &&
+      decl.file.match?(%r{/[Ss]ervices/|ServiceExtensions\.swift\z})
+  end
+
+  # Accessor name => every class body holding that service's methods.
+  def service_members
+    accessors = @decls.flat_map { |d| kotlin? ? [d] : (d.name == 'AccountClient' && d.file.include?('/Accessors/') ? d.members : []) }
+    accessors = accessors.select { |d| %w[val var].include?(d.kind) && d.sig.match?(/Service\z/) }
+    accessors.to_h do |a|
+      type = a.sig[/(\w+)\z/, 1]
+      names = kotlin? ? [type, type.sub(/Service\z/, 'Api')] : [type]
+      members = @decls.select { |d| names.include?(d.name) && Walker::TYPES.include?(d.kind) }
+                      .sort_by { |d| d.kind == 'interface' ? 0 : 1 }.flat_map(&:members)
+      [a.name, [type, members]]
+    end
+  end
+
+  def render_services
+    seen = []
+    pages = service_members.sort.map do |accessor, (type, members)|
+      seen << type
+      methods = members.reject { |d| d.mods.include?('override') }.select { |d| %w[fun func].include?(d.kind) }
+      abort "#{type} lists no method: the scanner missed it" if methods.empty?
+      nested = members.select { |d| Walker::TYPES.include?(d.kind) && d.kind != 'companion object' }
+      "### `account.#{accessor}`\n\nType: `#{type}`\n\n" + methods.uniq(&:sig).sort_by { |d| [d.name, d.sig] }.map { |d| method_line(d) }.join("\n") +
+        "\n\n" + render_types(nested, "#{type}.").join("\n")
+    end
+    missing = @decls.select { |d| d.kind == 'class' && service?(d) && !d.mods.include?('abstract') && d.name != 'BaseService' }
+                    .map(&:name) - seen
+    abort "services with no accessor: #{missing.uniq.join(', ')}" if missing.any?
+    pages
+  end
+
+  OPTIONS = /(?:, )?requestOptions: RequestOptions = (?:RequestOptions\.Default|\.init\(\))\)/
+
+  def method_line(decl)
+    sig = decl.sig
+    note = sig.include?('requestOptions: RequestOptions') ? '' : ' Takes no `requestOptions`.'
+    sig = sig.sub(OPTIONS, ')')
+    if kotlin?
+      sig = "fun #{sig}" unless decl.mods.include?('suspend')
+      sig = sig.sub(/: Unit\z/, '')
+    elsif !sig.sub!(/ async throws(?= ->|\z)/, '') || decl.mods.include?('static')
+      sig = "#{'static ' if decl.mods.include?('static')}func #{sig}"
+    end
+    internal = decl.doc.to_s[/^Internal: .*/] if decl.doc
+    entry(sig, decl, [sentence(decl.doc), internal].compact.uniq.join(' ') + note)
+  end
+
+  def render_types(decls, prefix = '')
+    decls.sort_by(&:name).flat_map do |d|
+      name = prefix + d.name
+      members = d.members + extension_members(d)
+      nested = members.select { |m| Walker::TYPES.include?(m.kind) && m.kind != 'companion object' && m.name != 'Serializer' }
+      ["#### `#{name}`\n\n#{type_body(d, members)}\n", *render_types(nested, "#{name}.")]
+    end
+  end
+
+  def extension_members(decl)
+    return [] if kotlin?
+
+    @decls.select { |e| e.kind == 'extension' && e.name == decl.name && !e.file.include?('/Accessors/') }.flat_map(&:members)
+  end
+
+  NOISE = %w[toString hashCode equals encode customMirror debugDescription startIndex endIndex errorDescription].freeze
+
+  def type_body(decl, members)
+    if (values = open_enum_values(decl, members))
+      return [clean(paragraph(decl.doc.sub(/\b(?:An open enum|Open: Basecamp can add a value).*/m, ''))), "Open enum: #{values}."].reject(&:empty?).join(' ')
+    end
+
+    statics = kotlin? ? members.select { |m| m.kind == 'companion object' }.flat_map(&:members) : []
+    listed = (members + statics.map { |m| m.dup.tap { |c| c.sig = "#{decl.name}.#{m.sig}" } }).reject do |m|
+      Walker::TYPES.include?(m.kind) || NOISE.include?(m.name) || m.mods.include?('override') ||
+        (m.name == 'init' && (m.sig.start_with?('(from decoder') || api_file?(decl.file))) || (m.kind == 'constructor' && api_file?(decl.file)) || (kotlin? && m.kind == 'init')
+    end.uniq(&:sig)
+    plain, noted = listed.partition { |m| m.deprecated.nil? && clean(paragraph(m.doc)).empty? }
+    [clean(paragraph(decl.doc)), (deprecation(decl.deprecated) if decl.deprecated),
+     (plain.map { |m| "`#{member_sig(m).delete('`')}`" }.join(', ') if plain.any?),
+     (noted.map { |m| entry(member_sig(m), m, clean(paragraph(m.doc))) }.join("\n") if noted.any?)]
+      .compact.reject(&:empty?).join("\n\n")
+  end
+
+  def member_sig(decl)
+    case decl.kind
+    when 'fun', 'func' then "#{'suspend ' if decl.mods.include?('suspend')}#{'static ' if decl.mods.include?('static')}#{decl.kind} #{decl.sig}"
+    when 'init', 'constructor' then "#{decl.kind}#{decl.sig}"
+    when 'typealias' then "typealias #{decl.sig}"
+    else "#{'static ' if decl.mods.include?('static')}#{decl.sig}"
+    end
+  end
+
+  # An open enum's constants: a class over the raw string (SPEC.md §10).
+  def open_enum_values(decl, members)
+    return unless decl.doc.to_s.include?('An open enum')
+
+    constants = kotlin? ? members.select { |m| m.kind == 'companion object' }.flat_map(&:members) : members.select { |m| m.mods.include?('static') }
+    constants.reject { |m| %w[entries allKnown of invoke].include?(m.name) }.map { |m| "`#{m.name}` (#{m.doc.delete('`"')})" }.join(', ')
+  end
+
+  # Everything declared outside a type but the service accessors.
+  def render_top_level
+    listed = @decls.select { |d| %w[typealias val var let fun func].include?(d.kind) && !d.sig.match?(/Service\z/) }
+    lines = listed.sort_by(&:name).map { |d| entry(member_sig(d), d, clean(paragraph(d.doc))) }
+    ["### Aliases, constants and functions\n\n#{lines.join("\n")}\n"]
+  end
+
+  def entry(sig, decl, text)
+    sig = sig.delete('`')
+    text = [(deprecation(decl.deprecated) if decl.deprecated), text.strip].compact.reject(&:empty?).join(' ')
+    text.empty? ? "- `#{sig}`" : "- `#{sig}`: #{text}"
+  end
+
+  def deprecation(reason) = "Deprecated: #{clean(reason).delete_suffix('.')}."
+
+  def paragraph(doc)
+    doc.to_s.split(/\n\s*\n/).first.to_s.sub(/^(?:@\w|- (?:Parameter|Returns|Throws)|```).*/m, '')
+  end
+
+  def sentence(doc) = clean(paragraph(doc))[/\A.*?(?<!e\.g|i\.e)[.!?](?=\s|\z)|\A.+\z/].to_s
+
+  # Doc-comment markup as Markdown: symbol links become code, bare `<` is escaped.
+  def clean(text)
+    text = text.to_s.gsub(/\s+/, ' ').strip
+    text = text.gsub(/``([^`]+)``/, '`\1`').gsub(/(?<![`\w\]])\[([A-Za-z_][\w.]*)\](?!\()/, '`\1`')
+    text = text.sub(/\A(?:\w+ entity from the Basecamp API\.|@generated.*)\z/, '')
+    text.split(/(`[^`]*`)/).map { |part| part.start_with?('`') ? part : part.gsub('<', '&lt;') }.join
+  end
+
+  def intro
+    if kotlin?
+      <<~MARKDOWN
+        # Kotlin SDK reference
+
+        <!-- Generated by scripts/generate-mobile-reference (`make mobile-reference`). Do not edit. -->
+
+        Every service method, model and request, from the SDK's source. To find one, search this page for its name or
+        for a field in camel case (`bubble_up_at` is `bubbleUpAt`). The [README](README.md) has the guides.
+
+        - `account` is `client.forAccount(id)`. Every service method is a `suspend` function unless marked `fun`, and takes
+          a last `requestOptions` parameter, left out below.
+        - To fake a service in a test, implement its interface: `TodosApi` for `TodosService`.
+        - `list` methods read every page; a `…Page` sibling reads one.
+        - A `?` type is null when Basecamp leaves the field out. In a request, leaving it out sends nothing.
+        - An open enum lists the values Basecamp sends today; one added later still decodes, keeping its string.
+        - Import accessors from `com.basecamp.sdk.generated`, models from `.generated.models`, and requests and options
+          from `.generated.services`.
+      MARKDOWN
+    else
+      <<~MARKDOWN
+        # Swift SDK reference
+
+        <!-- Generated by scripts/generate-mobile-reference (`make mobile-reference`). Do not edit. -->
+
+        Every service method, model and request, from the SDK's source. To find one, search this page for its name or
+        for a field in camel case (`bubble_up_at` is `bubbleUpAt`). The [README](README.md) has the guides.
+
+        - `account` is `client.forAccount(id)`. Every service method is `async throws` unless marked `func`, and takes a
+          last `requestOptions:` parameter, left out below.
+        - To fake a service in a test, conform to its protocol: `TodosServiceProtocol` for `TodosService`.
+        - `list` methods read every page; a `…Page` sibling reads one.
+        - An optional field is `nil` when Basecamp leaves it out. In a request, leaving it out sends nothing.
+        - An open enum lists the values Basecamp sends today; one added later still decodes, keeping its string.
+      MARKDOWN
+    end
+  end
+end
+
+abort "usage: #{$PROGRAM_NAME} [--check]" unless [[], ['--check']].include?(ARGV)
+
+stale = { kotlin: 'kotlin/REFERENCE.md', swift: 'swift/REFERENCE.md' }.reject do |lang, path|
+  page = Page.new(lang).render
+  full = File.join(ROOT, path)
+  next File.exist?(full) && File.read(full, encoding: 'UTF-8') == page if ARGV.any?
+
+  File.write(full, page)
+end
+abort "Out of date: #{stale.values.join(', ')}. Run 'make mobile-reference'." if stale.any?

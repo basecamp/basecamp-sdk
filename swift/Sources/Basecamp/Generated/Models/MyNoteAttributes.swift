@@ -3,7 +3,10 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedRichTextAttachment
 
+/// The writable note payload — the wire body is the nested {note: {content}}
+/// envelope, the ProjectConstructionAttributes treatment.
 public struct MyNoteAttributes: Codable, Sendable {
+    /// The note's rich-text body (HTML).
     public let content: String
 
     public init(content: String) {

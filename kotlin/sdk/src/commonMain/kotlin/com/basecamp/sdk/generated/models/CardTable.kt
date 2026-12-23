@@ -29,14 +29,38 @@ data class CardTable(
     val creator: Person,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
+    /**
+     * Position on the project dock. Absent on a card table template, which the
+     * library orders by title instead.
+     */
     val position: Int? = null,
     val parent: RecordingParent? = null,
+    /**
+     * Public sharing URL. Absent for callers who may not share publicly, so the
+     * same card table can carry it for one person and not another.
+     */
     @SerialName("public_link_url") val publicLinkUrl: String? = null,
     val subscribers: List<Person>? = null,
     val lists: List<CardColumn>? = null,
+    /**
+     * The card table's wormholes: shortcuts for sending cards to other card
+     * tables, usually in other projects. Only wormholes whose destination the
+     * requester can reach are listed; the rest are omitted, not shown unlinked.
+     * Not needed to move a card within its project; MoveCard reaches any column
+     * there directly.
+     */
     val wormholes: List<Wormhole>? = null,
+    /**
+     * What the current user can do from this recording's menu in Basecamp
+     * (BC3 #14599). Emitted only by the endpoints whose view asks for it
+     * (`permissions: true`), such as this resource's own read. Absent
+     * elsewhere, so absence means "not reported", not "no".
+     * These answer for the user only, not for the recording's `status`.
+     */
     @SerialName("can_move") val canMove: Boolean? = null,
+    /** See `can_move`. */
     @SerialName("can_share_publicly") val canSharePublicly: Boolean? = null,
+    /** Columns archived in the card table (BC3 #14599). */
     @SerialName("archived_columns_count") val archivedColumnsCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

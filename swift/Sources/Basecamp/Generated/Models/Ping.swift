@@ -4,20 +4,33 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
+/// A Ping: a private conversation between people, held in its own bucket with
+/// one Campfire. The Campfire's lines are read and written through the
+/// Campfires service; `room_url` and `links.lines` name it.
 public struct Ping: Codable, Sendable {
     public let appUrl: String
     public let avatarUrl: String
     public let bookmarkUrl: String
     public let createdAt: Date
+    /// The Ping's id, which is also its bucket's id.
     public let id: Int
     public let links: PingLinks
+    /// Whether someone gave the Ping a name.
     public let named: Bool
+    /// The people in the Ping other than the caller; the caller alone when
+    /// nobody else is in it.
     public let people: [Person]
+    /// The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`).
     public let roomUrl: String
+    /// The Ping's name for the caller: its given name when `named`, else the
+    /// names of the other people in it.
     public let title: String
     public let updatedAt: Date
     public let url: String
+    /// Present only when the Ping can be renamed: one with more than one other
+    /// person in it.
     public var editTitleUrl: String?
+    /// The Ping's own image, present only when one was uploaded.
     public var imageUrl: String?
 
     public init(

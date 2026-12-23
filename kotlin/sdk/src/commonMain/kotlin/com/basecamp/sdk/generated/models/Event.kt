@@ -22,6 +22,12 @@ data class Event(
     val creator: Person,
     val details: EventDetails? = null,
     @SerialName("performed_by") val performedBy: Person? = null,
+    /**
+     * Present only on boostable events (action completed, adopted,
+     * column_changed or moved_in); the event boost operations refuse any
+     * other event with 403.
+     */
     @SerialName("boosts_count") val boostsCount: Int? = null,
+    /** Present only on boostable events; see boosts_count. */
     @SerialName("boosts_url") val boostsUrl: String? = null
 )

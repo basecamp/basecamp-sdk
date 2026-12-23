@@ -37,7 +37,19 @@ data class Document(
     val content: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
+    /**
+     * The document's color label in Docs & Files: white, red, orange, yellow,
+     * green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+     * no label (BC3 #14775).
+     */
     val color: String? = null,
+    /**
+     * Identifies the document's current title and content: it changes when
+     * either is edited, and not for a comment, boost, pin, or a change of
+     * subscribers or status. Send it back with an update to have
+     * Basecamp refuse the update if someone edited the document in between
+     * (BC3 #15108). Opaque: compare for equality only.
+     */
     @SerialName("content_version") val contentVersion: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

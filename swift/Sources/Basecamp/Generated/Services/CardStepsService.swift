@@ -61,6 +61,7 @@ extension CardStepsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CardStepsService: BaseService, @unchecked Sendable {
+    /// Create a step on a card
     public func create(cardId: Int, req: CreateCardStepRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "CardSteps", operation: "CreateCardStep", resourceType: "card_step", isMutation: true, resourceId: cardId),
@@ -72,6 +73,7 @@ public final class CardStepsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a step by ID
     public func get(stepId: Int, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "CardSteps", operation: "GetCardStep", resourceType: "card_step", isMutation: false, resourceId: stepId),
@@ -82,6 +84,7 @@ public final class CardStepsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Reposition a step within a card
     public func reposition(cardId: Int, req: RepositionCardStepRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "CardSteps", operation: "RepositionCardStep", resourceType: "card_step", isMutation: true, resourceId: cardId),
@@ -93,6 +96,7 @@ public final class CardStepsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Set card step completion status (PUT with completion: "on" to complete, "" to uncomplete)
     public func setCompletion(stepId: Int, req: SetCardStepCompletionRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "CardSteps", operation: "SetCardStepCompletion", resourceType: "card_step_completion", isMutation: true, resourceId: stepId),
@@ -104,6 +108,7 @@ public final class CardStepsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing step
     public func update(stepId: Int, req: UpdateCardStepRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "CardSteps", operation: "UpdateCardStep", resourceType: "card_step", isMutation: true, resourceId: stepId),

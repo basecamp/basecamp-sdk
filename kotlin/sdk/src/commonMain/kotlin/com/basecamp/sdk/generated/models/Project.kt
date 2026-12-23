@@ -29,19 +29,41 @@ data class Project(
     @SerialName("start_date") val startDate: CalendarDate? = null,
     @SerialName("end_date") val endDate: CalendarDate? = null,
     @SerialName("clients_enabled") val clientsEnabled: Boolean? = null,
+    /**
+     * True when the project's timesheet is turned on. The project timesheet
+     * report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
+     */
     @SerialName("timesheet_enabled") val timesheetEnabled: Boolean? = null,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
+    /** Bucket stars collection for this project (`/buckets/{id}/stars.json`). */
     @SerialName("star_url") val starUrl: String? = null,
     val dock: List<DockItem>? = null,
+    /**
+     * True when the project is pinned on the current user's home page at all,
+     * whether starred or filed into a stack.
+     */
     val bookmarked: Boolean? = null,
+    /** True only when the project carries a star on the current user's home page. */
     val starred: Boolean? = null,
     @SerialName("client_company") val clientCompany: ClientCompany? = null,
     val wallpaper: ProjectWallpaper? = null,
     val logo: ProjectLogo? = null,
     @Deprecated("This shape is deprecated since 2024-01: Use Client Visibility feature instead")
     val clientside: ClientSide? = null,
+    /**
+     * The current user's own color for the project on their home screen, which
+     * nobody else sees: white, red, orange, yellow, green, blue, aqua, purple,
+     * gray, pink or brown. Null when they haven't picked one, and always null for
+     * an agent. Not the `color` that CreateProject and UpdateProject set, which is
+     * the project's own and isn't returned.
+     */
     val color: String? = null,
     val people: ProjectPeople? = null,
+    /**
+     * True when the project is all-access for the current user: its access policy
+     * lets them join without an invitation, whether or not they have. False on an
+     * invite-only project, and for someone the policy leaves out. Absent on BC4.
+     */
     @SerialName("all_access") val allAccess: Boolean? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

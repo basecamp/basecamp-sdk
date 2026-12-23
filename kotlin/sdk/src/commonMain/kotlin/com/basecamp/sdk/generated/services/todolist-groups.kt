@@ -29,7 +29,7 @@ interface TodolistGroupsApi {
         throw NotImplementedError("TodolistGroupsApi.update is not faked: override it in your fake")
 
     /**
-     * Reposition a to-do list group within its list, or move it to another list in
+     * Reposition a to-do list group within its list, or move it to another list in the same project with `parent_id`
      * @param groupId The group ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -90,7 +90,7 @@ interface TodolistGroupsApi {
         throw NotImplementedError("TodolistGroupsApi.create is not faked: override it in your fake")
 
     /**
-     * Ungroup a to-do list group: move its to-dos into the list that holds it and
+     * Ungroup a to-do list group: move its to-dos into the list that holds it and trash the now-empty group.
      * @param todolistId The to-do list that holds the group.
      * @param groupId The group ID
      * @param options Optional query parameters and pagination control
@@ -135,7 +135,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
     }
 
     /**
-     * Reposition a to-do list group within its list, or move it to another list in
+     * Reposition a to-do list group within its list, or move it to another list in the same project with `parent_id`
      * @param groupId The group ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -258,7 +258,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
     }
 
     /**
-     * Ungroup a to-do list group: move its to-dos into the list that holds it and
+     * Ungroup a to-do list group: move its to-dos into the list that holds it and trash the now-empty group.
      * @param todolistId The to-do list that holds the group.
      * @param groupId The group ID
      * @param options Optional query parameters and pagination control

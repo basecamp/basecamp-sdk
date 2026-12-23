@@ -15,5 +15,6 @@ data class PingAutocompletableMentionable(
     val sgid: String,
     val gid: String,
     val name: String,
+    /** Always `person`. */
     val type: String
 )

@@ -2,12 +2,16 @@
 import Foundation
 import BasecampSDKCore
 
+/// A per-account calendar (wire type Calendar), keyed by its own bucket id.
 public struct BasecampCalendar: Codable, Sendable {
     public let appUrl: String
+    /// One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
+    /// pink, brown.
     public let color: String
     public let createdAt: Date
     public let id: Int
     public let name: String
+    /// API URL of the calendar's underlying schedule resource.
     public let scheduleUrl: String
     public let type: String
     public let updatedAt: Date

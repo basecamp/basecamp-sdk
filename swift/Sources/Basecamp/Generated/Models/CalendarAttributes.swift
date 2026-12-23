@@ -2,7 +2,11 @@
 import Foundation
 import BasecampSDKCore
 
+/// The writable calendar payload — the wire body is the nested
+/// {calendar: {color}} envelope.
 public struct CalendarAttributes: Codable, Sendable {
+    /// One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
+    /// pink, brown.
     public let color: String
 
     public init(color: String) {

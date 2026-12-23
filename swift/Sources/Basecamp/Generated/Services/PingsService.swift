@@ -78,6 +78,7 @@ extension PingsServiceProtocol where Self: BasecampFake {
 }
 
 public final class PingsService: BaseService, @unchecked Sendable {
+    /// Create a Ping with people, or return the one that already holds exactly them.
     public func create(req: CreatePingRequest, requestOptions: RequestOptions = .init()) async throws -> Ping {
         return try await request(
             OperationInfo(service: "Pings", operation: "CreatePing", resourceType: "ping", isMutation: true),
@@ -89,6 +90,7 @@ public final class PingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Find the group Pings that already hold everyone someone is about to ping, so they can pick one up instead of starting another.
     public func matchingPingGroups(personIds: [Int], requestOptions: RequestOptions = .init()) async throws -> GetMatchingPingGroupsResponseContent {
         var queryItems: [URLQueryItem] = []
         for item in personIds {
@@ -103,6 +105,7 @@ public final class PingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a Ping by its id, which is its bucket's id.
     public func get(pingId: Int, requestOptions: RequestOptions = .init()) async throws -> Ping {
         return try await request(
             OperationInfo(service: "Pings", operation: "GetPing", resourceType: "ping", isMutation: false, resourceId: pingId),
@@ -113,6 +116,7 @@ public final class PingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the people, groups and Pings the current user can start a Ping with: the Pings people-picker.
     public func listPingAutocompletables(options: ListPingAutocompletablesPingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [PingAutocompletable] {
         var queryItems: [URLQueryItem] = []
         if let peopleOnly = options?.peopleOnly {
@@ -133,6 +137,7 @@ public final class PingsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get Pings: the caller's active Pings that have a line in them, most recently updated first, in one unpaginated response.
     public func list(requestOptions: RequestOptions = .init()) async throws -> [Ping] {
         return try await request(
             OperationInfo(service: "Pings", operation: "ListPings", resourceType: "ping", isMutation: false),

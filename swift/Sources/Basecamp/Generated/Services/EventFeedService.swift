@@ -119,6 +119,7 @@ extension EventFeedServiceProtocol where Self: BasecampFake {
 }
 
 public final class EventFeedService: BaseService, @unchecked Sendable {
+    /// Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
     public func createStreamTicket(requestOptions: RequestOptions = .init()) async throws -> CreateStreamTicketResponseContent {
         return try await request(
             OperationInfo(service: "EventFeed", operation: "CreateStreamTicket", resourceType: "stream_ticket", isMutation: true),
@@ -129,6 +130,7 @@ public final class EventFeedService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Poll the account event feed for events after a position (oldest first, strict event-id order, up to 100 per page).
     public func pollEvents(options: PollEventsEventFeedOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PollEventsResponseContent {
         var queryItems: [URLQueryItem] = []
         if let since = options?.since {
@@ -164,6 +166,7 @@ public final class EventFeedService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Poll the authenticated agent's inbox for the items that addressed it (oldest first, strict item-id order); people receive 403.
     public func pollInbox(options: PollInboxEventFeedOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PollInboxResponseContent {
         var queryItems: [URLQueryItem] = []
         if let since = options?.since {

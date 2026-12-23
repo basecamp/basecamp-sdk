@@ -8,22 +8,41 @@ public struct BasecampNotification: Codable, Sendable {
     public let id: Int
     public let updatedAt: Date
     public var appUrl: String?
+    /// The one image that stands for the ping (pings only): its custom image
+    /// when one is set, the other person's avatar in a one-on-one, and
+    /// otherwise the first four other people tiled into a circle, with a count
+    /// of everyone when there are more. Absent on BC4.
     public var avatarUrl: String?
     public var bookmarkUrl: String?
+    /// Scheduled resurfacing time when this item is queued as a scheduled
+    /// Bubble Up (BC5 addition). Absent when there is no scheduled time.
     public var bubbleUpAt: Date?
+    /// URL for the Bubble Up record covering this notification (BC5 addition).
+    /// Eligibility-gated — only present on items the current user can bubble up.
     public var bubbleUpUrl: String?
     public var bucketName: String?
     public var contentExcerpt: String?
     public var creator: Person?
+    /// The icon a client shows for the item, finer-grained than `type`:
+    /// `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
+    /// card and step events, and otherwise the readable's type in snake case
+    /// (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
+    /// Open-ended, so match the values you draw and fall back for the rest.
+    /// Absent on BC4.
     public var iconType: String?
+    /// Custom image URL (pings only)
     public var imageUrl: String?
     public var memoryUrl: String?
+    /// Whether the ping has a custom name (pings only)
     public var named: Bool?
+    /// Present on ping notifications
     public var participants: [Person]?
     public var previewableAttachments: [PreviewableAttachment]?
     public var readAt: Date?
     public var readableIdentifier: String?
     public var readableSgid: String?
+    /// The notification category: `inbox`, `chats`, `pings`, `bubbles`,
+    /// or `mentions`.
     public var section: String?
     public var subscribed: Bool?
     public var subscriptionUrl: String?

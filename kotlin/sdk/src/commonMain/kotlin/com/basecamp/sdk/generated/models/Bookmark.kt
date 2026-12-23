@@ -9,7 +9,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * Bookmark entity from the Basecamp API.
+ * A personal bookmark: the current user's link to a single recording.
+ * The wrapped recording is the shared recording projection, whose `parent`
+ * is optional (docked recordings and doors omit it).
  *
  * @generated from OpenAPI spec — do not edit directly
  */

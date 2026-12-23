@@ -3,11 +3,20 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedRecordingType
 
+/// One list's slice of a project's assignments. The same list can come again
+/// at the start of the next page with the rest of its assignments; merge by
+/// `id`, not by `title`.
 public struct MyAssignmentProjectList: Codable, Sendable {
     public let appUrl: String
     public let assignments: [MyAssignment]
     public let id: Int
+    /// The heading My Tasks shows: `List`, `List: Group` or
+    /// `Card table: Column`.
     public let title: String
+    /// What `id` is: `Todolist` for a to-do list or a group in one, `Todoset`
+    /// for to-dos outside any list, `Kanban::Triage`, `Kanban::NotNowColumn`,
+    /// `Kanban::Column` or `Kanban::DoneColumn` for a card table column, or
+    /// `Kanban::OnHold` for a column's on hold section.
     public let type: RecordingType
 
     public init(

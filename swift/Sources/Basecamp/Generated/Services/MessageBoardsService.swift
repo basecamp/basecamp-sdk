@@ -29,6 +29,7 @@ extension MessageBoardsServiceProtocol where Self: BasecampFake {
 }
 
 public final class MessageBoardsService: BaseService, @unchecked Sendable {
+    /// Get a message board
     public func get(boardId: Int, requestOptions: RequestOptions = .init()) async throws -> MessageBoard {
         return try await request(
             OperationInfo(service: "MessageBoards", operation: "GetMessageBoard", resourceType: "message_board", isMutation: false, resourceId: boardId),

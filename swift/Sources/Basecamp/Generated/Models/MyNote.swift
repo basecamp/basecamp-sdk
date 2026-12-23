@@ -3,13 +3,19 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedRichTextAttachment
 
+/// The per-user notebook note (wire type Notebook::Note). Before the first
+/// write, id/created_at/updated_at are present-but-null (required-nullable,
+/// layered in the OpenAPI via jsonAdd) and content is empty.
 public struct MyNote: Codable, Sendable {
     public let appUrl: String
     public let content: String
     public let contentAttachments: [RichTextAttachment]
+    /// Null until the note is first written.
     public let createdAt: Date?
+    /// Null until the note is first written.
     public let id: Int?
     public let type: String
+    /// Null until the note is first written.
     public let updatedAt: Date?
     public let url: String
 

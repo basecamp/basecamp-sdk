@@ -12,7 +12,10 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class GetHomeResponseContent(
+    /** Pinned projects, then recently visited ones. */
     val projects: List<Project>,
+    /** The current user's folders. */
     val stacks: List<Folder>,
+    /** Bucket ids of the home screen's top-level items, projects and folders, in display order. */
     @SerialName("ordered_root_bucket_ids") val orderedRootBucketIds: List<Long>
 )

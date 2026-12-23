@@ -346,6 +346,7 @@ extension CampfiresServiceProtocol where Self: BasecampFake {
 }
 
 public final class CampfiresService: BaseService, @unchecked Sendable {
+    /// Create a new line (message) in a campfire
     public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: campfireId),
@@ -357,6 +358,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload a file to a campfire
     public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
@@ -371,6 +373,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload a file to a campfire
     /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
     public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         var queryItems: [URLQueryItem] = []
@@ -386,6 +389,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
     }
 
     /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+    /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
     public func prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
@@ -398,6 +402,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a new chatbot for a campfire
     public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: campfireId),
@@ -409,6 +414,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a campfire line; allowed for the line's creator or an admin.
     public func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "DeleteCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
@@ -419,6 +425,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a chatbot
     public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "DeleteChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: chatbotId),
@@ -429,6 +436,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a campfire by ID
     public func get(campfireId: Int, requestOptions: RequestOptions = .init()) async throws -> Campfire {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetCampfire", resourceType: "campfire", isMutation: false, resourceId: campfireId),
@@ -439,6 +447,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a campfire line by ID
     public func getLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetCampfireLine", resourceType: "campfire_line", isMutation: false, resourceId: lineId),
@@ -449,6 +458,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a chatbot by ID
     public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetChatbot", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: chatbotId),
@@ -459,6 +469,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all lines (messages) in a campfire
     public func listLines(campfireId: Int, options: ListLinesCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
@@ -508,6 +519,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List uploaded files in a campfire
     public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
@@ -557,6 +569,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all campfires across the account
     public func list(options: ListCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Campfire> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -594,6 +607,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all chatbots for a campfire
     public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Chatbot> {
         return try await requestPaginated(
             OperationInfo(service: "Campfires", operation: "ListChatbots", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: campfireId),
@@ -621,6 +635,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing campfire line; the content is always treated as rich text (HTML).
     public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         return try await request(
             OperationInfo(service: "Campfires", operation: "UpdateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
@@ -632,6 +647,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing chatbot
     public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "UpdateChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: chatbotId),

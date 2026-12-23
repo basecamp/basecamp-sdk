@@ -13,6 +13,8 @@ import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
 public struct RepositionTodoRequest: Codable, Sendable {
+    /// A to-do list, or the project's to-do set, in the same project, to move the
+    /// todo into instead of its current parent. 422 when it is neither.
     public var parentId: Int?
     public let position: Int32
 

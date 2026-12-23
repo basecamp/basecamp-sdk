@@ -9,7 +9,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * CommentOriginal entity from the Basecamp API.
+ * The comment a reply quotes, as carried in a reply's `original`
+ * (`comments/_original.json.jbuilder`). Not a full `Comment`: it has no
+ * `parent`, `bucket`, `updated_at` or boosts, and never carries its own
+ * `original`. `creator` has `id`, `name` and `avatar_url` only. The quoted
+ * part, when there is one, is the reply's own `excerpt`.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
@@ -23,6 +27,8 @@ data class CommentOriginal(
     val creator: Person,
     val content: String,
     @SerialName("content_attachments") val contentAttachments: List<RichTextAttachment>,
+    /** The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104). */
     val title: String? = null,
+    /** `Comment` (BC3 #15104). */
     val type: RecordingType? = null
 )

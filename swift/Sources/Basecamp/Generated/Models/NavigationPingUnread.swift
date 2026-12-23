@@ -5,11 +5,14 @@ import BasecampMyAssignments
 import BasecampPings
 import BasecampSharedPerson
 
+/// An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+/// the reading's unread state and the latest line's excerpt and author.
 public struct NavigationPingUnread: Codable, Sendable {
     public let appUrl: String
     public let avatarUrl: String
     public let bookmarkUrl: String
     public let createdAt: Date
+    /// The Ping's id, which is also its bucket's id.
     public let id: Int
     public let links: PingLinks
     public let named: Bool
@@ -21,10 +24,13 @@ public struct NavigationPingUnread: Codable, Sendable {
     public var editTitleUrl: String?
     public var imageUrl: String?
     public var readAt: Date?
+    /// Plain-text excerpt of the latest line.
     public var textExcerpt: String?
     public var textExcerptAuthor: Person?
     public var unreadAt: Date?
+    /// Unread lines in the Ping.
     public var unreadCount: Int32?
+    /// Marks the Ping read (or unread) for the current user.
     public var unreadUrl: String?
 
     public init(

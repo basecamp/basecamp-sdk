@@ -23,11 +23,19 @@ public struct CloudFile: Codable, Sendable {
     public let title: String
     public let type: String
     public let updatedAt: Date
+    /// The link on the external service — NOT this record's API URL. The
+    /// cloud_files jbuilder renders the shared recording partial first and then
+    /// `json.(recording.recordable, :url, :service)`, which overwrites the
+    /// recording's `url` key with the recordable's. `app_url` is still this
+    /// record's Basecamp URL.
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// The cloud file's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
     public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?

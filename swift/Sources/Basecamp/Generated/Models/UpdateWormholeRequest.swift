@@ -10,6 +10,7 @@ import BasecampSharedTodoBucket
 import BasecampSharedWormhole
 
 public struct UpdateWormholeRequest: Codable, Sendable {
+    /// Id of the new destination column (on another accessible card table).
     public let destinationRecordingId: Int
 
     public init(destinationRecordingId: Int) {

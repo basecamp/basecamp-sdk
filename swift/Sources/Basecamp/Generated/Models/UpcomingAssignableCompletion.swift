@@ -13,6 +13,7 @@ import BasecampSharedTimelineEvent
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// When an assignable was completed and by whom.
 public struct UpcomingAssignableCompletion: Codable, Sendable {
     public let createdAt: Date
     public let creator: UpcomingSchedulePerson

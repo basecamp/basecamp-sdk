@@ -85,6 +85,7 @@ extension TimelineServiceProtocol where Self: BasecampFake {
 }
 
 public final class TimelineService: BaseService, @unchecked Sendable {
+    /// Get project timeline
     public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {

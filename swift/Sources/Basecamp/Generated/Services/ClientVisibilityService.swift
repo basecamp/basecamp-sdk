@@ -35,6 +35,7 @@ extension ClientVisibilityServiceProtocol where Self: BasecampFake {
 }
 
 public final class ClientVisibilityService: BaseService, @unchecked Sendable {
+    /// Set client visibility for a recording
     public func setVisibility(recordingId: Int, req: SetClientVisibilityRequest, requestOptions: RequestOptions = .init()) async throws -> Recording {
         return try await request(
             OperationInfo(service: "ClientVisibility", operation: "SetClientVisibility", resourceType: "client_visibility", isMutation: true, resourceId: recordingId),

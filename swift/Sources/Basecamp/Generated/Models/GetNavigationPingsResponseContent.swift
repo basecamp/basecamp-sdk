@@ -6,7 +6,9 @@ import BasecampPings
 import BasecampSharedPerson
 
 public struct GetNavigationPingsResponseContent: Codable, Sendable {
+    /// Every unread Ping.
     public let unreads: [NavigationPingUnread]
+    /// The most recently active Pings, up to limit. Absent when there are none.
     public var recents: [NavigationPingRecent]?
 
     public init(unreads: [NavigationPingUnread], recents: [NavigationPingRecent]? = nil) {

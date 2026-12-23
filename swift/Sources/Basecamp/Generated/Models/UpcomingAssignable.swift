@@ -13,23 +13,64 @@ import BasecampSharedTimelineEvent
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// A dated to-do, card or step as the upcoming-schedule report renders it.
+///
+/// Rendered by `app/views/api/schedules/calendar/_assignable.json.jbuilder`,
+/// which — like the calendar entry partial — writes its own keys instead of
+/// rendering `recordings/_recording`. Nothing else in the API returns this
+/// shape.
+///
+/// The member that bites: BC3 emits the item's text under `content`, not
+/// `title`. The previous model of this report declared `title`, so the field
+/// callers most wanted was permanently absent while a key that was always
+/// present went unmodelled.
 public struct UpcomingAssignable: Codable, Sendable {
     public let appUrl: String
+    /// Present and possibly empty, never absent.
     public let assignees: [UpcomingSchedulePerson]
     public let bucket: UpcomingScheduleBucket
     public let commentsCount: Int32
     public let completed: Bool
+    /// Where to POST/PUT the item's completion.
+    ///
+    /// Only the to-do branch is an absolute URL: BC3 renders
+    /// `completion_bucket_todo_url` for a to-do and
+    /// `bucket_step_completions_path` for everything else, and a `_path` helper
+    /// emits no host. Resolve this against the account base rather than assuming
+    /// it is absolute.
     public let completionUrl: String
+    /// The item's text — `recordable.title`. Spelled `content`, not `title`:
+    /// this partial names it after the Todo/Card content attribute rather than
+    /// the recording's title.
     public let content: String
     public let id: Int
     public let parent: UpcomingAssignableParent
+    /// Whether the item repeats.
     public let repeating: Bool
     public let status: RecordingStatus
+    /// The item's kind, LOWERCASE and singular: "todo", "card" or "step".
+    /// `short_recordable_name` demodulizes and downcases the recordable class,
+    /// so this does not match the CamelCase `type` other recording projections
+    /// carry.
     public let type: String
+    /// The item's own Basecamp API URL.
     public let url: String
     public let visibleToClients: Bool
     public var completion: UpcomingAssignableCompletion?
+    /// The item's due date, `null` when it has none. Optional-and-nullable for
+    /// the same reason as starts_on.
     public var dueOn: CalendarDate?
+    /// The item's start date, `null` unless this is a to-do that has one:
+    /// Kanban cards and steps both define `starts_on` as a literal nil to
+    /// duck-type Todo, and the partial reads it unconditionally.
+    ///
+    /// The key is in fact always present. It is modeled optional-and-nullable
+    /// anyway, matching the deliberate treatment of `Todo.starts_on` and
+    /// `Todo`/`Card.due_on` (see the fifth-g pass in
+    /// `scripts/enhance-openapi-go-types.sh`): the static SDKs then type it
+    /// `string | null | undefined`, which accepts the null this really sends and
+    /// also tolerates a partial payload. Nullability rides that same pass, which
+    /// is what keeps the Go type `types.Date` rather than a bare string.
     public var startsOn: CalendarDate?
 
     public init(

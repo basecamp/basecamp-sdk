@@ -36,7 +36,7 @@ interface TodolistsApi {
         throw NotImplementedError("TodolistsApi.replace is not faked: override it in your fake")
 
     /**
-     * Reposition a to-do list within its to-do set, or move it under another parent
+     * Reposition a to-do list within its to-do set, or move it under another parent in the same project.
      * @param todolistId The todolist ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -167,7 +167,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
     }
 
     /**
-     * Reposition a to-do list within its to-do set, or move it under another parent
+     * Reposition a to-do list within its to-do set, or move it under another parent in the same project.
      * @param todolistId The todolist ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes

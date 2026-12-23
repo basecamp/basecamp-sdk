@@ -176,6 +176,7 @@ extension BoostsServiceProtocol where Self: BasecampFake {
 }
 
 public final class BoostsService: BaseService, @unchecked Sendable {
+    /// Create a boost on a specific event within a recording. Only boostable events accept one: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden, as does an event on a recording whose comments are closed; an event on a recording the person cannot see answers 404.
     public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "CreateEventBoost", resourceType: "event_boost", isMutation: true, resourceId: eventId),
@@ -187,6 +188,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a boost on a recording
     public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "CreateRecordingBoost", resourceType: "recording_boost", isMutation: true, resourceId: recordingId),
@@ -198,6 +200,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a boost
     public func delete(boostId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Boosts", operation: "DeleteBoost", resourceType: "boost", isMutation: true, resourceId: boostId),
@@ -208,6 +211,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single boost
     public func get(boostId: Int, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "GetBoost", resourceType: "boost", isMutation: false, resourceId: boostId),
@@ -218,6 +222,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List boosts on a specific event within a recording. Only boostable events carry boosts: those whose action is completed, adopted, column_changed or moved_in (their JSON includes boosts_count and boosts_url). Any other event answers 403 Forbidden; an event on a recording the person cannot see answers 404.
     public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Boost> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -255,6 +260,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List boosts on a recording
     public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Boost> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -292,6 +298,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Replace the content of a boost.
     public func update(boostId: Int, req: UpdateBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "UpdateBoost", resourceType: "boost", isMutation: true, resourceId: boostId),

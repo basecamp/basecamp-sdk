@@ -11,6 +11,9 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
+/// A personal bookmark: the current user's link to a single recording.
+/// The wrapped recording is the shared recording projection, whose `parent`
+/// is optional (docked recordings and doors omit it).
 public struct Bookmark: Codable, Sendable {
     public let createdAt: Date
     public let id: Int

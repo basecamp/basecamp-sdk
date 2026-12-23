@@ -165,11 +165,12 @@ class TypeEmitter(
             val optional = partial || !p.required
             val nullable = if (optional) "?" else ""
             val default = if (optional) " = null" else ""
-            val doc = if (p.type == ID_CHANGE_TYPE) {
-                "    /** Unset leaves it unchanged, [IdChange.To] sets it, and [IdChange.Clear] removes it. */\n"
+            val clearable = if (p.type == ID_CHANGE_TYPE) {
+                listOf("Unset leaves it unchanged, [IdChange.To] sets it, and [IdChange.Clear] removes it.")
             } else {
-                ""
+                emptyList()
             }
+            val doc = kdoc(specDocLines(p.description) + clearable)
             lines += "$doc    val $camelName: $type$nullable$default"
         }
 

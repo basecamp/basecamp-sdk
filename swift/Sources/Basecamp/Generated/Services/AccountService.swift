@@ -47,6 +47,7 @@ extension AccountServiceProtocol where Self: BasecampFake {
 }
 
 public final class AccountService: BaseService, @unchecked Sendable {
+    /// Get the account for the current access token
     public func account(requestOptions: RequestOptions = .init()) async throws -> Account {
         return try await request(
             OperationInfo(service: "Account", operation: "GetAccount", resourceType: "account", isMutation: false),
@@ -57,6 +58,7 @@ public final class AccountService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Remove the account logo. Only administrators and account owners can use this endpoint.
     public func removeAccountLogo(requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Account", operation: "RemoveAccountLogo", resourceType: "resource", isMutation: true),
@@ -67,6 +69,7 @@ public final class AccountService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload or replace the account logo.
     public func updateAccountLogo(data: Data, filename: String, contentType: String, requestOptions: RequestOptions = .init()) async throws {
         let boundary = UUID().uuidString
         let multipartContentType = "multipart/form-data; boundary=\(boundary)"
@@ -91,6 +94,7 @@ public final class AccountService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Rename the current account. Only account owners can use this endpoint.
     public func updateAccountName(req: UpdateAccountNameRequest, requestOptions: RequestOptions = .init()) async throws -> Account {
         return try await request(
             OperationInfo(service: "Account", operation: "UpdateAccountName", resourceType: "account_name", isMutation: true),

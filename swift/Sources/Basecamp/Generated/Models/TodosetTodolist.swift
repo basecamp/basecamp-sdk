@@ -5,10 +5,18 @@ import BasecampSharedPerson
 import BasecampSharedRecordingStatus
 import BasecampSharedTodoBucket
 
+/// A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+/// renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+/// the full shape.
 public struct TodosetTodolist: Codable, Sendable {
     public let appUrl: String
     public let completed: Bool
     public let completedRatio: String
+    /// The list's description as stored rich text (HTML), not run through the
+    /// API's content pipeline. **Required and nullable**: the key is always
+    /// present and is `null` when the list has no description. Smithy expresses
+    /// neither half natively, so `spec/smithy-build.json` adds both through
+    /// `jsonAdd`, as it does for `Todolist.color`.
     public let description: String?
     public let id: Int
     public let title: String

@@ -313,6 +313,7 @@ extension PeopleServiceProtocol where Self: BasecampFake {
 }
 
 public final class PeopleService: BaseService, @unchecked Sendable {
+    /// Remove the caller's own avatar, leaving their initials (returns 204 No Content).
     public func deleteMyAvatar(requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "People", operation: "DeleteMyAvatar", resourceType: "my_avatar", isMutation: true),
@@ -323,6 +324,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Disable out of office for a person.
     public func disableOutOfOffice(personId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "People", operation: "DisableOutOfOffice", resourceType: "out_of_office", isMutation: true, resourceId: personId),
@@ -333,6 +335,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Disable clients on a project
     public func disableProjectClients(projectId: Int, requestOptions: RequestOptions = .init()) async throws -> ProjectClientEnablement {
         return try await request(
             OperationInfo(service: "People", operation: "DisableProjectClients", resourceType: "project", isMutation: true, projectId: projectId),
@@ -343,6 +346,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Enable or replace out of office for a person.
     public func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest, requestOptions: RequestOptions = .init()) async throws -> OutOfOffice {
         return try await request(
             OperationInfo(service: "People", operation: "EnableOutOfOffice", resourceType: "out_of_office", isMutation: true, resourceId: personId),
@@ -354,6 +358,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Enable clients on a project so client users can be added to it
     public func enableProjectClients(projectId: Int, requestOptions: RequestOptions = .init()) async throws -> ProjectClientEnablement {
         return try await request(
             OperationInfo(service: "People", operation: "EnableProjectClients", resourceType: "project", isMutation: true, projectId: projectId),
@@ -364,6 +369,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current user's preferences
     public func myPreferences(requestOptions: RequestOptions = .init()) async throws -> Preferences {
         return try await request(
             OperationInfo(service: "People", operation: "GetMyPreferences", resourceType: "my_preference", isMutation: false),
@@ -374,6 +380,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the current authenticated user's profile
     public func me(requestOptions: RequestOptions = .init()) async throws -> Person {
         return try await request(
             OperationInfo(service: "People", operation: "GetMyProfile", resourceType: "my_profile", isMutation: false),
@@ -384,6 +391,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get the out of office status for a person
     public func outOfOffice(personId: Int, requestOptions: RequestOptions = .init()) async throws -> OutOfOffice {
         return try await request(
             OperationInfo(service: "People", operation: "GetOutOfOffice", resourceType: "out_of_office", isMutation: false, resourceId: personId),
@@ -394,6 +402,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a person by ID
     public func get(personId: Int, requestOptions: RequestOptions = .init()) async throws -> Person {
         return try await request(
             OperationInfo(service: "People", operation: "GetPerson", resourceType: "person", isMutation: false, resourceId: personId),
@@ -404,6 +413,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List people who can be assigned todos
     public func listAssignable(requestOptions: RequestOptions = .init()) async throws -> [Person] {
         return try await request(
             OperationInfo(service: "People", operation: "ListAssignablePeople", resourceType: "assignable_people", isMutation: false),
@@ -414,6 +424,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all people visible to the current user
     public func list(options: ListPeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -451,6 +462,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all account users who can be pinged
     public func listPingable(options: ListPingablePeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         return try await requestPaginated(
             OperationInfo(service: "People", operation: "ListPingablePeople", resourceType: "pingable_people", isMutation: false),
@@ -478,6 +490,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List the people, and optionally the groups, who can be mentioned or assigned work on a project: the list behind Basecamp's mention and assignee pickers.
     public func listProjectAutocompletables(projectId: Int, options: ListProjectAutocompletablesPeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [PingAutocompletable] {
         var queryItems: [URLQueryItem] = []
         if let peopleScope = options?.peopleScope {
@@ -501,6 +514,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all active people on a project
     public func listForProject(projectId: Int, options: ListForProjectPeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -538,6 +552,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Upload or replace the caller's own avatar (returns 204 No Content).
     public func updateMyAvatar(data: Data, filename: String, contentType: String, requestOptions: RequestOptions = .init()) async throws {
         let boundary = UUID().uuidString
         let multipartContentType = "multipart/form-data; boundary=\(boundary)"
@@ -562,6 +577,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update the current user's preferences.
     public func updateMyPreferences(req: UpdateMyPreferencesRequest, requestOptions: RequestOptions = .init()) async throws -> Preferences {
         return try await request(
             OperationInfo(service: "People", operation: "UpdateMyPreferences", resourceType: "my_preference", isMutation: true),
@@ -573,6 +589,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update the current authenticated user's profile (returns 204 No Content)
     public func updateMyProfile(req: UpdateMyProfileRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "People", operation: "UpdateMyProfile", resourceType: "my_profile", isMutation: true),
@@ -584,6 +601,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update project access (grant/revoke/create people)
     public func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest, requestOptions: RequestOptions = .init()) async throws -> ProjectAccessResult {
         return try await request(
             OperationInfo(service: "People", operation: "UpdateProjectAccess", resourceType: "project_access", isMutation: true, projectId: projectId),
@@ -595,6 +613,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update project client access (grant/revoke/create client users)
     public func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest, requestOptions: RequestOptions = .init()) async throws -> ProjectAccessResult {
         return try await request(
             OperationInfo(service: "People", operation: "UpdateProjectClientAccess", resourceType: "project_access", isMutation: true, projectId: projectId),

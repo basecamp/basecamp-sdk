@@ -6,7 +6,9 @@ import BasecampPings
 import BasecampSharedPerson
 
 public struct GetNavigationAssignmentsResponseContent: Codable, Sendable {
+    /// Up to ten other assignments: due recently or soon, then undated.
     public let nonPriorities: [MyAssignment]
+    /// Prioritized assignments, in Up Next order; each carries priority_recording_id.
     public let priorities: [MyAssignment]
 
     public init(nonPriorities: [MyAssignment], priorities: [MyAssignment]) {

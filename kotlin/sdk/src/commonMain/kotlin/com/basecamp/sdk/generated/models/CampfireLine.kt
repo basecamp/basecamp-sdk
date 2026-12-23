@@ -33,8 +33,17 @@ data class CampfireLine(
     val attachments: List<CampfireLineAttachment>? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
+    /**
+     * The ID of the line this one replies to (BC3 #14407). Absent when the line
+     * is not a reply; kept after the quoted line is deleted.
+     */
     @SerialName("original_id") val originalId: Long? = null,
     val original: CampfireLineOriginal? = null,
+    /**
+     * The string the line's sender gave when creating it, so a client can match
+     * a line it sent to its own pending copy. Null when there was none
+     * (BC3 #14759).
+     */
     val uuid: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

@@ -47,6 +47,7 @@ extension LineupServiceProtocol where Self: BasecampFake {
 }
 
 public final class LineupService: BaseService, @unchecked Sendable {
+    /// Create a new lineup marker. Returns the created marker.
     public func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions = .init()) async throws -> LineupMarker {
         return try await request(
             OperationInfo(service: "Lineup", operation: "CreateLineupMarker", resourceType: "lineup_marker", isMutation: true),
@@ -58,6 +59,7 @@ public final class LineupService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a lineup marker
     public func delete(markerId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Lineup", operation: "DeleteLineupMarker", resourceType: "lineup_marker", isMutation: true, resourceId: markerId),
@@ -68,6 +70,7 @@ public final class LineupService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all lineup markers for the account
     public func listLineupMarkers(requestOptions: RequestOptions = .init()) async throws -> [LineupMarker] {
         return try await request(
             OperationInfo(service: "Lineup", operation: "ListLineupMarkers", resourceType: "lineup_marker", isMutation: false),
@@ -78,6 +81,7 @@ public final class LineupService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing lineup marker. Returns the updated marker.
     public func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions = .init()) async throws -> LineupMarker {
         return try await request(
             OperationInfo(service: "Lineup", operation: "UpdateLineupMarker", resourceType: "lineup_marker", isMutation: true, resourceId: markerId),

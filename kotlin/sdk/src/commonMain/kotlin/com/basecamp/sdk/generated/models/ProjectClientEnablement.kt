@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * ProjectClientEnablement entity from the Basecamp API.
+ * The project's client-enablement state after a toggle.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

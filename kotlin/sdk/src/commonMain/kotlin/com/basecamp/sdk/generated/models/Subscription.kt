@@ -14,6 +14,10 @@ import kotlinx.serialization.json.JsonObject
 data class Subscription(
     val subscribed: Boolean,
     val count: Int,
+    /**
+     * This subscription resource's own URL, the same link a recording's
+     * `subscription_url` carries.
+     */
     val url: String,
     val subscribers: List<Person>? = null
 ) {

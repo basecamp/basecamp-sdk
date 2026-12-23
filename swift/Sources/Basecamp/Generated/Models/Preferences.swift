@@ -8,6 +8,7 @@ public struct Preferences: Codable, Sendable {
     public var appUrl: String?
     public var firstWeekDay: String?
     public var timeFormat: String?
+    /// Returned as a Rails-style name (e.g. "Central Time (US & Canada)").
     public var timeZoneName: String?
     public var url: String?
 

@@ -6,6 +6,8 @@ import BasecampSharedRecordingParent
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
+/// A timeline event's project: id, name and its two URLs, without the type a
+/// recording's bucket carries.
 public struct TimelineBucket: Codable, Sendable {
     public let id: Int
     public let name: String

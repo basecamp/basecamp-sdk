@@ -6,7 +6,9 @@
 
 Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
-**Upgrading to v0.14.0?** Read [MIGRATING.md](../MIGRATING.md) before you bump the version. The compiler catches the `listVersions` retype and any exhaustive `when` over `BasecampException` (it gains `LimitExceeded`); what it will not catch is a `when` with an `else` arm, where storage, project and webhook limit failures — previously the retryable `BasecampException.Api` — now land silently. Coming from v0.12.0 or earlier, read v0.13.0's section too.
+**Looking for a method or a field?** [REFERENCE.md](REFERENCE.md) lists every service method with its signature and every model with its fields.
+
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
 
 ## Features
 
@@ -254,6 +256,16 @@ suspend fun main() {
     client.close()
 }
 ```
+
+### One client per signed-in user
+
+Make one `BasecampClient` per signed-in user and share it across your services, view models and background work. The client remembers what it just wrote (its [read-your-writes tokens](#read-your-writes-tokens)), so its next reads show it. A second client doesn't know about those writes and can read old data.
+
+`forAccount` is cheap, and every account client of one `BasecampClient` shares its tokens. Two clients don't, even over the same executor, Ktor `HttpClient` or cache. Where you must have two, in two processes say, hand the tokens over: pass each of `writer.freshAfter.tokens()` to `reader.freshAfter.absorb(token)`.
+
+### Ids that arrive as words
+
+Basecamp itself sometimes appears as a person, and its `id` arrives as a word such as `"basecamp"` or `"campfire"`. The SDK gives that `Person` an `id` of 0 and puts the word in `systemLabel`, which is null for everyone else. Every such person has id 0, so check `systemLabel` before you look one up or key a list by id.
 
 ## Configuration
 
@@ -541,7 +553,7 @@ if (!isValid) {
 
 ## Services
 
-The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; see `com/basecamp/sdk/generated/services/` for the full set.
+The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; [REFERENCE.md](REFERENCE.md#services) has every service and method.
 
 ### Projects & Organization
 
@@ -826,7 +838,8 @@ sees the write". The client keeps those tokens in one jar, shared by all its acc
 15 seconds each (at most four), and sends the live ones on its next GETs and HEADs as `Fresh-After`,
 oldest first, with `Cache-Control: no-cache`. Writes, cache-only reads and requests to another origin
 never carry them. You don't have to do anything: a read right after a write sees it, even when a
-replica behind the API has not caught up.
+replica behind the API has not caught up. Another `BasecampClient` has its own jar
+([one client per user](#one-client-per-signed-in-user)).
 
 To insist on it, read with `FreshnessMode.Require`. The read then fails with
 `NotConfirmedException` (`code` `not_confirmed`, its `freshness` `stale` or `unknown`,

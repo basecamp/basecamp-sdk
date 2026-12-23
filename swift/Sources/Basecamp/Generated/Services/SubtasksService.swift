@@ -148,6 +148,7 @@ extension SubtasksServiceProtocol where Self: BasecampFake {
 }
 
 public final class SubtasksService: BaseService, @unchecked Sendable {
+    /// Mark a subtask as completed
     public func complete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "CompleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
@@ -172,6 +173,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a subtask under a to-do or a card
     public func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "CreateSubtask", resourceType: "subtask", isMutation: true, resourceId: recordingId),
@@ -183,6 +185,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Delete a subtask
     public func delete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "DeleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
@@ -193,6 +196,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a subtask by ID
     public func get(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "GetSubtask", resourceType: "subtask", isMutation: false, resourceId: subtaskId),
@@ -203,6 +207,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List a recording's subtasks, in position order
     public func list(recordingId: Int, options: ListSubtaskOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Subtask> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -240,6 +245,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Move a subtask to a new position among its siblings
     public func reposition(subtaskId: Int, req: RepositionSubtaskRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "RepositionSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
@@ -251,6 +257,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Mark a subtask as not completed
     public func uncomplete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "UncompleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
@@ -275,6 +282,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update a subtask
     public func update(subtaskId: Int, req: UpdateSubtaskRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "UpdateSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),

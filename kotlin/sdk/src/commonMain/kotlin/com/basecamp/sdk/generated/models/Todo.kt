@@ -47,12 +47,32 @@ data class Todo(
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
     @SerialName("repetition_schedule") val repetitionSchedule: RecurrenceSchedule? = null,
+    /**
+     * Subtask accounting (BC3 #12659). `subtasks_count` is the real total,
+     * `subtasks_completed_count` how many are done, and `subtasks_url` the
+     * paginated listing of all of them (`ListSubtasks`).
+     */
     @SerialName("subtasks_count") val subtasksCount: Int? = null,
     @SerialName("subtasks_completed_count") val subtasksCompletedCount: Int? = null,
     @SerialName("subtasks_url") val subtasksUrl: String? = null,
+    /**
+     * The first 100 subtasks, embedded read-only (BC5 addition). The shared
+     * `subtasks/subtask` jbuilder partial emits the same `Subtask` shape a card
+     * embeds. A to-do with more than 100 reports the total in
+     * `subtasks_count`; fetch the rest from `subtasks_url`.
+     */
     val steps: List<Subtask>? = null,
+    /**
+     * What the current user can do from this recording's menu in Basecamp
+     * (BC3 #14599). Emitted only by the endpoints whose view asks for it
+     * (`permissions: true`), such as this resource's own read. Absent
+     * elsewhere, so absence means "not reported", not "no".
+     * These answer for the user only, not for the recording's `status`.
+     */
     @SerialName("can_move") val canMove: Boolean? = null,
+    /** See `can_move`. */
     @SerialName("can_archive_or_trash") val canArchiveOrTrash: Boolean? = null,
+    /** See `can_move`. */
     @SerialName("can_share_publicly") val canSharePublicly: Boolean? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

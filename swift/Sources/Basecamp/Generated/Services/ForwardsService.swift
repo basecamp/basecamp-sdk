@@ -181,6 +181,7 @@ extension ForwardsServiceProtocol where Self: BasecampFake {
 }
 
 public final class ForwardsService: BaseService, @unchecked Sendable {
+    /// Get a forward by ID
     public func get(forwardId: Int, requestOptions: RequestOptions = .init()) async throws -> Forward {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetForward", resourceType: "forward", isMutation: false, resourceId: forwardId),
@@ -191,6 +192,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a forward reply by ID
     public func getReply(forwardId: Int, replyId: Int, requestOptions: RequestOptions = .init()) async throws -> ForwardReply {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetForwardReply", resourceType: "forward_reply", isMutation: false, resourceId: replyId),
@@ -201,6 +203,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get an inbox by ID
     public func getInbox(inboxId: Int, requestOptions: RequestOptions = .init()) async throws -> Inbox {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetInbox", resourceType: "inbox", isMutation: false, resourceId: inboxId),
@@ -211,6 +214,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all replies to a forward
     public func listReplies(forwardId: Int, options: ListRepliesForwardOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ForwardReply> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -248,6 +252,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List all forwards in an inbox
     public func list(inboxId: Int, options: ListForwardOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Forward> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {

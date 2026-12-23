@@ -13,6 +13,12 @@ import BasecampSharedTimelineEvent
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// The project an upcoming-schedule item belongs to: id and name only.
+///
+/// Both calendar partials write `json.(recording.bucket, :id, :name)`, so this
+/// is TodoBucket minus `type`. That missing `type` is the first key a strict
+/// decoder reaches on a populated response, ahead of any of the top-level
+/// members the calendar entry partial drops.
 public struct UpcomingScheduleBucket: Codable, Sendable {
     public let id: Int
     public let name: String

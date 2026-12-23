@@ -149,6 +149,7 @@ extension SchedulesServiceProtocol where Self: BasecampFake {
 }
 
 public final class SchedulesService: BaseService, @unchecked Sendable {
+    /// Create a new schedule entry
     public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "CreateScheduleEntry", resourceType: "schedule_entry", isMutation: true, resourceId: scheduleId),
@@ -160,6 +161,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a schedule
     public func get(scheduleId: Int, requestOptions: RequestOptions = .init()) async throws -> Schedule {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetSchedule", resourceType: "schedule", isMutation: false, resourceId: scheduleId),
@@ -170,6 +172,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single schedule entry by id.
     public func getEntry(entryId: Int, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetScheduleEntry", resourceType: "schedule_entry", isMutation: false, resourceId: entryId),
@@ -180,6 +183,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a specific occurrence of a recurring schedule entry
     public func getEntryOccurrence(entryId: Int, date: String, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetScheduleEntryOccurrence", resourceType: "schedule_entry_occurrence", isMutation: false, resourceId: entryId),
@@ -190,6 +194,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List entries on a schedule
     public func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ScheduleEntry> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
@@ -233,6 +238,8 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Replace a schedule entry with a new complete representation.
+    ///
     /// A full replace. Each of these left unset is sent cleared, so the write
     /// clears it on any server (SPEC §18, Explicit Clears): `summary` as `""`, `description` as `""`, `allDay` as `false`.
     public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
@@ -266,6 +273,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update schedule settings
     public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> Schedule {
         return try await request(
             OperationInfo(service: "Schedules", operation: "UpdateScheduleSettings", resourceType: "schedule_setting", isMutation: true, resourceId: scheduleId),

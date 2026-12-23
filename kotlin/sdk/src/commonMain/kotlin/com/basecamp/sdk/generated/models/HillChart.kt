@@ -21,5 +21,9 @@ data class HillChart(
     @SerialName("app_update_url") val appUpdateUrl: String? = null,
     @SerialName("app_versions_url") val appVersionsUrl: String? = null,
     val dots: List<HillChartDot>? = null,
+    /**
+     * API URL of the chart's progress updates (`ListHillChartVersions`).
+     * Present only when the chart has at least one progress update.
+     */
     @SerialName("versions_url") val versionsUrl: String? = null
 )

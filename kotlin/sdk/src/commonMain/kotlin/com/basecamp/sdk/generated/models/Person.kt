@@ -23,6 +23,10 @@ import com.basecamp.sdk.serialization.OnePassPersonSerializer
 data class Person(
     @Serializable(with = FlexibleLongSerializer::class)
     val id: Long,
+    /**
+     * When the id arrives as a word (`"basecamp"`, `"campfire"`), [id] is 0 and this
+     * holds the word. Null when the id is a number.
+     */
     @SerialName("system_label") val systemLabel: String? = null,
     val name: String,
     @SerialName("attachable_sgid") val attachableSgid: String? = null,
@@ -30,6 +34,10 @@ data class Person(
     @SerialName("personable_type") val personableType: String? = null,
     val title: String? = null,
     val bio: String? = null,
+    /**
+     * Alias of `bio` introduced in BC5. BC3 emits both keys with identical content;
+     * older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
+     */
     val tagline: String? = null,
     val location: String? = null,
     @SerialName("created_at") val createdAt: Instant? = null,
@@ -46,6 +54,10 @@ data class Person(
     @SerialName("can_ping") val canPing: Boolean? = null,
     @SerialName("can_access_timesheet") val canAccessTimesheet: Boolean? = null,
     @SerialName("can_access_hill_charts") val canAccessHillCharts: Boolean? = null,
+    /**
+     * When the person was removed from the account. Absent for anyone who
+     * hasn't been.
+     */
     @SerialName("tombstoned_at") val tombstonedAt: Instant? = null,
     @SerialName("out_of_office") val outOfOffice: PersonOutOfOffice? = null
 )

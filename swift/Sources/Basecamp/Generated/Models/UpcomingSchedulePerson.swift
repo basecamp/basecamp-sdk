@@ -13,6 +13,14 @@ import BasecampSharedTimelineEvent
 import BasecampSharedTodo
 import BasecampSharedTodoBucket
 
+/// A person as the calendar partials render them: id, name and avatar only.
+///
+/// `schedules/calendar/_person.json.jbuilder` delegates to
+/// `people/_person_minimal.json.jbuilder`, the same three-key partial that
+/// MyAssignmentAssignee and OutOfOfficePerson already model separately from the
+/// full Person projection. Reusing Person here would decode — its only
+/// @required members are id and name — but would advertise two dozen members
+/// this report never sends.
 public struct UpcomingSchedulePerson: Codable, Sendable {
     public let avatarUrl: String
     public let id: Int

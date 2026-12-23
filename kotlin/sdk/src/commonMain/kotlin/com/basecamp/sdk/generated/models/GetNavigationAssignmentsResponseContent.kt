@@ -12,6 +12,8 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class GetNavigationAssignmentsResponseContent(
+    /** Prioritized assignments, in Up Next order; each carries priority_recording_id. */
     val priorities: List<MyAssignment>,
+    /** Up to ten other assignments: due recently or soon, then undated. */
     @SerialName("non_priorities") val nonPriorities: List<MyAssignment>
 )

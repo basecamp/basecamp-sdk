@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * DraftParent entity from the Basecamp API.
+ * The parent recording a draft is filed under (id, title, app_url).
  *
  * @generated from OpenAPI spec — do not edit directly
  */

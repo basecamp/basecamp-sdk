@@ -3,28 +3,50 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
 
+/// A previewable file in a notification's content: an image, or a video or
+/// document Basecamp can draw a thumbnail for. A notification carries at most
+/// the first 10.
 public struct PreviewableAttachment: Codable, Sendable {
     /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead
     public var appUrl: String?
+    /// Signed global ID for embedding the file in rich text. Same value as `sgid`.
     public var attachableSgid: String?
+    /// Size of the file in bytes.
     public var byteSize: Int?
+    /// The caption written under the file. Null when it has none.
     public var caption: String?
     public var contentType: String?
+    /// URL of the original file.
     public var downloadUrl: String?
     public var filename: String?
     /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead
     public var filesize: Int?
+    /// Pixel height of the original. Basecamp sends null when it doesn't know it.
     public var height: Int32?
+    /// The attachment's id.
     public var id: Int?
+    /// Basecamp's storage key for the file, the one its preview and download URLs
+    /// are built from.
     public var key: String?
+    /// URL of a full-size preview image of the file.
     public var previewUrl: String?
+    /// Whether Basecamp can draw a preview of the file. Always true here, since a
+    /// notification lists only previewable attachments.
     public var previewable: Bool?
+    /// True while Basecamp is still making the preview, so the preview and
+    /// thumbnail URLs may not show the file yet. Absent otherwise.
     public var processingPreview: Bool?
+    /// Signed global ID for embedding the file in rich text.
     public var sgid: String?
+    /// URL to poll just after an upload for whether the preview is still being
+    /// made. Basecamp answers it with 403 once the file is in use, as one in a
+    /// notification is.
     public var statusUrl: String?
+    /// URL of a thumbnail image of the file, sized for a card.
     public var thumbnailUrl: String?
     /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
     public var url: String?
+    /// Pixel width of the original. Basecamp sends null when it doesn't know it.
     public var width: Int32?
 
     public init(

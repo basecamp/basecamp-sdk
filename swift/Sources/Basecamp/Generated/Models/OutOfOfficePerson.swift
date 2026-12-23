@@ -4,6 +4,10 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedPingAutocompletable
 
+/// A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
+/// the same three-key partial behind UpcomingSchedulePerson and
+/// MyAssignmentAssignee. All three keys are emitted unconditionally, so all
+/// three are required.
 public struct OutOfOfficePerson: Codable, Sendable {
     public let avatarUrl: String
     public let id: Int

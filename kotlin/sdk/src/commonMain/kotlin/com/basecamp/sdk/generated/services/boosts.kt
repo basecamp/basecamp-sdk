@@ -26,7 +26,7 @@ interface BoostsApi {
         throw NotImplementedError("BoostsApi.get is not faked: override it in your fake")
 
     /**
-     * Replace the content of a boost. Only the boost's creator may update it: an
+     * Replace the content of a boost.
      * @param boostId The boost ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -179,7 +179,7 @@ class BoostsService(client: AccountClient) : BaseService(client), BoostsApi {
     }
 
     /**
-     * Replace the content of a boost. Only the boost's creator may update it: an
+     * Replace the content of a boost.
      * @param boostId The boost ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes

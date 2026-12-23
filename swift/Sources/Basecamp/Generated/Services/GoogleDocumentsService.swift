@@ -47,6 +47,7 @@ extension GoogleDocumentsServiceProtocol where Self: BasecampFake {
 }
 
 public final class GoogleDocumentsService: BaseService, @unchecked Sendable {
+    /// Create a new Google document in a vault.
     public func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> GoogleDocument {
         return try await request(
             OperationInfo(service: "GoogleDocuments", operation: "CreateGoogleDocument", resourceType: "google_document", isMutation: true, projectId: bucketId, resourceId: vaultId),
@@ -58,6 +59,7 @@ public final class GoogleDocumentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a single Google document by id
     public func googleDocument(googleDocumentId: Int, requestOptions: RequestOptions = .init()) async throws -> GoogleDocument {
         return try await request(
             OperationInfo(service: "GoogleDocuments", operation: "GetGoogleDocument", resourceType: "google_document", isMutation: false, resourceId: googleDocumentId),
@@ -68,6 +70,7 @@ public final class GoogleDocumentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update a Google document.
     public func updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> GoogleDocument {
         return try await request(
             OperationInfo(service: "GoogleDocuments", operation: "UpdateGoogleDocument", resourceType: "google_document", isMutation: true, resourceId: googleDocumentId),

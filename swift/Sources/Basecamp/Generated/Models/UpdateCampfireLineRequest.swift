@@ -10,6 +10,7 @@ import BasecampSharedRecordingType
 import BasecampSharedTodoBucket
 
 public struct UpdateCampfireLineRequest: Codable, Sendable {
+    /// The new line content, interpreted as rich text (HTML)
     public let content: String
 
     public init(content: String) {

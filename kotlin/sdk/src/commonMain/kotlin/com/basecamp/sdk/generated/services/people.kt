@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface PeopleApi {
     /**
-     * List the people, and optionally the groups, who can be mentioned or assigned
+     * List the people, and optionally the groups, who can be mentioned or assigned work on a project: the list behind Basecamp's mention and assignee pickers.
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -266,7 +266,7 @@ interface PeopleApi {
 class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
 
     /**
-     * List the people, and optionally the groups, who can be mentioned or assigned
+     * List the people, and optionally the groups, who can be mentioned or assigned work on a project: the list behind Basecamp's mention and assignee pickers.
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes

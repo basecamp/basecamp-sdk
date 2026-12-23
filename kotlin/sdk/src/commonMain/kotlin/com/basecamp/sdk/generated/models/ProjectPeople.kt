@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * ProjectPeople entity from the Basecamp API.
+ * The people on a project, by group, for drawing a row of avatars. Only the
+ * team is sent: the project's clients are not in it. Absent on BC4.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

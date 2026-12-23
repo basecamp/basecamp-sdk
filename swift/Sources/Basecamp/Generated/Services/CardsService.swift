@@ -122,6 +122,7 @@ extension CardsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CardsService: BaseService, @unchecked Sendable {
+    /// Assign a card to one person, replacing its assignees and notifying the new one.
     public func assign(cardId: Int, req: AssignCardRequest, requestOptions: RequestOptions = .init()) async throws -> Card {
         return try await request(
             OperationInfo(service: "Cards", operation: "AssignCard", resourceType: "card", isMutation: true, resourceId: cardId),
@@ -133,6 +134,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Create a card in a column
     public func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions = .init()) async throws -> Card {
         return try await request(
             OperationInfo(service: "Cards", operation: "CreateCard", resourceType: "card", isMutation: true, resourceId: columnId),
@@ -144,6 +146,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Get a card by ID
     public func get(cardId: Int, requestOptions: RequestOptions = .init()) async throws -> Card {
         return try await request(
             OperationInfo(service: "Cards", operation: "GetCard", resourceType: "card", isMutation: false, resourceId: cardId),
@@ -154,6 +157,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// List cards in a column
     public func list(columnId: Int, options: ListCardOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Card> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
@@ -191,6 +195,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
     public func move(cardId: Int, req: MoveCardRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Cards", operation: "MoveCard", resourceType: "card", isMutation: true, resourceId: cardId),
@@ -202,6 +207,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Update an existing card
     public func updateVerbatim(cardId: Int, req: UpdateCardRequest, requestOptions: RequestOptions = .init()) async throws -> Card {
         return try await request(
             OperationInfo(service: "Cards", operation: "UpdateCard", resourceType: "card", isMutation: true, resourceId: cardId),

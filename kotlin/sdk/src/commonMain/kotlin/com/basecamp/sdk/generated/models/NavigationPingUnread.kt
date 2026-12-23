@@ -9,12 +9,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
 
 /**
- * NavigationPingUnread entity from the Basecamp API.
+ * An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+ * the reading's unread state and the latest line's excerpt and author.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
 @Serializable
 data class NavigationPingUnread(
+    /** The Ping's id, which is also its bucket's id. */
     val id: Long,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant,
@@ -29,10 +31,13 @@ data class NavigationPingUnread(
     val people: List<Person>,
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("edit_title_url") val editTitleUrl: String? = null,
+    /** Unread lines in the Ping. */
     @SerialName("unread_count") val unreadCount: Int? = null,
     @SerialName("unread_at") val unreadAt: Instant? = null,
     @SerialName("read_at") val readAt: Instant? = null,
+    /** Marks the Ping read (or unread) for the current user. */
     @SerialName("unread_url") val unreadUrl: String? = null,
+    /** Plain-text excerpt of the latest line. */
     @SerialName("text_excerpt") val textExcerpt: String? = null,
     @SerialName("text_excerpt_author") val textExcerptAuthor: Person? = null
 ) {

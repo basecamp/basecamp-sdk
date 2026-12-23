@@ -6,7 +6,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * DoorService entity from the Basecamp API.
+ * Metadata describing the recognized external service backing an external link
+ * (`Door` recording): its display name, a canonical example URL, a short code,
+ * the URL patterns Basecamp recognizes for it, and human supporting text. `code`
+ * is `other` for a generic link.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

@@ -23,6 +23,10 @@ data class GoogleDocument(
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
+    /**
+     * The Google Workspace document link — NOT this record's API URL. Same
+     * recordable-overwrites-recording rendering as CloudFile#url.
+     */
     val url: String,
     @SerialName("app_url") val appUrl: String,
     val parent: RecordingParent,
@@ -38,6 +42,11 @@ data class GoogleDocument(
     val description: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null,
+    /**
+     * The Google document's color label in Docs & Files: white, red, orange, yellow,
+     * green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+     * no label (BC3 #14775).
+     */
     val color: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */

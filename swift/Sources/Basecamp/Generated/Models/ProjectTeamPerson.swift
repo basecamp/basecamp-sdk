@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 
+/// A person as a project's team sample renders them: id, name and avatar only.
 public struct ProjectTeamPerson: Codable, Sendable {
     public let avatarUrl: String
     public let id: Int

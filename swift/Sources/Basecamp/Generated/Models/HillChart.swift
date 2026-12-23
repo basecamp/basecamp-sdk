@@ -16,6 +16,8 @@ public struct HillChart: Codable, Sendable {
     public var appVersionsUrl: String?
     public var dots: [HillChartDot]?
     public var updatedAt: Date?
+    /// API URL of the chart's progress updates (`ListHillChartVersions`).
+    /// Present only when the chart has at least one progress update.
     public var versionsUrl: String?
 
     public init(
