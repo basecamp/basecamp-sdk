@@ -13,6 +13,26 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)
+
+An upload's or attachment's `width` and `height` used to be refused when they
+were more than `1e-6` from an integer, and one such record failed the whole
+response. Basecamp serves real fractions there (a PDF's page size in points,
+`538.125`; a scaled image, `1012.5`). Every finite number now reads as its
+nearest integer, ties rounded half away from zero, so `538.125` is `538` and
+`1012.5` is `1013`. A value that rounds outside int32 range is still refused.
+Ruby's `parse_integer` rounds a Float where it used to truncate it, so
+`751.9999999999999` now reads `752`. SPEC.md §10 "Nullable Numeric Dimensions"
+has the rule.
+
+What to change:
+
+- Code that relied on a decode error to spot a fractional dimension gets the
+  rounded integer instead.
+- **Go** `types.FlexIntTolerance` and **Kotlin**
+  `FlexibleIntSerializer.TOLERANCE` are deprecated, and stay. Nothing reads
+  them any more. Kotlin warns where you read it.
+
 ### A message update can remove the category (TypeScript, Python, Ruby, Kotlin, Swift)
 
 Basecamp keeps a message's category when an update leaves `category_id` out,
