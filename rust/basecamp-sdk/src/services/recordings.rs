@@ -1552,7 +1552,7 @@ mod refresh_tests {
             "updated_at": "2022-10-28T15:25:00.000Z",
             "name": "A project",
             "url": "https://3.basecampapi.com/999/projects/x.json",
-            "app_url": "https://3.basecamp.com/999/projects/x",
+            "app_url": "https://3.basecamp.com/999/projects/x", "people": {"team": {"count": 0, "sample": []}},
             "dock": dock,
         })
     }

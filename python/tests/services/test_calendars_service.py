@@ -41,6 +41,16 @@ class TestGetCalendar:
         assert calendar["color"] == "blue"
 
     @respx.mock
+    def test_color_is_none_until_someone_picks_one(self):
+        respx.get(f"{BASE}/calendars/2085958497.json").mock(
+            return_value=httpx.Response(200, json={**_CALENDAR, "color": None})
+        )
+
+        calendar = _calendars().get_calendar(calendar_id=2085958497)
+
+        assert calendar["color"] is None
+
+    @respx.mock
     def test_404_surfaces_as_not_found(self):
         respx.get(f"{BASE}/calendars/999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 

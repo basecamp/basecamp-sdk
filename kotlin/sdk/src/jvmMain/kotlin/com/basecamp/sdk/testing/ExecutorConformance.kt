@@ -259,7 +259,7 @@ object ExecutorConformance {
     private const val RYW_PROJECT = """{"id": 11, "status": "active", "created_at": "2025-01-01T00:00:00Z", """ +
         """"updated_at": "2025-01-01T00:00:00Z", "name": "Read your writes", """ +
         """"url": "https://3.basecampapi.com/1/projects/11.json", """ +
-        """"app_url": "https://3.basecamp.com/1/projects/11"}"""
+        """"app_url": "https://3.basecamp.com/1/projects/11", "people": {"team": {"count": 0, "sample": []}}}"""
 
     /** The resource error-keeps-stored reads: 200 with an ETag until the suite turns its failure on. */
     private const val STORED_PROJECT_ID = 9L
@@ -269,7 +269,7 @@ object ExecutorConformance {
     private const val STORED_PROJECT = """{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", """ +
         """"updated_at": "2025-01-01T00:00:00Z", "name": "Stored", """ +
         """"url": "https://3.basecampapi.com/1/projects/9.json", """ +
-        """"app_url": "https://3.basecamp.com/1/projects/9"}"""
+        """"app_url": "https://3.basecamp.com/1/projects/9", "people": {"team": {"count": 0, "sample": []}}}"""
 
     /** The 5xx statuses error-keeps-stored answers its reads with, in turn. */
     private val FAILING_STATUSES = listOf(503, 500)

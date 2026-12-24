@@ -16,8 +16,8 @@ type Calendar struct {
 	Type string `json:"type"`
 	Name string `json:"name"`
 	// Color is one of: white, red, orange, yellow, green, blue, aqua, purple,
-	// gray, pink, brown.
-	Color     string    `json:"color"`
+	// gray, pink, brown. Nil until someone picks a color.
+	Color     *string   `json:"color"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	URL       string    `json:"url"`

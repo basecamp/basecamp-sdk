@@ -47,13 +47,13 @@ class ProjectFieldsTest {
         checkColored(colored)
         assertNull(uncolored.color)
         assertEquals(true, uncolored.allAccess)
-        assertEquals(1, uncolored.people?.team?.count)
+        assertEquals(1, uncolored.people.team.count)
     }
 
     private fun checkColored(project: Project) {
         assertEquals("blue", project.color)
         assertEquals(false, project.allAccess)
-        val team = assertNotNull(project.people).team
+        val team = project.people.team
         assertEquals(3, team.count)
         assertEquals(listOf("Annie Bryan", "Cheryl Walters", "Jared Davis"), team.sample.map { it.name })
         assertEquals(1049715938L, team.sample.first().id)
@@ -83,10 +83,9 @@ class ProjectFieldsTest {
     fun nullWhenNotSent() = runTest {
         val body = """{"id": 1, "status": "active", "created_at": "2022-10-28T08:23:58.169Z",
             "updated_at": "2022-10-28T08:23:58.169Z", "name": "Old", "url": "https://example.com/1.json",
-            "app_url": "https://example.com/1"}"""
+            "app_url": "https://example.com/1", "people": {"team": {"count": 0, "sample": []}}}"""
         val project = serving(body) { it.projects.get(1) }
         assertNull(project.color)
-        assertNull(project.people)
         assertNull(project.allAccess)
     }
 }

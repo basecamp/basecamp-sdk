@@ -188,7 +188,7 @@ final class DefaultExecutorHardeningTests: XCTestCase {
 
     /// Answers project 1 with 200 and an ETag, or 304 to a request carrying it.
     private static func revalidatingTransport() -> MockTransport {
-        let body = Data(#"{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "P", "url": "https://3.basecampapi.com/1/projects/1.json", "app_url": "https://3.basecamp.com/1/projects/1"}"#.utf8)
+        let body = Data(#"{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "P", "url": "https://3.basecampapi.com/1/projects/1.json", "app_url": "https://3.basecamp.com/1/projects/1", "people": {"team": {"count": 0, "sample": []}}}"#.utf8)
         let transport = MockTransport { request in
             request.value(forHTTPHeaderField: "If-None-Match") == "\"v1\""
                 ? reply(request, 304, ["ETag": "\"v1\""])

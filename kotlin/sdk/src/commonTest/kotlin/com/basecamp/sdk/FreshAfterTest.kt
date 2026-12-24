@@ -35,7 +35,7 @@ class FreshAfterTest {
         "id": $id, "status": "active", "name": "$name",
         "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
         "url": "https://3.basecampapi.com/12345/projects/$id.json",
-        "app_url": "https://3.basecamp.com/12345/projects/$id"
+        "app_url": "https://3.basecamp.com/12345/projects/$id", "people": {"team": {"count": 0, "sample": []}}
     }"""
 
     private fun client(handler: MockRequestHandler): BasecampClient = testBasecampClient {
@@ -556,7 +556,7 @@ class IdempotencyKeyTest {
     private val projectJson = """{
         "id": 3, "status": "active", "name": "P",
         "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
-        "url": "https://3.basecampapi.com/1/projects/3.json", "app_url": "https://3.basecamp.com/1/projects/3"
+        "url": "https://3.basecampapi.com/1/projects/3.json", "app_url": "https://3.basecamp.com/1/projects/3", "people": {"team": {"count": 0, "sample": []}}
     }"""
 
     private val v7Key = Regex("\"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\"")

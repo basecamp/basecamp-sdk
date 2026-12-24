@@ -30,7 +30,7 @@ private struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
     func get(projectId: Int, requestOptions _: RequestOptions) async throws -> Project { project }
 }
 
-private let projectJSON = Data(#"{"id": 100, "status": "active", "name": "Test Project", "created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999999999/projects/100.json", "app_url": "https://3.basecamp.com/999999999/projects/100"}"#.utf8)
+private let projectJSON = Data(#"{"id": 100, "status": "active", "name": "Test Project", "created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999999999/projects/100.json", "app_url": "https://3.basecamp.com/999999999/projects/100", "people": {"team": {"count": 0, "sample": []}}}"#.utf8)
 
 final class ServiceFakeTests: XCTestCase {
     private func project() throws -> Project {

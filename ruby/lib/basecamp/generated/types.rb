@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-23T07:04:04Z
+# Generated: 2026-12-24T19:35:36Z
 
 require "json"
 require "time"
@@ -825,7 +825,7 @@ module Basecamp
           "type" => @type,
           "updated_at" => @updated_at,
           "url" => @url,
-        }.compact
+        }.reject { |k, v| v.nil? && !["color"].include?(k) }
       end
 
       def to_json(*args)
@@ -4379,76 +4379,76 @@ module Basecamp
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] unread_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :created_at, :id, :updated_at, :app_url, :avatar_url, :bookmark_url, :bubble_up_at, :bubble_up_url, :bucket_name, :content_excerpt, :creator, :external_url, :icon_type, :image_url, :memory_url, :named, :participants, :previewable_attachments, :read_at, :readable_identifier, :readable_sgid, :section, :subscribed, :subscription_url, :title, :type, :unread_at, :unread_count, :unread_url
+      attr_accessor :app_url, :bookmark_url, :bucket_name, :created_at, :creator, :icon_type, :id, :readable_identifier, :readable_sgid, :section, :subscribed, :title, :type, :unread_count, :unread_url, :updated_at, :avatar_url, :bubble_up_at, :bubble_up_url, :content_excerpt, :external_url, :image_url, :memory_url, :named, :participants, :previewable_attachments, :read_at, :subscription_url, :unread_at
 
       # @return [Array<Symbol>]
       def self.required_fields
-        %i[created_at id updated_at].freeze
+        %i[app_url bookmark_url bucket_name created_at creator icon_type id readable_identifier readable_sgid section subscribed title type unread_count unread_url updated_at].freeze
       end
 
       def initialize(data = {})
-        @created_at = parse_datetime(data["created_at"])
-        @id = parse_integer(data["id"])
-        @updated_at = parse_datetime(data["updated_at"])
         @app_url = data["app_url"]
-        @avatar_url = data["avatar_url"]
         @bookmark_url = data["bookmark_url"]
+        @bucket_name = data["bucket_name"]
+        @created_at = parse_datetime(data["created_at"])
+        @creator = parse_type(data["creator"], "Person")
+        @icon_type = data["icon_type"]
+        @id = parse_integer(data["id"])
+        @readable_identifier = data["readable_identifier"]
+        @readable_sgid = data["readable_sgid"]
+        @section = data["section"]
+        @subscribed = parse_boolean(data["subscribed"])
+        @title = data["title"]
+        @type = data["type"]
+        @unread_count = parse_integer(data["unread_count"])
+        @unread_url = data["unread_url"]
+        @updated_at = parse_datetime(data["updated_at"])
+        @avatar_url = data["avatar_url"]
         @bubble_up_at = parse_datetime(data["bubble_up_at"])
         @bubble_up_url = data["bubble_up_url"]
-        @bucket_name = data["bucket_name"]
         @content_excerpt = data["content_excerpt"]
-        @creator = parse_type(data["creator"], "Person")
         @external_url = data["external_url"]
-        @icon_type = data["icon_type"]
         @image_url = data["image_url"]
         @memory_url = data["memory_url"]
         @named = parse_boolean(data["named"])
         @participants = parse_array(data["participants"], "Person")
         @previewable_attachments = parse_array(data["previewable_attachments"], "PreviewableAttachment")
         @read_at = parse_datetime(data["read_at"])
-        @readable_identifier = data["readable_identifier"]
-        @readable_sgid = data["readable_sgid"]
-        @section = data["section"]
-        @subscribed = parse_boolean(data["subscribed"])
         @subscription_url = data["subscription_url"]
-        @title = data["title"]
-        @type = data["type"]
         @unread_at = parse_datetime(data["unread_at"])
-        @unread_count = parse_integer(data["unread_count"])
-        @unread_url = data["unread_url"]
       end
 
       def to_h
         {
-          "created_at" => @created_at,
-          "id" => @id,
-          "updated_at" => @updated_at,
           "app_url" => @app_url,
-          "avatar_url" => @avatar_url,
           "bookmark_url" => @bookmark_url,
+          "bucket_name" => @bucket_name,
+          "created_at" => @created_at,
+          "creator" => @creator,
+          "icon_type" => @icon_type,
+          "id" => @id,
+          "readable_identifier" => @readable_identifier,
+          "readable_sgid" => @readable_sgid,
+          "section" => @section,
+          "subscribed" => @subscribed,
+          "title" => @title,
+          "type" => @type,
+          "unread_count" => @unread_count,
+          "unread_url" => @unread_url,
+          "updated_at" => @updated_at,
+          "avatar_url" => @avatar_url,
           "bubble_up_at" => @bubble_up_at,
           "bubble_up_url" => @bubble_up_url,
-          "bucket_name" => @bucket_name,
           "content_excerpt" => @content_excerpt,
-          "creator" => @creator,
           "external_url" => @external_url,
-          "icon_type" => @icon_type,
           "image_url" => @image_url,
           "memory_url" => @memory_url,
           "named" => @named,
           "participants" => @participants,
           "previewable_attachments" => @previewable_attachments,
           "read_at" => @read_at,
-          "readable_identifier" => @readable_identifier,
-          "readable_sgid" => @readable_sgid,
-          "section" => @section,
-          "subscribed" => @subscribed,
           "subscription_url" => @subscription_url,
-          "title" => @title,
-          "type" => @type,
           "unread_at" => @unread_at,
-          "unread_count" => @unread_count,
-          "unread_url" => @unread_url,
         }.compact
       end
 
@@ -5094,11 +5094,11 @@ module Basecamp
       #   @return [String, nil] one of Basecamp::Types::ProjectPurpose::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] start_date
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
-      attr_accessor :app_url, :created_at, :id, :name, :status, :updated_at, :url, :all_access, :bookmark_url, :bookmarked, :client_company, :clients_enabled, :clientside, :color, :description, :dock, :end_date, :logo, :people, :purpose, :star_url, :starred, :start_date, :timesheet_enabled, :wallpaper
+      attr_accessor :app_url, :created_at, :id, :name, :people, :status, :updated_at, :url, :all_access, :bookmark_url, :bookmarked, :client_company, :clients_enabled, :clientside, :color, :description, :dock, :end_date, :logo, :purpose, :star_url, :starred, :start_date, :timesheet_enabled, :wallpaper
 
       # @return [Array<Symbol>]
       def self.required_fields
-        %i[app_url created_at id name status updated_at url].freeze
+        %i[app_url created_at id name people status updated_at url].freeze
       end
 
       def initialize(data = {})
@@ -5106,6 +5106,7 @@ module Basecamp
         @created_at = parse_datetime(data["created_at"])
         @id = parse_integer(data["id"])
         @name = data["name"]
+        @people = parse_type(data["people"], "ProjectPeople")
         @status = data["status"]
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
@@ -5120,7 +5121,6 @@ module Basecamp
         @dock = parse_array(data["dock"], "DockItem")
         @end_date = data["end_date"]
         @logo = parse_type(data["logo"], "ProjectLogo")
-        @people = parse_type(data["people"], "ProjectPeople")
         @purpose = data["purpose"]
         @star_url = data["star_url"]
         @starred = parse_boolean(data["starred"])
@@ -5135,6 +5135,7 @@ module Basecamp
           "created_at" => @created_at,
           "id" => @id,
           "name" => @name,
+          "people" => @people,
           "status" => @status,
           "updated_at" => @updated_at,
           "url" => @url,
@@ -5149,7 +5150,6 @@ module Basecamp
           "dock" => @dock,
           "end_date" => @end_date,
           "logo" => @logo,
-          "people" => @people,
           "purpose" => @purpose,
           "star_url" => @star_url,
           "starred" => @starred,

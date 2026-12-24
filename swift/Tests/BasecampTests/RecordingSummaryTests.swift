@@ -987,7 +987,7 @@ private final class RecordingServer: @unchecked Sendable {
             "id": id, "status": "active", "name": "The Leto Laptop",
             "created_at": "2026-01-01T00:00:00.000Z", "updated_at": "2026-01-01T00:00:00.000Z",
             "url": "https://3.basecampapi.com/999999999/projects/\(id).json",
-            "app_url": "https://3.basecamp.com/999999999/projects/\(id)",
+            "app_url": "https://3.basecamp.com/999999999/projects/\(id)", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]],
             "dock": dockCampfireIds.map { campfireId in
                 [
                     "id": campfireId, "title": "Campfire", "name": "chat", "enabled": true,

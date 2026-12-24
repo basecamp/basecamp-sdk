@@ -10,7 +10,7 @@ private let origin = "https://3.basecampapi.com"
 
 private func projectJSON(_ id: Int) -> [String: Any] {
     ["id": id, "name": "Project \(id)", "status": "active",
-     "app_url": "https://3.basecamp.com/1/projects/\(id)",
+     "app_url": "https://3.basecamp.com/1/projects/\(id)", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]],
      "url": "https://3.basecampapi.com/1/projects/\(id).json",
      "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"]
 }

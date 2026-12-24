@@ -2944,7 +2944,8 @@
             "star_url": "https://3.basecampapi.com/999/buckets/2085958505/stars.json",
             "url": "https://3.basecampapi.com/999/projects/2085958505.json",
             "app_url": "https://3.basecamp.com/999/projects/2085958505",
-            "bookmarked": true
+            "bookmarked": true,
+            "people": {"team": {"count": 0, "sample": []}}
           },
           {
             "id": 2085958500,
@@ -2959,7 +2960,8 @@
             "star_url": "https://3.basecampapi.com/999/buckets/2085958500/stars.json",
             "url": "https://3.basecampapi.com/999/projects/2085958500.json",
             "app_url": "https://3.basecamp.com/999/projects/2085958500",
-            "bookmarked": false
+            "bookmarked": false,
+            "people": {"team": {"count": 0, "sample": []}}
           }
         ]
       }
@@ -3675,7 +3677,8 @@
               "updated_at": "2026-11-22T17:56:27.363Z",
               "name": "The Leto Laptop",
               "url": "https://3.basecampapi.com/999/projects/2085958499.json",
-              "app_url": "https://3.basecamp.com/999/projects/2085958499"
+              "app_url": "https://3.basecamp.com/999/projects/2085958499",
+              "people": {"team": {"count": 0, "sample": []}}
             }
           ],
           "stacks": [

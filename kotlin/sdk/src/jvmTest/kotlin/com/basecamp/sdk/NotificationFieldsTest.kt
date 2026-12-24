@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.calendars
 import com.basecamp.sdk.generated.myNotifications
 import com.basecamp.sdk.generated.schedules
 import com.basecamp.sdk.generated.services.CreateScheduleEntryBody
@@ -21,6 +22,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -54,7 +56,7 @@ class NotificationFieldsTest {
         val client = client { respond(fixture("my_notifications/get.json"), HttpStatusCode.OK, jsonHeaders()) }
 
         val result = client.forAccount("195539477").myNotifications.myNotifications()
-        val (message, event, direct, group) = assertNotNull(result.unreads)
+        val (message, event, direct, group) = result.unreads
 
         assertEquals("message", message.iconType)
         assertNull(message.avatarUrl)
@@ -67,7 +69,7 @@ class NotificationFieldsTest {
         assertEquals(true, group.named)
         assertEquals(group.imageUrl, group.avatarUrl)
         assertEquals(2, group.participants?.size)
-        assertEquals("message", result.bubbleUps?.first()?.iconType)
+        assertEquals("message", result.bubbleUps.first().iconType)
         client.close()
     }
 
@@ -81,7 +83,7 @@ class NotificationFieldsTest {
         }
         val notifications = client.forAccount("195539477").myNotifications
 
-        for (items in listOf(assertNotNull(notifications.myNotifications().bubbleUps), notifications.bubbleUps())) {
+        for (items in listOf(notifications.myNotifications().bubbleUps, notifications.bubbleUps())) {
             val (message, link) = items
             assertEquals("Bulletin", link.type)
             assertEquals("https://37signals.com/", link.externalUrl)
@@ -90,12 +92,37 @@ class NotificationFieldsTest {
         client.close()
     }
 
+    /** An announcement's sender is built into Basecamp, and its id is a word. */
+    @Test
+    fun readsAnAnnouncementFromASenderWithAWordForAnId() = runTest {
+        val fixture = fixture("my_notifications/get.json")
+        val body = fixture.replace("\"id\": 0,", "\"id\": \"bulletins\",")
+        assertNotEquals(fixture, body)
+        val client = client { respond(body, HttpStatusCode.OK, jsonHeaders()) }
+
+        val announcement = client.forAccount("195539477").myNotifications.myNotifications().bubbleUps.last()
+        assertEquals(0L, announcement.creator.id)
+        assertEquals("bulletins", announcement.creator.systemLabel)
+        assertEquals("Basecamp", announcement.creator.name)
+        client.close()
+    }
+
+    @Test
+    fun readsACalendarWithNoColor() = runTest {
+        val calendar = """{"id":1,"type":"Calendar","name":"Honcho","color":null,"created_at":"2026-05-28T17:22:22Z",
+            "updated_at":"2026-05-28T17:22:22Z","url":"u","app_url":"a","schedule_url":"s"}"""
+        val client = client { respond(calendar, HttpStatusCode.OK, jsonHeaders()) }
+
+        assertNull(client.forAccount("195539477").calendars.getCalendar(1).color)
+        client.close()
+    }
+
     @Test
     fun readsWhatBasecampSendsOnAPreviewableAttachment() = runTest {
         val client = client { respond(fixture("my_notifications/get.json"), HttpStatusCode.OK, jsonHeaders()) }
 
         val result = client.forAccount("195539477").myNotifications.myNotifications()
-        val (logo, video) = assertNotNull(result.unreads?.first()?.previewableAttachments)
+        val (logo, video) = assertNotNull(result.unreads.first().previewableAttachments)
 
         val key = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
         assertEquals("The new logo", logo.caption)

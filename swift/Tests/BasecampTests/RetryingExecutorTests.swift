@@ -30,7 +30,7 @@ private let projectBody = Data("""
 {"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
 "updated_at": "2025-01-01T00:00:00Z", "name": "One", \
 "url": "https://3.basecampapi.com/999999999/projects/1.json", \
-"app_url": "https://3.basecamp.com/999999999/projects/1"}
+"app_url": "https://3.basecamp.com/999999999/projects/1", "people": {"team": {"count": 0, "sample": []}}}
 """.utf8)
 
 final class RetryingExecutorTests: XCTestCase {

@@ -408,6 +408,12 @@
       "type": "Bulletin",
       "icon_type": "bulletin",
       "bucket_name": "Announcement",
+      "creator": {
+        "id": 0,
+        "name": "Basecamp",
+        "email_address": "support@basecamp.com",
+        "avatar_url": "https://3.basecampapi.com/195539477/people/bulletins/avatar"
+      },
       "content_excerpt": "",
       "subscription_url": "https://3.basecampapi.com/195539477/buckets/1/recordings/1069479901/subscription.json",
       "attachments_sample": [],

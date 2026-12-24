@@ -379,7 +379,7 @@ class RetryTest {
                         "id": 1, "status": "active", "name": "One",
                         "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
                         "url": "https://3.basecampapi.com/12345/projects/1.json",
-                        "app_url": "https://3.basecamp.com/12345/projects/1",
+                        "app_url": "https://3.basecamp.com/12345/projects/1", "people": {"team": {"count": 0, "sample": []}},
                         "dock": []
                     }]""",
                     status = HttpStatusCode.OK,

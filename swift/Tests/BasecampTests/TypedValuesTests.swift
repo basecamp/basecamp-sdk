@@ -480,7 +480,7 @@ final class TypedValuesTests: XCTestCase {
          "created_at": "2022-10-28T13:53:58.169+05:30", "updated_at": "2022-11-22T17:56:27Z",
          "name": "The Leto Laptop", "description": "", "start_date": "2024-02-29", "end_date": "2024-12-31",
          "url": "https://3.basecampapi.com/1/projects/2085958499.json",
-         "app_url": "https://3.basecamp.com/1/projects/2085958499"}
+         "app_url": "https://3.basecamp.com/1/projects/2085958499", "people": {"team": {"count": 0, "sample": []}}}
         """.utf8)
 
     /// The parsing lives in the types: a consumer's decoder with a hostile date

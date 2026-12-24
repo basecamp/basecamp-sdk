@@ -901,9 +901,9 @@ func TestProjectsService_ColorPeopleAndAllAccess(t *testing.T) {
 		checkColoredProject(t, *project)
 	})
 	t.Run("absent", func(t *testing.T) {
-		p := projectFromGenerated(generated.Project{Id: 1, Name: "BC4"})
-		if p.Color != nil || p.People != nil || p.AllAccess != nil {
-			t.Errorf("Color=%v People=%v AllAccess=%v, want all nil", p.Color, p.People, p.AllAccess)
+		p := projectFromGenerated(generated.Project{Id: 1, Name: "Bare"})
+		if p.Color != nil || p.AllAccess != nil {
+			t.Errorf("Color=%v AllAccess=%v, want both nil", p.Color, p.AllAccess)
 		}
 	})
 }

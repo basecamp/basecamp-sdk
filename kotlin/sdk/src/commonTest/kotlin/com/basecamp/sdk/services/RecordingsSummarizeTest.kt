@@ -92,7 +92,7 @@ class RecordingsSummarizeTest {
         "id": $bucketId, "status": "active",
         "created_at": "2022-10-28T15:25:00.000Z", "updated_at": "2022-10-28T15:25:00.000Z",
         "name": "The Leto Laptop", "url": "https://3.basecampapi.com/999/projects/$bucketId.json",
-        "app_url": "https://3.basecamp.com/999/projects/$bucketId",
+        "app_url": "https://3.basecamp.com/999/projects/$bucketId", "people": {"team": {"count": 0, "sample": []}},
         "dock": [${
         campfireIds.joinToString(",") {
             """{"id": $it, "title": "Campfire", "name": "chat", "enabled": true,

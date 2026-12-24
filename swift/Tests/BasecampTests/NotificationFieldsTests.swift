@@ -22,7 +22,7 @@ final class NotificationFieldsTests: XCTestCase {
         let account = makeTestAccountClient(transport: transport)
 
         let result = try await account.myNotifications.myNotifications()
-        let unreads = try XCTUnwrap(result.unreads)
+        let unreads = result.unreads
         XCTAssertEqual(unreads.count, 4)
         let (message, event, direct, group) = (unreads[0], unreads[1], unreads[2], unreads[3])
 
@@ -38,7 +38,7 @@ final class NotificationFieldsTests: XCTestCase {
         XCTAssertNotNil(group.avatarUrl)
         XCTAssertEqual(group.avatarUrl, group.imageUrl)
         XCTAssertEqual(group.participants?.count, 2)
-        XCTAssertEqual(result.bubbleUps?.first?.iconType, "message")
+        XCTAssertEqual(result.bubbleUps.first?.iconType, "message")
     }
 
     func testReadsALinkAnnouncementsExternalUrl() async throws {
@@ -51,7 +51,7 @@ final class NotificationFieldsTests: XCTestCase {
         let page = try await makeTestAccountClient(transport: MockTransport(statusCode: 200, data: list))
             .myNotifications.bubbleUps()
 
-        for items in [try XCTUnwrap(menu.bubbleUps), Array(page)] {
+        for items in [menu.bubbleUps, Array(page)] {
             XCTAssertEqual(items.count, 2)
             XCTAssertEqual(items[1].type, "Bulletin")
             XCTAssertEqual(items[1].externalUrl, "https://37signals.com/")
@@ -59,12 +59,37 @@ final class NotificationFieldsTests: XCTestCase {
         }
     }
 
+    /// An announcement's sender is built into Basecamp, and its id is a word.
+    func testReadsAnAnnouncementFromASenderWithAWordForAnId() async throws {
+        let fixture = String(decoding: try fixture("my_notifications/get.json"), as: UTF8.self)
+        let body = fixture.replacingOccurrences(of: "\"id\": 0,", with: "\"id\": \"bulletins\",")
+        XCTAssertNotEqual(body, fixture)
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 200, data: Data(body.utf8)))
+
+        let menu = try await account.myNotifications.myNotifications()
+        let announcement = try XCTUnwrap(menu.bubbleUps.last)
+        XCTAssertEqual(announcement.creator.id, 0)
+        XCTAssertEqual(announcement.creator.systemLabel, "bulletins")
+        XCTAssertEqual(announcement.creator.name, "Basecamp")
+    }
+
+    func testReadsACalendarWithNoColor() async throws {
+        let calendar = """
+            {"id":1,"type":"Calendar","name":"Honcho","color":null,"created_at":"2026-05-28T17:22:22Z",
+            "updated_at":"2026-05-28T17:22:22Z","url":"u","app_url":"a","schedule_url":"s"}
+            """
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 200, data: Data(calendar.utf8)))
+
+        let color = try await account.calendars.getCalendar(calendarId: 1).color
+        XCTAssertNil(color)
+    }
+
     func testReadsWhatBasecampSendsOnAPreviewableAttachment() async throws {
         let transport = MockTransport(statusCode: 200, data: try fixture("my_notifications/get.json"))
         let account = makeTestAccountClient(transport: transport)
 
         let result = try await account.myNotifications.myNotifications()
-        let attachments = try XCTUnwrap(result.unreads?.first?.previewableAttachments)
+        let attachments = try XCTUnwrap(result.unreads.first?.previewableAttachments)
         XCTAssertEqual(attachments.count, 2)
         let (logo, video) = (attachments[0], attachments[1])
 

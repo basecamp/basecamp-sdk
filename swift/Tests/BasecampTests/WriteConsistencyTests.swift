@@ -28,7 +28,7 @@ private func project(_ id: Int = 1, name: String = "P") -> String {
     """
     {"id": \(id), "status": "active", "created_at": "2025-01-01T00:00:00Z", \
     "updated_at": "2025-01-01T00:00:00Z", "name": "\(name)", \
-    "url": "\(api)/projects/\(id).json", "app_url": "https://3.basecamp.com/\(account)/projects/\(id)"}
+    "url": "\(api)/projects/\(id).json", "app_url": "https://3.basecamp.com/\(account)/projects/\(id)", "people": {"team": {"count": 0, "sample": []}}}
     """
 }
 
