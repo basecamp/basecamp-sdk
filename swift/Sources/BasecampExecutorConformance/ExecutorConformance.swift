@@ -283,7 +283,7 @@ public enum ExecutorConformance {
         {"id": 7, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
         "updated_at": "2025-01-01T00:00:00Z", "name": "Revalidated", \
         "url": "https://3.basecampapi.com/1/projects/7.json", \
-        "app_url": "https://3.basecamp.com/1/projects/7"}
+        "app_url": "https://3.basecamp.com/1/projects/7", "people": {"team": {"count": 0, "sample": []}}}
         """
 
     /// The second resource, which the revalidation case executes directly
@@ -294,7 +294,7 @@ public enum ExecutorConformance {
         {"id": 8, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
         "updated_at": "2025-01-01T00:00:00Z", "name": "Probed", \
         "url": "https://3.basecampapi.com/1/projects/8.json", \
-        "app_url": "https://3.basecamp.com/1/projects/8"}
+        "app_url": "https://3.basecamp.com/1/projects/8", "people": {"team": {"count": 0, "sample": []}}}
         """
 
     /// The resource error-keeps-stored reads: 200 with an ETag until the
@@ -306,7 +306,7 @@ public enum ExecutorConformance {
         {"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
         "updated_at": "2025-01-01T00:00:00Z", "name": "Stored", \
         "url": "https://3.basecampapi.com/1/projects/9.json", \
-        "app_url": "https://3.basecamp.com/1/projects/9"}
+        "app_url": "https://3.basecamp.com/1/projects/9", "people": {"team": {"count": 0, "sample": []}}}
         """
 
     /// The project read-your-writes updates then reads: no other case reads
@@ -319,7 +319,7 @@ public enum ExecutorConformance {
         {"id": 10, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
         "updated_at": "2025-01-01T00:00:00Z", "name": "Fresh After", \
         "url": "https://3.basecampapi.com/1/projects/10.json", \
-        "app_url": "https://3.basecamp.com/1/projects/10"}
+        "app_url": "https://3.basecamp.com/1/projects/10", "people": {"team": {"count": 0, "sample": []}}}
         """
 
     /// The 5xx statuses error-keeps-stored answers a revalidation with.

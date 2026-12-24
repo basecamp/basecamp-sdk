@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 class JavaInteropTest {
     private static final String PROJECT = "{\"id\":1,\"status\":\"active\",\"purpose\":\"brand_new\","
         + "\"created_at\":\"2024-01-02T03:04:05Z\",\"updated_at\":\"2024-01-02T03:04:05Z\","
-        + "\"name\":\"P\",\"url\":\"https://example.test/p.json\",\"app_url\":\"https://example.test/p\"}";
+        + "\"name\":\"P\",\"url\":\"https://example.test/p.json\",\"app_url\":\"https://example.test/p\","
+        + "\"people\":{\"team\":{\"count\":0,\"sample\":[]}}}";
 
     @Test
     void readsOpenEnumGettersAndConstantsFromJava() {

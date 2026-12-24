@@ -11,7 +11,7 @@ use basecamp_sdk::{AccountClient, Client, Config, Error};
 use bytes::Bytes;
 use wiremock::MockServer;
 
-pub const PROJECT: &str = r#"{"id": 12345, "name": "Test Project", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345", "dock": [], "bookmarked": false, "purpose": "topic", "clients_enabled": false, "description": ""}"#;
+pub const PROJECT: &str = r#"{"id": 12345, "name": "Test Project", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345", "people": {"team": {"count": 0, "sample": []}}, "dock": [], "bookmarked": false, "purpose": "topic", "clients_enabled": false, "description": ""}"#;
 
 pub fn project(id: i64) -> serde_json::Value {
     let mut value: serde_json::Value = serde_json::from_str(PROJECT).unwrap();

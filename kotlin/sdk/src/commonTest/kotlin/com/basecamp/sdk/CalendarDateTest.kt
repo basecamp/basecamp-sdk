@@ -90,7 +90,7 @@ class CalendarDateTest {
     @Test
     fun aModelFieldDecodesThroughTheTypesOwnSerializer() {
         fun json(startDate: String) = """{"id":1,"status":"active","created_at":"2022-10-28T08:23:58Z","updated_at":"2022-10-28T08:23:58Z",
-            "name":"P","url":"u","app_url":"a","start_date":"$startDate"}"""
+            "name":"P","url":"u","app_url":"a","people":{"team":{"count":0,"sample":[]}},"start_date":"$startDate"}"""
         val consumers = Json { ignoreUnknownKeys = true }
         // The same document with a real day decodes, so the failure below is the date's.
         assertEquals(CalendarDate(2024, 2, 29), consumers.decodeFromString(Project.serializer(), json("2024-02-29")).startDate)

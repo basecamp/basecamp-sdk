@@ -11,6 +11,50 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Fields Basecamp always sends are required (all SDKs)
+
+These were optional though every answer carries them, so typed code had to
+handle an absence that never happens:
+
+- **`Notification`**: `section`, `unread_count`, `readable_sgid`,
+  `readable_identifier`, `title`, `type`, `icon_type`, `bucket_name`,
+  `creator`, `app_url`, `unread_url`, `bookmark_url` and `subscribed`.
+- **The notifications answer**: `unreads`, `reads`, `memories` and
+  `bubble_ups`. `scheduled_bubble_ups` stays optional: `limit_bubble_ups`
+  leaves it out.
+- **`Project`**: `people`.
+
+What to change:
+
+- **Kotlin, Swift, Rust**: drop the null handling. Swift and Rust stop
+  compiling where you unwrap one of these; Kotlin warns on a needless `?.` or
+  `?:`. Code that builds one of these models by hand, such as a test, must pass
+  the new fields. The constructors' parameter order changed too: name the
+  arguments in Kotlin, and reorder them in Swift.
+- **Kotlin, Swift, Rust**: an answer without one of these fields now fails to
+  decode. Basecamp's own answers have them. JSON written by hand for a test, or
+  a notifications answer an app saved before Basecamp began sending `icon_type`
+  (June 2026), may not.
+- **TypeScript, Python**: types only. Code that builds one of these by hand must
+  include the new fields.
+- **Go**: the `basecamp` package keeps its field types. In `generated`, the
+  fields are values where they were pointers.
+- **Ruby**: the types' `required_fields` lists grow. Nothing else changes.
+
+### A calendar's color can be empty (all SDKs)
+
+`Calendar.color` was a required string, but Basecamp sends `null` until someone
+picks a color. Kotlin, Swift and Rust failed to read such a calendar, and Go
+read `""`. It is now always present and nullable.
+
+- **Kotlin** `String?`, **Swift** `String?`, **Rust** `Option<String>`,
+  **Go** `*string`, **TypeScript** `string | null`, **Python** `str | None`.
+  Handle the empty case where you read it.
+
+---
+
 # v0.63.0
 
 ### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)

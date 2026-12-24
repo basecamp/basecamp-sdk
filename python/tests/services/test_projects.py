@@ -776,7 +776,7 @@ class TestProjectColorPeopleAndAllAccess:
     def test_the_types_declare_them(self):
         hints = get_type_hints(types.Project, include_extras=True)
         assert hints["color"] == NotRequired[str | None]
-        assert hints["people"] == NotRequired[types.ProjectPeople]
+        assert hints["people"] == types.ProjectPeople
         assert hints["all_access"] == NotRequired[bool]
         assert get_type_hints(types.ProjectTeam) == {"count": int, "sample": list[types.ProjectTeamPerson]}
         assert get_type_hints(types.ProjectTeamPerson) == {"id": int, "name": str, "avatar_url": str}

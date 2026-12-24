@@ -7,6 +7,7 @@ public struct Project: Codable, Sendable {
     public let createdAt: Date
     public let id: Int
     public let name: String
+    public let people: ProjectPeople
     public let status: ProjectStatus
     public let updatedAt: Date
     public let url: String
@@ -32,7 +33,6 @@ public struct Project: Codable, Sendable {
     public var dock: [DockItem]?
     public var endDate: CalendarDate?
     public var logo: ProjectLogo?
-    public var people: ProjectPeople?
     public var purpose: ProjectPurpose?
     /// Bucket stars collection for this project (`/buckets/{id}/stars.json`).
     public var starUrl: String?
@@ -49,6 +49,7 @@ public struct Project: Codable, Sendable {
         createdAt: Date,
         id: Int,
         name: String,
+        people: ProjectPeople,
         status: ProjectStatus,
         updatedAt: Date,
         url: String,
@@ -63,7 +64,6 @@ public struct Project: Codable, Sendable {
         dock: [DockItem]? = nil,
         endDate: CalendarDate? = nil,
         logo: ProjectLogo? = nil,
-        people: ProjectPeople? = nil,
         purpose: ProjectPurpose? = nil,
         starUrl: String? = nil,
         starred: Bool? = nil,
@@ -75,6 +75,7 @@ public struct Project: Codable, Sendable {
         self.createdAt = createdAt
         self.id = id
         self.name = name
+        self.people = people
         self.status = status
         self.updatedAt = updatedAt
         self.url = url
@@ -89,7 +90,6 @@ public struct Project: Codable, Sendable {
         self.dock = dock
         self.endDate = endDate
         self.logo = logo
-        self.people = people
         self.purpose = purpose
         self.starUrl = starUrl
         self.starred = starred
@@ -104,6 +104,7 @@ public struct Project: Codable, Sendable {
         self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
         self.id = try container.decode(Int.self, forKey: "id")
         self.name = try container.decode(String.self, forKey: "name")
+        self.people = try container.decode(ProjectPeople.self, forKey: "people")
         self.status = try container.decode(ProjectStatus.self, forKey: "status")
         self.updatedAt = try container.decodeWireInstant(forKey: "updatedAt")
         self.url = try container.decode(String.self, forKey: "url")
@@ -118,7 +119,6 @@ public struct Project: Codable, Sendable {
         self.dock = try container.decodeIfPresent([DockItem].self, forKey: "dock")
         self.endDate = try container.decodeIfPresent(CalendarDate.self, forKey: "endDate")
         self.logo = try container.decodeIfPresent(ProjectLogo.self, forKey: "logo")
-        self.people = try container.decodeIfPresent(ProjectPeople.self, forKey: "people")
         self.purpose = try container.decodeIfPresent(ProjectPurpose.self, forKey: "purpose")
         self.starUrl = try container.decodeIfPresent(String.self, forKey: "starUrl")
         self.starred = try container.decodeIfPresent(Bool.self, forKey: "starred")
@@ -133,6 +133,7 @@ public struct Project: Codable, Sendable {
         try container.encodeWireInstant(self.createdAt, forKey: "createdAt")
         try container.encode(self.id, forKey: "id")
         try container.encode(self.name, forKey: "name")
+        try container.encode(self.people, forKey: "people")
         try container.encode(self.status, forKey: "status")
         try container.encodeWireInstant(self.updatedAt, forKey: "updatedAt")
         try container.encode(self.url, forKey: "url")
@@ -147,7 +148,6 @@ public struct Project: Codable, Sendable {
         try container.encodeIfPresent(self.dock, forKey: "dock")
         try container.encodeIfPresent(self.endDate, forKey: "endDate")
         try container.encodeIfPresent(self.logo, forKey: "logo")
-        try container.encodeIfPresent(self.people, forKey: "people")
         try container.encodeIfPresent(self.purpose, forKey: "purpose")
         try container.encodeIfPresent(self.starUrl, forKey: "starUrl")
         try container.encodeIfPresent(self.starred, forKey: "starred")

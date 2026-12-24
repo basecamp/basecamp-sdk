@@ -17,7 +17,7 @@ final class URLCacheTests: XCTestCase {
         {"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
         "updated_at": "2025-01-01T00:00:00Z", "name": "cached", \
         "url": "https://3.basecampapi.com/999999999/projects/1.json", \
-        "app_url": "https://3.basecamp.com/999999999/projects/1"}
+        "app_url": "https://3.basecamp.com/999999999/projects/1", "people": {"team": {"count": 0, "sample": []}}}
         """
 
     /// Answers 304 to its own ETag and 200 otherwise, with the caching headers

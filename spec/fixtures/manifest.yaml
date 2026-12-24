@@ -371,8 +371,9 @@ targets:
   # (icon_type finer than type), a one-on-one ping (avatar_url is the other
   # person's) and a named group ping (image_url set, so avatar_url is it).
   # The second bubble-up is a link announcement: external_url comes from
-  # bulletins/_link.json.jbuilder (gems/saas). It leaves creator out: bc3 sends
-  # a LocalPerson there, whose id is a word, and Person.id is an integer here.
+  # bulletins/_link.json.jbuilder (gems/saas). Its creator is a LocalPerson,
+  # whose id bc3 sends as a word ("bulletins"). Person.id is an integer here, so
+  # the fixture carries the 0 the SDKs read it as.
   - id: my-notifications-get
     operation: GetMyNotifications
     fixture: my_notifications/get.json

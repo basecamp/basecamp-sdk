@@ -32,6 +32,15 @@ class CalendarsServiceTest < Minitest::Test
     assert_equal "blue", calendar["color"]
   end
 
+  def test_get_calendar_with_no_color
+    stub_get("/12345/calendars/2085958497.json", response_body: sample_calendar.merge("color" => nil))
+
+    calendar = @account.calendars.get_calendar(calendar_id: 2085958497)
+
+    assert calendar.key?("color")
+    assert_nil calendar["color"]
+  end
+
   def test_get_calendar_raises_not_found
     stub_request(:get, "https://3.basecampapi.com/12345/calendars/999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,

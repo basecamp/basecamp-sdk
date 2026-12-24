@@ -12,7 +12,7 @@ final class GeneratedServiceTests: XCTestCase {
     func testGetProjectDecodesResponse() async throws {
         let json: [String: Any] = [
             "id": 42, "name": "My Project", "status": "active",
-            "app_url": "https://3.basecamp.com/1/projects/42", "url": "https://3.basecampapi.com/1/projects/42.json",
+            "app_url": "https://3.basecamp.com/1/projects/42", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/42.json",
             "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
             "start_date": "2024-01-01", "end_date": "2024-03-31",
             "star_url": "https://3.basecampapi.com/1/buckets/42/stars.json",
@@ -132,11 +132,11 @@ final class GeneratedServiceTests: XCTestCase {
         // only — the wire omits starred here (BC3 #13043).
         let projects: [[String: Any]] = [
             ["id": 2, "name": "Visited Last", "status": "active",
-             "app_url": "https://3.basecamp.com/1/projects/2", "url": "https://3.basecampapi.com/1/projects/2.json",
+             "app_url": "https://3.basecamp.com/1/projects/2", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/2.json",
              "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
              "bookmarked": true],
             ["id": 1, "name": "Visited First", "status": "active",
-             "app_url": "https://3.basecamp.com/1/projects/1", "url": "https://3.basecampapi.com/1/projects/1.json",
+             "app_url": "https://3.basecamp.com/1/projects/1", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/1.json",
              "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
              "bookmarked": false],
         ]
@@ -316,11 +316,11 @@ final class GeneratedServiceTests: XCTestCase {
     func testListProjectsReturnsPaginatedResult() async throws {
         let projects: [[String: Any]] = [
             ["id": 1, "name": "Project A", "status": "active",
-             "app_url": "https://3.basecamp.com/1/projects/1", "url": "https://3.basecampapi.com/1/projects/1.json",
+             "app_url": "https://3.basecamp.com/1/projects/1", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/1.json",
              "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
              "start_date": "2024-01-01", "end_date": "2024-03-31"],
             ["id": 2, "name": "Project B", "status": "active",
-             "app_url": "https://3.basecamp.com/1/projects/2", "url": "https://3.basecampapi.com/1/projects/2.json",
+             "app_url": "https://3.basecamp.com/1/projects/2", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/2.json",
              "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"],
         ]
         let data = try JSONSerialization.data(withJSONObject: projects)
@@ -1504,6 +1504,14 @@ final class GeneratedServiceTests: XCTestCase {
             "updated_at": "2026-07-21T00:01:43.031Z",
             "section": "bubbles",
             "unread_count": 0,
+            "readable_sgid": "s",
+            "readable_identifier": "r",
+            "icon_type": "message",
+            "app_url": "https://3.basecamp.com/1",
+            "unread_url": "https://3.basecampapi.com/1/my/unreads/s.json",
+            "bookmark_url": "https://3.basecampapi.com/1/my/bookmarks/s.json",
+            "subscribed": true,
+            "creator": {"id": 1, "name": "P"},
             "read_at": "2026-07-21T00:01:43.031Z",
             "title": "We won Leto!",
             "type": "Message",
@@ -1515,6 +1523,15 @@ final class GeneratedServiceTests: XCTestCase {
             "updated_at": "2026-07-21T00:02:00.000Z",
             "section": "bubbles",
             "unread_count": 1,
+            "readable_sgid": "s",
+            "readable_identifier": "r",
+            "icon_type": "message",
+            "bucket_name": "B",
+            "app_url": "https://3.basecamp.com/1",
+            "unread_url": "https://3.basecampapi.com/1/my/unreads/s.json",
+            "bookmark_url": "https://3.basecampapi.com/1/my/bookmarks/s.json",
+            "subscribed": true,
+            "creator": {"id": 1, "name": "P"},
             "title": "Scheduled follow-up",
             "type": "Todo",
             "bubble_up_at": "2026-08-01T00:00:00Z"

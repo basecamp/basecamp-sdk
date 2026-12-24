@@ -759,7 +759,7 @@ mod client_tests {
     use crate::http::{Body, HttpClient, Method, Request, Response as HttpResponse};
     use crate::{AccountClient, Client, Config, ErrorCode, RequestOptions, TokenProvider};
 
-    const PROJECT: &str = r#"{"id": 1, "name": "P", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/1.json", "app_url": "https://3.basecamp.com/999/projects/1"}"#;
+    const PROJECT: &str = r#"{"id": 1, "name": "P", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/1.json", "app_url": "https://3.basecamp.com/999/projects/1", "people": {"team": {"count": 0, "sample": []}}}"#;
 
     type Answer = (u16, Vec<(&'static str, &'static str)>, &'static str);
 

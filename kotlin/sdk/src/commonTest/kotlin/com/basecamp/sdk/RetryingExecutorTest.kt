@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 class RetryingExecutorTest {
 
     private val project = """{"id":1,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
-        """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/1.json","app_url":"https://x/1"}"""
+        """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/1.json","app_url":"https://x/1","people":{"team":{"count":0,"sample":[]}}}"""
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 

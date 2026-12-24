@@ -348,16 +348,13 @@ public enum PublicAPIConsumer {
     /// persisted string, each sent through its kind's `ByLink` sibling.
     public static func actOnLinks(
         account: AccountClient, notification: Basecamp.BasecampNotification, savedCompletionURL: String
-    ) async throws -> BookmarkStatus? {
-        if let unread = notification.unreadLink {
-            try await account.myNotifications.markReadableReadByLink(unread)
-        }
+    ) async throws -> BookmarkStatus {
+        try await account.myNotifications.markReadableReadByLink(notification.unreadLink)
         try await account.todos.completeByLink(TodoCompletionLink(savedCompletionURL))
         let persisted: String = TodoCompletionLink(savedCompletionURL).url
         _ = persisted
-        guard let bookmark = notification.bookmarkLink else { return nil }
         return try await account.bookmarks.getBookmarkByLink(
-            bookmark, requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+            notification.bookmarkLink, requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
     }
 
     // MARK: - Test doubles through the service protocols

@@ -40,6 +40,16 @@ describe("CalendarsService", () => {
       expect(calendar.schedule_url).toContain("/schedules/");
     });
 
+    it("returns a null color until someone picks one", async () => {
+      server.use(
+        http.get(`${BASE_URL}/calendars/2085958497.json`, () => HttpResponse.json({ ...sampleCalendar, color: null }))
+      );
+
+      const calendar = await client.calendars.getCalendar(2085958497);
+      const color: string | null = calendar.color;
+      expect(color).toBeNull();
+    });
+
     it("surfaces 404 as BasecampError", async () => {
       server.use(
         http.get(`${BASE_URL}/calendars/999.json`, () =>

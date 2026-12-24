@@ -831,26 +831,26 @@ A per-account calendar (wire type Calendar), keyed by its own bucket id.
 
 `appUrl: String`, `createdAt: Date`, `id: Int`, `name: String`, `type: String`, `updatedAt: Date`, `url: String`
 
-- `color: String`: One of: white, red, orange, yellow, green, blue, aqua, purple, gray, pink, brown.
+- `color: String?`: One of: white, red, orange, yellow, green, blue, aqua, purple, gray, pink, brown. Always sent, and `null` until someone picks a color. Required-and-nullable, like Folder.color.
 - `scheduleUrl: String`: API URL of the calendar's underlying schedule resource.
 
 #### `BasecampNotification`
 
-`createdAt: Date`, `id: Int`, `updatedAt: Date`, `appUrl: String?`, `bookmarkUrl: String?`, `bucketName: String?`, `contentExcerpt: String?`, `creator: Person?`, `memoryUrl: String?`, `previewableAttachments: [PreviewableAttachment]?`, `readAt: Date?`, `readableIdentifier: String?`, `readableSgid: String?`, `subscribed: Bool?`, `subscriptionUrl: String?`, `title: String?`, `type: String?`, `unreadAt: Date?`, `unreadCount: Int32?`, `unreadUrl: String?`
+`appUrl: String`, `bookmarkUrl: String`, `bucketName: String`, `createdAt: Date`, `creator: Person`, `id: Int`, `readableIdentifier: String`, `readableSgid: String`, `subscribed: Bool`, `title: String`, `type: String`, `unreadCount: Int32`, `unreadUrl: String`, `updatedAt: Date`, `contentExcerpt: String?`, `memoryUrl: String?`, `previewableAttachments: [PreviewableAttachment]?`, `readAt: Date?`, `subscriptionUrl: String?`, `unreadAt: Date?`
 
+- `iconType: String`: The icon a client shows for the item, finer-grained than `type`: `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do, card and step events, and otherwise the readable's type in snake case (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`). Open-ended, so match the values you draw and fall back for the rest.
+- `section: String`: The notification category: `inbox`, `chats`, `pings`, `bubbles`, or `mentions`.
 - `avatarUrl: String?`: The one image that stands for the ping (pings only): its custom image when one is set, the other person's avatar in a one-on-one, and otherwise the first four other people tiled into a circle, with a count of everyone when there are more. Absent on BC4.
 - `bubbleUpAt: Date?`: Scheduled resurfacing time when this item is queued as a scheduled Bubble Up (BC5 addition). Absent when there is no scheduled time.
 - `bubbleUpUrl: String?`: URL for the Bubble Up record covering this notification (BC5 addition). Eligibility-gated — only present on items the current user can bubble up.
 - `externalUrl: String?`: The web address a link announcement points to, usually outside Basecamp; present only when the item is a link announcement.
-- `iconType: String?`: The icon a client shows for the item, finer-grained than `type`: `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do, card and step events, and otherwise the readable's type in snake case (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`). Open-ended, so match the values you draw and fall back for the rest. Absent on BC4.
 - `imageUrl: String?`: Custom image URL (pings only)
 - `named: Bool?`: Whether the ping has a custom name (pings only)
 - `participants: [Person]?`: Present on ping notifications
-- `section: String?`: The notification category: `inbox`, `chats`, `pings`, `bubbles`, or `mentions`.
-- `bookmarkLink: BookmarkLink?`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+- `bookmarkLink: BookmarkLink`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
 - `bubbleUpLink: BubbleUpLink?`: `bubble_up_url` as a typed `BubbleUpLink` (SPEC §24).
 - `subscriptionLink: SubscriptionLink?`: `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
-- `unreadLink: UnreadLink?`: `unread_url` as a typed `UnreadLink` (SPEC §24).
+- `unreadLink: UnreadLink`: `unread_url` as a typed `UnreadLink` (SPEC §24).
 
 #### `Bookmark`
 
@@ -1859,12 +1859,12 @@ One folder plus the projects grouped inside it, as get/create/update return it.
 
 #### `GetMyNotificationsResponseContent`
 
-`reads: [BasecampNotification]?`, `unreads: [BasecampNotification]?`
+`reads: [BasecampNotification]`, `unreads: [BasecampNotification]`
 
+- `bubbleUps: [BasecampNotification]`: Items the user has saved with Bubble Up (BC5 addition). Roughly the successor to `memories` but with optional scheduling — see `scheduled_bubble_ups` for the time-deferred subset.
 - `bubbleUpsCount: Int32`: Total number of current bubble-ups, for notification UI counts (independent of the `limit_bubble_ups` cap on the `bubble_ups` array).
+- `memories: [BasecampNotification]`: Legacy "save forever" collection. Permanently `[]` on BC5 by documented contract (`doc/api/sections/my_notifications.md`, codified by BC3 #11628): an always-empty placeholder superseded by `bubble_ups`. BC4 (the `four` branch) still populates it — an accepted BC4→BC5 subtractive delta recorded in `spec/api-gaps/memories-emptied-regression.md`. New integrations should use `bubble_ups` / `scheduled_bubble_ups` and must not rely on `memories` on BC5.
 - `scheduledBubbleUpsCount: Int32`: Total number of scheduled bubble-ups, for notification UI counts (present even when `limit_bubble_ups` omits the `scheduled_bubble_ups` array).
-- `bubbleUps: [BasecampNotification]?`: Items the user has saved with Bubble Up (BC5 addition). Roughly the successor to `memories` but with optional scheduling — see `scheduled_bubble_ups` for the time-deferred subset.
-- `memories: [BasecampNotification]?`: Legacy "save forever" collection. Permanently `[]` on BC5 by documented contract (`doc/api/sections/my_notifications.md`, codified by BC3 #11628): an always-empty placeholder superseded by `bubble_ups`. BC4 (the `four` branch) still populates it — an accepted BC4→BC5 subtractive delta recorded in `spec/api-gaps/memories-emptied-regression.md`. New integrations should use `bubble_ups` / `scheduled_bubble_ups` and must not rely on `memories` on BC5.
 - `scheduledBubbleUps: [BasecampNotification]?`: Bubble Ups scheduled to resurface in the future (BC5 addition).
 
 #### `GetMyUpcomingScheduleResponseContent`
@@ -2865,7 +2865,7 @@ A previewable file in a notification's content: an image, or a video or document
 
 #### `Project`
 
-`appUrl: String`, `createdAt: Date`, `id: Int`, `name: String`, `status: ProjectStatus`, `updatedAt: Date`, `url: String`, `bookmarkUrl: String?`, `clientCompany: ClientCompany?`, `clientsEnabled: Bool?`, `description: String?`, `dock: [DockItem]?`, `endDate: CalendarDate?`, `logo: ProjectLogo?`, `people: ProjectPeople?`, `purpose: ProjectPurpose?`, `startDate: CalendarDate?`, `wallpaper: ProjectWallpaper?`
+`appUrl: String`, `createdAt: Date`, `id: Int`, `name: String`, `people: ProjectPeople`, `status: ProjectStatus`, `updatedAt: Date`, `url: String`, `bookmarkUrl: String?`, `clientCompany: ClientCompany?`, `clientsEnabled: Bool?`, `description: String?`, `dock: [DockItem]?`, `endDate: CalendarDate?`, `logo: ProjectLogo?`, `purpose: ProjectPurpose?`, `startDate: CalendarDate?`, `wallpaper: ProjectWallpaper?`
 
 - `allAccess: Bool?`: True when the project is all-access for the current user: its access policy lets them join without an invitation, whether or not they have. False on an invite-only project, and for someone the policy leaves out. Absent on BC4.
 - `bookmarked: Bool?`: True when the project is pinned on the current user's home page at all, whether starred or filed into a stack.
@@ -2924,7 +2924,7 @@ The project's logo, included only in single-project responses when attached. Pro
 
 #### `ProjectPeople`
 
-The people on a project, by group, for drawing a row of avatars. Only the team is sent: the project's clients are not in it. Absent on BC4.
+The people on a project, by group, for drawing a row of avatars. Only the team is sent: the project's clients are not in it.
 
 `team: ProjectTeam`
 

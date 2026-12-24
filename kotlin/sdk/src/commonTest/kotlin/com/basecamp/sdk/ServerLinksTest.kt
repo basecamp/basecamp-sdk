@@ -440,7 +440,7 @@ class ServerLinksTest {
     @Test
     fun starPostAndDeleteStarAndUnstar() = runTest {
         val h = harness()
-        val link = Project(id = 5, status = ProjectStatus.ACTIVE, createdAt = Instant.parse("2026-01-01T00:00:00Z"), updatedAt = Instant.parse("2026-01-01T00:00:00Z"), name = "P", url = "u", appUrl = "a", starUrl = "$api/999/buckets/5/stars.json").starLink!!
+        val link = Project(id = 5, status = ProjectStatus.ACTIVE, createdAt = Instant.parse("2026-01-01T00:00:00Z"), updatedAt = Instant.parse("2026-01-01T00:00:00Z"), name = "P", url = "u", appUrl = "a", people = ProjectPeople(ProjectTeam(count = 0, sample = emptyList())), starUrl = "$api/999/buckets/5/stars.json").starLink!!
         h.account.projects.starBucketByLink(link)
         h.account.projects.unstarBucketByLink(link)
         assertEquals(listOf(HttpMethod.Post, HttpMethod.Delete), h.seen.map { it.method })
@@ -668,7 +668,9 @@ class ServerLinksTest {
     @Test
     fun modelsExposeTypedLinksBesideTheirStrings() {
         val n = json.decodeFromString<Notification>(
-            """{"id": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z", "unread_url": "$api/999/my/unreads/s.json", "bookmark_url": "$api/999/my/bookmarks/s.json",
+            """{"id": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+               "section": "inbox", "unread_count": 0, "readable_sgid": "s", "readable_identifier": "r", "title": "T", "type": "Message", "icon_type": "message", "bucket_name": "B", "app_url": "https://3.basecamp.com/1", "subscribed": true, "creator": {"id": 1, "name": "P"},
+               "unread_url": "$api/999/my/unreads/s.json", "bookmark_url": "$api/999/my/bookmarks/s.json",
                "bubble_up_url": "$api/999/my/readings/1/bubble_up.json", "subscription_url": null}"""
         )
         assertEquals(UnreadLink("$api/999/my/unreads/s.json"), n.unreadLink)

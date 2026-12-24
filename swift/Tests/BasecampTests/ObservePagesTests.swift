@@ -7,7 +7,7 @@ private let apiOrigin = "https://3.basecampapi.com"
 private func projects(_ ids: [Int]) -> Data {
     try! JSONSerialization.data(withJSONObject: ids.map { id in
         ["id": id, "name": "Project \(id)", "status": "active",
-         "app_url": "https://3.basecamp.com/1/projects/\(id)",
+         "app_url": "https://3.basecamp.com/1/projects/\(id)", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]],
          "url": "https://3.basecampapi.com/1/projects/\(id).json",
          "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any]
     })

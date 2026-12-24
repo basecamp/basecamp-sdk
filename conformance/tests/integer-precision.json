@@ -9,7 +9,7 @@
     "mockResponses": [
       {
         "status": 200,
-        "body": {"id": 9007199254740993, "name": "Large ID Project", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/9007199254740993.json", "app_url": "https://3.basecamp.com/999/projects/9007199254740993"}
+        "body": {"id": 9007199254740993, "name": "Large ID Project", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/9007199254740993.json", "app_url": "https://3.basecamp.com/999/projects/9007199254740993", "people": {"team": {"count": 0, "sample": []}}}
       }
     ],
     "assertions": [

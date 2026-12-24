@@ -25,13 +25,13 @@ final class ProjectFieldsTests: XCTestCase {
         try checkColored(projects[0])
         XCTAssertNil(projects[1].color)
         XCTAssertEqual(projects[1].allAccess, true)
-        XCTAssertEqual(projects[1].people?.team.count, 1)
+        XCTAssertEqual(projects[1].people.team.count, 1)
     }
 
     private func checkColored(_ project: Project) throws {
         XCTAssertEqual(project.color, "blue")
         XCTAssertEqual(project.allAccess, false)
-        let team = try XCTUnwrap(project.people).team
+        let team = project.people.team
         XCTAssertEqual(team.count, 3)
         XCTAssertEqual(team.sample.map(\.name), ["Annie Bryan", "Cheryl Walters", "Jared Davis"])
         XCTAssertEqual(team.sample[0].id, 1_049_715_938)
@@ -59,11 +59,11 @@ final class ProjectFieldsTests: XCTestCase {
             #"""
             {"id": 1, "status": "active", "created_at": "2022-10-28T08:23:58.169Z",
              "updated_at": "2022-10-28T08:23:58.169Z", "name": "Old",
-             "url": "https://example.com/1.json", "app_url": "https://example.com/1"}
+             "url": "https://example.com/1.json", "app_url": "https://example.com/1",
+             "people": {"team": {"count": 0, "sample": []}}}
             """#.utf8)
         let project = try await account(serving: body).projects.get(projectId: 1)
         XCTAssertNil(project.color)
-        XCTAssertNil(project.people)
         XCTAssertNil(project.allAccess)
     }
 }

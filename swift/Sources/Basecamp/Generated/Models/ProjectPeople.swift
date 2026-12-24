@@ -3,7 +3,7 @@ import Foundation
 import BasecampSDKCore
 
 /// The people on a project, by group, for drawing a row of avatars. Only the
-/// team is sent: the project's clients are not in it. Absent on BC4.
+/// team is sent: the project's clients are not in it.
 public struct ProjectPeople: Codable, Sendable {
     public let team: ProjectTeam
 

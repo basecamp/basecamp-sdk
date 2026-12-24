@@ -9,5 +9,6 @@
   "start_date": "2026-12-01",
   "end_date": "2027-01-15",
   "url": "https://3.basecampapi.com/195539477/projects/2085958499.json",
-  "app_url": "https://3.basecamp.com/195539477/projects/2085958499"
+  "app_url": "https://3.basecamp.com/195539477/projects/2085958499",
+  "people": {"team": {"count": 0, "sample": []}}
 }

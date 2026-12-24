@@ -14,7 +14,7 @@ private func projectJSON(_ id: Int) -> [String: Any] {
         "id": id, "status": "active", "name": "Project \(id)",
         "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
         "url": "https://3.basecampapi.com/999/projects/\(id).json",
-        "app_url": "https://3.basecamp.com/999/projects/\(id)",
+        "app_url": "https://3.basecamp.com/999/projects/\(id)", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]],
     ]
 }
 

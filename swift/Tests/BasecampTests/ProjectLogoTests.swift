@@ -86,7 +86,7 @@ final class ProjectLogoTests: XCTestCase {
             "created_at": "2024-01-15T10:00:00Z",
             "updated_at": "2024-01-15T10:00:00Z",
             "url": "https://3.basecampapi.com/999999999/projects/42.json",
-            "app_url": "https://3.basecamp.com/999999999/projects/42",
+            "app_url": "https://3.basecamp.com/999999999/projects/42", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]],
             "logo": [
                 "url": "https://3.basecampapi.com/999999999/projects/42/logo?v=1669139787",
             ],

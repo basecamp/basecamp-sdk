@@ -365,7 +365,7 @@ class BucketTodosGroup(TypedDict):
 
 class Calendar(TypedDict):
     app_url: str
-    color: str
+    color: str | None
     created_at: DateTimeString
     id: int
     name: str
@@ -1518,13 +1518,13 @@ class GetMyAssignmentsResponseContent(TypedDict):
 
 
 class GetMyNotificationsResponseContent(TypedDict):
-    bubble_ups: NotRequired[list[Notification]]
+    bubble_ups: list[Notification]
     bubble_ups_count: int
-    memories: NotRequired[list[Notification]]
-    reads: NotRequired[list[Notification]]
+    memories: list[Notification]
+    reads: list[Notification]
     scheduled_bubble_ups: NotRequired[list[Notification]]
     scheduled_bubble_ups_count: int
-    unreads: NotRequired[list[Notification]]
+    unreads: list[Notification]
 
 
 class GetMyUpcomingScheduleResponseContent(TypedDict):
@@ -1886,17 +1886,17 @@ class NotFoundErrorResponseContent(TypedDict):
 
 
 class Notification(TypedDict):
-    app_url: NotRequired[str]
+    app_url: str
     avatar_url: NotRequired[str]
-    bookmark_url: NotRequired[BookmarkLink]
+    bookmark_url: BookmarkLink
     bubble_up_at: NotRequired[DateTimeString]
     bubble_up_url: NotRequired[BubbleUpLink]
-    bucket_name: NotRequired[str]
+    bucket_name: str
     content_excerpt: NotRequired[str]
     created_at: DateTimeString
-    creator: NotRequired[Person]
+    creator: Person
     external_url: NotRequired[Optional[str]]
-    icon_type: NotRequired[str]
+    icon_type: str
     id: int
     image_url: NotRequired[str]
     memory_url: NotRequired[str]
@@ -1904,16 +1904,16 @@ class Notification(TypedDict):
     participants: NotRequired[list[Person]]
     previewable_attachments: NotRequired[list[PreviewableAttachment]]
     read_at: NotRequired[Optional[DateTimeString]]
-    readable_identifier: NotRequired[str]
-    readable_sgid: NotRequired[str]
-    section: NotRequired[str]
-    subscribed: NotRequired[bool]
+    readable_identifier: str
+    readable_sgid: str
+    section: str
+    subscribed: bool
     subscription_url: NotRequired[SubscriptionLink]
-    title: NotRequired[str]
-    type: NotRequired[str]
+    title: str
+    type: str
     unread_at: NotRequired[Optional[DateTimeString]]
-    unread_count: NotRequired[int]
-    unread_url: NotRequired[UnreadLink]
+    unread_count: int
+    unread_url: UnreadLink
     updated_at: DateTimeString
 
 
@@ -2132,7 +2132,7 @@ class Project(TypedDict):
     id: int
     logo: NotRequired[ProjectLogo]
     name: str
-    people: NotRequired[ProjectPeople]
+    people: ProjectPeople
     purpose: NotRequired[ProjectPurpose | str]
     star_url: NotRequired[StarLink]
     starred: NotRequired[bool]

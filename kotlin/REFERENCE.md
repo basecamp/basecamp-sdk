@@ -885,7 +885,7 @@ A per-account calendar (wire type Calendar), keyed by its own bucket id.
 
 `id: Long`, `type: String`, `name: String`, `createdAt: Instant`, `updatedAt: Instant`, `url: String`, `appUrl: String`
 
-- `color: String`: One of: white, red, orange, yellow, green, blue, aqua, purple, gray, pink, brown.
+- `color: String?`: One of: white, red, orange, yellow, green, blue, aqua, purple, gray, pink, brown. Always sent, and `null` until someone picks a color. Required-and-nullable, like Folder.color.
 - `scheduleUrl: String`: API URL of the calendar's underlying schedule resource.
 
 #### `Campfire`
@@ -1992,12 +1992,12 @@ Options for GetMyNotifications.
 
 The body of a GetMyNotifications response.
 
-`unreads: List<Notification>?`, `reads: List<Notification>?`
+`unreads: List<Notification>`, `reads: List<Notification>`
 
 - `bubbleUpsCount: Int`: Total number of current bubble-ups, for notification UI counts (independent of the `limit_bubble_ups` cap on the `bubble_ups` array).
 - `scheduledBubbleUpsCount: Int`: Total number of scheduled bubble-ups, for notification UI counts (present even when `limit_bubble_ups` omits the `scheduled_bubble_ups` array).
-- `memories: List<Notification>?`: Legacy "save forever" collection. Permanently `[]` on BC5 by documented contract (`doc/api/sections/my_notifications.md`, codified by BC3 #11628): an always-empty placeholder superseded by `bubble_ups`. BC4 (the `four` branch) still populates it — an accepted BC4→BC5 subtractive delta recorded in `spec/api-gaps/memories-emptied-regression.md`. New integrations should use `bubble_ups` / `scheduled_bubble_ups` and must not rely on `memories` on BC5.
-- `bubbleUps: List<Notification>?`: Items the user has saved with Bubble Up (BC5 addition). Roughly the successor to `memories` but with optional scheduling — see `scheduled_bubble_ups` for the time-deferred subset.
+- `memories: List<Notification>`: Legacy "save forever" collection. Permanently `[]` on BC5 by documented contract (`doc/api/sections/my_notifications.md`, codified by BC3 #11628): an always-empty placeholder superseded by `bubble_ups`. BC4 (the `four` branch) still populates it — an accepted BC4→BC5 subtractive delta recorded in `spec/api-gaps/memories-emptied-regression.md`. New integrations should use `bubble_ups` / `scheduled_bubble_ups` and must not rely on `memories` on BC5.
+- `bubbleUps: List<Notification>`: Items the user has saved with Bubble Up (BC5 addition). Roughly the successor to `memories` but with optional scheduling — see `scheduled_bubble_ups` for the time-deferred subset.
 - `scheduledBubbleUps: List<Notification>?`: Bubble Ups scheduled to resurface in the future (BC5 addition).
 
 #### `GetMyUpcomingScheduleOptions`
@@ -2972,10 +2972,10 @@ An unread Ping in the navigation menu: the Ping projection (see Ping) plus the r
 
 #### `Notification`
 
-`id: Long`, `createdAt: Instant`, `updatedAt: Instant`, `unreadCount: Int?`, `unreadAt: Instant?`, `readAt: Instant?`, `readableSgid: String?`, `readableIdentifier: String?`, `title: String?`, `type: String?`, `bucketName: String?`, `creator: Person?`, `contentExcerpt: String?`, `appUrl: String?`, `unreadUrl: String?`, `bookmarkUrl: String?`, `memoryUrl: String?`, `subscriptionUrl: String?`, `subscribed: Boolean?`, `previewableAttachments: List<PreviewableAttachment>?`
+`id: Long`, `createdAt: Instant`, `updatedAt: Instant`, `unreadCount: Int`, `readableSgid: String`, `readableIdentifier: String`, `title: String`, `type: String`, `bucketName: String`, `creator: Person`, `appUrl: String`, `unreadUrl: String`, `bookmarkUrl: String`, `subscribed: Boolean`, `unreadAt: Instant?`, `readAt: Instant?`, `contentExcerpt: String?`, `memoryUrl: String?`, `subscriptionUrl: String?`, `previewableAttachments: List<PreviewableAttachment>?`
 
-- `section: String?`: The notification category: `inbox`, `chats`, `pings`, `bubbles`, or `mentions`.
-- `iconType: String?`: The icon a client shows for the item, finer-grained than `type`: `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do, card and step events, and otherwise the readable's type in snake case (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`). Open-ended, so match the values you draw and fall back for the rest. Absent on BC4.
+- `section: String`: The notification category: `inbox`, `chats`, `pings`, `bubbles`, or `mentions`.
+- `iconType: String`: The icon a client shows for the item, finer-grained than `type`: `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do, card and step events, and otherwise the readable's type in snake case (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`). Open-ended, so match the values you draw and fall back for the rest.
 - `bubbleUpUrl: String?`: URL for the Bubble Up record covering this notification (BC5 addition). Eligibility-gated — only present on items the current user can bubble up.
 - `bubbleUpAt: Instant?`: Scheduled resurfacing time when this item is queued as a scheduled Bubble Up (BC5 addition). Absent when there is no scheduled time.
 - `participants: List<Person>?`: Present on ping notifications
@@ -2983,8 +2983,8 @@ An unread Ping in the navigation menu: the Ping projection (see Ping) plus the r
 - `imageUrl: String?`: Custom image URL (pings only)
 - `avatarUrl: String?`: The one image that stands for the ping (pings only): its custom image when one is set, the other person's avatar in a one-on-one, and otherwise the first four other people tiled into a circle, with a count of everyone when there are more. Absent on BC4.
 - `externalUrl: String?`: The web address a link announcement points to, usually outside Basecamp; present only when the item is a link announcement.
-- `unreadLink: UnreadLink?`: `unreadUrl` as a typed `UnreadLink` (SPEC.md §24), for the `…ByLink` methods.
-- `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
+- `unreadLink: UnreadLink`: `unreadUrl` as a typed `UnreadLink` (SPEC.md §24), for the `…ByLink` methods.
+- `bookmarkLink: BookmarkLink`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `bubbleUpLink: BubbleUpLink?`: `bubbleUpUrl` as a typed `BubbleUpLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
 
@@ -3212,7 +3212,7 @@ Request body for PrioritizeAssignment.
 
 #### `Project`
 
-`id: Long`, `status: ProjectStatus`, `createdAt: Instant`, `updatedAt: Instant`, `name: String`, `url: String`, `appUrl: String`, `description: String?`, `purpose: ProjectPurpose?`, `startDate: CalendarDate?`, `endDate: CalendarDate?`, `clientsEnabled: Boolean?`, `bookmarkUrl: String?`, `dock: List<DockItem>?`, `clientCompany: ClientCompany?`, `wallpaper: ProjectWallpaper?`, `logo: ProjectLogo?`, `people: ProjectPeople?`
+`id: Long`, `status: ProjectStatus`, `createdAt: Instant`, `updatedAt: Instant`, `name: String`, `url: String`, `appUrl: String`, `people: ProjectPeople`, `description: String?`, `purpose: ProjectPurpose?`, `startDate: CalendarDate?`, `endDate: CalendarDate?`, `clientsEnabled: Boolean?`, `bookmarkUrl: String?`, `dock: List<DockItem>?`, `clientCompany: ClientCompany?`, `wallpaper: ProjectWallpaper?`, `logo: ProjectLogo?`
 
 - `timesheetEnabled: Boolean?`: True when the project's timesheet is turned on. The project timesheet report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
 - `starUrl: String?`: Bucket stars collection for this project (`/buckets/{id}/stars.json`).
@@ -3263,7 +3263,7 @@ The project's logo, included only in single-project responses when attached. Pro
 
 #### `ProjectPeople`
 
-The people on a project, by group, for drawing a row of avatars. Only the team is sent: the project's clients are not in it. Absent on BC4.
+The people on a project, by group, for drawing a row of avatars. Only the team is sent: the project's clients are not in it.
 
 `team: ProjectTeam`
 
