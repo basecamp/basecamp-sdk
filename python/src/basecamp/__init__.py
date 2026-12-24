@@ -77,6 +77,15 @@ from basecamp.resolve import (
     ResourceRef,
 )
 from basecamp.services.attachments import UploadedAttachment
+from basecamp.services.filing_wait import (
+    FilingError,
+    FilingFailedError,
+    FilingMayHaveStartedError,
+    FilingRefusedError,
+    FilingUnsettledError,
+    filing_container_for,
+    filing_container_takes_folders,
+)
 from basecamp.services.recordings import (
     RecordingSummary,
     summarizable_event_types,
@@ -84,6 +93,13 @@ from basecamp.services.recordings import (
 )
 
 __all__ = [
+    "FilingError",
+    "FilingFailedError",
+    "FilingMayHaveStartedError",
+    "FilingRefusedError",
+    "FilingUnsettledError",
+    "filing_container_for",
+    "filing_container_takes_folders",
     "Client",
     "RequestOptions",
     "REQUEST_OPTIONS_EXTENSION",

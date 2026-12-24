@@ -20,8 +20,8 @@ use std::process::ExitCode;
 use fixtures::TestCase;
 use manifest::{Exclusion, Manifest};
 
-/// Cases the Rust SDK deliberately does not execute: the `recordings_filing_wait.json`
-/// cases of the Go-first filing waits (SPEC Appendix F, Filing Waits), which a port deletes.
+/// Cases the Rust SDK deliberately does not execute: the one that needs an ETag store,
+/// which it does not have.
 ///
 /// It held the five `edit-sparse` and `edit-noop` cases while Rust's `edit` closures got
 /// structs with public fields and PUT the whole writable state; the setters that record
@@ -35,22 +35,6 @@ use manifest::{Exclusion, Manifest};
 /// (assertions.rs). Every entry added here must also be rostered in
 /// `spec/zero-skip-roster.yml`, or `make check-fixture-execution` fails.
 const RUST_SKIPS: &[(&str, &str)] = &[
-    (
-        "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes",
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    ),
-    (
-        "RecordingsMoveAndWait reports a filing Basecamp failed",
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    ),
-    (
-        "RecordingsMoveAndWait polls nothing when Basecamp refuses the move",
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    ),
-    (
-        "RecordingsCopyAndWait never resends a copy whose start answered 503",
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    ),
     (
         "A fresh tokened read is stored and revalidated",
         "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.",

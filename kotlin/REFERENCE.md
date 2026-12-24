@@ -558,11 +558,13 @@ Type: `RecordingsService`
 
 - `archive(recordingId: Long)`: Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them
 - `copy(recordingId: Long, body: CopyRecordingBody): Filing`: Start copying a recording into another project; poll GetFiling for the result.
+- `copyAndWait(recordingId: Long, body: com.basecamp.sdk.generated.services.CopyRecordingBody, timeout: kotlin.time.Duration? = null): com.basecamp.sdk.generated.models.Filing`: Starts a copy once, as `copy` does, and waits for Basecamp to finish it.
 - `get(recordingId: Long): Recording`: Get any recording by its id, without knowing its type.
 - `getFiling(filingId: Long): Filing`: Get the state of a move or copy started by MoveRecording or CopyRecording.
 - `list(type: String, options: ListRecordingsOptions? = null): ListResult<Recording>`: List recordings of a given type across projects
 - `listPage(type: String? = null, options: ListRecordingsPageOptions? = null, continuation: String? = null): Page<Recording>`: List recordings of a given type across projects — one page.
 - `move(recordingId: Long, body: MoveRecordingBody): Filing`: Start moving a recording into another project; poll GetFiling for the result.
+- `moveAndWait(recordingId: Long, body: com.basecamp.sdk.generated.services.MoveRecordingBody, timeout: kotlin.time.Duration? = null): com.basecamp.sdk.generated.models.Filing`: Starts a move once, as `move` does, and waits for Basecamp to finish it, polling `getFiling` with backoff.
 - `moveToVault(recordingId: Long, body: MoveRecordingToVaultBody)`: Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
 - `spotlight(recordingId: Long): Recording`: Put a recording's card in the spotlight area on its project or template home page.
 - `summarize(ref: RecordingRef): RecordingSummary`: Resolves a recording pointer into a `RecordingSummary` through the typed read its type names.
@@ -1590,6 +1592,15 @@ A move or copy of a recording into another project, as MoveRecording, CopyRecord
 
 - `type: String`: Move|Copy
 - `url: String`: The filing's own API URL, for polling.
+
+#### `FilingContainer`
+
+The kind of container a move or copy files a recording into (SPEC.md Appendix F, Filing Waits). Every kind but `TODOLIST` is a tool on a project's dock, and `dockName` is its name there: the destination project's container is its enabled dock item of that name. A to-do list is not on the dock; list the destination project's to-do lists under its todoset.
+
+`dockName: String`, `CARD_TABLE`, `MESSAGE_BOARD`, `VAULT`, `SCHEDULE`, `QUESTIONNAIRE`, `INBOX`, `TODOSET`, `TODOLIST`
+
+- `takesFolders: Boolean`: Whether a destination of this kind can take `parentId`, a folder inside it.
+- `fun FilingContainer.of(recordingType: String, parentType: String): FilingContainer?`: The kind of container a move or copy files a recording into, from its recordable type and its parent's type as the recording's own read reports them ("" when it has no parent). A card lands in Triage, or in Done if it is completed. Null for everything else: a recording that moves only with its parent, such as a comment or the columns every card table has, and a dock tool, such as a docked Vault, which is filed by `destinationProjectId`.
 
 #### `FilingDestinationRecording`
 
@@ -4462,7 +4473,7 @@ Why a `developmentHttpHosts` or `webOrigins` entry is refused: the `entry` as gi
 
 Sealed class hierarchy for Basecamp API errors.
 
-`BasecampException.CODE_AUTH`, `BasecampException.CODE_FORBIDDEN`, `BasecampException.CODE_NOT_FOUND`, `BasecampException.CODE_RATE_LIMIT`, `BasecampException.CODE_NETWORK`, `BasecampException.CODE_API`, `BasecampException.CODE_VALIDATION`, `BasecampException.CODE_AMBIGUOUS`, `BasecampException.CODE_USAGE`, `BasecampException.CODE_LIMIT_EXCEEDED`, `BasecampException.CODE_CACHE_MISS`, `BasecampException.RECORDING_UNKNOWN_TYPE`, `BasecampException.RECORDING_UNRESOLVED`, `BasecampException.CAMPFIRE_DISCOVERY_INCOMPLETE`, `BasecampException.RECORDING_BUCKET_MISMATCH`, `BasecampException.DEVICE_ACCESS_DENIED`, `BasecampException.DEVICE_EXPIRED`, `BasecampException.DEVICE_TRANSPORT`, `BasecampException.DEVICE_UNAVAILABLE`, `BasecampException.DEVICE_CANCELLED`
+`BasecampException.CODE_AUTH`, `BasecampException.CODE_FORBIDDEN`, `BasecampException.CODE_NOT_FOUND`, `BasecampException.CODE_RATE_LIMIT`, `BasecampException.CODE_NETWORK`, `BasecampException.CODE_API`, `BasecampException.CODE_VALIDATION`, `BasecampException.CODE_AMBIGUOUS`, `BasecampException.CODE_USAGE`, `BasecampException.CODE_LIMIT_EXCEEDED`, `BasecampException.CODE_CACHE_MISS`, `BasecampException.RECORDING_UNKNOWN_TYPE`, `BasecampException.RECORDING_UNRESOLVED`, `BasecampException.CAMPFIRE_DISCOVERY_INCOMPLETE`, `BasecampException.RECORDING_BUCKET_MISMATCH`, `BasecampException.FILING_REFUSED`, `BasecampException.FILING_MAY_HAVE_STARTED`, `BasecampException.FILING_FAILED`, `BasecampException.FILING_UNSETTLED`, `BasecampException.DEVICE_ACCESS_DENIED`, `BasecampException.DEVICE_EXPIRED`, `BasecampException.DEVICE_TRANSPORT`, `BasecampException.DEVICE_UNAVAILABLE`, `BasecampException.DEVICE_CANCELLED`
 
 - `code: String`: Error category code matching the Go/TS/Ruby SDKs.
 - `hint: String?`: User-friendly hint for resolving the error.
@@ -4531,6 +4542,14 @@ Hard resource-first OAuth discovery selection/validation failure (SPEC.md §16).
 `constructor(reason: String, message: String, hint: String? = null, cause: Throwable? = null)`
 
 - `reason: String`: Typed selection failure token; see SPEC.md §16 fallback table.
+
+#### `BasecampException.FilingFailure`
+
+A move or copy that `com.basecamp.sdk.services.RecordingsService.moveAndWait` or `copyAndWait` could not complete (SPEC.md Appendix F, Filing Waits). `reason` says how far it got and is the thing to branch on: `FILING_REFUSED` (nothing was filed; safe to try again), `FILING_MAY_HAVE_STARTED` (a 5xx or dropped connection on the start, or a 409 or 410 about its `Idempotency-Key`, whose earlier request may have filed; look before trying again), `FILING_FAILED` or `FILING_UNSETTLED` (still running when the wait ended; poll `filing`'s id).
+
+`reason: String`
+
+- `filing: com.basecamp.sdk.generated.models.Filing?`: The filing's last known state; null when the start never answered with one.
 
 #### `BasecampException.Forbidden`
 

@@ -57,6 +57,7 @@ from basecamp.services._campfire_index import (
     _decoded_optional_bool,
     _decoded_optional_string,
 )
+from basecamp.services.filing_wait import async_file_and_wait, file_and_wait
 
 __all__ = [
     "MAX_CAMPFIRE_CANDIDATES",
@@ -560,6 +561,66 @@ def _stale_candidates(tried: list[int], dock: SourceRead, listed: SourceRead) ->
 class RecordingsService(_GeneratedRecordingsService):
     """Sync recordings service with the ``summarize`` composite."""
 
+    def move_and_wait(
+        self,
+        *,
+        recording_id: int,
+        filing_destination_id: int | None = None,
+        destination_project_id: int | None = None,
+        parent_id: int | None = None,
+        timeout: float | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Start a move once, as ``move`` does, and wait for Basecamp to finish it.
+
+        Returns the completed filing, whose ``destination_recording`` is the
+        moved recording. Otherwise raises a ``FilingError`` subclass saying how
+        far it got (SPEC Appendix F, Filing Waits). ``timeout`` is in seconds and
+        defaults to a minute. ``request_options`` reach the move and every poll
+        (SPEC §18 rule 7).
+        """
+        return file_and_wait(
+            lambda: self.move(
+                recording_id=recording_id,
+                filing_destination_id=filing_destination_id,
+                destination_project_id=destination_project_id,
+                parent_id=parent_id,
+                request_options=request_options,
+            ),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
+            timeout,
+        )
+
+    def copy_and_wait(
+        self,
+        *,
+        recording_id: int,
+        filing_destination_id: int | None = None,
+        destination_project_id: int | None = None,
+        parent_id: int | None = None,
+        include_comments: bool | None = None,
+        timeout: float | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Start a copy once, as ``copy`` does, and wait for Basecamp to finish it.
+
+        Returns the completed filing, whose ``destination_recording`` is the
+        copy. Only after a ``FilingRefusedError`` is copying again safe; anything
+        else may already have made a copy.
+        """
+        return file_and_wait(
+            lambda: self.copy(
+                recording_id=recording_id,
+                filing_destination_id=filing_destination_id,
+                destination_project_id=destination_project_id,
+                parent_id=parent_id,
+                include_comments=include_comments,
+                request_options=request_options,
+            ),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
+            timeout,
+        )
+
     def summarize(
         self,
         *,
@@ -720,6 +781,66 @@ class RecordingsService(_GeneratedRecordingsService):
 
 class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
     """Async recordings service with the ``summarize`` composite."""
+
+    async def move_and_wait(
+        self,
+        *,
+        recording_id: int,
+        filing_destination_id: int | None = None,
+        destination_project_id: int | None = None,
+        parent_id: int | None = None,
+        timeout: float | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Start a move once, as ``move`` does, and wait for Basecamp to finish it.
+
+        Returns the completed filing, whose ``destination_recording`` is the
+        moved recording. Otherwise raises a ``FilingError`` subclass saying how
+        far it got (SPEC Appendix F, Filing Waits). ``timeout`` is in seconds and
+        defaults to a minute. ``request_options`` reach the move and every poll
+        (SPEC §18 rule 7).
+        """
+        return await async_file_and_wait(
+            lambda: self.move(
+                recording_id=recording_id,
+                filing_destination_id=filing_destination_id,
+                destination_project_id=destination_project_id,
+                parent_id=parent_id,
+                request_options=request_options,
+            ),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
+            timeout,
+        )
+
+    async def copy_and_wait(
+        self,
+        *,
+        recording_id: int,
+        filing_destination_id: int | None = None,
+        destination_project_id: int | None = None,
+        parent_id: int | None = None,
+        include_comments: bool | None = None,
+        timeout: float | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Start a copy once, as ``copy`` does, and wait for Basecamp to finish it.
+
+        Returns the completed filing, whose ``destination_recording`` is the
+        copy. Only after a ``FilingRefusedError`` is copying again safe; anything
+        else may already have made a copy.
+        """
+        return await async_file_and_wait(
+            lambda: self.copy(
+                recording_id=recording_id,
+                filing_destination_id=filing_destination_id,
+                destination_project_id=destination_project_id,
+                parent_id=parent_id,
+                include_comments=include_comments,
+                request_options=request_options,
+            ),
+            lambda filing_id: self.get_filing(filing_id=filing_id, request_options=request_options),
+            timeout,
+        )
 
     async def summarize(
         self,

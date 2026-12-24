@@ -554,11 +554,13 @@ Type: `RecordingsService`
 
 - `archive(recordingId: Int)`: Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them
 - `copy(recordingId: Int, req: CopyRecordingRequest) -> Filing`: Start copying a recording into another project; poll GetFiling for the result.
+- `copyAndWait(recordingId: Int, req: CopyRecordingRequest, timeout: TimeInterval? = nil) -> Filing`: Starts a copy once, as `copy(recordingId:req:)` does, and waits for Basecamp to finish it.
 - `get(recordingId: Int) -> Recording`: Get any recording by its id, without knowing its type.
 - `getFiling(filingId: Int) -> Filing`: Get the state of a move or copy started by MoveRecording or CopyRecording.
 - `list(type: String, options: ListRecordingOptions? = nil) -> ListResult<Recording>`: List recordings of a given type across projects
 - `listPage(type: String? = nil, options: ListPageRecordingOptions? = nil, continuation: String? = nil) -> Page<Recording>`: Reads one page of `list` in exactly one request (SPEC section 8, Single-Page Reads).
 - `move(recordingId: Int, req: MoveRecordingRequest) -> Filing`: Start moving a recording into another project; poll GetFiling for the result.
+- `moveAndWait(recordingId: Int, req: MoveRecordingRequest, timeout: TimeInterval? = nil) -> Filing`: Starts a move once, as `move(recordingId:req:)` does, and waits for Basecamp to finish it, polling `getFiling(filingId:)` with backoff.
 - `moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest)`: Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
 - `spotlight(recordingId: Int) -> Recording`: Put a recording's card in the spotlight area on its project or template home page.
 - `summarize(_ ref: RecordingRef) -> RecordingSummary`: Resolves a recording pointer into a `RecordingSummary` through the typed read its type names.
@@ -4296,6 +4298,27 @@ The final response an executor got (SPEC §13 "Request Executor").
 What `RequestExecutor/retrying(isRetryable:)` resends by default.
 
 - `static func isNetworkFailure(_ error: any Error) -> Bool`: The thrown failures `DefaultExecutor` resends: a `URLError` (a refused or lost connection, a timeout, a DNS failure) or the SDK's own `BasecampError/network(message:cause:)`. A cancellation of either shape is never resent, whatever this says. An app passing its own predicate to `retrying(isRetryable:)` can call this for the failures it doesn't recognise.
+
+#### `FilingContainer`
+
+The kind of container a move or copy files a recording into (SPEC.md Appendix F, Filing Waits). Every kind but `todolist` is a tool on a project's dock, and its raw value is the tool's dock name: the destination project's container is its enabled dock item of that name. A to-do list is not on the dock; list the destination project's to-do lists under its todoset.
+
+`cardTable`, `messageBoard`, `vault`, `schedule`, `questionnaire`, `inbox`, `todoset`, `todolist`
+
+- `takesFolders: Bool`: Whether a destination of this kind can take `parentId`, a folder inside it.
+- `static func of(recordingType: String, parentType: String) -> FilingContainer?`: The kind of container a move or copy files a recording into, from its recordable type and its parent's type as the recording's own read reports them (`""` when it has no parent). A card lands in Triage, or in Done if it is completed. Nil for everything else: a recording that moves only with its parent, such as a comment or the columns every card table has, and a dock tool, such as a docked Vault, which is filed by `destinationProjectId`.
+
+#### `FilingError`
+
+How far a move or copy got when it did not complete. Only `refused(_:)` is safe to try again. It is not a `BasecampError`: a retryable error inside `mayHaveStarted(_:)` must not read as permission to send the start again.
+
+`message: String`
+
+- `refused(BasecampError)`: Basecamp refused to start it (a 4xx), or the SDK refused before sending it: nothing was filed.
+- `mayHaveStarted(any Error & Sendable)`: The start failed without Basecamp refusing it, such as a 5xx, a dropped connection, or a 409 or 410 about its `Idempotency-Key` (an earlier request under that key may have filed). It may have been filed, so look before trying again.
+- `failed(Filing)`: Basecamp started it and reported it failed.
+- `unsettled(Filing, cause: (any Error & Sendable)?)`: Basecamp started it and had not finished when the wait ended. The filing is its last known state; poll `getFiling(filingId:)` with its id rather than starting it again. `cause` is a `getFiling` that failed, or nil when the timeout ended the wait.
+- `kind: String`: The fixture vocabulary's name for this outcome.
 
 #### `FlexibleInt`
 

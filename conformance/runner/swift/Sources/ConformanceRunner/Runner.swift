@@ -38,15 +38,13 @@ private let operationsHonoringRequestOptions: Set<String> = [
 
 /// Temporary capability skips, keyed by exact test name.
 ///
-/// It holds the `recordings_filing_wait.json` cases, of the Go-first filing
-/// waits (SPEC Appendix F, Filing Waits), which a Swift port deletes; and
-/// one `idempotency_key.json` case asking for the key on a network error,
+/// It holds one `idempotency_key.json` case asking for the key on a network error,
 /// which Swift's closed `BasecampError` cannot carry (SPEC §13 "Idempotency
 /// Keys" names Swift's "none"), a standing platform exclusion rather than a
 /// gap. Every other case in `conformance/tests` that this runner can reach, it runs.
-/// It held the `recording_summary.json` cases while that Go-first composite
-/// (SPEC Appendix F, Recording Summaries and Mention Helpers) had no Swift port;
-/// the port landed and they went with it. Swift is three-gate (status, network
+/// It held the `recording_summary.json` and `recordings_filing_wait.json` cases
+/// while those Go-first composites (SPEC Appendix F) had no Swift port; the
+/// ports landed and they went with them. Swift is three-gate (status, network
 /// and idempotent-POST retry) and since #563 retries the authenticated download
 /// hop too, so no other fixture asks for a capability the SDK lacks.
 ///
@@ -58,14 +56,6 @@ private let operationsHonoringRequestOptions: Set<String> = [
 /// seam `SWIFT_CONFORMANCE_NO_SKIPS` and `spec/zero-skip-roster.yml` both name,
 /// and the next genuine capability gap is rostered by adding a line to it.
 private let temporarySkips: [String: String] = [
-    "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes":
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    "RecordingsMoveAndWait reports a filing Basecamp failed":
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    "RecordingsMoveAndWait polls nothing when Basecamp refuses the move":
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-    "RecordingsCopyAndWait never resends a copy whose start answered 503":
-        "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
     "A lost response's error carries the key it sent":
         "closed enum: `BasecampError.network` has no member for the key, and adding one breaks every exhaustive switch (SPEC section 13, Idempotency Keys); a Swift caller passes its own key.",
 ]
@@ -450,6 +440,14 @@ struct Runner {
                 // assert `forbidden` rather than a composite identity.
                 semanticError = SemanticError(
                     type: semanticErrorType(error), message: error.message, code: error.canonicalCode)
+                dispatchFailed = true
+            } catch let error as FilingError {
+                // The filing waits' own outcomes (Appendix F, Filing Waits).
+                // Only a refusal reports its cause's code; the rest are
+                // api_error, as the SDK documents.
+                var code = "api_error"
+                if case .refused(let cause) = error { code = conformanceCode(cause) }
+                semanticError = SemanticError(type: error.kind, message: error.message, code: code)
                 dispatchFailed = true
             } catch let error as NotConfirmedError {
                 notConfirmed = error

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 )
 
@@ -98,8 +99,9 @@ func (e *FilingRefusedError) Error() string { return "filing refused: " + e.Err.
 func (e *FilingRefusedError) Unwrap() error { return e.Err }
 
 // FilingMayHaveStartedError is a request to start a move or copy that failed
-// without Basecamp refusing it, such as a 5xx or a dropped connection.
-// Basecamp may have started it, and each copy request makes another copy, so
+// without Basecamp refusing it, such as a 5xx, a dropped connection, or a 409
+// or 410 about its Idempotency-Key (an earlier request under that key may have
+// filed). Basecamp may have started it, and each new copy makes another, so
 // check for the result before trying again.
 //
 // It does not unwrap to Err, so that a retryable error inside it cannot read
@@ -173,8 +175,14 @@ func (s *RecordingsService) CopyAndWait(ctx context.Context, recordingID int64, 
 // filingStartError sorts a failed start into refused and may have started.
 // Only a 4xx answer, or a refusal before the request was sent, shows nothing
 // was filed: a 5xx or a dropped connection can follow a filing Basecamp began.
+// A 409 or 410 shows nothing either: Basecamp answers a move or copy with one
+// only about its Idempotency-Key (SPEC §13 "Refusals"), whose earlier request
+// may be running, may have filed, or has an outcome no one knows.
 func filingStartError(err error) error {
 	if apiErr, ok := errors.AsType[*Error](err); ok {
+		if apiErr.HTTPStatus == http.StatusConflict || apiErr.HTTPStatus == http.StatusGone {
+			return &FilingMayHaveStartedError{Err: err}
+		}
 		if (apiErr.HTTPStatus >= 400 && apiErr.HTTPStatus < 500) || apiErr.Code == CodeUsage || apiErr.Code == CodeRateLimit {
 			return &FilingRefusedError{Err: err}
 		}
