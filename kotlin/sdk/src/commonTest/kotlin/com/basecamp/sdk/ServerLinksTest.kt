@@ -668,7 +668,9 @@ class ServerLinksTest {
     @Test
     fun modelsExposeTypedLinksBesideTheirStrings() {
         val n = json.decodeFromString<Notification>(
-            """{"id": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z", "unread_url": "$api/999/my/unreads/s.json", "bookmark_url": "$api/999/my/bookmarks/s.json",
+            """{"id": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+               "section": "inbox", "unread_count": 0, "readable_sgid": "s", "readable_identifier": "r", "title": "T", "type": "Message", "icon_type": "message", "bucket_name": "B", "app_url": "https://3.basecamp.com/1", "subscribed": true, "creator": {"id": 1, "name": "P"},
+               "unread_url": "$api/999/my/unreads/s.json", "bookmark_url": "$api/999/my/bookmarks/s.json",
                "bubble_up_url": "$api/999/my/readings/1/bubble_up.json", "subscription_url": null}"""
         )
         assertEquals(UnreadLink("$api/999/my/unreads/s.json"), n.unreadLink)

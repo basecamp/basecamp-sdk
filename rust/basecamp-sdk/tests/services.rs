@@ -1350,7 +1350,7 @@ async fn my_notifications_reads_icon_type_and_ping_avatar_url() {
     };
     assert_eq!(message.icon_type, "message");
     assert_eq!(message.avatar_url, None);
-    assert_eq!(event.r#type.as_deref(), Some("Event"));
+    assert_eq!(event.r#type, "Event");
     assert_eq!(event.icon_type, "todo_scheduled");
     assert_eq!(direct.icon_type, "chat");
     let other = &direct.participants.as_ref().expect("participants")[0];
@@ -1416,7 +1416,7 @@ async fn my_notifications_reads_a_link_announcements_external_url() {
         let [message, link] = items else {
             panic!("expected two bubble-ups, got {}", items.len());
         };
-        assert_eq!(link.r#type.as_deref(), Some("Bulletin"));
+        assert_eq!(link.r#type, "Bulletin");
         assert_eq!(link.external_url.as_deref(), Some("https://37signals.com/"));
         assert_eq!(message.external_url, None);
     }

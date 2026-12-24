@@ -31,6 +31,7 @@ const conformantProject = {
   name: "Test Project",
   url: "https://3.basecampapi.com/999/projects/1.json",
   app_url: "https://3.basecamp.com/999/projects/1",
+  people: { team: { count: 0, sample: [] } },
 };
 
 describe("validateResponse — ListProjects (array root)", () => {
@@ -78,22 +79,32 @@ describe("validateResponse — ListProjects (array root)", () => {
 // =============================================================================
 
 describe("validateResponse — GetMyNotifications (object root, array fields)", () => {
-  // bubble_ups_count / scheduled_bubble_ups_count are @required on the output,
-  // so every valid payload carries them (the arrays remain optional).
-  const counts = { bubble_ups_count: 0, scheduled_bubble_ups_count: 0 };
+  // The counts and four of the lists are @required on the output, so every
+  // valid payload carries them; scheduled_bubble_ups alone can be absent.
+  const required = {
+    bubble_ups_count: 0,
+    scheduled_bubble_ups_count: 0,
+    unreads: [],
+    reads: [],
+    memories: [],
+    bubble_ups: [],
+  };
 
-  it("validates a minimal payload (arrays absent, required counts present)", () => {
-    const result = validateResponse("GetMyNotifications", { ...counts });
+  it("validates a minimal payload (scheduled_bubble_ups absent)", () => {
+    const result = validateResponse("GetMyNotifications", { ...required });
     expect(result.ok).toBe(true);
+  });
+
+  it("flags a missing list", () => {
+    const { memories: _memories, ...broken } = required;
+    const result = validateResponse("GetMyNotifications", broken);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("memories"))).toBe(true);
   });
 
   it("validates with empty arrays", () => {
     const result = validateResponse("GetMyNotifications", {
-      ...counts,
-      unreads: [],
-      reads: [],
-      memories: [],
-      bubble_ups: [],
+      ...required,
       scheduled_bubble_ups: [],
     });
     expect(result.ok).toBe(true);
@@ -101,8 +112,7 @@ describe("validateResponse — GetMyNotifications (object root, array fields)", 
 
   it("collects extras at the root", () => {
     const result = validateResponse("GetMyNotifications", {
-      ...counts,
-      unreads: [],
+      ...required,
       hypothetical_new_top_level: 42,
     });
     expect(result.ok).toBe(true);
@@ -114,9 +124,22 @@ describe("validateResponse — GetMyNotifications (object root, array fields)", 
       id: 1,
       created_at: "2026-01-01T00:00:00Z",
       updated_at: "2026-01-02T00:00:00Z",
+      section: "inbox",
+      unread_count: 0,
+      readable_sgid: "s",
+      readable_identifier: "r",
+      title: "T",
+      type: "Message",
+      icon_type: "message",
+      bucket_name: "B",
+      app_url: "https://3.basecamp.com/1",
+      unread_url: "https://3.basecampapi.com/1/my/unreads/s.json",
+      bookmark_url: "https://3.basecampapi.com/1/my/bookmarks/s.json",
+      subscribed: true,
+      creator: { id: 1, name: "P" },
     };
     const result = validateResponse("GetMyNotifications", {
-      ...counts,
+      ...required,
       unreads: [{ ...minimalNotification, future_envelope_field: "BC5 addition" }],
     });
     expect(result.ok).toBe(true);

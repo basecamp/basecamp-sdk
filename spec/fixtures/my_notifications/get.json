@@ -411,6 +411,7 @@
       "creator": {
         "id": 0,
         "name": "Basecamp",
+        "personable_type": "LocalPerson",
         "email_address": "support@basecamp.com",
         "avatar_url": "https://3.basecampapi.com/195539477/people/bulletins/avatar"
       },

@@ -233,10 +233,10 @@ object ExecutorConformance {
     private const val PROBED_PATH = "/1/projects/8.json"
     private const val PROBED_ETAG = "\"v8\""
     private const val PROBED_PROJECT = """{"id":8,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
-        """"updated_at":"2025-01-01T00:00:00Z","name":"Probed","url":"https://x/8.json","app_url":"https://x/8"}"""
+        """"updated_at":"2025-01-01T00:00:00Z","name":"Probed","url":"https://x/8.json","app_url":"https://x/8","people":{"team":{"count":0,"sample":[]}}}"""
     private const val REVALIDATED_ETAG = "\"v1\""
     private const val REVALIDATED_PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
-        """"updated_at":"2025-01-01T00:00:00Z","name":"Revalidated","url":"https://x/7.json","app_url":"https://x/7"}"""
+        """"updated_at":"2025-01-01T00:00:00Z","name":"Revalidated","url":"https://x/7.json","app_url":"https://x/7","people":{"team":{"count":0,"sample":[]}}}"""
 
 
     /** Where every write-redirect-not-followed redirect points; it answers anything 200. */

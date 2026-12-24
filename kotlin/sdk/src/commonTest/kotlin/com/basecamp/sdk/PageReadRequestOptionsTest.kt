@@ -28,7 +28,7 @@ class PageReadRequestOptionsTest {
 
     private val base = "https://3.basecampapi.com"
     private val project = """{"id":1,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
-        """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/1.json","app_url":"https://x/1"}"""
+        """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/1.json","app_url":"https://x/1","people":{"team":{"count":0,"sample":[]}}}"""
     private val wrapped = """{"person":{"id":45678,"name":"Victor Cooper"},"events":[]}"""
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
 
