@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.basecamp"
-version = "0.63.1"
+version = "0.64.0"
 
 kotlin {
     jvm {
