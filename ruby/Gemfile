@@ -3,3 +3,9 @@
 source "https://rubygems.org"
 
 gemspec
+
+# simplecov 1.3 and later need Ruby 3.3, and the fixes for its security
+# advisories start at 1.3.3. Ruby 3.2 runs the tests without coverage.
+install_if -> { RUBY_VERSION >= "3.3" } do
+  gem "simplecov", "~> 1.3.3"
+end
