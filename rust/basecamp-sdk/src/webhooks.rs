@@ -1,4 +1,7 @@
 //! SPEC §15: verifying a webhook delivery's signature.
+//!
+//! Basecamp does not sign deliveries: they carry no signature header, so this
+//! verifies only a signature that a relay of your own adds to each delivery.
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;

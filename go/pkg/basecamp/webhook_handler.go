@@ -18,6 +18,9 @@ type WebhookMiddleware func(event *WebhookEvent, next func() error) error
 // WebhookReceiverConfig configures a WebhookReceiver.
 type WebhookReceiverConfig struct {
 	// Secret is the HMAC secret for signature verification. If empty, verification is skipped.
+	// Basecamp does not sign deliveries (SPEC.md §15): with a secret, every delivery
+	// straight from Basecamp is rejected. Set it only when a relay of your own signs
+	// each delivery.
 	Secret string
 	// SignatureHeader is the HTTP header containing the signature (default: "X-Basecamp-Signature").
 	SignatureHeader string
