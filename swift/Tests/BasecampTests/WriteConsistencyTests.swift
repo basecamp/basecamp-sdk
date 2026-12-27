@@ -399,6 +399,12 @@ final class IdempotencyKeyTests: XCTestCase {
                 method: "POST", path: "/widgets.json")
         }
 
+        func preparedCreate() async throws -> PreparedRequest<Widget?> {
+            try await prepare(
+                OperationInfo(service: "Widgets", operation: "CreateWidget", resourceType: "widget", isMutation: true),
+                method: "POST", path: "/widgets.json", requestBody: nil)
+        }
+
         func required() async throws -> Widget {
             try await request(
                 OperationInfo(service: "Widgets", operation: "GetWidget", resourceType: "widget", isMutation: false),
@@ -417,6 +423,8 @@ final class IdempotencyKeyTests: XCTestCase {
         let widgets = WidgetsService(accountClient: makeTestClient(transport: scripted([(204, [:], "")])).forAccount(account))
         let widget = try await widgets.create()
         XCTAssertNil(widget)
+        let prepared = try await widgets.preparedCreate()
+        XCTAssertNil(try prepared.decode(status: 204, headers: [:], body: Data()))
         do {
             _ = try await widgets.required()
             XCTFail("an empty body is not a Widget")

@@ -93,10 +93,8 @@ open class BaseService: @unchecked Sendable {
                 throw Self.failure(data, response, sent)
             }
 
-            // An empty answer (a 204) is nil to a caller whose T can say so.
-            let isNil = data.isEmpty && T.self is any ExpressibleByNilLiteral.Type
             let decoded = try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: isNil ? Data("null".utf8) : data)
+                try Self.decoder.decode(T.self, from: Self.json(data, for: T.self))
             }
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
             return decoded
@@ -201,9 +199,15 @@ open class BaseService: @unchecked Sendable {
     ) async throws -> PreparedRequest<T> {
         try await prepared(info, method: method, path: path, requestBody: requestBody, requestOptions: requestOptions) { data in
             try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: Self.normalizePersonIds(in: data))
+                try Self.decoder.decode(T.self, from: Self.normalizePersonIds(in: Self.json(data, for: T.self)))
             }
         }
+    }
+
+    /// The JSON to decode a `T` from: an empty answer (a 204) is `null` to a
+    /// caller whose `T` can be nil.
+    private static func json<T>(_ data: Data, for _: T.Type) -> Data {
+        data.isEmpty && T.self is any ExpressibleByNilLiteral.Type ? Data("null".utf8) : data
     }
 
     /// Builds the request of an operation that answers no body, without
