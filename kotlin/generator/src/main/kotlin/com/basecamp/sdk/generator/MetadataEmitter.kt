@@ -62,19 +62,24 @@ class MetadataEmitter {
         sb.appendLine("        val retry: RetryConfig?,")
         sb.appendLine("    )")
         sb.appendLine()
-        sb.appendLine("    val operations: Map<String, OperationConfig> = mapOf(")
-
-        for (config in configs) {
-            val retryStr = if (config.retry != null) {
-                val r = config.retry
+        // A few configs cover every operation. Naming each config once, with the operations
+        // that have it in one string, costs an app a third of what an entry per operation does.
+        sb.appendLine("    val operations: Map<String, OperationConfig> = buildMap {")
+        for ((shared, operations) in configs.groupBy { it.idempotent to it.retry }) {
+            val (idempotent, retry) = shared
+            val retryStr = retry?.let { r ->
                 "RetryConfig(${r.max}, ${r.baseDelayMs}L, \"${r.backoff}\", setOf(${r.retryOn.joinToString(", ")}))"
-            } else {
-                "null"
             }
-            sb.appendLine("        \"${config.operationId}\" to OperationConfig(${config.idempotent}, $retryStr),")
+            sb.appendLine("        putAll(")
+            sb.appendLine("            OperationConfig($idempotent, $retryStr),")
+            sb.appendLine(operations.joinToString(" \" +\n", postfix = "\",") { "            \"${it.operationId}" })
+            sb.appendLine("        )")
         }
-
-        sb.appendLine("    )")
+        sb.appendLine("    }")
+        sb.appendLine()
+        sb.appendLine("    private fun MutableMap<String, OperationConfig>.putAll(config: OperationConfig, operations: String) {")
+        sb.appendLine("        for (operation in operations.split(' ')) put(operation, config)")
+        sb.appendLine("    }")
         sb.appendLine("}")
 
         return sb.toString()

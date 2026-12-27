@@ -128,15 +128,22 @@ def from_typescript() -> dict[str, tuple]:
 
 def from_kotlin() -> dict[str, tuple]:
     text = (ROOT / "kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/Metadata.kt").read_text()
-    # "OpId" to OperationConfig(<bool>, RetryConfig(<max>, <delay>L, "<backoff>", setOf(<ints>))),
+    # Each config once, with the operations that have it in one string:
+    #   putAll(
+    #       OperationConfig(<bool>, RetryConfig(<max>, <delay>L, "<backoff>", setOf(<ints>))),
+    #       "OpId " +
+    #       "OpId",
+    #   )
     pat = re.compile(
-        r'"(?P<op>\w+)"\s+to\s+OperationConfig\([^,]+,\s*RetryConfig\('
-        r"(?P<max>\d+),\s*(?P<delay>\d+)L,\s*\"(?P<backoff>\w+)\",\s*setOf\((?P<ro>[^)]*)\)\)"
+        r"putAll\(\s*OperationConfig\(\w+,\s*RetryConfig\("
+        r"(?P<max>\d+),\s*(?P<delay>\d+)L,\s*\"(?P<backoff>\w+)\",\s*setOf\((?P<ro>[^)]*)\)\)\),"
+        r"(?P<ops>[^)]*)\)"
     )
     out: dict[str, tuple] = {}
     for m in pat.finditer(text):
         ro = tuple(int(x) for x in re.findall(r"\d+", m.group("ro")))
-        out[m.group("op")] = (int(m.group("max")), int(m.group("delay")), m.group("backoff"), ro)
+        for op in re.findall(r"\w+", m.group("ops")):
+            out[op] = (int(m.group("max")), int(m.group("delay")), m.group("backoff"), ro)
     return out
 
 
