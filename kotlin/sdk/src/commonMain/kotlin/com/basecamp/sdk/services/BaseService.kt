@@ -282,20 +282,12 @@ abstract class BaseService(
                     "the executor receives the whole request and the call's options instead"
             )
         }
-        // The default call runs exactly as it did before request options
-        // existed — no extra coroutine scope, so an exception reaches the
-        // caller as the same instance — unless an enclosing element would
-        // otherwise be read; then the empty options are set over it. Under an
-        // app executor the element always carries the operation, which every
-        // ExecutorRequest names.
-        return if (!hasAppExecutor && requestOptions.isEmpty && currentCoroutineContext()[RequestOptionsElement] == null) {
-            fn()
-        } else {
-            // runCatching inside: an exception crossing withContext's boundary
-            // can be replaced by a stack-trace-recovered copy, and an app
-            // executor's own error reaches the caller as its instance (SPEC §13).
-            withContext(RequestOptionsElement(requestOptions, info)) { runCatching { fn() } }.getOrThrow()
-        }
+        // Every request names its operation: an app executor's, and a create of
+        // the app's own, whose key goes by it. runCatching inside: an exception
+        // crossing withContext's boundary can be replaced by a
+        // stack-trace-recovered copy, and an app executor's own error reaches
+        // the caller as its instance (SPEC §13).
+        return withContext(RequestOptionsElement(requestOptions, info)) { runCatching { fn() } }.getOrThrow()
     }
 
     /**
