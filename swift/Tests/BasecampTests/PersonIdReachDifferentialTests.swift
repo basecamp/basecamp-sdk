@@ -294,6 +294,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("TodosetTodolist", Basecamp.TodosetTodolist.self),
         ("ToggleGaugeRequest", Basecamp.ToggleGaugeRequest.self),
         ("Tool", Basecamp.Tool.self),
+        ("Unread", Basecamp.Unread.self),
         ("UpcomingAssignable", Basecamp.UpcomingAssignable.self),
         ("UpcomingAssignableCompletion", Basecamp.UpcomingAssignableCompletion.self),
         ("UpcomingAssignableParent", Basecamp.UpcomingAssignableParent.self),
