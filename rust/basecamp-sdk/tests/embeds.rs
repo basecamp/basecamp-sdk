@@ -6,7 +6,9 @@
 mod support;
 
 use basecamp_sdk::ErrorCode;
-use basecamp_sdk::generated::types::{CreateEmbedRequestContent, EmbedStatus};
+use basecamp_sdk::generated::types::{
+    CreateEmbedRequestContent, CreateLinkPreviewRequestContent, EmbedStatus,
+};
 use serde_json::{Value, json};
 use support::account;
 use wiremock::matchers::{body_json, method, path};
@@ -123,4 +125,38 @@ async fn get_maps_404() {
         .await;
     let error = account(&server).embeds().get("missing").await.unwrap_err();
     assert_eq!(error.code(), ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn create_link_preview_is_none_for_a_page_without() {
+    let server = MockServer::start().await;
+    let preview: Value =
+        fixture(include_str!("../../../spec/fixtures/embeds/link_preview.json"));
+    for (url, answer) in [
+        ("https://basecamp.com", ResponseTemplate::new(200).set_body_json(&preview)),
+        ("https://example.com", ResponseTemplate::new(204)),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/999/unfurl_link.json"))
+            .and(body_json(json!({ "url": url })))
+            .respond_with(answer)
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let embeds = account(&server).embeds();
+    let request = |url: &str| CreateLinkPreviewRequestContent { url: url.into() };
+
+    let some = embeds
+        .create_link_preview(&request("https://basecamp.com"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(some.title, preview["title"]);
+    assert!(some.image.is_none());
+    let none = embeds
+        .create_link_preview(&request("https://example.com"))
+        .await
+        .unwrap();
+    assert!(none.is_none());
 }

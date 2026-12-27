@@ -33,6 +33,8 @@ data class ParsedOperation(
      * server-provided link of [LinkAction.kind] instead of an id-built path.
      */
     val linkAction: LinkAction? = null,
+    /** Marked `x-basecamp-empty-answer`: may succeed with no body, and returns null then. */
+    val mayBeEmpty: Boolean = false,
     /**
      * The body members the generated method sends as an explicit clear when
      * the caller leaves them unset (`x-basecamp-write-semantics.explicitClears`),
@@ -311,6 +313,7 @@ class OperationParser(
             multipartFieldName = multipartFieldName,
             internal = isInternal(operationId, operation),
             linkAction = linkAction,
+            mayBeEmpty = "x-basecamp-empty-answer" in operation,
             explicitClears = explicitClears,
             explicitClearDefaults = explicitClearDefaults,
         )

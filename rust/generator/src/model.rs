@@ -110,6 +110,8 @@ pub(crate) struct Operation {
     pub(crate) query_params: Vec<QueryParam>,
     pub(crate) body: Body,
     pub(crate) response: Response,
+    /// Marked `x-basecamp-empty-answer`: may succeed with no body, and returns `None` then.
+    pub(crate) may_be_empty: bool,
     /// `behavior-model.json`'s `idempotent: true`: the naturally idempotent mutations, the
     /// flag that opens SPEC §7's Gate 2 for a POST.
     pub(crate) idempotent: bool,
@@ -868,6 +870,7 @@ fn build_services(
                 query_params: query_params(operation)?,
                 body: body_of(operation, naming)?,
                 response: response_of(operation, naming)?,
+                may_be_empty: operation.get("x-basecamp-empty-answer").is_some(),
                 idempotent: semantics["idempotent"].as_bool() == Some(true),
                 readonly: semantics["readonly"].as_bool() == Some(true),
                 pagination: pagination(operation, semantics)?,

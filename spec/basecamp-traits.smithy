@@ -366,6 +366,23 @@ structure basecampLinkAction {
     pathSuffix: String
 }
 
+/// Marks an operation that may succeed with no body where it otherwise answers
+/// its declared output: a preview of a page that offers none, say. Its method
+/// returns nothing then (nil, null, None, undefined), and its return type says
+/// so. Without this, a success with no body is an error, as it always was.
+///
+/// The declared output stays the operation's one modelled success, because
+/// Smithy has room for only one; `status` names the other.
+///
+/// Emits x-basecamp-empty-answer extension to OpenAPI for SDK code generators.
+@trait(selector: "operation", conflicts: [basecampLinkAction, basecampPagination])
+@specificationExtension(as: "x-basecamp-empty-answer")
+structure basecampEmptyAnswer {
+    /// The status of the answer that has no body.
+    @required
+    status: Integer
+}
+
 /// Marks a read operation as the one a URL of the named kind addresses, for
 /// the offline URL resolver (SPEC.md §25). `paths` lists the further URL
 /// paths, relative to the account segment and in @http label syntax, that

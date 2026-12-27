@@ -29,59 +29,66 @@ public protocol InternalServiceProtocol: Sendable {
     func device(deviceId: Int, requestOptions: RequestOptions) async throws -> Device
     func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent
     func navigationPings(options: NavigationPingsInternalOptions?, requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent
+    func timeZoneSuggestion(deviceTimeZoneName: String, requestOptions: RequestOptions) async throws -> TimeZoneSuggestion?
     func updateDevice(deviceId: Int, req: UpdateDeviceRequest, requestOptions: RequestOptions) async throws
 }
 
 extension InternalServiceProtocol {
-    @_alwaysEmitIntoClient public func createDevice(req: CreateDeviceRequest) async throws -> Device {
+    public func createDevice(req: CreateDeviceRequest) async throws -> Device {
         return try await createDevice(req: req, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func createReply(recordingId: Int, req: CreateReplyRequest) async throws {
+    public func createReply(recordingId: Int, req: CreateReplyRequest) async throws {
         try await createReply(recordingId: recordingId, req: req, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func deleteDevice(deviceId: Int) async throws {
+    public func deleteDevice(deviceId: Int) async throws {
         try await deleteDevice(deviceId: deviceId, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func device(deviceId: Int) async throws -> Device {
+    public func device(deviceId: Int) async throws -> Device {
         return try await device(deviceId: deviceId, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func navigationAssignments() async throws -> GetNavigationAssignmentsResponseContent {
+    public func navigationAssignments() async throws -> GetNavigationAssignmentsResponseContent {
         return try await navigationAssignments(requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func navigationPings() async throws -> GetNavigationPingsResponseContent {
+    public func navigationPings() async throws -> GetNavigationPingsResponseContent {
         return try await navigationPings(options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func navigationPings(options: NavigationPingsInternalOptions?) async throws -> GetNavigationPingsResponseContent {
+    public func navigationPings(options: NavigationPingsInternalOptions?) async throws -> GetNavigationPingsResponseContent {
         return try await navigationPings(options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func navigationPings(requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
+    public func navigationPings(requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
         return try await navigationPings(options: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func updateDevice(deviceId: Int, req: UpdateDeviceRequest) async throws {
+    public func timeZoneSuggestion(deviceTimeZoneName: String) async throws -> TimeZoneSuggestion? {
+        return try await timeZoneSuggestion(deviceTimeZoneName: deviceTimeZoneName, requestOptions: .init())
+    }
+    public func updateDevice(deviceId: Int, req: UpdateDeviceRequest) async throws {
         try await updateDevice(deviceId: deviceId, req: req, requestOptions: .init())
     }
 }
 
 extension InternalServiceProtocol where Self: BasecampFake {
-    @_alwaysEmitIntoClient public func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions) async throws -> Device {
+    public func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions) async throws -> Device {
         throw NotFakedError(service: "InternalService", method: "createDevice", requirement: "createDevice(req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func createReply(recordingId: Int, req: CreateReplyRequest, requestOptions: RequestOptions) async throws {
+    public func createReply(recordingId: Int, req: CreateReplyRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "InternalService", method: "createReply", requirement: "createReply(recordingId:req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func deleteDevice(deviceId: Int, requestOptions: RequestOptions) async throws {
+    public func deleteDevice(deviceId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "InternalService", method: "deleteDevice", requirement: "deleteDevice(deviceId:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func device(deviceId: Int, requestOptions: RequestOptions) async throws -> Device {
+    public func device(deviceId: Int, requestOptions: RequestOptions) async throws -> Device {
         throw NotFakedError(service: "InternalService", method: "device", requirement: "device(deviceId:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent {
+    public func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent {
         throw NotFakedError(service: "InternalService", method: "navigationAssignments", requirement: "navigationAssignments(requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func navigationPings(options: NavigationPingsInternalOptions?, requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
+    public func navigationPings(options: NavigationPingsInternalOptions?, requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
         throw NotFakedError(service: "InternalService", method: "navigationPings", requirement: "navigationPings(options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func updateDevice(deviceId: Int, req: UpdateDeviceRequest, requestOptions: RequestOptions) async throws {
+    public func timeZoneSuggestion(deviceTimeZoneName: String, requestOptions: RequestOptions) async throws -> TimeZoneSuggestion? {
+        throw NotFakedError(service: "InternalService", method: "timeZoneSuggestion", requirement: "timeZoneSuggestion(deviceTimeZoneName:requestOptions:)")
+    }
+    public func updateDevice(deviceId: Int, req: UpdateDeviceRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "InternalService", method: "updateDevice", requirement: "updateDevice(deviceId:req:requestOptions:)")
     }
 }
@@ -170,6 +177,21 @@ public final class InternalService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/my/navigation/pings.json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetNavigationPings"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Get the time zone to offer a device in another one, or nothing if none is.
+    ///
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    public func timeZoneSuggestion(deviceTimeZoneName: String, requestOptions: RequestOptions = .init()) async throws -> TimeZoneSuggestion? {
+        var queryItems: [URLQueryItem] = []
+        queryItems.append(URLQueryItem(name: "device_time_zone_name", value: deviceTimeZoneName))
+        return try await requestIfAny(
+            OperationInfo(service: "Internal", operation: "GetTimeZoneSuggestion", resourceType: "time_zone_suggestion", isMutation: false),
+            method: "GET",
+            path: "/my/time_zone_suggestion.json" + queryString(queryItems),
+            retryConfig: Metadata.retryConfig(for: "GetTimeZoneSuggestion"),
             requestOptions: requestOptions
         )
     }

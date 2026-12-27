@@ -47,6 +47,25 @@ open class BaseService: @unchecked Sendable {
             retryConfig: retryConfig, requestOptions: requestOptions)
     }
 
+    /// Executes an API request that may succeed with no body, and decodes the
+    /// response if there is one.
+    ///
+    /// - Returns: The decoded response, or nil when the answer has no body.
+    public func requestIfAny<T: Decodable & Sendable>(
+        _ info: OperationInfo,
+        method: String,
+        path: String,
+        body: (any Encodable & Sendable)? = nil,
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
+    ) async throws -> T? {
+        try await request(
+            info, method: method, path: path,
+            requestBody: { try Self.requestBody(body, contentType: nil) },
+            retryConfig: retryConfig, requestOptions: requestOptions,
+            decode: { $0.isEmpty ? nil : try Self.decoder.decode(T.self, from: $0) })
+    }
+
     /// Executes an API request whose body is a `RequestBody` — a file or a
     /// stream the SDK never reads into memory, or bytes with upload progress
     /// (SPEC §13 "Bodies") — and decodes the response.
@@ -69,7 +88,8 @@ open class BaseService: @unchecked Sendable {
         path: String,
         requestBody makeBody: () throws -> RequestBody?,
         retryConfig: RetryConfig?,
-        requestOptions: RequestOptions
+        requestOptions: RequestOptions,
+        decode: (Data) throws -> T = { try BaseService.decoder.decode(T.self, from: $0) }
     ) async throws -> T {
         let startTime = CFAbsoluteTimeGetCurrent()
 
@@ -89,9 +109,7 @@ open class BaseService: @unchecked Sendable {
                 throw Self.failure(data, response, sent)
             }
 
-            let decoded = try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: data)
-            }
+            let decoded = try Self.decoding(info.operation) { try decode(data) }
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
             return decoded
         } catch {

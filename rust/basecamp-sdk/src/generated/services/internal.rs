@@ -175,6 +175,27 @@ impl<'a> InternalService<'a> {
         self.client.send(operation).await
     }
 
+    /// Get the time zone to offer a device in another one, or nothing if none is.
+    ///
+    /// Internal: Basecamp's own apps ask with their own alert, and change the zone
+    /// with UpdateMyPreferences. There is no zone to offer when the device's clock
+    /// agrees with the current user's for the coming year, or Basecamp doesn't know
+    /// the device's zone.
+    ///
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    ///
+    /// `GET /my/time_zone_suggestion.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn time_zone_suggestion(
+        &self,
+        device_time_zone_name: &str,
+    ) -> Result<Option<GetTimeZoneSuggestionResponseContent>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_TIME_ZONE_SUGGESTION, &[]);
+        operation.query("device_time_zone_name", device_time_zone_name);
+        self.client.send_if_any(operation).await
+    }
+
     /// Update one of the current user's registered devices: only the members sent
     /// change. Internal: Basecamp's own apps send a new push token here for a
     /// device they registered. Answers `204 No Content`; read the device back with

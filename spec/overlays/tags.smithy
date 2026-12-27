@@ -482,12 +482,14 @@ apply GetPing @tags(["Pings"])
 apply CreatePing @tags(["Pings"])
 
 apply CreateEmbed @tags(["Embeds"])
+apply CreateLinkPreview @tags(["Embeds"])
 apply GetEmbed @tags(["Embeds"])
 
 // Internal (first-party clients only). Every operation here, and only these,
 // carries @basecampVisibility("internal"); the generators refuse a mismatch.
 apply GetNavigationPings @tags(["Internal"])
 apply GetNavigationAssignments @tags(["Internal"])
+apply GetTimeZoneSuggestion @tags(["Internal"])
 apply CreateDevice @tags(["Internal"])
 apply GetDevice @tags(["Internal"])
 apply UpdateDevice @tags(["Internal"])

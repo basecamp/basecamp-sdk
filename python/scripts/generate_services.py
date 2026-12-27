@@ -641,6 +641,7 @@ def parse_operation(
         "has_multipart_body": has_multipart_body,
         "multipart_field": multipart_field,
         "returns_void": returns_void,
+        "may_be_empty": "x-basecamp-empty-answer" in operation,
         "returns_array": returns_array,
         "is_mutation": http_method != "GET",
         "has_pagination": has_pagination,
@@ -1327,7 +1328,7 @@ def return_type(op: dict) -> str:
         return "dict[str, Any]"
     if is_paginated_list(op) or is_unpaginated_array(op):
         return "ListResult"
-    return "dict[str, Any]"
+    return "dict[str, Any] | None" if op["may_be_empty"] else "dict[str, Any]"
 
 
 # Required body members refused when None, as (operationId, member). A None is
@@ -1519,6 +1520,8 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_ex
             path_expr, standard_params = with_literal_query(path_expr, build_query_params_expr(op))
             extra_kwargs += f", params={standard_params}"
         extra_kwargs += operation_kwarg(op)
+        if op["may_be_empty"]:
+            extra_kwargs += ", may_be_empty=True"
         lines.append(f"        return {_await(is_async)}self._request(OperationInfo({info_kwargs}), \"{op['http_method']}\", {path_expr}{extra_kwargs})")
 
     return lines

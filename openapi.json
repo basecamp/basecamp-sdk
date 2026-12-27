@@ -18176,6 +18176,113 @@
         }
       }
     },
+    "/{accountId}/my/time_zone_suggestion.json": {
+      "get": {
+        "description": "Get the time zone to offer a device in another one, or nothing if none is.\n\nInternal: Basecamp's own apps ask with their own alert, and change the zone\nwith UpdateMyPreferences. There is no zone to offer when the device's clock\nagrees with the current user's for the coming year, or Basecamp doesn't know\nthe device's zone.",
+        "operationId": "GetTimeZoneSuggestion",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "device_time_zone_name",
+            "in": "query",
+            "description": "The device's IANA time zone, such as `Asia/Tokyo`.",
+            "schema": {
+              "type": "string",
+              "description": "The device's IANA time zone, such as `Asia/Tokyo`."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetTimeZoneSuggestion 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetTimeZoneSuggestionResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-empty-answer": {
+          "status": 204
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
     "/{accountId}/my/unreads.json": {
       "get": {
         "description": "Get what is unread for the current user, one short entry each: enough to\nbadge or clear items an app already shows, where GetMyNotifications carries\neverything a notifications menu shows. All of it is answered at once; this\nendpoint is not paginated.",
@@ -35446,6 +35553,114 @@
         }
       }
     },
+    "/{accountId}/unfurl_link.json": {
+      "post": {
+        "description": "Get a web page's title, description and picture, or nothing if it has none.\n\nTo show a pasted link as a card. A page has no preview when it can't be\nread, or gives no title or no description. For content that plays in place,\nsuch as a video, see CreateEmbed.\n\nPast 50 previews in an hour, asking for another answers `429` with no\nRetry-After. That is a verdict for the rest of the hour, not throttling, so\nthis operation declares `retryOn: [503]` and the 429 surfaces on the first\nattempt.",
+        "operationId": "CreateLinkPreview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLinkPreviewRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CreateLinkPreview 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateLinkPreviewResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Embeds"
+        ],
+        "x-basecamp-empty-answer": {
+          "status": 204
+        },
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/uploads/{uploadId}.json": {
       "get": {
         "description": "Get a single upload by id",
@@ -39829,6 +40044,21 @@
       "CreateLineupMarkerResponseContent": {
         "$ref": "#/components/schemas/LineupMarker"
       },
+      "CreateLinkPreviewRequestContent": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address of the page."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "CreateLinkPreviewResponseContent": {
+        "$ref": "#/components/schemas/LinkPreview"
+      },
       "CreateMessageRequestContent": {
         "type": "object",
         "properties": {
@@ -42979,6 +43209,9 @@
       "GetTemplatificationResponseContent": {
         "$ref": "#/components/schemas/Templatification"
       },
+      "GetTimeZoneSuggestionResponseContent": {
+        "$ref": "#/components/schemas/TimeZoneSuggestion"
+      },
       "GetTimesheetEntryResponseContent": {
         "$ref": "#/components/schemas/TimesheetEntry"
       },
@@ -43609,6 +43842,31 @@
           "id",
           "name",
           "updated_at"
+        ]
+      },
+      "LinkPreview": {
+        "type": "object",
+        "description": "What a web page says about itself.",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The page's own address for itself, or the one asked for when it gives no\nvalid one."
+          },
+          "description": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "description": "Null when the page names no picture."
+          }
+        },
+        "required": [
+          "description",
+          "title",
+          "url"
         ]
       },
       "ListAnswersResponseContent": {
@@ -48821,6 +49079,43 @@
           "source_recording_id",
           "status",
           "url"
+        ]
+      },
+      "TimeZoneSuggestion": {
+        "type": "object",
+        "description": "A time zone to offer the current user in place of the one Basecamp has.",
+        "properties": {
+          "time_zone_name": {
+            "type": "string",
+            "description": "The zone to offer, as UpdateMyPreferences takes it."
+          },
+          "time_zone_label": {
+            "type": "string",
+            "description": "The offered zone, to show."
+          },
+          "current_time_zone_label": {
+            "type": "string",
+            "description": "The zone Basecamp uses now, to show."
+          },
+          "parts_on": {
+            "type": "string",
+            "description": "The day the two clocks part, on the device's calendar. Null when they\ndiffer already.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "difference": {
+            "type": "integer",
+            "description": "How many seconds apart the clocks will then be. Null when they differ\nalready.",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "current_time_zone_label",
+          "time_zone_label",
+          "time_zone_name"
         ]
       },
       "TimelineAttachment": {

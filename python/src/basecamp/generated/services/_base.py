@@ -109,6 +109,7 @@ class BaseService:
         params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
+        may_be_empty: bool = False,
     ) -> dict:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
@@ -144,7 +145,7 @@ class BaseService:
             else:
                 raise ValueError(f"Unsupported method: {method}")
             try:
-                result = response.json()
+                result = None if may_be_empty and not response.content else response.json()
                 _normalize_person_ids(result, embedded_people=_embedded_people(response))
                 _decode_person_id_sites(result, _PERSON_ID_SITES, operation)
             except Exception as e:

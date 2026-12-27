@@ -341,6 +341,17 @@
         ]
       }
     },
+    "CreateLinkPreview": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          503
+        ]
+      }
+    },
     "CreateMessage": {
       "retry": {
         "max": 2,
@@ -2178,6 +2189,18 @@
       }
     },
     "GetTemplatification": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetTimeZoneSuggestion": {
       "readonly": true,
       "retry": {
         "max": 3,

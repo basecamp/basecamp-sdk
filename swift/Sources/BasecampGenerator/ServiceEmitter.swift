@@ -677,7 +677,7 @@ private func emitMethod(
         let fill = hasRequest && !partialSibling ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
         lines += fill.lines
         // request<T> call
-        lines.append("        return try await request(")
+        lines.append("        return try await \(op.mayBeEmpty ? "requestIfAny" : "request")(")
         lines.append("            OperationInfo(\(opInfoStr)),")
         lines.append("            method: \"\(op.httpMethod)\",")
         if hasQueryItems {
@@ -861,6 +861,11 @@ func requestTypeNameForSchema(_ schemaRef: String?) -> String {
 
 func buildReturnType(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> String {
     if op.returnsVoid { return "Void" }
+    if op.mayBeEmpty {
+        var answered = op
+        answered.mayBeEmpty = false
+        return buildReturnType(answered, serviceName: serviceName, schemas: schemas) + "?"
+    }
 
     // Wrapped pagination returns a result struct
     if op.hasPagination && op.paginationKey != nil && !op.returnsArray {

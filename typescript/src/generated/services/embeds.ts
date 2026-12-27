@@ -22,6 +22,14 @@ export interface CreateEmbedRequest {
   url: string;
 }
 
+/**
+ * Request parameters for createLinkPreview.
+ */
+export interface CreateLinkPreviewEmbedRequest {
+  /** The address of the page. */
+  url: string;
+}
+
 
 // =============================================================================
 // Service
@@ -92,6 +100,41 @@ export class EmbedsService extends BaseService {
           ...init,
           params: {
             path: { sgid },
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Get a web page's title, description and picture, or nothing if it has none.
+   * @param req - Link_preview creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The link_preview, or undefined when there is none
+   * @throws {BasecampError} If required fields are missing or invalid
+   *
+   * @example
+   * ```ts
+   * const result = await client.embeds.createLinkPreview({ url: "example" });
+   * ```
+   */
+  async createLinkPreview(req: CreateLinkPreviewEmbedRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateLinkPreviewResponseContent"] | undefined> {
+    if (!req.url) {
+      throw Errors.validation("Url is required");
+    }
+    const response = await this.request<components["schemas"]["CreateLinkPreviewResponseContent"]>(
+      {
+        service: "Embeds",
+        operation: "CreateLinkPreview",
+        resourceType: "link_preview",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.POST("/unfurl_link.json", {
+          ...init,
+          body: {
+            url: req.url,
           },
         })
       , requestOptions

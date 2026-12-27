@@ -66,4 +66,22 @@ class EmbedsServiceTest < Minitest::Test
 
     assert_raises(Basecamp::NotFoundError) { @account.embeds.get(sgid: "missing") }
   end
+
+  def test_create_link_preview
+    stub = stub_request(:post, "https://3.basecampapi.com/12345/unfurl_link.json")
+      .with(body: { url: "https://basecamp.com" }.to_json)
+      .to_return(status: 200, body: load_fixture("embeds/link_preview.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    preview = @account.embeds.create_link_preview(url: "https://basecamp.com")
+
+    assert_requested stub
+    assert_equal "https://basecamp.com/", preview["url"]
+    assert_nil preview["image"]
+  end
+
+  def test_create_link_preview_is_nil_for_a_page_without
+    stub_request(:post, "https://3.basecampapi.com/12345/unfurl_link.json").to_return(status: 204)
+
+    assert_nil @account.embeds.create_link_preview(url: "https://example.com")
+  end
 end

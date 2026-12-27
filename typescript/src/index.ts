@@ -736,6 +736,7 @@ export {
 export {
   EmbedsService,
   type CreateEmbedRequest,
+  type CreateLinkPreviewEmbedRequest,
 } from "./generated/services/embeds.js";
 
 // Account service - generated

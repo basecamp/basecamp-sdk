@@ -660,6 +660,7 @@ fn return_type(operation: &Operation) -> String {
     match (&operation.response, operation.pagination.link().is_some()) {
         (Response::Empty, _) => "()".into(),
         (Response::Json(name), true) => format!("Page<{name}>"),
+        (Response::Json(name), false) if operation.may_be_empty => format!("Option<{name}>"),
         (Response::Json(name), false) => name.clone(),
     }
 }
@@ -668,6 +669,7 @@ fn send_method(operation: &Operation) -> &'static str {
     match (&operation.response, operation.pagination.link().is_some()) {
         (Response::Empty, _) => "send_unit",
         (Response::Json(_), true) => "send_page",
+        (Response::Json(_), false) if operation.may_be_empty => "send_if_any",
         (Response::Json(_), false) => "send",
     }
 }

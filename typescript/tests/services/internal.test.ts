@@ -15,6 +15,7 @@ import { BasecampError } from "../../src/errors.js";
 import { InternalService } from "../../src/generated/services/internal.js";
 import type { BasecampClient } from "../../src/client.js";
 import pingFixture from "../../../spec/fixtures/pings/get.json" with { type: "json" };
+import suggestionFixture from "../../../spec/fixtures/my/time_zone_suggestion.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -316,5 +317,20 @@ describe("InternalService devices", () => {
 
     const err = await client.internal.createReply(1069479400, { content: "On my way" }).catch((e: unknown) => e);
     expect((err as BasecampError).code).toBe("not_found");
+  });
+
+  describe("timeZoneSuggestion", () => {
+    it("should return the zone to offer, and undefined when there is none", async () => {
+      server.use(
+        http.get(`${BASE_URL}/my/time_zone_suggestion.json`, ({ request }) =>
+          new URL(request.url).searchParams.get("device_time_zone_name") === "Europe/London"
+            ? HttpResponse.json(suggestionFixture)
+            : new HttpResponse(null, { status: 204 })
+        )
+      );
+
+      expect(await client.internal.timeZoneSuggestion("Europe/London")).toEqual(suggestionFixture);
+      expect(await client.internal.timeZoneSuggestion("Etc/UTC")).toBeUndefined();
+    });
   });
 });

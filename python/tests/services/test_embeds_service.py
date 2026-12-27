@@ -114,3 +114,31 @@ class TestAsync:
 
         assert fetched["status"] == "active"
         assert "%2F" in route.calls.last.request.url.raw_path.decode()
+
+
+class TestCreateLinkPreview:
+    @respx.mock
+    def test_returns_what_the_page_says_about_itself(self):
+        route = respx.post(f"{BASE}/unfurl_link.json").mock(
+            return_value=httpx.Response(200, json=_fixture("link_preview.json"))
+        )
+
+        preview = _embeds().create_link_preview(url="https://basecamp.com")
+
+        assert json.loads(route.calls.last.request.content) == {"url": "https://basecamp.com"}
+        assert preview is not None
+        assert preview["url"] == "https://basecamp.com/"
+        assert preview["image"] is None
+
+    @respx.mock
+    def test_none_for_a_page_without(self):
+        respx.post(f"{BASE}/unfurl_link.json").mock(return_value=httpx.Response(204))
+
+        assert _embeds().create_link_preview(url="https://example.com") is None
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_none_for_a_page_without(self):
+        respx.post(f"{BASE}/unfurl_link.json").mock(return_value=httpx.Response(204))
+
+        assert await _async_embeds().create_link_preview(url="https://example.com") is None

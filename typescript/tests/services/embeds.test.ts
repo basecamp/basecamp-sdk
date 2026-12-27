@@ -5,6 +5,7 @@ import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
 import pendingFixture from "../../../spec/fixtures/embeds/pending.json" with { type: "json" };
+import previewFixture from "../../../spec/fixtures/embeds/link_preview.json" with { type: "json" };
 import activeFixture from "../../../spec/fixtures/embeds/active.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
@@ -107,6 +108,29 @@ describe("EmbedsService", () => {
       const err = await client.embeds.get("missing").catch((e: unknown) => e);
       expect(err).toBeInstanceOf(BasecampError);
       expect((err as BasecampError).code).toBe("not_found");
+    });
+  });
+
+  describe("createLinkPreview", () => {
+    it("should return what the page says about itself", async () => {
+      let body: unknown;
+      server.use(
+        http.post(`${BASE_URL}/unfurl_link.json`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json(previewFixture);
+        })
+      );
+
+      const preview = await client.embeds.createLinkPreview({ url: "https://basecamp.com" });
+      expect(body).toEqual({ url: "https://basecamp.com" });
+      expect(preview?.title).toBe(previewFixture.title);
+      expect(preview?.image).toBeNull();
+    });
+
+    it("should return undefined for a page with no preview", async () => {
+      server.use(http.post(`${BASE_URL}/unfurl_link.json`, () => new HttpResponse(null, { status: 204 })));
+
+      expect(await client.embeds.createLinkPreview({ url: "https://example.com" })).toBeUndefined();
     });
   });
 });

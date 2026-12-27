@@ -57,6 +57,7 @@ interface Operation {
     kind: string;
     pathSuffix: string;
   };
+  "x-basecamp-empty-answer"?: unknown;
   "x-basecamp-write-semantics"?: unknown;
 }
 
@@ -118,6 +119,8 @@ interface ParsedOperation {
   responseSchemaRef?: string;
   returnsArray: boolean;
   returnsVoid: boolean;
+  /** Marked x-basecamp-empty-answer: may succeed with no body, and returns undefined then. */
+  mayBeEmpty: boolean;
   isMutation: boolean;
   resourceType: string;
   hasPagination: boolean;
@@ -1014,6 +1017,7 @@ function parseOperation(
     responseSchemaRef,
     returnsArray,
     returnsVoid,
+    mayBeEmpty: "x-basecamp-empty-answer" in operation,
     isMutation,
     resourceType,
     hasPagination,
@@ -1619,7 +1623,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     lines.push(`   * @returns Array of ${entityType || "results"}`);
   } else {
     const entityType = getEntityTypeName(op.responseSchemaRef || "");
-    lines.push(`   * @returns The ${entityType || op.resourceType}`);
+    lines.push(`   * @returns The ${entityType || op.resourceType}${op.mayBeEmpty ? ", or undefined when there is none" : ""}`);
   }
 
   // @throws — specific to operation type
@@ -1671,7 +1675,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   lines.push(`   */`);
 
   // Method signature
-  lines.push(`  async ${op.methodName}(${paramString}): Promise<${returnType}> {`);
+  lines.push(`  async ${op.methodName}(${paramString}): Promise<${returnType}${op.mayBeEmpty ? " | undefined" : ""}> {`);
 
   // Client-side validation for required body fields (defense-in-depth for JS consumers)
   lines.push(...buildBodyValidationLines(op, hasRequest));

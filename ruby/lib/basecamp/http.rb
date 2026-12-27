@@ -2601,18 +2601,22 @@ module Basecamp
     #
     # @param operation [String, nil] canonical operation id whose person-id
     #   sites to decode; nil decodes none
-    # @return [Hash, Array]
+    # @param may_be_empty [Boolean] whether the operation may succeed with no
+    #   body, which reads as nil
+    # @return [Hash, Array, nil]
     # @raise [ApiError] when a person id at one of the operation's sites
     #   cannot be decoded
     # @raise [JSON::ParserError] when the body is not JSON
-    def json(operation: nil)
-      @json ||= begin
-        Security.check_body_size!(@body, Security::MAX_RESPONSE_BODY_BYTES)
-        result = JSON.parse(@body)
-        Http.normalize_person_ids(result, embedded_people: @embedded_people)
-        result
+    def json(operation: nil, may_be_empty: false)
+      unless may_be_empty && @body.to_s.empty?
+        @json ||= begin
+          Security.check_body_size!(@body, Security::MAX_RESPONSE_BODY_BYTES)
+          result = JSON.parse(@body)
+          Http.normalize_person_ids(result, embedded_people: @embedded_people)
+          result
+        end
+        PersonIdSites.decode!(@json, operation)
       end
-      PersonIdSites.decode!(@json, operation)
     rescue JSON::ParserError => e
       # JSON's error stays one, and on a keyed create's answer it gains a
       # reader for the key.

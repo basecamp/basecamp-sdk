@@ -931,6 +931,10 @@ class CreateLineupMarkerRequestContent(TypedDict):
     name: str
 
 
+class CreateLinkPreviewRequestContent(TypedDict):
+    url: str
+
+
 class CreateMessageRequestContent(TypedDict):
     category_id: NotRequired[int]
     content: NotRequired[str]
@@ -1698,6 +1702,13 @@ class LineupMarker(TypedDict):
     id: int
     name: str
     updated_at: DateTimeString
+
+
+class LinkPreview(TypedDict):
+    description: str
+    image: NotRequired[str]
+    title: str
+    url: str
 
 
 class MarkAsReadRequestContent(TypedDict):
@@ -2770,6 +2781,14 @@ class Templatification(TypedDict):
     source_recording_id: int
     status: FilingStatus | str
     url: str
+
+
+class TimeZoneSuggestion(TypedDict):
+    current_time_zone_label: str
+    difference: NotRequired[int]
+    parts_on: NotRequired[DateString]
+    time_zone_label: str
+    time_zone_name: str
 
 
 class TimelineAttachment(TypedDict):

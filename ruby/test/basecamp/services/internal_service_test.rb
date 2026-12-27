@@ -203,4 +203,17 @@ class InternalServiceTest < Minitest::Test
 
     assert_raises(Basecamp::ForbiddenError) { @account.internal.create_reply(recording_id: 1069479400, content: "Still here?") }
   end
+
+  def test_get_time_zone_suggestion
+    url = "https://3.basecampapi.com/12345/my/time_zone_suggestion.json"
+    stub_request(:get, url).with(query: { device_time_zone_name: "Europe/London" }) \
+      .to_return(status: 200, body: load_fixture("my/time_zone_suggestion.json").to_json, headers: { "Content-Type" => "application/json" })
+    stub_request(:get, url).with(query: { device_time_zone_name: "Etc/UTC" }).to_return(status: 204)
+
+    suggestion = @account.internal.get_time_zone_suggestion(device_time_zone_name: "Europe/London")
+
+    assert_equal "London", suggestion["time_zone_name"]
+    assert_equal "2027-03-28", suggestion["parts_on"]
+    assert_nil @account.internal.get_time_zone_suggestion(device_time_zone_name: "Etc/UTC")
+  end
 end

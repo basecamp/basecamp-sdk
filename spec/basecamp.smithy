@@ -60,6 +60,7 @@ use basecamp.traits#basecampAuthRoutableUrl
 use basecamp.traits#basecampClearable
 use basecamp.traits#basecampVisibility
 use basecamp.traits#basecampLink
+use basecamp.traits#basecampEmptyAnswer
 use basecamp.traits#basecampLinkAction
 use basecamp.traits#basecampResourceRoute
 
@@ -368,6 +369,7 @@ service Basecamp {
     // Internal (first-party clients only)
     GetNavigationPings,
     GetNavigationAssignments,
+    GetTimeZoneSuggestion,
     CreateDevice,
     GetDevice,
     UpdateDevice,
@@ -461,6 +463,7 @@ service Basecamp {
     GetMatchingPingGroups,
     CreatePing,
     CreateEmbed,
+    CreateLinkPreview,
     GetEmbed
   ]
 }
@@ -15944,6 +15947,61 @@ structure GetNavigationAssignmentsOutput {
   non_priorities: MyAssignmentList
 }
 
+/// Get the time zone to offer a device in another one, or nothing if none is.
+///
+/// Internal: Basecamp's own apps ask with their own alert, and change the zone
+/// with UpdateMyPreferences. There is no zone to offer when the device's clock
+/// agrees with the current user's for the coming year, or Basecamp doesn't know
+/// the device's zone.
+@readonly
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampEmptyAnswer(status: 204)
+@http(method: "GET", uri: "/{accountId}/my/time_zone_suggestion.json")
+operation GetTimeZoneSuggestion {
+  input: GetTimeZoneSuggestionInput
+  output: GetTimeZoneSuggestionOutput
+  errors: [UnauthorizedError, ForbiddenError, NotFoundError, RateLimitError, InternalServerError]
+}
+
+structure GetTimeZoneSuggestionInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The device's IANA time zone, such as `Asia/Tokyo`.
+  @required
+  @httpQuery("device_time_zone_name")
+  device_time_zone_name: String
+}
+
+structure GetTimeZoneSuggestionOutput {
+  time_zone_suggestion: TimeZoneSuggestion
+}
+
+/// A time zone to offer the current user in place of the one Basecamp has.
+structure TimeZoneSuggestion {
+  /// The zone to offer, as UpdateMyPreferences takes it.
+  @required
+  time_zone_name: String
+
+  /// The offered zone, to show.
+  @required
+  time_zone_label: String
+
+  /// The zone Basecamp uses now, to show.
+  @required
+  current_time_zone_label: String
+
+  /// The day the two clocks part, on the device's calendar. Null when they
+  /// differ already.
+  parts_on: ISO8601Date
+
+  /// How many seconds apart the clocks will then be. Null when they differ
+  /// already.
+  difference: Integer
+}
+
 // ----- Device registration (internal) -----
 //
 // bc3's Internal::DevicesController, on the API host. Unlike the operations
@@ -18611,6 +18669,57 @@ structure CreateEmbedInput {
 
 structure CreateEmbedOutput {
   embed: Embed
+}
+
+/// Get a web page's title, description and picture, or nothing if it has none.
+///
+/// To show a pasted link as a card. A page has no preview when it can't be
+/// read, or gives no title or no description. For content that plays in place,
+/// such as a video, see CreateEmbed.
+///
+/// Past 50 previews in an hour, asking for another answers `429` with no
+/// Retry-After. That is a verdict for the rest of the hour, not throttling, so
+/// this operation declares `retryOn: [503]` and the 429 surfaces on the first
+/// attempt.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [503])
+@basecampIdempotent(natural: true)
+@basecampEmptyAnswer(status: 204)
+@http(method: "POST", uri: "/{accountId}/unfurl_link.json")
+operation CreateLinkPreview {
+  input: CreateLinkPreviewInput
+  output: CreateLinkPreviewOutput
+  errors: [BadRequestError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure CreateLinkPreviewInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The address of the page.
+  @required
+  url: String
+}
+
+structure CreateLinkPreviewOutput {
+  link_preview: LinkPreview
+}
+
+/// What a web page says about itself.
+structure LinkPreview {
+  @required
+  title: String
+
+  /// The page's own address for itself, or the one asked for when it gives no
+  /// valid one.
+  @required
+  url: String
+
+  @required
+  description: String
+
+  /// Null when the page names no picture.
+  image: String
 }
 
 /// Get an embed by its sgid.

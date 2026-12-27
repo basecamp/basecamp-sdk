@@ -90,4 +90,25 @@ final class EmbedsServiceTests: XCTestCase {
             XCTAssertEqual(error.httpStatusCode, 404)
         }
     }
+
+    func testCreateLinkPreviewReadsWhatThePageSaysAboutItself() async throws {
+        let transport = MockTransport(statusCode: 200, data: try fixture("link_preview"))
+        let account = makeTestAccountClient(transport: transport)
+
+        let preview = try await account.embeds.createLinkPreview(
+            req: CreateLinkPreviewRequest(url: "https://basecamp.com"))
+
+        XCTAssertEqual(preview?.url, "https://basecamp.com/")
+        XCTAssertNil(preview?.image)
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/unfurl_link.json")
+    }
+
+    func testCreateLinkPreviewIsNilForAPageWithout() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 204, data: Data()))
+
+        let preview = try await account.embeds.createLinkPreview(
+            req: CreateLinkPreviewRequest(url: "https://example.com"))
+
+        XCTAssertNil(preview)
+    }
 }
