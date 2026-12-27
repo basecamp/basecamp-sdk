@@ -17,13 +17,13 @@ public protocol TodosetsServiceProtocol: Sendable {
 }
 
 extension TodosetsServiceProtocol {
-    public func get(todosetId: Int) async throws -> Todoset {
+    @_alwaysEmitIntoClient public func get(todosetId: Int) async throws -> Todoset {
         return try await get(todosetId: todosetId, requestOptions: .init())
     }
 }
 
 extension TodosetsServiceProtocol where Self: BasecampFake {
-    public func get(todosetId: Int, requestOptions: RequestOptions) async throws -> Todoset {
+    @_alwaysEmitIntoClient public func get(todosetId: Int, requestOptions: RequestOptions) async throws -> Todoset {
         throw NotFakedError(service: "TodosetsService", method: "get", requirement: "get(todosetId:requestOptions:)")
     }
 }

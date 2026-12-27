@@ -17,31 +17,31 @@ public protocol AccountServiceProtocol: Sendable {
 }
 
 extension AccountServiceProtocol {
-    public func account() async throws -> Account {
+    @_alwaysEmitIntoClient public func account() async throws -> Account {
         return try await account(requestOptions: .init())
     }
-    public func removeAccountLogo() async throws {
+    @_alwaysEmitIntoClient public func removeAccountLogo() async throws {
         try await removeAccountLogo(requestOptions: .init())
     }
-    public func updateAccountLogo(data: Data, filename: String, contentType: String) async throws {
+    @_alwaysEmitIntoClient public func updateAccountLogo(data: Data, filename: String, contentType: String) async throws {
         try await updateAccountLogo(data: data, filename: filename, contentType: contentType, requestOptions: .init())
     }
-    public func updateAccountName(req: UpdateAccountNameRequest) async throws -> Account {
+    @_alwaysEmitIntoClient public func updateAccountName(req: UpdateAccountNameRequest) async throws -> Account {
         return try await updateAccountName(req: req, requestOptions: .init())
     }
 }
 
 extension AccountServiceProtocol where Self: BasecampFake {
-    public func account(requestOptions: RequestOptions) async throws -> Account {
+    @_alwaysEmitIntoClient public func account(requestOptions: RequestOptions) async throws -> Account {
         throw NotFakedError(service: "AccountService", method: "account", requirement: "account(requestOptions:)")
     }
-    public func removeAccountLogo(requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func removeAccountLogo(requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "AccountService", method: "removeAccountLogo", requirement: "removeAccountLogo(requestOptions:)")
     }
-    public func updateAccountLogo(data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func updateAccountLogo(data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "AccountService", method: "updateAccountLogo", requirement: "updateAccountLogo(data:filename:contentType:requestOptions:)")
     }
-    public func updateAccountName(req: UpdateAccountNameRequest, requestOptions: RequestOptions) async throws -> Account {
+    @_alwaysEmitIntoClient public func updateAccountName(req: UpdateAccountNameRequest, requestOptions: RequestOptions) async throws -> Account {
         throw NotFakedError(service: "AccountService", method: "updateAccountName", requirement: "updateAccountName(req:requestOptions:)")
     }
 }

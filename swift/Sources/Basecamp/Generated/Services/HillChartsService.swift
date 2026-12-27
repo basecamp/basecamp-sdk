@@ -47,67 +47,67 @@ public protocol HillChartsServiceProtocol: Sendable {
 }
 
 extension HillChartsServiceProtocol {
-    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion {
+    @_alwaysEmitIntoClient public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion {
         return try await createVersion(todosetId: todosetId, req: req, requestOptions: .init())
     }
-    public func get(todosetId: Int) async throws -> HillChart {
+    @_alwaysEmitIntoClient public func get(todosetId: Int) async throws -> HillChart {
         return try await get(todosetId: todosetId, requestOptions: .init())
     }
-    public func getVersion(todosetId: Int, versionId: Int) async throws -> HillChartVersion {
+    @_alwaysEmitIntoClient public func getVersion(todosetId: Int, versionId: Int) async throws -> HillChartVersion {
         return try await getVersion(todosetId: todosetId, versionId: versionId, requestOptions: .init())
     }
-    public func listVersions(todosetId: Int) async throws -> ListResult<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersions(todosetId: Int) async throws -> ListResult<HillChartVersion> {
         return try await listVersions(todosetId: todosetId, options: nil, requestOptions: .init())
     }
-    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?) async throws -> ListResult<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?) async throws -> ListResult<HillChartVersion> {
         return try await listVersions(todosetId: todosetId, options: options, requestOptions: .init())
     }
-    public func listVersions(todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersions(todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<HillChartVersion> {
         return try await listVersions(todosetId: todosetId, options: nil, requestOptions: requestOptions)
     }
-    public func listVersionsPage(todosetId: Int) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int) async throws -> Page<HillChartVersion> {
         return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?) async throws -> Page<HillChartVersion> {
         return try await listVersionsPage(todosetId: todosetId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listVersionsPage(todosetId: Int, continuation: String?) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int, continuation: String?) async throws -> Page<HillChartVersion> {
         return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, continuation: String?) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, continuation: String?) async throws -> Page<HillChartVersion> {
         return try await listVersionsPage(todosetId: todosetId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listVersionsPage(todosetId: Int, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
         return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
         return try await listVersionsPage(todosetId: todosetId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listVersionsPage(todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
         return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest) async throws -> HillChart {
+    @_alwaysEmitIntoClient public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest) async throws -> HillChart {
         return try await updateSettings(todosetId: todosetId, req: req, requestOptions: .init())
     }
 }
 
 extension HillChartsServiceProtocol where Self: BasecampFake {
-    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest, requestOptions: RequestOptions) async throws -> HillChartVersion {
+    @_alwaysEmitIntoClient public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest, requestOptions: RequestOptions) async throws -> HillChartVersion {
         throw NotFakedError(service: "HillChartsService", method: "createVersion", requirement: "createVersion(todosetId:req:requestOptions:)")
     }
-    public func get(todosetId: Int, requestOptions: RequestOptions) async throws -> HillChart {
+    @_alwaysEmitIntoClient public func get(todosetId: Int, requestOptions: RequestOptions) async throws -> HillChart {
         throw NotFakedError(service: "HillChartsService", method: "get", requirement: "get(todosetId:requestOptions:)")
     }
-    public func getVersion(todosetId: Int, versionId: Int, requestOptions: RequestOptions) async throws -> HillChartVersion {
+    @_alwaysEmitIntoClient public func getVersion(todosetId: Int, versionId: Int, requestOptions: RequestOptions) async throws -> HillChartVersion {
         throw NotFakedError(service: "HillChartsService", method: "getVersion", requirement: "getVersion(todosetId:versionId:requestOptions:)")
     }
-    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?, requestOptions: RequestOptions) async throws -> ListResult<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?, requestOptions: RequestOptions) async throws -> ListResult<HillChartVersion> {
         throw NotFakedError(service: "HillChartsService", method: "listVersions", requirement: "listVersions(todosetId:options:requestOptions:)")
     }
-    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+    @_alwaysEmitIntoClient public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
         throw NotFakedError(service: "HillChartsService", method: "listVersionsPage", requirement: "listVersionsPage(todosetId:options:continuation:requestOptions:)")
     }
-    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest, requestOptions: RequestOptions) async throws -> HillChart {
+    @_alwaysEmitIntoClient public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest, requestOptions: RequestOptions) async throws -> HillChart {
         throw NotFakedError(service: "HillChartsService", method: "updateSettings", requirement: "updateSettings(todosetId:req:requestOptions:)")
     }
 }

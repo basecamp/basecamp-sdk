@@ -17,13 +17,13 @@ public protocol MessageBoardsServiceProtocol: Sendable {
 }
 
 extension MessageBoardsServiceProtocol {
-    public func get(boardId: Int) async throws -> MessageBoard {
+    @_alwaysEmitIntoClient public func get(boardId: Int) async throws -> MessageBoard {
         return try await get(boardId: boardId, requestOptions: .init())
     }
 }
 
 extension MessageBoardsServiceProtocol where Self: BasecampFake {
-    public func get(boardId: Int, requestOptions: RequestOptions) async throws -> MessageBoard {
+    @_alwaysEmitIntoClient public func get(boardId: Int, requestOptions: RequestOptions) async throws -> MessageBoard {
         throw NotFakedError(service: "MessageBoardsService", method: "get", requirement: "get(boardId:requestOptions:)")
     }
 }

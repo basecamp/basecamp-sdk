@@ -23,13 +23,13 @@ public protocol ClientVisibilityServiceProtocol: Sendable {
 }
 
 extension ClientVisibilityServiceProtocol {
-    public func setVisibility(recordingId: Int, req: SetClientVisibilityRequest) async throws -> Recording {
+    @_alwaysEmitIntoClient public func setVisibility(recordingId: Int, req: SetClientVisibilityRequest) async throws -> Recording {
         return try await setVisibility(recordingId: recordingId, req: req, requestOptions: .init())
     }
 }
 
 extension ClientVisibilityServiceProtocol where Self: BasecampFake {
-    public func setVisibility(recordingId: Int, req: SetClientVisibilityRequest, requestOptions: RequestOptions) async throws -> Recording {
+    @_alwaysEmitIntoClient public func setVisibility(recordingId: Int, req: SetClientVisibilityRequest, requestOptions: RequestOptions) async throws -> Recording {
         throw NotFakedError(service: "ClientVisibilityService", method: "setVisibility", requirement: "setVisibility(recordingId:req:requestOptions:)")
     }
 }

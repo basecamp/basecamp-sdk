@@ -15,19 +15,19 @@ public protocol EmbedsServiceProtocol: Sendable {
 }
 
 extension EmbedsServiceProtocol {
-    public func create(req: CreateEmbedRequest) async throws -> Embed {
+    @_alwaysEmitIntoClient public func create(req: CreateEmbedRequest) async throws -> Embed {
         return try await create(req: req, requestOptions: .init())
     }
-    public func get(sgid: String) async throws -> Embed {
+    @_alwaysEmitIntoClient public func get(sgid: String) async throws -> Embed {
         return try await get(sgid: sgid, requestOptions: .init())
     }
 }
 
 extension EmbedsServiceProtocol where Self: BasecampFake {
-    public func create(req: CreateEmbedRequest, requestOptions: RequestOptions) async throws -> Embed {
+    @_alwaysEmitIntoClient public func create(req: CreateEmbedRequest, requestOptions: RequestOptions) async throws -> Embed {
         throw NotFakedError(service: "EmbedsService", method: "create", requirement: "create(req:requestOptions:)")
     }
-    public func get(sgid: String, requestOptions: RequestOptions) async throws -> Embed {
+    @_alwaysEmitIntoClient public func get(sgid: String, requestOptions: RequestOptions) async throws -> Embed {
         throw NotFakedError(service: "EmbedsService", method: "get", requirement: "get(sgid:requestOptions:)")
     }
 }

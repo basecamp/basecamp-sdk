@@ -15,19 +15,19 @@ public protocol CalendarsServiceProtocol: Sendable {
 }
 
 extension CalendarsServiceProtocol {
-    public func getCalendar(calendarId: Int) async throws -> BasecampCalendar {
+    @_alwaysEmitIntoClient public func getCalendar(calendarId: Int) async throws -> BasecampCalendar {
         return try await getCalendar(calendarId: calendarId, requestOptions: .init())
     }
-    public func updateCalendar(calendarId: Int, req: UpdateCalendarRequest) async throws -> BasecampCalendar {
+    @_alwaysEmitIntoClient public func updateCalendar(calendarId: Int, req: UpdateCalendarRequest) async throws -> BasecampCalendar {
         return try await updateCalendar(calendarId: calendarId, req: req, requestOptions: .init())
     }
 }
 
 extension CalendarsServiceProtocol where Self: BasecampFake {
-    public func getCalendar(calendarId: Int, requestOptions: RequestOptions) async throws -> BasecampCalendar {
+    @_alwaysEmitIntoClient public func getCalendar(calendarId: Int, requestOptions: RequestOptions) async throws -> BasecampCalendar {
         throw NotFakedError(service: "CalendarsService", method: "getCalendar", requirement: "getCalendar(calendarId:requestOptions:)")
     }
-    public func updateCalendar(calendarId: Int, req: UpdateCalendarRequest, requestOptions: RequestOptions) async throws -> BasecampCalendar {
+    @_alwaysEmitIntoClient public func updateCalendar(calendarId: Int, req: UpdateCalendarRequest, requestOptions: RequestOptions) async throws -> BasecampCalendar {
         throw NotFakedError(service: "CalendarsService", method: "updateCalendar", requirement: "updateCalendar(calendarId:req:requestOptions:)")
     }
 }

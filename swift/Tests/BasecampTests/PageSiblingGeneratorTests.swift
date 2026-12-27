@@ -72,7 +72,7 @@ final class PageSiblingGeneratorTests: XCTestCase {
         let fakes = code.components(separatedBy: "extension ThingsServiceProtocol where Self: BasecampFake {")[1]
             .components(separatedBy: "\n}\n")[0]
         XCTAssertTrue(fakes.contains("""
-                public func listPage(options: ListPageThingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Thing> {
+                @_alwaysEmitIntoClient public func listPage(options: ListPageThingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Thing> {
                     throw NotFakedError(service: "ThingsService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
             """), fakes)
 
@@ -84,7 +84,7 @@ final class PageSiblingGeneratorTests: XCTestCase {
             ("listPage(continuation: String?)", "listPage(options: nil, continuation: continuation, requestOptions: .init())"),
         ] {
             XCTAssertTrue(conveniences.contains("""
-                    public func \(decl) async throws -> Page<Thing> {
+                    @_alwaysEmitIntoClient public func \(decl) async throws -> Page<Thing> {
                         return try await \(forwarded)
                 """), "\(decl)\n\(conveniences)")
         }

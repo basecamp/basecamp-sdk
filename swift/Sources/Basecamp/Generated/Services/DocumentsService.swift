@@ -46,61 +46,61 @@ public protocol DocumentsServiceProtocol: Sendable {
 }
 
 extension DocumentsServiceProtocol {
-    public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
+    @_alwaysEmitIntoClient public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
         return try await create(vaultId: vaultId, req: req, requestOptions: .init())
     }
-    public func get(documentId: Int) async throws -> Document {
+    @_alwaysEmitIntoClient public func get(documentId: Int) async throws -> Document {
         return try await get(documentId: documentId, requestOptions: .init())
     }
-    public func list(vaultId: Int) async throws -> ListResult<Document> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int) async throws -> ListResult<Document> {
         return try await list(vaultId: vaultId, options: nil, requestOptions: .init())
     }
-    public func list(vaultId: Int, options: ListDocumentOptions?) async throws -> ListResult<Document> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int, options: ListDocumentOptions?) async throws -> ListResult<Document> {
         return try await list(vaultId: vaultId, options: options, requestOptions: .init())
     }
-    public func list(vaultId: Int, requestOptions: RequestOptions) async throws -> ListResult<Document> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int, requestOptions: RequestOptions) async throws -> ListResult<Document> {
         return try await list(vaultId: vaultId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(vaultId: Int) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int) async throws -> Page<Document> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, options: ListPageDocumentOptions?) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageDocumentOptions?) async throws -> Page<Document> {
         return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Document> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, options: ListPageDocumentOptions?, continuation: String?) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageDocumentOptions?, continuation: String?) async throws -> Page<Document> {
         return try await listPage(vaultId: vaultId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, requestOptions: RequestOptions) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, requestOptions: RequestOptions) async throws -> Page<Document> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(vaultId: Int, options: ListPageDocumentOptions?, requestOptions: RequestOptions) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageDocumentOptions?, requestOptions: RequestOptions) async throws -> Page<Document> {
         return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(vaultId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Document> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func replace(documentId: Int, req: ReplaceDocumentRequest) async throws -> Document {
+    @_alwaysEmitIntoClient public func replace(documentId: Int, req: ReplaceDocumentRequest) async throws -> Document {
         return try await replace(documentId: documentId, req: req, requestOptions: .init())
     }
 }
 
 extension DocumentsServiceProtocol where Self: BasecampFake {
-    public func create(vaultId: Int, req: CreateDocumentRequest, requestOptions: RequestOptions) async throws -> Document {
+    @_alwaysEmitIntoClient public func create(vaultId: Int, req: CreateDocumentRequest, requestOptions: RequestOptions) async throws -> Document {
         throw NotFakedError(service: "DocumentsService", method: "create", requirement: "create(vaultId:req:requestOptions:)")
     }
-    public func get(documentId: Int, requestOptions: RequestOptions) async throws -> Document {
+    @_alwaysEmitIntoClient public func get(documentId: Int, requestOptions: RequestOptions) async throws -> Document {
         throw NotFakedError(service: "DocumentsService", method: "get", requirement: "get(documentId:requestOptions:)")
     }
-    public func list(vaultId: Int, options: ListDocumentOptions?, requestOptions: RequestOptions) async throws -> ListResult<Document> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int, options: ListDocumentOptions?, requestOptions: RequestOptions) async throws -> ListResult<Document> {
         throw NotFakedError(service: "DocumentsService", method: "list", requirement: "list(vaultId:options:requestOptions:)")
     }
-    public func listPage(vaultId: Int, options: ListPageDocumentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Document> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageDocumentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Document> {
         throw NotFakedError(service: "DocumentsService", method: "listPage", requirement: "listPage(vaultId:options:continuation:requestOptions:)")
     }
-    public func replace(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions) async throws -> Document {
+    @_alwaysEmitIntoClient public func replace(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions) async throws -> Document {
         throw NotFakedError(service: "DocumentsService", method: "replace", requirement: "replace(documentId:req:requestOptions:)")
     }
 }
