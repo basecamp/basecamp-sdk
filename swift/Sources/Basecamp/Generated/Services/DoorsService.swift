@@ -22,37 +22,37 @@ public protocol DoorsServiceProtocol: Sendable {
 }
 
 extension DoorsServiceProtocol {
-    public func create(bucketId: Int, req: CreateDoorRequest) async throws -> Door {
+    @_alwaysEmitIntoClient public func create(bucketId: Int, req: CreateDoorRequest) async throws -> Door {
         return try await create(bucketId: bucketId, req: req, requestOptions: .init())
     }
-    public func delete(doorId: Int) async throws {
+    @_alwaysEmitIntoClient public func delete(doorId: Int) async throws {
         try await delete(doorId: doorId, requestOptions: .init())
     }
-    public func get(doorId: Int) async throws -> Door {
+    @_alwaysEmitIntoClient public func get(doorId: Int) async throws -> Door {
         return try await get(doorId: doorId, requestOptions: .init())
     }
-    public func list(bucketId: Int) async throws -> [Door] {
+    @_alwaysEmitIntoClient public func list(bucketId: Int) async throws -> [Door] {
         return try await list(bucketId: bucketId, requestOptions: .init())
     }
-    public func update(doorId: Int, req: UpdateDoorRequest) async throws -> Door {
+    @_alwaysEmitIntoClient public func update(doorId: Int, req: UpdateDoorRequest) async throws -> Door {
         return try await update(doorId: doorId, req: req, requestOptions: .init())
     }
 }
 
 extension DoorsServiceProtocol where Self: BasecampFake {
-    public func create(bucketId: Int, req: CreateDoorRequest, requestOptions: RequestOptions) async throws -> Door {
+    @_alwaysEmitIntoClient public func create(bucketId: Int, req: CreateDoorRequest, requestOptions: RequestOptions) async throws -> Door {
         throw NotFakedError(service: "DoorsService", method: "create", requirement: "create(bucketId:req:requestOptions:)")
     }
-    public func delete(doorId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func delete(doorId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "DoorsService", method: "delete", requirement: "delete(doorId:requestOptions:)")
     }
-    public func get(doorId: Int, requestOptions: RequestOptions) async throws -> Door {
+    @_alwaysEmitIntoClient public func get(doorId: Int, requestOptions: RequestOptions) async throws -> Door {
         throw NotFakedError(service: "DoorsService", method: "get", requirement: "get(doorId:requestOptions:)")
     }
-    public func list(bucketId: Int, requestOptions: RequestOptions) async throws -> [Door] {
+    @_alwaysEmitIntoClient public func list(bucketId: Int, requestOptions: RequestOptions) async throws -> [Door] {
         throw NotFakedError(service: "DoorsService", method: "list", requirement: "list(bucketId:requestOptions:)")
     }
-    public func update(doorId: Int, req: UpdateDoorRequest, requestOptions: RequestOptions) async throws -> Door {
+    @_alwaysEmitIntoClient public func update(doorId: Int, req: UpdateDoorRequest, requestOptions: RequestOptions) async throws -> Door {
         throw NotFakedError(service: "DoorsService", method: "update", requirement: "update(doorId:req:requestOptions:)")
     }
 }

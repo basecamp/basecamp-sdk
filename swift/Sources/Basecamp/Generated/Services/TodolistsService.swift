@@ -75,73 +75,73 @@ public protocol TodolistsServiceProtocol: Sendable {
 }
 
 extension TodolistsServiceProtocol {
-    public func create(todosetId: Int, req: CreateTodolistRequest) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func create(todosetId: Int, req: CreateTodolistRequest) async throws -> Todolist {
         return try await create(todosetId: todosetId, req: req, requestOptions: .init())
     }
-    public func get(id: Int) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func get(id: Int) async throws -> Todolist {
         return try await get(id: id, options: nil, requestOptions: .init())
     }
-    public func get(id: Int, options: GetTodolistOptions?) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func get(id: Int, options: GetTodolistOptions?) async throws -> Todolist {
         return try await get(id: id, options: options, requestOptions: .init())
     }
-    public func get(id: Int, requestOptions: RequestOptions) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func get(id: Int, requestOptions: RequestOptions) async throws -> Todolist {
         return try await get(id: id, options: nil, requestOptions: requestOptions)
     }
-    public func list(todosetId: Int) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todosetId: Int) async throws -> ListResult<Todolist> {
         return try await list(todosetId: todosetId, options: nil, requestOptions: .init())
     }
-    public func list(todosetId: Int, options: ListTodolistOptions?) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todosetId: Int, options: ListTodolistOptions?) async throws -> ListResult<Todolist> {
         return try await list(todosetId: todosetId, options: options, requestOptions: .init())
     }
-    public func list(todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
         return try await list(todosetId: todosetId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(todosetId: Int) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int) async throws -> Page<Todolist> {
         return try await listPage(todosetId: todosetId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(todosetId: Int, options: ListPageTodolistOptions?) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int, options: ListPageTodolistOptions?) async throws -> Page<Todolist> {
         return try await listPage(todosetId: todosetId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(todosetId: Int, continuation: String?) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int, continuation: String?) async throws -> Page<Todolist> {
         return try await listPage(todosetId: todosetId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(todosetId: Int, options: ListPageTodolistOptions?, continuation: String?) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int, options: ListPageTodolistOptions?, continuation: String?) async throws -> Page<Todolist> {
         return try await listPage(todosetId: todosetId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(todosetId: Int, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         return try await listPage(todosetId: todosetId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(todosetId: Int, options: ListPageTodolistOptions?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int, options: ListPageTodolistOptions?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         return try await listPage(todosetId: todosetId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         return try await listPage(todosetId: todosetId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func reposition(todolistId: Int, req: RepositionTodolistRequest) async throws {
+    @_alwaysEmitIntoClient public func reposition(todolistId: Int, req: RepositionTodolistRequest) async throws {
         try await reposition(todolistId: todolistId, req: req, requestOptions: .init())
     }
-    public func replace(id: Int, req: UpdateTodolistOrGroupRequest) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func replace(id: Int, req: UpdateTodolistOrGroupRequest) async throws -> Todolist {
         return try await replace(id: id, req: req, requestOptions: .init())
     }
 }
 
 extension TodolistsServiceProtocol where Self: BasecampFake {
-    public func create(todosetId: Int, req: CreateTodolistRequest, requestOptions: RequestOptions) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func create(todosetId: Int, req: CreateTodolistRequest, requestOptions: RequestOptions) async throws -> Todolist {
         throw NotFakedError(service: "TodolistsService", method: "create", requirement: "create(todosetId:req:requestOptions:)")
     }
-    public func get(id: Int, options: GetTodolistOptions?, requestOptions: RequestOptions) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func get(id: Int, options: GetTodolistOptions?, requestOptions: RequestOptions) async throws -> Todolist {
         throw NotFakedError(service: "TodolistsService", method: "get", requirement: "get(id:options:requestOptions:)")
     }
-    public func list(todosetId: Int, options: ListTodolistOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todosetId: Int, options: ListTodolistOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
         throw NotFakedError(service: "TodolistsService", method: "list", requirement: "list(todosetId:options:requestOptions:)")
     }
-    public func listPage(todosetId: Int, options: ListPageTodolistOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todosetId: Int, options: ListPageTodolistOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         throw NotFakedError(service: "TodolistsService", method: "listPage", requirement: "listPage(todosetId:options:continuation:requestOptions:)")
     }
-    public func reposition(todolistId: Int, req: RepositionTodolistRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func reposition(todolistId: Int, req: RepositionTodolistRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodolistsService", method: "reposition", requirement: "reposition(todolistId:req:requestOptions:)")
     }
-    public func replace(id: Int, req: UpdateTodolistOrGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func replace(id: Int, req: UpdateTodolistOrGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
         throw NotFakedError(service: "TodolistsService", method: "replace", requirement: "replace(id:req:requestOptions:)")
     }
 }

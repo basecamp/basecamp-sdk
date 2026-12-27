@@ -23,25 +23,25 @@ public protocol WormholesServiceProtocol: Sendable {
 }
 
 extension WormholesServiceProtocol {
-    public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest) async throws -> Wormhole {
+    @_alwaysEmitIntoClient public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest) async throws -> Wormhole {
         return try await create(bucketId: bucketId, cardTableId: cardTableId, req: req, requestOptions: .init())
     }
-    public func delete(bucketId: Int, wormholeId: Int) async throws {
+    @_alwaysEmitIntoClient public func delete(bucketId: Int, wormholeId: Int) async throws {
         try await delete(bucketId: bucketId, wormholeId: wormholeId, requestOptions: .init())
     }
-    public func update(bucketId: Int, wormholeId: Int, req: UpdateWormholeRequest) async throws -> Wormhole {
+    @_alwaysEmitIntoClient public func update(bucketId: Int, wormholeId: Int, req: UpdateWormholeRequest) async throws -> Wormhole {
         return try await update(bucketId: bucketId, wormholeId: wormholeId, req: req, requestOptions: .init())
     }
 }
 
 extension WormholesServiceProtocol where Self: BasecampFake {
-    public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest, requestOptions: RequestOptions) async throws -> Wormhole {
+    @_alwaysEmitIntoClient public func create(bucketId: Int, cardTableId: Int, req: CreateWormholeRequest, requestOptions: RequestOptions) async throws -> Wormhole {
         throw NotFakedError(service: "WormholesService", method: "create", requirement: "create(bucketId:cardTableId:req:requestOptions:)")
     }
-    public func delete(bucketId: Int, wormholeId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func delete(bucketId: Int, wormholeId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "WormholesService", method: "delete", requirement: "delete(bucketId:wormholeId:requestOptions:)")
     }
-    public func update(bucketId: Int, wormholeId: Int, req: UpdateWormholeRequest, requestOptions: RequestOptions) async throws -> Wormhole {
+    @_alwaysEmitIntoClient public func update(bucketId: Int, wormholeId: Int, req: UpdateWormholeRequest, requestOptions: RequestOptions) async throws -> Wormhole {
         throw NotFakedError(service: "WormholesService", method: "update", requirement: "update(bucketId:wormholeId:req:requestOptions:)")
     }
 }

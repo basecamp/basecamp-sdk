@@ -25,37 +25,37 @@ public protocol CardStepsServiceProtocol: Sendable {
 }
 
 extension CardStepsServiceProtocol {
-    public func create(cardId: Int, req: CreateCardStepRequest) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func create(cardId: Int, req: CreateCardStepRequest) async throws -> Subtask {
         return try await create(cardId: cardId, req: req, requestOptions: .init())
     }
-    public func get(stepId: Int) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func get(stepId: Int) async throws -> Subtask {
         return try await get(stepId: stepId, requestOptions: .init())
     }
-    public func reposition(cardId: Int, req: RepositionCardStepRequest) async throws {
+    @_alwaysEmitIntoClient public func reposition(cardId: Int, req: RepositionCardStepRequest) async throws {
         try await reposition(cardId: cardId, req: req, requestOptions: .init())
     }
-    public func setCompletion(stepId: Int, req: SetCardStepCompletionRequest) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func setCompletion(stepId: Int, req: SetCardStepCompletionRequest) async throws -> Subtask {
         return try await setCompletion(stepId: stepId, req: req, requestOptions: .init())
     }
-    public func update(stepId: Int, req: UpdateCardStepRequest) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func update(stepId: Int, req: UpdateCardStepRequest) async throws -> Subtask {
         return try await update(stepId: stepId, req: req, requestOptions: .init())
     }
 }
 
 extension CardStepsServiceProtocol where Self: BasecampFake {
-    public func create(cardId: Int, req: CreateCardStepRequest, requestOptions: RequestOptions) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func create(cardId: Int, req: CreateCardStepRequest, requestOptions: RequestOptions) async throws -> Subtask {
         throw NotFakedError(service: "CardStepsService", method: "create", requirement: "create(cardId:req:requestOptions:)")
     }
-    public func get(stepId: Int, requestOptions: RequestOptions) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func get(stepId: Int, requestOptions: RequestOptions) async throws -> Subtask {
         throw NotFakedError(service: "CardStepsService", method: "get", requirement: "get(stepId:requestOptions:)")
     }
-    public func reposition(cardId: Int, req: RepositionCardStepRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func reposition(cardId: Int, req: RepositionCardStepRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CardStepsService", method: "reposition", requirement: "reposition(cardId:req:requestOptions:)")
     }
-    public func setCompletion(stepId: Int, req: SetCardStepCompletionRequest, requestOptions: RequestOptions) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func setCompletion(stepId: Int, req: SetCardStepCompletionRequest, requestOptions: RequestOptions) async throws -> Subtask {
         throw NotFakedError(service: "CardStepsService", method: "setCompletion", requirement: "setCompletion(stepId:req:requestOptions:)")
     }
-    public func update(stepId: Int, req: UpdateCardStepRequest, requestOptions: RequestOptions) async throws -> Subtask {
+    @_alwaysEmitIntoClient public func update(stepId: Int, req: UpdateCardStepRequest, requestOptions: RequestOptions) async throws -> Subtask {
         throw NotFakedError(service: "CardStepsService", method: "update", requirement: "update(stepId:req:requestOptions:)")
     }
 }

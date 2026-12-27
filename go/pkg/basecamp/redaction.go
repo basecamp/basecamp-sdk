@@ -113,3 +113,20 @@ func (v StreamTicket) LogValue() slog.Value {
 	type plain StreamTicket
 	return slog.AnyValue(plain(v.redacted()))
 }
+
+func (v DownloadLocation) redacted() DownloadLocation {
+	v.URL = redactedMember(v.URL)
+	return v
+}
+
+// Format renders URL as [REDACTED] (SPEC.md §14 "Temporary Download URL Handoff").
+func (v DownloadLocation) Format(f fmt.State, verb rune) {
+	type plain DownloadLocation
+	formatRedacted(f, verb, "DownloadLocation", plain(v.redacted()))
+}
+
+// LogValue renders URL as [REDACTED] in slog.
+func (v DownloadLocation) LogValue() slog.Value {
+	type plain DownloadLocation
+	return slog.AnyValue(plain(v.redacted()))
+}

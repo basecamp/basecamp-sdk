@@ -4074,6 +4074,7 @@ A client bound to a specific Basecamp account.
 - `func observePages<Item: Sendable>(requestOptions: RequestOptions = .init(), _ readPage: @escaping @Sendable (String?, RequestOptions) async throws -> Page<Item>) -> AsyncThrowingStream<ObservedPages<Item>, any Error>`: Same as `BasecampClient/observePages(requestOptions:_:)`.
 - `func observe<T: Sendable>(requestOptions: RequestOptions = .init(), _ read: @escaping @Sendable (RequestOptions) async throws -> T) -> AsyncThrowingStream<Observed<T>, any Error>`: Same as `BasecampClient/observe(requestOptions:_:)`.
 - `func downloadURL(_ rawURL: String) async throws -> DownloadResult`: Downloads file content from any API-routable download URL.
+- `func resolveDownloadURL(_ rawURL: String) async throws -> DownloadLocation`: Resolves an API-routable download URL to the temporary storage address Basecamp redirects to, without fetching the file. Your own `URLSession`, a background one included, can then stream a file of any size to disk.
 - `func resolveURL(_ url: String, origins: [String] = []) throws -> ResolvedURL`: Resolves `url` to the modeled read it addresses, by SPEC §25's algorithm: offline, synchronous, sending nothing.
 
 #### `AuthStrategy`
@@ -4261,6 +4262,15 @@ The redirect rule for direct-upload PUTs (SPEC §13 "Prepared Requests"): they a
 
 - `static func request(_ newRequest: URLRequest, redirectedFrom originalRequest: URLRequest?) -> URLRequest?`: `newRequest` when the redirect may be followed; nil, so the 3xx is the task's answer, when `originalRequest` is a direct-upload PUT.
 - `static func refusesRedirect(of originalRequest: URLRequest?) -> Bool`: Whether a redirect of `originalRequest` is refused: it is a PUT to the direct-upload route.
+
+#### `DownloadLocation`
+
+Where a file can be fetched from, for a while: what `AccountClient/resolveDownloadURL(_:)` returns.
+
+`init(url: URL, filename: String)`, `description: String`
+
+- `url: URL`: The temporary storage address. It is a credential: anyone who has it can download the file until it expires, so never log or save it. Printing a location renders it as `[REDACTED]`.
+- `filename: String`: Filename extracted from the URL.
 
 #### `DownloadResult`
 

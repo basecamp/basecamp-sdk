@@ -60,73 +60,73 @@ public protocol TodolistGroupsServiceProtocol: Sendable {
 }
 
 extension TodolistGroupsServiceProtocol {
-    public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
         return try await create(todolistId: todolistId, req: req, requestOptions: .init())
     }
-    public func list(todolistId: Int) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int) async throws -> ListResult<Todolist> {
         return try await list(todolistId: todolistId, options: nil, requestOptions: .init())
     }
-    public func list(todolistId: Int, options: ListTodolistGroupOptions?) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int, options: ListTodolistGroupOptions?) async throws -> ListResult<Todolist> {
         return try await list(todolistId: todolistId, options: options, requestOptions: .init())
     }
-    public func list(todolistId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
         return try await list(todolistId: todolistId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(todolistId: Int) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int) async throws -> Page<Todolist> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?) async throws -> Page<Todolist> {
         return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todolist> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?) async throws -> Page<Todolist> {
         return try await listPage(todolistId: todolistId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
+    @_alwaysEmitIntoClient public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
         try await reposition(groupId: groupId, req: req, requestOptions: .init())
     }
-    public func ungroupTodolistGroup(todolistId: Int, groupId: Int) async throws {
+    @_alwaysEmitIntoClient public func ungroupTodolistGroup(todolistId: Int, groupId: Int) async throws {
         try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, options: nil, requestOptions: .init())
     }
-    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions?) async throws {
+    @_alwaysEmitIntoClient public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions?) async throws {
         try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, options: options, requestOptions: .init())
     }
-    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions) async throws {
         try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, options: nil, requestOptions: requestOptions)
     }
-    public func update(bucketId: Int, todolistId: Int, groupId: Int, req: UpdateTodolistGroupRequest) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func update(bucketId: Int, todolistId: Int, groupId: Int, req: UpdateTodolistGroupRequest) async throws -> Todolist {
         return try await update(bucketId: bucketId, todolistId: todolistId, groupId: groupId, req: req, requestOptions: .init())
     }
 }
 
 extension TodolistGroupsServiceProtocol where Self: BasecampFake {
-    public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
         throw NotFakedError(service: "TodolistGroupsService", method: "create", requirement: "create(todolistId:req:requestOptions:)")
     }
-    public func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
         throw NotFakedError(service: "TodolistGroupsService", method: "list", requirement: "list(todolistId:options:requestOptions:)")
     }
-    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
         throw NotFakedError(service: "TodolistGroupsService", method: "listPage", requirement: "listPage(todolistId:options:continuation:requestOptions:)")
     }
-    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodolistGroupsService", method: "reposition", requirement: "reposition(groupId:req:requestOptions:)")
     }
-    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions?, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions?, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodolistGroupsService", method: "ungroupTodolistGroup", requirement: "ungroupTodolistGroup(todolistId:groupId:options:requestOptions:)")
     }
-    public func update(bucketId: Int, todolistId: Int, groupId: Int, req: UpdateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
+    @_alwaysEmitIntoClient public func update(bucketId: Int, todolistId: Int, groupId: Int, req: UpdateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
         throw NotFakedError(service: "TodolistGroupsService", method: "update", requirement: "update(bucketId:todolistId:groupId:req:requestOptions:)")
     }
 }

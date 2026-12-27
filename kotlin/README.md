@@ -709,6 +709,32 @@ before any request is sent. A wrapped operation's sibling returns its wrapper
 with the paginated member as a `Page` (`personProgressPage` returns
 `PersonProgressPageResult(events: Page<TimelineEvent>, person: Person)`).
 
+## Downloading Files
+
+`account.downloadURL(url)` fetches a file (an upload's `downloadUrl`, or the address in a rich text
+attachment) and returns it whole, in memory. For a file that may be large, ask for its temporary
+storage address instead and stream it to disk with your own HTTP client, here OkHttp:
+
+```kotlin
+val storage = OkHttpClient.Builder()
+    .followRedirects(false)     // the storage address is final
+    .followSslRedirects(false)
+    .build()
+
+val location = account.resolveDownloadURL(url)
+storage.newCall(Request.Builder().url(location.url).build()).execute().use { response ->
+    if (response.code != 200) throw IOException("Storage answered ${response.code}")
+    file.outputStream().use { response.body.byteStream().copyTo(it) }
+}
+```
+
+The address needs no Basecamp credential, so use a client that adds none, and never log or save it:
+anyone who has it can fetch the file until it expires. Fetch it promptly; when it has expired, resolve
+again. A local Basecamp that stores files on disk has no such address, and `resolveDownloadURL` throws
+`BasecampException.Usage` there: use `downloadURL`. With your own
+[executor](#bring-your-own-executor), return the redirect of the operation `ResolveDownloadURL`
+rather than following it.
+
 ## Server-provided links
 
 Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,

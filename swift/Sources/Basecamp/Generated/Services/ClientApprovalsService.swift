@@ -60,49 +60,49 @@ public protocol ClientApprovalsServiceProtocol: Sendable {
 }
 
 extension ClientApprovalsServiceProtocol {
-    public func get(approvalId: Int) async throws -> ClientApproval {
+    @_alwaysEmitIntoClient public func get(approvalId: Int) async throws -> ClientApproval {
         return try await get(approvalId: approvalId, requestOptions: .init())
     }
-    public func list(bucketId: Int) async throws -> ListResult<ClientApproval> {
+    @_alwaysEmitIntoClient public func list(bucketId: Int) async throws -> ListResult<ClientApproval> {
         return try await list(bucketId: bucketId, options: nil, requestOptions: .init())
     }
-    public func list(bucketId: Int, options: ListClientApprovalOptions?) async throws -> ListResult<ClientApproval> {
+    @_alwaysEmitIntoClient public func list(bucketId: Int, options: ListClientApprovalOptions?) async throws -> ListResult<ClientApproval> {
         return try await list(bucketId: bucketId, options: options, requestOptions: .init())
     }
-    public func list(bucketId: Int, requestOptions: RequestOptions) async throws -> ListResult<ClientApproval> {
+    @_alwaysEmitIntoClient public func list(bucketId: Int, requestOptions: RequestOptions) async throws -> ListResult<ClientApproval> {
         return try await list(bucketId: bucketId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(bucketId: Int) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int) async throws -> Page<ClientApproval> {
         return try await listPage(bucketId: bucketId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?) async throws -> Page<ClientApproval> {
         return try await listPage(bucketId: bucketId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(bucketId: Int, continuation: String?) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int, continuation: String?) async throws -> Page<ClientApproval> {
         return try await listPage(bucketId: bucketId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?, continuation: String?) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?, continuation: String?) async throws -> Page<ClientApproval> {
         return try await listPage(bucketId: bucketId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(bucketId: Int, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
         return try await listPage(bucketId: bucketId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
         return try await listPage(bucketId: bucketId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(bucketId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
         return try await listPage(bucketId: bucketId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
 }
 
 extension ClientApprovalsServiceProtocol where Self: BasecampFake {
-    public func get(approvalId: Int, requestOptions: RequestOptions) async throws -> ClientApproval {
+    @_alwaysEmitIntoClient public func get(approvalId: Int, requestOptions: RequestOptions) async throws -> ClientApproval {
         throw NotFakedError(service: "ClientApprovalsService", method: "get", requirement: "get(approvalId:requestOptions:)")
     }
-    public func list(bucketId: Int, options: ListClientApprovalOptions?, requestOptions: RequestOptions) async throws -> ListResult<ClientApproval> {
+    @_alwaysEmitIntoClient public func list(bucketId: Int, options: ListClientApprovalOptions?, requestOptions: RequestOptions) async throws -> ListResult<ClientApproval> {
         throw NotFakedError(service: "ClientApprovalsService", method: "list", requirement: "list(bucketId:options:requestOptions:)")
     }
-    public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
+    @_alwaysEmitIntoClient public func listPage(bucketId: Int, options: ListPageClientApprovalOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientApproval> {
         throw NotFakedError(service: "ClientApprovalsService", method: "listPage", requirement: "listPage(bucketId:options:continuation:requestOptions:)")
     }
 }

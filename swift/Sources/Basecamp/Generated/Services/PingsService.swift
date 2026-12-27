@@ -36,43 +36,43 @@ public protocol PingsServiceProtocol: Sendable {
 }
 
 extension PingsServiceProtocol {
-    public func create(req: CreatePingRequest) async throws -> Ping {
+    @_alwaysEmitIntoClient public func create(req: CreatePingRequest) async throws -> Ping {
         return try await create(req: req, requestOptions: .init())
     }
-    public func matchingPingGroups(personIds: [Int]) async throws -> GetMatchingPingGroupsResponseContent {
+    @_alwaysEmitIntoClient public func matchingPingGroups(personIds: [Int]) async throws -> GetMatchingPingGroupsResponseContent {
         return try await matchingPingGroups(personIds: personIds, requestOptions: .init())
     }
-    public func get(pingId: Int) async throws -> Ping {
+    @_alwaysEmitIntoClient public func get(pingId: Int) async throws -> Ping {
         return try await get(pingId: pingId, requestOptions: .init())
     }
-    public func listPingAutocompletables() async throws -> [PingAutocompletable] {
+    @_alwaysEmitIntoClient public func listPingAutocompletables() async throws -> [PingAutocompletable] {
         return try await listPingAutocompletables(options: nil, requestOptions: .init())
     }
-    public func listPingAutocompletables(options: ListPingAutocompletablesPingOptions?) async throws -> [PingAutocompletable] {
+    @_alwaysEmitIntoClient public func listPingAutocompletables(options: ListPingAutocompletablesPingOptions?) async throws -> [PingAutocompletable] {
         return try await listPingAutocompletables(options: options, requestOptions: .init())
     }
-    public func listPingAutocompletables(requestOptions: RequestOptions) async throws -> [PingAutocompletable] {
+    @_alwaysEmitIntoClient public func listPingAutocompletables(requestOptions: RequestOptions) async throws -> [PingAutocompletable] {
         return try await listPingAutocompletables(options: nil, requestOptions: requestOptions)
     }
-    public func list() async throws -> [Ping] {
+    @_alwaysEmitIntoClient public func list() async throws -> [Ping] {
         return try await list(requestOptions: .init())
     }
 }
 
 extension PingsServiceProtocol where Self: BasecampFake {
-    public func create(req: CreatePingRequest, requestOptions: RequestOptions) async throws -> Ping {
+    @_alwaysEmitIntoClient public func create(req: CreatePingRequest, requestOptions: RequestOptions) async throws -> Ping {
         throw NotFakedError(service: "PingsService", method: "create", requirement: "create(req:requestOptions:)")
     }
-    public func matchingPingGroups(personIds: [Int], requestOptions: RequestOptions) async throws -> GetMatchingPingGroupsResponseContent {
+    @_alwaysEmitIntoClient public func matchingPingGroups(personIds: [Int], requestOptions: RequestOptions) async throws -> GetMatchingPingGroupsResponseContent {
         throw NotFakedError(service: "PingsService", method: "matchingPingGroups", requirement: "matchingPingGroups(personIds:requestOptions:)")
     }
-    public func get(pingId: Int, requestOptions: RequestOptions) async throws -> Ping {
+    @_alwaysEmitIntoClient public func get(pingId: Int, requestOptions: RequestOptions) async throws -> Ping {
         throw NotFakedError(service: "PingsService", method: "get", requirement: "get(pingId:requestOptions:)")
     }
-    public func listPingAutocompletables(options: ListPingAutocompletablesPingOptions?, requestOptions: RequestOptions) async throws -> [PingAutocompletable] {
+    @_alwaysEmitIntoClient public func listPingAutocompletables(options: ListPingAutocompletablesPingOptions?, requestOptions: RequestOptions) async throws -> [PingAutocompletable] {
         throw NotFakedError(service: "PingsService", method: "listPingAutocompletables", requirement: "listPingAutocompletables(options:requestOptions:)")
     }
-    public func list(requestOptions: RequestOptions) async throws -> [Ping] {
+    @_alwaysEmitIntoClient public func list(requestOptions: RequestOptions) async throws -> [Ping] {
         throw NotFakedError(service: "PingsService", method: "list", requirement: "list(requestOptions:)")
     }
 }
