@@ -1232,6 +1232,9 @@ func personFromGenerated(gp generated.Person) Person {
 		p.TombstonedAt = gp.TombstonedAt.Format(time.RFC3339Nano)
 	}
 	p.OutOfOffice = personOutOfOfficeFromGenerated(gp.OutOfOffice)
+	if gp.Boss != nil {
+		p.Boss = &PersonBoss{ID: int64(gp.Boss.Id), Name: gp.Boss.Name}
+	}
 
 	return p
 }

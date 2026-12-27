@@ -75,6 +75,42 @@ class ServedReadsTest < Minitest::Test
     assert_equal [ "orange", nil, nil ], files.map { |file| Basecamp::Types::EverythingFile.new(file).color }
   end
 
+  def test_chat_lines_carry_sound_picture_and_language
+    stub_get("/12345/chats/1/lines.json", response_body: load_fixture("campfires/play_and_code_lines.json"))
+
+    play, code = @account.campfires.list_lines(campfire_id: 1).map { |line| Basecamp::Types::CampfireLine.new(line) }
+
+    assert_equal [ "https://3.basecamp.com/sounds/nyan.mp3", "https://3.basecamp.com/images/nyan.gif", nil, nil ],
+      [ play.sound_url, play.image_url, play.content, play.language ]
+    assert_equal [ nil, nil, "ruby" ], [ play.original.sound_url, play.original.image_url, play.original.language ]
+    assert_equal [ nil, nil, "ruby" ], [ code.sound_url, code.image_url, code.language ]
+  end
+
+  def test_a_personal_agent_carries_its_boss
+    stub_get("/12345/people/1.json", response_body: load_fixture("people/get-personal-agent.json"))
+
+    boss = Basecamp::Types::Person.new(@account.people.get(person_id: 1)).boss
+
+    assert_equal [ 1049715915, "Victor Cooper" ], [ boss.id, boss.name ]
+  end
+
+  def test_a_message_found_by_search_carries_its_category
+    stub_get("/12345/search.json?q=leto", response_body: load_fixture("search/results.json"))
+
+    message, todo = @account.search.search(q: "leto").first(2).map { |result| Basecamp::Types::SearchResult.new(result) }
+
+    assert_equal [ 1069479340, "Announcement" ], [ message.category.id, message.category.name ]
+    assert_nil todo.category
+  end
+
+  def test_a_card_table_carries_its_stream_name
+    fixture = load_fixture("cards/card_table.json")
+    stub_get("/12345/card_tables/1.json", response_body: fixture)
+
+    assert_equal fixture["signed_stream_name"],
+      Basecamp::Types::CardTable.new(@account.card_tables.get(card_table_id: 1)).signed_stream_name
+  end
+
   private
     def assert_boosts_and_replies(body, title:, type:)
       stub_get("/12345/recordings/1/comments.json", response_body: body)

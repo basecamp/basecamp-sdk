@@ -61,7 +61,14 @@ data class CardTable(
     /** See `can_move`. */
     @SerialName("can_share_publicly") val canSharePublicly: Boolean? = null,
     /** Columns archived in the card table (BC3 #14599). */
-    @SerialName("archived_columns_count") val archivedColumnsCount: Int? = null
+    @SerialName("archived_columns_count") val archivedColumnsCount: Int? = null,
+    /**
+     * Names the card table's live update stream, for Basecamp's own apps: they
+     * subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+     * on each change. No other client may subscribe; use webhooks instead.
+     * Only `GetCardTable` answers it.
+     */
+    @SerialName("signed_stream_name") val signedStreamName: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

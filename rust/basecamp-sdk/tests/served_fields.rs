@@ -4,8 +4,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use basecamp_sdk::generated::types::{
-    CampfireLine, CardColumn, CloudFile, Comment, Document, EverythingFile, GoogleDocument,
-    RecordingStatus, RecordingType, SearchResult, Upload, Vault,
+    CampfireLine, CardColumn, CardTable, CloudFile, Comment, Document, EverythingFile,
+    GoogleDocument, Person, RecordingStatus, RecordingType, SearchResult, Upload, Vault,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -257,4 +257,60 @@ fn everything_files_carry_color() {
         serde_json::from_str(include_str!("../../../spec/fixtures/everything/files.json")).unwrap();
     let colors: Vec<_> = files.iter().map(|file| file.color.as_deref()).collect();
     assert_eq!(colors, [Some("orange"), None, None]);
+}
+
+#[test]
+fn chat_lines_carry_sound_picture_and_language() {
+    let lines: Vec<CampfireLine> = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/campfires/play_and_code_lines.json"
+    ))
+    .unwrap();
+    let [play, code] = &lines[..] else {
+        panic!("expected 2 lines, got {}", lines.len());
+    };
+    assert_eq!(
+        play.sound_url.as_deref(),
+        Some("https://3.basecamp.com/sounds/nyan.mp3")
+    );
+    assert_eq!(
+        play.image_url.as_deref(),
+        Some("https://3.basecamp.com/images/nyan.gif")
+    );
+    assert_eq!((&play.content, &play.language), (&None, &None));
+    let original = play.original.as_ref().unwrap();
+    assert_eq!(original.language.as_deref(), Some("ruby"));
+    assert_eq!((&original.sound_url, &original.image_url), (&None, &None));
+    assert_eq!(code.language.as_deref(), Some("ruby"));
+    assert_eq!((&code.sound_url, &code.image_url), (&None, &None));
+}
+
+#[test]
+fn a_personal_agent_carries_its_boss() {
+    let agent: Person = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/people/get-personal-agent.json"
+    ))
+    .unwrap();
+    let boss = agent.boss.unwrap();
+    assert_eq!(
+        (boss.id, boss.name.expose()),
+        (1_049_715_915, "Victor Cooper")
+    );
+}
+
+#[test]
+fn a_message_found_by_search_carries_its_category() {
+    let results: Vec<SearchResult> =
+        serde_json::from_str(include_str!("../../../spec/fixtures/search/results.json")).unwrap();
+    assert_eq!(results[0].category.as_ref().unwrap().name, "Announcement");
+    assert!(results[1].category.is_none());
+}
+
+#[test]
+fn a_card_table_carries_its_stream_name() {
+    let table: CardTable =
+        serde_json::from_str(include_str!("../../../spec/fixtures/cards/card_table.json")).unwrap();
+    assert_eq!(
+        table.signed_stream_name.as_deref(),
+        Some("InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature")
+    );
 }

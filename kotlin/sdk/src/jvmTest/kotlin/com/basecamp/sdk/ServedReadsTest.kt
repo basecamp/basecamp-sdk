@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.campfires
+import com.basecamp.sdk.generated.cardTables
 import com.basecamp.sdk.generated.cloudFiles
 import com.basecamp.sdk.generated.comments
 import com.basecamp.sdk.generated.documents
@@ -9,6 +10,8 @@ import com.basecamp.sdk.generated.googleDocuments
 import com.basecamp.sdk.generated.models.Comment
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
+import com.basecamp.sdk.generated.people
+import com.basecamp.sdk.generated.search
 import com.basecamp.sdk.generated.uploads
 import com.basecamp.sdk.generated.vaults
 import io.ktor.client.engine.mock.MockEngine
@@ -161,5 +164,36 @@ class ServedReadsTest {
     fun everythingFilesCarryColor() = runTest {
         val files = serving(fixture("everything/files.json")) { it.everything.everythingFiles() }
         assertEquals(listOf("orange", null, null), files.map { it.color })
+    }
+
+    @Test
+    fun chatLinesCarrySoundPictureAndLanguage() = runTest {
+        val (play, code) = serving(fixture("campfires/play_and_code_lines.json")) { it.campfires.listLines(1) }
+        assertEquals("https://3.basecamp.com/sounds/nyan.mp3", play.soundUrl)
+        assertEquals("https://3.basecamp.com/images/nyan.gif", play.imageUrl)
+        assertNull(play.content)
+        assertNull(play.language)
+        val original = assertNotNull(play.original)
+        assertEquals(listOf("ruby", null, null), listOf(original.language, original.soundUrl, original.imageUrl))
+        assertEquals(listOf("ruby", null, null), listOf(code.language, code.soundUrl, code.imageUrl))
+    }
+
+    @Test
+    fun aPersonalAgentCarriesItsBoss() = runTest {
+        val boss = serving(fixture("people/get-personal-agent.json")) { it.people.get(1) }.boss
+        assertEquals(1049715915L to "Victor Cooper", boss?.id to boss?.name)
+    }
+
+    @Test
+    fun aMessageFoundBySearchCarriesItsCategory() = runTest {
+        val (message, todo) = serving(fixture("search/results.json")) { it.search.search("leto") }
+        assertEquals("Announcement", message.category?.name)
+        assertNull(todo.category)
+    }
+
+    @Test
+    fun aCardTableCarriesItsStreamName() = runTest {
+        val table = serving(fixture("cards/card_table.json")) { it.cardTables.get(1) }
+        assertEquals("InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature", table.signedStreamName)
     }
 }
