@@ -147,7 +147,12 @@ describe("RecordingsService.moveAndWait request options", () => {
 });
 
 describe("RecordingsService.copyAndWait with a malformed poll", () => {
-  it.each([[[]], [{ ...filing("completed"), destination_recording: true }]])("%j keeps the filing it last read", async (body) => {
+  it.each([
+    [[]],
+    [{ ...filing("completed"), destination_recording: true }],
+    [{ ...filing("completed"), destination_recording: { url: "u" } }],
+    [{ ...filing("completed"), destination_recording: { id: "900", url: "u" } }],
+  ])("%j keeps the filing it last read", async (body) => {
     server.use(
       http.post(`${BASE_URL}/recordings/3001/copies.json`, () =>
         HttpResponse.json(filing("pending"), { status: 201 }),

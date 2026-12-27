@@ -174,7 +174,7 @@ function isFiling(value: unknown, filingId?: number): value is Filing {
     typeof status === "string" &&
     (destination === undefined ||
       destination === null ||
-      (typeof destination === "object" && !Array.isArray(destination))) &&
+      (typeof destination === "object" && Number.isInteger((destination as Record<string, unknown>).id))) &&
     (filingId === undefined || id === filingId)
   );
 }
@@ -200,12 +200,12 @@ export async function fileAndWait(
     throw new FilingMayHaveStartedError(new Error(`unreadable answer ${JSON.stringify(filing)}`));
   }
 
-  const deadline = Date.now() + (opts?.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_WAIT_MS);
+  const deadline = performance.now() + (opts?.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_WAIT_MS);
   for (let delay = FIRST_POLL_MS; ; delay = Math.min(2 * delay, MAX_POLL_MS)) {
     if (filing.status === "completed" && filing.destination_recording) return filing;
     if (filing.status === "failed") throw new FilingFailedError(filing);
 
-    const remaining = deadline - Date.now();
+    const remaining = deadline - performance.now();
     const ends = remaining <= delay;
     try {
       await sleepUnlessAborted(ends ? Math.max(remaining, 0) : delay, signal);

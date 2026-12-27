@@ -98,9 +98,13 @@ module Basecamp
     # otherwise replace the filing the caller needs to poll again, or pass for a
     # completed one.
     def filing?(value, filing_id = nil)
-      value.is_a?(Hash) && value["id"].is_a?(Integer) && value["status"].is_a?(String) &&
-        (value["destination_recording"].nil? || value["destination_recording"].is_a?(Hash)) &&
+      id?(value) && value["status"].is_a?(String) &&
+        (value["destination_recording"].nil? || id?(value["destination_recording"])) &&
         (filing_id.nil? || value["id"] == filing_id)
+    end
+
+    def id?(value)
+      value.is_a?(Hash) && value["id"].is_a?(Integer)
     end
 
     def refused?(error)

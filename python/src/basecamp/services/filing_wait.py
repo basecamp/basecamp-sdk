@@ -124,16 +124,18 @@ def _start_error(err: Exception) -> FilingError:
     return FilingMayHaveStartedError(f"filing may have started: {err}")
 
 
+def _has_id(value: Any) -> bool:
+    return isinstance(value, dict) and isinstance(value.get("id"), int) and not isinstance(value.get("id"), bool)
+
+
 def _is_filing(value: Any, filing_id: int | None = None) -> bool:
     # The generated methods return the body undecoded, so a malformed one would
     # otherwise replace the filing the caller needs to poll again, or pass for a
     # completed one.
     return (
-        isinstance(value, dict)
-        and isinstance(value.get("id"), int)
-        and not isinstance(value.get("id"), bool)
+        _has_id(value)
         and isinstance(value.get("status"), str)
-        and isinstance(value.get("destination_recording"), dict | None)
+        and (value.get("destination_recording") is None or _has_id(value["destination_recording"]))
         and (filing_id is None or value["id"] == filing_id)
     )
 

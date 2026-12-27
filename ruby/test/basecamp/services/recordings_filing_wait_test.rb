@@ -77,7 +77,8 @@ class RecordingsFilingWaitTest < Minitest::Test
   end
 
   def test_malformed_poll_keeps_the_filing
-    [ [], filing("completed").merge("destination_recording" => true) ].each do |body|
+    destinations = [ true, {}, { "url" => "u" }, { "id" => "900" } ]
+    [ [], *destinations.map { |d| filing("completed").merge("destination_recording" => d) } ].each do |body|
       WebMock.reset!
       stub_request(:post, "#{BASE}/recordings/456/copies.json").to_return(json(201, filing("pending")))
       stub_request(:get, "#{BASE}/filings/4.json").to_return(json(200, body))

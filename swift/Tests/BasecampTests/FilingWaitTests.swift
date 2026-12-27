@@ -96,6 +96,30 @@ final class FilingWaitTests: XCTestCase {
         XCTAssertEqual(posts(transport), 1)
     }
 
+    func testAFailedPollKeepsTheFilingAndItsCause() async throws {
+        let malformed = Data(#"{"id":4,"status":"completed","destination_recording":{"url":"u"}}"#.utf8)
+        for (status, body) in [(404, Data("{}".utf8)), (200, malformed)] {
+            let transport = MockTransport { request in
+                let start = request.httpMethod == "POST"
+                return (start ? Self.filing("pending") : body, HTTPURLResponse(
+                    url: request.url!, statusCode: start ? 201 : status, httpVersion: "HTTP/1.1", headerFields: nil)!)
+            }
+            let account = makeTestAccountClient(transport: transport)
+
+            do {
+                _ = try await account.recordings.copyAndWait(
+                    recordingId: 456, req: CopyRecordingRequest(filingDestinationId: 789))
+                XCTFail("Expected the wait to end")
+            } catch FilingError.unsettled(let filing, let cause) {
+                XCTAssertEqual(filing.id, 4)
+                XCTAssertEqual(filing.status, .pending)
+                let error = try XCTUnwrap(cause as? BasecampError)
+                XCTAssertEqual(error.httpStatusCode, status == 404 ? 404 : nil)
+            }
+            XCTAssertEqual(posts(transport), 1)
+        }
+    }
+
     func testCancellingBeforeTheFirstPollKeepsTheFiling() async throws {
         let transport = Self.transport(start: (201, Self.filing("pending")), polls: [Self.filing("processing")])
         let account = makeTestAccountClient(transport: transport)

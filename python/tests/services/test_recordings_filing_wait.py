@@ -86,7 +86,14 @@ class TestCopyAndWait:
         assert isinstance(raised.value.__cause__, NotFoundError)
 
     @respx.mock
-    @pytest.mark.parametrize("body", [[], {**filing("completed"), "destination_recording": True}])
+    @pytest.mark.parametrize(
+        "body",
+        [[]]
+        + [
+            {**filing("completed"), "destination_recording": d}
+            for d in (True, {}, {"url": "u"}, {"id": "900"}, {"id": True})
+        ],
+    )
     def test_malformed_poll_keeps_the_filing(self, body):
         respx.post(f"{BASE}/recordings/456/copies.json").mock(return_value=httpx.Response(201, json=filing("pending")))
         respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=body))
