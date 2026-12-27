@@ -9,6 +9,15 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedTodoBucket
 
+public struct CreateUploadCampfireOptions: Sendable {
+    /// A unique string the caller generates for this upload, up to 255 characters, as on CreateCampfireLine: the line carries it back, and repeating the upload with it within a day answers with the line the first attempt created.
+    public var uuid: String?
+
+    public init(uuid: String? = nil) {
+        self.uuid = uuid
+    }
+}
+
 public struct ListLinesCampfireOptions: Sendable {
     /// created_at|updated_at
     public var sort: String?
@@ -120,9 +129,9 @@ public struct ListChatbotsCampfireOptions: Sendable {
 /// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
 /// section 18) are not requirements.
 public protocol CampfiresServiceProtocol: Sendable {
-    func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine
-    func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine
-    func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine
+    func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine?
+    func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine
+    func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine
     func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot
     func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws
     func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws
@@ -142,213 +151,225 @@ public protocol CampfiresServiceProtocol: Sendable {
 }
 
 extension CampfiresServiceProtocol {
-    @_alwaysEmitIntoClient public func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine {
+    public func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine? {
         return try await createLine(campfireId: campfireId, req: req, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, data: Data, contentType: String, name: String) async throws -> CampfireLine {
-        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, requestOptions: .init())
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, body: RequestBody, name: String) async throws -> CampfireLine {
-        return try await createUpload(campfireId: campfireId, body: body, name: name, requestOptions: .init())
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions?) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) async throws -> Chatbot {
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, options: nil, requestOptions: requestOptions)
+    }
+    public func createUpload(campfireId: Int, body: RequestBody, name: String) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, body: body, name: name, options: nil, requestOptions: .init())
+    }
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions?) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, body: body, name: name, options: options, requestOptions: .init())
+    }
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, body: body, name: name, options: nil, requestOptions: requestOptions)
+    }
+    public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) async throws -> Chatbot {
         return try await createChatbot(bucketId: bucketId, campfireId: campfireId, req: req, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func deleteLine(campfireId: Int, lineId: Int) async throws {
+    public func deleteLine(campfireId: Int, lineId: Int) async throws {
         try await deleteLine(campfireId: campfireId, lineId: lineId, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws {
+    public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws {
         try await deleteChatbot(bucketId: bucketId, campfireId: campfireId, chatbotId: chatbotId, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func get(campfireId: Int) async throws -> Campfire {
+    public func get(campfireId: Int) async throws -> Campfire {
         return try await get(campfireId: campfireId, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func getLine(campfireId: Int, lineId: Int) async throws -> CampfireLine {
+    public func getLine(campfireId: Int, lineId: Int) async throws -> CampfireLine {
         return try await getLine(campfireId: campfireId, lineId: lineId, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws -> Chatbot {
+    public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws -> Chatbot {
         return try await getChatbot(bucketId: bucketId, campfireId: campfireId, chatbotId: chatbotId, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listLines(campfireId: Int) async throws -> ListResult<CampfireLine> {
+    public func listLines(campfireId: Int) async throws -> ListResult<CampfireLine> {
         return try await listLines(campfireId: campfireId, options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listLines(campfireId: Int, options: ListLinesCampfireOptions?) async throws -> ListResult<CampfireLine> {
+    public func listLines(campfireId: Int, options: ListLinesCampfireOptions?) async throws -> ListResult<CampfireLine> {
         return try await listLines(campfireId: campfireId, options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listLines(campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+    public func listLines(campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
         return try await listLines(campfireId: campfireId, options: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int) async throws -> Page<CampfireLine> {
         return try await listLinesPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?) async throws -> Page<CampfireLine> {
         return try await listLinesPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int, continuation: String?) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, continuation: String?) async throws -> Page<CampfireLine> {
         return try await listLinesPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, continuation: String?) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, continuation: String?) async throws -> Page<CampfireLine> {
         return try await listLinesPage(campfireId: campfireId, options: options, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         return try await listLinesPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         return try await listLinesPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         return try await listLinesPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listUploads(campfireId: Int) async throws -> ListResult<CampfireLine> {
+    public func listUploads(campfireId: Int) async throws -> ListResult<CampfireLine> {
         return try await listUploads(campfireId: campfireId, options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?) async throws -> ListResult<CampfireLine> {
+    public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?) async throws -> ListResult<CampfireLine> {
         return try await listUploads(campfireId: campfireId, options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listUploads(campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+    public func listUploads(campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
         return try await listUploads(campfireId: campfireId, options: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int) async throws -> Page<CampfireLine> {
         return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?) async throws -> Page<CampfireLine> {
         return try await listUploadsPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int, continuation: String?) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, continuation: String?) async throws -> Page<CampfireLine> {
         return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, continuation: String?) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, continuation: String?) async throws -> Page<CampfireLine> {
         return try await listUploadsPage(campfireId: campfireId, options: options, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         return try await listUploadsPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func list() async throws -> ListResult<Campfire> {
+    public func list() async throws -> ListResult<Campfire> {
         return try await list(options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func list(options: ListCampfireOptions?) async throws -> ListResult<Campfire> {
+    public func list(options: ListCampfireOptions?) async throws -> ListResult<Campfire> {
         return try await list(options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func list(requestOptions: RequestOptions) async throws -> ListResult<Campfire> {
+    public func list(requestOptions: RequestOptions) async throws -> ListResult<Campfire> {
         return try await list(options: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listPage() async throws -> Page<Campfire> {
+    public func listPage() async throws -> Page<Campfire> {
         return try await listPage(options: nil, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listPage(options: ListPageCampfireOptions?) async throws -> Page<Campfire> {
+    public func listPage(options: ListPageCampfireOptions?) async throws -> Page<Campfire> {
         return try await listPage(options: options, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listPage(continuation: String?) async throws -> Page<Campfire> {
+    public func listPage(continuation: String?) async throws -> Page<Campfire> {
         return try await listPage(options: nil, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listPage(options: ListPageCampfireOptions?, continuation: String?) async throws -> Page<Campfire> {
+    public func listPage(options: ListPageCampfireOptions?, continuation: String?) async throws -> Page<Campfire> {
         return try await listPage(options: options, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listPage(requestOptions: RequestOptions) async throws -> Page<Campfire> {
+    public func listPage(requestOptions: RequestOptions) async throws -> Page<Campfire> {
         return try await listPage(options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listPage(options: ListPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
+    public func listPage(options: ListPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
         return try await listPage(options: options, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
+    public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
         return try await listPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listChatbots(bucketId: Int, campfireId: Int) async throws -> ListResult<Chatbot> {
+    public func listChatbots(bucketId: Int, campfireId: Int) async throws -> ListResult<Chatbot> {
         return try await listChatbots(bucketId: bucketId, campfireId: campfireId, options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?) async throws -> ListResult<Chatbot> {
+    public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?) async throws -> ListResult<Chatbot> {
         return try await listChatbots(bucketId: bucketId, campfireId: campfireId, options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listChatbots(bucketId: Int, campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<Chatbot> {
+    public func listChatbots(bucketId: Int, campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<Chatbot> {
         return try await listChatbots(bucketId: bucketId, campfireId: campfireId, options: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func listChatbotsPage(bucketId: Int, campfireId: Int) async throws -> Page<Chatbot> {
+    public func listChatbotsPage(bucketId: Int, campfireId: Int) async throws -> Page<Chatbot> {
         return try await listChatbotsPage(bucketId: bucketId, campfireId: campfireId, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?) async throws -> Page<Chatbot> {
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?) async throws -> Page<Chatbot> {
         return try await listChatbotsPage(bucketId: bucketId, campfireId: campfireId, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func listChatbotsPage(bucketId: Int, campfireId: Int, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
         return try await listChatbotsPage(bucketId: bucketId, campfireId: campfireId, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws -> CampfireLine {
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws -> CampfireLine {
         return try await updateLine(campfireId: campfireId, lineId: lineId, req: req, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) async throws -> Chatbot {
+    public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) async throws -> Chatbot {
         return try await updateChatbot(bucketId: bucketId, campfireId: campfireId, chatbotId: chatbotId, req: req, requestOptions: .init())
     }
 }
 
 extension CampfiresServiceProtocol where Self: BasecampFake {
-    @_alwaysEmitIntoClient public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine {
+    public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine? {
         throw NotFakedError(service: "CampfiresService", method: "createLine", requirement: "createLine(campfireId:req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
-        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:data:contentType:name:requestOptions:)")
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:data:contentType:name:options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
-        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:body:name:requestOptions:)")
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:body:name:options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
+    public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
         throw NotFakedError(service: "CampfiresService", method: "createChatbot", requirement: "createChatbot(bucketId:campfireId:req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws {
+    public func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CampfiresService", method: "deleteLine", requirement: "deleteLine(campfireId:lineId:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws {
+    public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CampfiresService", method: "deleteChatbot", requirement: "deleteChatbot(bucketId:campfireId:chatbotId:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func get(campfireId: Int, requestOptions: RequestOptions) async throws -> Campfire {
+    public func get(campfireId: Int, requestOptions: RequestOptions) async throws -> Campfire {
         throw NotFakedError(service: "CampfiresService", method: "get", requirement: "get(campfireId:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func getLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws -> CampfireLine {
+    public func getLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws -> CampfireLine {
         throw NotFakedError(service: "CampfiresService", method: "getLine", requirement: "getLine(campfireId:lineId:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws -> Chatbot {
+    public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws -> Chatbot {
         throw NotFakedError(service: "CampfiresService", method: "getChatbot", requirement: "getChatbot(bucketId:campfireId:chatbotId:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func listLines(campfireId: Int, options: ListLinesCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+    public func listLines(campfireId: Int, options: ListLinesCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
         throw NotFakedError(service: "CampfiresService", method: "listLines", requirement: "listLines(campfireId:options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         throw NotFakedError(service: "CampfiresService", method: "listLinesPage", requirement: "listLinesPage(campfireId:options:continuation:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+    public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
         throw NotFakedError(service: "CampfiresService", method: "listUploads", requirement: "listUploads(campfireId:options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
         throw NotFakedError(service: "CampfiresService", method: "listUploadsPage", requirement: "listUploadsPage(campfireId:options:continuation:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func list(options: ListCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Campfire> {
+    public func list(options: ListCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Campfire> {
         throw NotFakedError(service: "CampfiresService", method: "list", requirement: "list(options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func listPage(options: ListPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
+    public func listPage(options: ListPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
         throw NotFakedError(service: "CampfiresService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Chatbot> {
+    public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Chatbot> {
         throw NotFakedError(service: "CampfiresService", method: "listChatbots", requirement: "listChatbots(bucketId:campfireId:options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
         throw NotFakedError(service: "CampfiresService", method: "listChatbotsPage", requirement: "listChatbotsPage(bucketId:campfireId:continuation:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine {
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine {
         throw NotFakedError(service: "CampfiresService", method: "updateLine", requirement: "updateLine(campfireId:lineId:req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
+    public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
         throw NotFakedError(service: "CampfiresService", method: "updateChatbot", requirement: "updateChatbot(bucketId:campfireId:chatbotId:req:requestOptions:)")
     }
 }
 
 public final class CampfiresService: BaseService, @unchecked Sendable {
     /// Create a new line (message) in a campfire
-    public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
-        return try await request(
+    public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine? {
+        return try await requestIfAny(
             OperationInfo(service: "Campfires", operation: "CreateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: campfireId),
             method: "POST",
             path: "/chats/\(campfireId)/lines.json",
@@ -359,9 +380,12 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
     }
 
     /// Upload a file to a campfire
-    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
+        if let uuid = options?.uuid {
+            queryItems.append(URLQueryItem(name: "uuid", value: uuid))
+        }
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
             method: "POST",
@@ -375,9 +399,12 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
 
     /// Upload a file to a campfire
     /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
-    public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
+        if let uuid = options?.uuid {
+            queryItems.append(URLQueryItem(name: "uuid", value: uuid))
+        }
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
             method: "POST",
@@ -390,9 +417,12 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
 
     /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
     /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
-    public func prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<CampfireLine> {
+    public func prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
+        if let uuid = options?.uuid {
+            queryItems.append(URLQueryItem(name: "uuid", value: uuid))
+        }
         return try await prepare(
             OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
             method: "POST",

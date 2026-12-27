@@ -1242,6 +1242,10 @@ export interface paths {
          *
          *     Without a `uuid`, every request creates a line, so a repeat can post it
          *     twice.
+         *
+         *     Answers `201` with the line, or `202` with nothing when the message goes
+         *     to a chatbot: a `type` of `integration_command`, or any text in a Ping with
+         *     a chatbot. The line, and the chatbot's reply, arrive in the chat soon after.
          */
         post: operations["CreateCampfireLine"];
         delete?: never;
@@ -6424,7 +6428,8 @@ export interface components {
             at?: string;
         };
         CreateCampfireLineRequestContent: {
-            content: string;
+            /** @description The message. Required unless `type` is `upload`, which ignores it. */
+            content?: string;
             content_type?: string;
             /**
              * Format: int64
@@ -6447,6 +6452,34 @@ export interface components {
              *     it again. Without a `uuid`, every request creates a line.
              */
             uuid?: string;
+            /**
+             * @description What to post, when it isn't text: `upload` for one line of files already
+             *     uploaded, or `integration_command` for a chatbot's command. Leave it out
+             *     for text.
+             */
+            type?: string;
+            /**
+             * @description The label of a line of files, such as "2 images". Required with a `type`
+             *     of `upload`, and only used with it.
+             */
+            name?: string;
+            /**
+             * @description The `attachable_sgid` of each file, from CreateAttachment. Only used with
+             *     a `type` of `upload`. A file that can't be used is left off; when none
+             *     can, the create answers 422.
+             */
+            sgid?: string[];
+            /**
+             * @description The chatbot's name. Required with a `type` of `integration_command`, and
+             *     only used with it. `content` is then the message as typed, such as
+             *     "!deploy beta".
+             */
+            service_name?: string;
+            /**
+             * @description The words after the chatbot's name, such as "beta" in "!deploy beta".
+             *     Only used with a `type` of `integration_command`.
+             */
+            command?: string;
         };
         CreateCampfireLineResponseContent: components["schemas"]["CampfireLine"];
         /**
@@ -17389,7 +17422,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["CreateCampfireLineRequestContent"];
             };
@@ -17718,6 +17751,13 @@ export interface operations {
             query: {
                 /** @description Filename for the uploaded file (e.g. "report.pdf"). */
                 name: string;
+                /**
+                 * @description A unique string the caller generates for this upload, up to 255
+                 *     characters, as on CreateCampfireLine: the line carries it back, and
+                 *     repeating the upload with it within a day answers with the line the first
+                 *     attempt created.
+                 */
+                uuid?: string;
             };
             header?: never;
             path: {

@@ -1487,17 +1487,41 @@ type CreateBubbleUpRequestContent struct {
 
 // CreateCampfireLineRequestContent defines model for CreateCampfireLineRequestContent.
 type CreateCampfireLineRequestContent struct {
-	Content     string  `json:"content"`
+	// Command The words after the chatbot's name, such as "beta" in "!deploy beta".
+	// Only used with a `type` of `integration_command`.
+	Command *string `json:"command,omitempty"`
+
+	// Content The message. Required unless `type` is `upload`, which ignores it.
+	Content     *string `json:"content,omitempty"`
 	ContentType *string `json:"content_type,omitempty"`
 
 	// Excerpt The part of the original line being replied to, kept with the reply.
 	// Only used with `original_id`.
 	Excerpt *string `json:"excerpt,omitempty"`
 
+	// Name The label of a line of files, such as "2 images". Required with a `type`
+	// of `upload`, and only used with it.
+	Name *string `json:"name,omitempty"`
+
 	// OriginalId The ID of the line this one replies to. It must be a line in the same
 	// Campfire (or Ping) that is not trashed or deleted, or the create answers
 	// 422 (BC3 #14461).
 	OriginalId *int64 `json:"original_id,omitempty"`
+
+	// ServiceName The chatbot's name. Required with a `type` of `integration_command`, and
+	// only used with it. `content` is then the message as typed, such as
+	// "!deploy beta".
+	ServiceName *string `json:"service_name,omitempty"`
+
+	// Sgid The `attachable_sgid` of each file, from CreateAttachment. Only used with
+	// a `type` of `upload`. A file that can't be used is left off; when none
+	// can, the create answers 422.
+	Sgid *[]string `json:"sgid,omitempty"`
+
+	// Type What to post, when it isn't text: `upload` for one line of files already
+	// uploaded, or `integration_command` for a chatbot's command. Leave it out
+	// for text.
+	Type *string `json:"type,omitempty"`
 
 	// Uuid A unique string the caller generates for this line, up to 255
 	// characters. Repeating a create with the same `uuid` and `content_type`
@@ -8483,6 +8507,12 @@ type ListCampfireUploadsParams struct {
 type CreateCampfireUploadParams struct {
 	// Name Filename for the uploaded file (e.g. "report.pdf").
 	Name string `form:"name" json:"name"`
+
+	// Uuid A unique string the caller generates for this upload, up to 255
+	// characters, as on CreateCampfireLine: the line carries it back, and
+	// repeating the upload with it within a day answers with the line the first
+	// attempt created.
+	Uuid *string `form:"uuid,omitempty" json:"uuid,omitempty"`
 }
 
 // GetEverythingCheckinsParams defines parameters for GetEverythingCheckins.
@@ -20508,6 +20538,22 @@ func NewCreateCampfireUploadRequestWithBody(server string, accountId string, cam
 					queryValues.Add(k, v2)
 				}
 			}
+		}
+
+		if params.Uuid != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "uuid", runtime.ParamLocationQuery, *params.Uuid); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
 		}
 
 		queryURL.RawQuery = queryValues.Encode()

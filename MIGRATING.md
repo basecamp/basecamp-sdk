@@ -45,6 +45,48 @@ What to change:
   fields are values where they were pointers.
 - **Ruby**: the types' `required_fields` lists grow. Nothing else changes.
 
+### Posting to chat: files, chatbot commands, and no line back (all SDKs)
+
+Creating a Campfire line can now post one line of several files already
+uploaded (`type` of `upload`, with `name` and `sgid`) and a chatbot's command
+(`type` of `integration_command`, with `service_name` and `command`). Two things
+change for text:
+
+- **`content` is optional**, because a line of files has none. Text still needs
+  it; Basecamp refuses a line without it.
+- **The method can answer nothing.** When a message goes to a chatbot (a
+  command, or any text in a Ping with one), Basecamp takes it and answers `202`
+  with no line. Most SDKs raised an error, so a message that was sent looked
+  lost. The line arrives in the chat soon after.
+
+Uploading a file to a chat takes an optional `uuid`, which the line carries back,
+as creating a line does.
+
+What to change:
+
+- **Kotlin**: `createLine` returns `CampfireLine?`. Where it is `null`, show the
+  message as sent. `createUpload` takes `options` before `requestOptions`: name
+  `requestOptions` if you pass it by position. A hand-written fake of
+  `CampfiresApi` must follow both signatures.
+- **Swift**: `createLine` returns `CampfireLine?`, with the same meaning.
+  `createUpload` takes `options:` before `requestOptions:`; calls are unchanged,
+  and a hand-written fake of the protocol must follow both signatures.
+  `CreateCampfireLineRequest`'s `content` is a `String?`.
+- **Rust**: `create_line` returns `Option<CampfireLine>`. `content` is an
+  `Option<String>`, so `CreateCampfireLineRequestContent::new(content)` is gone:
+  use `CreateCampfireLineRequestContent { content: Some(…), ..Default::default() }`.
+  `create_upload` takes its `uuid` in `CreateCampfireUploadParams`.
+- **TypeScript**: `createLine` resolves to `CampfireLine | undefined`, and leaves
+  it to Basecamp to refuse text without `content` (a validation error either way).
+  `createUpload` takes its options before `requestOptions`: pass `undefined` for
+  them if you pass `requestOptions`.
+- **Python**: `create_line` returns `dict | None`, and `content` is optional.
+- **Ruby**: `create_line` returns `nil`, and `content:` is optional.
+- **Go**: `CreateLine` returns a nil line with a nil error, where it returned an
+  error: check the line before you read it. In `generated`, `Content` is a
+  pointer. `CreateUpload` and `CreateUploadFromBody` take an optional
+  `*CreateUploadOptions`; an interface that names them needs the new signature.
+
 ---
 
 # v0.64.0

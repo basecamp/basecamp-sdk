@@ -984,7 +984,8 @@ final class GeneratedServiceTests: XCTestCase {
         let account = makeTestAccountClient(transport: transport)
 
         let req = CreateCampfireLineRequest(content: "Hello everyone!")
-        let line = try await account.campfires.createLine(campfireId: 42, req: req)
+        let answer = try await account.campfires.createLine(campfireId: 42, req: req)
+        let line = try XCTUnwrap(answer)
 
         XCTAssertEqual(line.id, 300)
         XCTAssertEqual(line.content, "Hello everyone!")
@@ -1005,7 +1006,8 @@ final class GeneratedServiceTests: XCTestCase {
         let account = makeTestAccountClient(transport: transport)
 
         let req = CreateCampfireLineRequest(content: "<div>Morning!</div>", excerpt: "Hello", originalId: 1069479350, uuid: "abc-123")
-        let line = try await account.campfires.createLine(campfireId: 42, req: req)
+        let answer = try await account.campfires.createLine(campfireId: 42, req: req)
+        let line = try XCTUnwrap(answer)
 
         let sentJSON = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! [String: Any]
         XCTAssertEqual(sentJSON["original_id"] as? Int, 1069479350)
@@ -1016,6 +1018,48 @@ final class GeneratedServiceTests: XCTestCase {
         let original = try XCTUnwrap(line.original)
         XCTAssertEqual(original.excerpt, "Hello")
         XCTAssertEqual(original.creator.name, "Victor Cooper")
+    }
+
+    func testCampfiresServiceCreateALineOfSeveralUploadedFiles() async throws {
+        let data = try JSONSerialization.data(withJSONObject: campfireLineJSON(id: 300, content: "2 images"))
+        let transport = MockTransport(statusCode: 201, data: data)
+        let account = makeTestAccountClient(transport: transport)
+
+        let req = CreateCampfireLineRequest(name: "2 images", sgid: ["sgid-one", "sgid-two"], type: "upload")
+        let line = try await account.campfires.createLine(campfireId: 42, req: req)
+
+        XCTAssertEqual(line?.id, 300)
+        let sent = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! NSDictionary
+        XCTAssertEqual(sent, ["name": "2 images", "sgid": ["sgid-one", "sgid-two"], "type": "upload"])
+    }
+
+    /// Basecamp takes a chatbot's command and answers no line: 202 with no body.
+    func testCampfiresServiceAChatbotCommandAnswersNoLine() async throws {
+        let transport = MockTransport(statusCode: 202, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        let req = CreateCampfireLineRequest(
+            command: "beta", content: "!deploy beta", serviceName: "deploy", type: "integration_command")
+        let line = try await account.campfires.createLine(campfireId: 42, req: req)
+
+        XCTAssertNil(line)
+        let sent = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! NSDictionary
+        XCTAssertEqual(
+            sent, [
+                "command": "beta", "content": "!deploy beta", "service_name": "deploy", "type": "integration_command",
+            ])
+    }
+
+    func testCampfiresServiceUploadCarriesItsUuid() async throws {
+        let data = try JSONSerialization.data(withJSONObject: campfireLineJSON(id: 300, content: "a.png"))
+        let transport = MockTransport(statusCode: 201, data: data)
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.campfires.createUpload(
+            campfireId: 42, data: Data("x".utf8), contentType: "image/png", name: "a.png",
+            options: .init(uuid: "abc-123"))
+
+        XCTAssertEqual(transport.lastRequest!.request.url!.query, "name=a.png&uuid=abc-123")
     }
 
     func testCampfiresServiceGetLine() async throws {

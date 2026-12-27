@@ -160,7 +160,8 @@ data class ListCampfireLinesPageOptions(
 
 /** Request body for CreateCampfireLine. */
 data class CreateCampfireLineBody(
-    val content: String,
+    /** The message. Required unless `type` is `upload`, which ignores it. */
+    val content: String? = null,
     val contentType: String? = null,
     /**
      * The ID of the line this one replies to. It must be a line in the same
@@ -181,7 +182,35 @@ data class CreateCampfireLineBody(
      * While the first attempt is still running, a repeat can answer 422; send
      * it again. Without a `uuid`, every request creates a line.
      */
-    val uuid: String? = null
+    val uuid: String? = null,
+    /**
+     * What to post, when it isn't text: `upload` for one line of files already
+     * uploaded, or `integration_command` for a chatbot's command. Leave it out
+     * for text.
+     */
+    val type: String? = null,
+    /**
+     * The label of a line of files, such as "2 images". Required with a `type`
+     * of `upload`, and only used with it.
+     */
+    val name: String? = null,
+    /**
+     * The `attachable_sgid` of each file, from CreateAttachment. Only used with
+     * a `type` of `upload`. A file that can't be used is left off; when none
+     * can, the create answers 422.
+     */
+    val sgid: List<String>? = null,
+    /**
+     * The chatbot's name. Required with a `type` of `integration_command`, and
+     * only used with it. `content` is then the message as typed, such as
+     * "!deploy beta".
+     */
+    val serviceName: String? = null,
+    /**
+     * The words after the chatbot's name, such as "beta" in "!deploy beta".
+     * Only used with a `type` of `integration_command`.
+     */
+    val command: String? = null
 )
 
 /** Request body for UpdateCampfireLine. */
@@ -211,6 +240,13 @@ data class ListCampfireUploadsPageOptions(
     val direction: String? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null
+) {
+}
+
+/** Options for CreateCampfireUpload. */
+data class CreateCampfireUploadOptions(
+    /** A unique string the caller generates for this upload, up to 255 characters, as on CreateCampfireLine: the line carries it back, and repeating the upload with it within a day answers with the line the first attempt created. */
+    val uuid: String? = null
 ) {
 }
 

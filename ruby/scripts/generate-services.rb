@@ -1429,6 +1429,17 @@ class ServiceGenerator
     "\"#{op[:path]}\""
   end
 
+  # A raw upload's body is the file, so its query is part of the path; a query
+  # parameter left nil is left out of it.
+  def raw_upload_path(op, path_expr)
+    if op[:query_params].any?
+      params = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{read_param(q[:name])}" }.join(', ')
+      path_expr.sub(/"$/, "?\#{URI.encode_www_form(compact_query_params(#{params}))}\"")
+    else
+      path_expr
+    end
+  end
+
   def generate_void_method_body(op, path_expr)
     lines = []
     http_method = op[:http_method].downcase
@@ -1452,13 +1463,7 @@ class ServiceGenerator
       # raw send as the decoding branch in generate_get_method_body, minus the
       # decode. Without this branch the void path fell through to a bare
       # http_put and the file never reached the wire.
-      path_arg = if op[:query_params].any?
-        query_parts = op[:query_params].map { |q| "#{q[:name]}=\#{URI.encode_www_form_component(#{read_param(q[:name])}.to_s)}" }
-        path_expr.sub(/"$/, "?#{query_parts.join('&')}\"")
-      else
-        path_expr
-      end
-      lines << "        http_#{http_method}_raw(#{path_arg}, body: data, content_type: content_type" \
+      lines << "        http_#{http_method}_raw(#{raw_upload_path(op, path_expr)}, body: data, content_type: content_type" \
                ", operation: \"#{op[:operation_id]}\", request_options: request_options)"
     elsif op[:has_body]
       raise "#{op[:operation_id]}: a void operation with a body and query parameters is not generated" \
@@ -1531,20 +1536,8 @@ class ServiceGenerator
 
     if op[:has_binary_body]
       # Binary upload - use raw body and set Content-Type header
-      # post_raw accepts (path, body:, content_type:) - no params keyword
-      # Query params must be embedded in the URL
-      if op[:query_params].any?
-        # Build URL with query string
-        query_parts = op[:query_params].map { |q| "#{q[:name]}=\#{URI.encode_www_form_component(#{read_param(q[:name])}.to_s)}" }
-        query_string = query_parts.join('&')
-        # Modify path_expr to include query string
-        path_expr_with_query = path_expr.sub(/"$/, "?#{query_string}\"")
-        lines << "        http_#{http_method}_raw(#{path_expr_with_query}, body: data, content_type: content_type" \
-                 "#{operation_arg}, request_options: request_options)#{json_call}"
-      else
-        lines << "        http_#{http_method}_raw(#{path_expr}, body: data, content_type: content_type" \
-                 "#{operation_arg}, request_options: request_options)#{json_call}"
-      end
+      lines << "        http_#{http_method}_raw(#{raw_upload_path(op, path_expr)}, body: data, content_type: content_type" \
+               "#{operation_arg}, request_options: request_options)#{json_call}"
     elsif op[:has_body]
       body_expr = build_body_expression(op)
       lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}#{operation_arg}, " \

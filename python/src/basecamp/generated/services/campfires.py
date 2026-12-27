@@ -337,13 +337,18 @@ class CampfiresService(BaseService):
         self,
         *,
         campfire_id: int,
-        content: str,
+        content: str | None = None,
         content_type: str | None = None,
         original_id: int | None = None,
         excerpt: str | None = None,
         uuid: str | None = None,
+        type: str | None = None,
+        name: str | None = None,
+        sgid: list[str] | None = None,
+        service_name: str | None = None,
+        command: str | None = None,
         request_options: RequestOptions | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | None:
         """Create a new line (message) in a campfire.
 
         It is a POST with no idempotency flag, so the SDK sends it once: after a
@@ -366,9 +371,13 @@ class CampfiresService(BaseService):
         Without a `uuid`, every request creates a line, so a repeat can post it
         twice.
 
+        Answers `201` with the line, or `202` with nothing when the message goes
+        to a chatbot: a `type` of `integration_command`, or any text in a Ping with
+        a chatbot. The line, and the chatbot's reply, arrive in the chat soon after.
+
         Args:
             campfire_id: The campfire id.
-            content: The content.
+            content: The message. Required unless `type` is `upload`, which ignores it.
             content_type: The content type.
             original_id: The ID of the line this one replies to. It must be a line in the same
                 Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3
@@ -380,16 +389,37 @@ class CampfiresService(BaseService):
                 the first attempt created, instead of creating another; lines are matched per person
                 within a Campfire for one day. While the first attempt is still running, a repeat
                 can answer 422; send it again. Without a `uuid`, every request creates a line.
+            type: What to post, when it isn't text: `upload` for one line of files already uploaded,
+                or `integration_command` for a chatbot's command. Leave it out for text.
+            name: The label of a line of files, such as "2 images". Required with a `type` of
+                `upload`, and only used with it.
+            sgid: The `attachable_sgid` of each file, from CreateAttachment. Only used with a `type`
+                of `upload`. A file that can't be used is left off; when none can, the create
+                answers 422.
+            service_name: The chatbot's name. Required with a `type` of `integration_command`, and
+                only used with it. `content` is then the message as typed, such as "!deploy beta".
+            command: The words after the chatbot's name, such as "beta" in "!deploy beta". Only used
+                with a `type` of `integration_command`.
         """
         return self._request(
             OperationInfo(service="campfires", operation="create_line", is_mutation=True, resource_id=campfire_id),
             "POST",
             f"/chats/{campfire_id}/lines.json",
             json_body=self._compact(
-                content=content, content_type=content_type, original_id=original_id, excerpt=excerpt, uuid=uuid
+                content=content,
+                content_type=content_type,
+                original_id=original_id,
+                excerpt=excerpt,
+                uuid=uuid,
+                type=type,
+                name=name,
+                sgid=sgid,
+                service_name=service_name,
+                command=command,
             ),
             operation="CreateCampfireLine",
             request_options=request_options,
+            may_be_empty=True,
         )
 
     def get_line(
@@ -527,6 +557,7 @@ class CampfiresService(BaseService):
         content_type: str | None = None,
         body: RequestBody | None = None,
         name: str,
+        uuid: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Upload a file to a campfire.
@@ -539,6 +570,9 @@ class CampfiresService(BaseService):
             body: The upload as a RequestBody (a file, or a stream factory, with optional progress),
                 sent without holding it in memory. Pass exactly one of content= or body=.
             name: Filename for the uploaded file (e.g. "report.pdf").
+            uuid: A unique string the caller generates for this upload, up to 255 characters, as on
+                CreateCampfireLine: the line carries it back, and repeating the upload with it
+                within a day answers with the line the first attempt created.
         """
         return self._request_raw(
             OperationInfo(service="campfires", operation="create_upload", is_mutation=True, resource_id=campfire_id),
@@ -546,7 +580,7 @@ class CampfiresService(BaseService):
             content=content,
             content_type=content_type,
             body=body,
-            params=self._compact(name=name),
+            params=self._compact(name=name, uuid=uuid),
             operation="CreateCampfireUpload",
             request_options=request_options,
         )
@@ -877,13 +911,18 @@ class AsyncCampfiresService(AsyncBaseService):
         self,
         *,
         campfire_id: int,
-        content: str,
+        content: str | None = None,
         content_type: str | None = None,
         original_id: int | None = None,
         excerpt: str | None = None,
         uuid: str | None = None,
+        type: str | None = None,
+        name: str | None = None,
+        sgid: list[str] | None = None,
+        service_name: str | None = None,
+        command: str | None = None,
         request_options: RequestOptions | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | None:
         """Create a new line (message) in a campfire.
 
         It is a POST with no idempotency flag, so the SDK sends it once: after a
@@ -906,9 +945,13 @@ class AsyncCampfiresService(AsyncBaseService):
         Without a `uuid`, every request creates a line, so a repeat can post it
         twice.
 
+        Answers `201` with the line, or `202` with nothing when the message goes
+        to a chatbot: a `type` of `integration_command`, or any text in a Ping with
+        a chatbot. The line, and the chatbot's reply, arrive in the chat soon after.
+
         Args:
             campfire_id: The campfire id.
-            content: The content.
+            content: The message. Required unless `type` is `upload`, which ignores it.
             content_type: The content type.
             original_id: The ID of the line this one replies to. It must be a line in the same
                 Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3
@@ -920,16 +963,37 @@ class AsyncCampfiresService(AsyncBaseService):
                 the first attempt created, instead of creating another; lines are matched per person
                 within a Campfire for one day. While the first attempt is still running, a repeat
                 can answer 422; send it again. Without a `uuid`, every request creates a line.
+            type: What to post, when it isn't text: `upload` for one line of files already uploaded,
+                or `integration_command` for a chatbot's command. Leave it out for text.
+            name: The label of a line of files, such as "2 images". Required with a `type` of
+                `upload`, and only used with it.
+            sgid: The `attachable_sgid` of each file, from CreateAttachment. Only used with a `type`
+                of `upload`. A file that can't be used is left off; when none can, the create
+                answers 422.
+            service_name: The chatbot's name. Required with a `type` of `integration_command`, and
+                only used with it. `content` is then the message as typed, such as "!deploy beta".
+            command: The words after the chatbot's name, such as "beta" in "!deploy beta". Only used
+                with a `type` of `integration_command`.
         """
         return await self._request(
             OperationInfo(service="campfires", operation="create_line", is_mutation=True, resource_id=campfire_id),
             "POST",
             f"/chats/{campfire_id}/lines.json",
             json_body=self._compact(
-                content=content, content_type=content_type, original_id=original_id, excerpt=excerpt, uuid=uuid
+                content=content,
+                content_type=content_type,
+                original_id=original_id,
+                excerpt=excerpt,
+                uuid=uuid,
+                type=type,
+                name=name,
+                sgid=sgid,
+                service_name=service_name,
+                command=command,
             ),
             operation="CreateCampfireLine",
             request_options=request_options,
+            may_be_empty=True,
         )
 
     async def get_line(
@@ -1069,6 +1133,7 @@ class AsyncCampfiresService(AsyncBaseService):
         content_type: str | None = None,
         body: RequestBody | None = None,
         name: str,
+        uuid: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Upload a file to a campfire.
@@ -1081,6 +1146,9 @@ class AsyncCampfiresService(AsyncBaseService):
             body: The upload as a RequestBody (a file, or a stream factory, with optional progress),
                 sent without holding it in memory. Pass exactly one of content= or body=.
             name: Filename for the uploaded file (e.g. "report.pdf").
+            uuid: A unique string the caller generates for this upload, up to 255 characters, as on
+                CreateCampfireLine: the line carries it back, and repeating the upload with it
+                within a day answers with the line the first attempt created.
         """
         return await self._request_raw(
             OperationInfo(service="campfires", operation="create_upload", is_mutation=True, resource_id=campfire_id),
@@ -1088,7 +1156,7 @@ class AsyncCampfiresService(AsyncBaseService):
             content=content,
             content_type=content_type,
             body=body,
-            params=self._compact(name=name),
+            params=self._compact(name=name, uuid=uuid),
             operation="CreateCampfireUpload",
             request_options=request_options,
         )

@@ -33,6 +33,6 @@ class GenerateServicesVoidBinaryTest < Minitest::Test
   def test_void_binary_operation_embeds_its_query
     emitted = emit(query_params: [ { name: "name", required: true } ])
 
-    assert_match(/\?name=\#\{URI\.encode_www_form_component\(name\.to_s\)\}"/, emitted)
+    assert_match(/\?\#\{URI\.encode_www_form\(compact_query_params\(name: name\)\)\}"/, emitted)
   end
 end

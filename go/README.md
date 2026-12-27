@@ -694,7 +694,7 @@ ctx := context.Background()
 // List all campfires
 campfires, err := account.Campfires().List(ctx, nil)
 
-// Send a message
+// Send a message. line is nil when a chatbot takes it.
 line, err := account.Campfires().CreateLine(ctx, campfireID, "Hello, team!")
 
 // List recent messages

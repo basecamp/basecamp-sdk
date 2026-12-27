@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-27T20:37:51.129Z",
+  "generated": "2026-12-27T20:50:39.710Z",
   "operations": {
     "GetAccount": {
       "retry": {

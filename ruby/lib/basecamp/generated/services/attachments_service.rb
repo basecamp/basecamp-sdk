@@ -19,7 +19,7 @@ module Basecamp
       # @return [Hash] response data
       def create(data:, content_type:, name:, request_options: nil)
         with_operation(service: "attachments", operation: "create", is_mutation: true) do
-          http_post_raw("/attachments.json?name=#{URI.encode_www_form_component(name.to_s)}", body: data, content_type: content_type, operation: "CreateAttachment", request_options: request_options).json(operation: "CreateAttachment")
+          http_post_raw("/attachments.json?#{URI.encode_www_form(compact_query_params(name: name))}", body: data, content_type: content_type, operation: "CreateAttachment", request_options: request_options).json(operation: "CreateAttachment")
         end
       end
 

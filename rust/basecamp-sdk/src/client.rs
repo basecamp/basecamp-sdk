@@ -766,8 +766,9 @@ impl AccountClient {
     /// its JSON body otherwise.
     pub async fn send_if_any<T: DeserializeOwned>(
         &self,
-        operation: Operation,
+        mut operation: Operation,
     ) -> Result<Option<T>, Error> {
+        operation.may_be_empty = true;
         self.run(operation, |response| {
             if response.body.is_empty() {
                 Ok(None)
@@ -1089,7 +1090,7 @@ impl AccountClient {
             // support, is read at each retry decision (`Shared::eligible`).
             idempotent: route.retry_eligible() && !self.probe,
             options: operation.options.0.as_ref(),
-            json: route.response == Representation::Json,
+            json: route.response == Representation::Json && !operation.may_be_empty,
             raw: false,
             keyed,
             prober,
