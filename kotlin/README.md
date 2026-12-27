@@ -296,7 +296,7 @@ val client = BasecampClient {
 | `userAgent` | `BasecampConfig.DEFAULT_USER_AGENT` | User-Agent header |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
 | `enableCache` | `false` | Deprecated: has no effect until the SDK's ETag store lands (#1142); setting it logs a warning |
-| `timeout` | `30s` | Request timeout on the client the SDK builds; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
+| `timeout` | `30s` | Request timeout on the client the SDK builds, except that a file or stream upload is bounded by how long none of it moves, not by how long it takes; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
 | `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `baseRetryDelay` | `1s` | Base delay for exponential backoff (fixed; not settable via the builder) |
@@ -943,6 +943,44 @@ account.todos.create(todolistId, body,
 The Kotlin SDK has no ETag store yet. `enableCache` is deprecated and has no effect until the SDK store
 lands (#1142); setting it to true logs one warning per client. To cache today, do it in the
 `HttpClient` you pass to the builder, or in a request executor.
+
+## Endpoints without a method
+
+When Basecamp has an endpoint this SDK doesn't have yet, write its service as the SDK writes its own:
+extend `BaseService` and give each call a name. Your calls then get what every other call gets: sign-in,
+retries, errors, hooks, request options and your executor. A POST carries an
+[idempotency key](#idempotency-keys).
+
+```kotlin
+import com.basecamp.sdk.*
+import com.basecamp.sdk.services.BaseService
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class Widget(val id: Long, @SerialName("created_at") val createdAt: String)
+
+class WidgetsService(account: AccountClient) : BaseService(account) {
+    // Null when Basecamp answers 204, which has no body.
+    suspend fun current(options: RequestOptions = RequestOptions.Default): Widget? =
+        request(
+            OperationInfo("Widgets", "GetCurrentWidget", "widget", isMutation = false), options,
+            { httpGet("/my/widget.json") },
+        ) { body -> if (body.isEmpty()) null else json.decodeFromString<Widget>(body) }
+
+    suspend fun create(name: String, options: RequestOptions = RequestOptions.Default): Widget =
+        request(
+            OperationInfo("Widgets", "CreateWidget", "widget", isMutation = true), options,
+            { httpPost("/widgets.json", buildJsonObject { put("name", name) }.toString()) },
+        ) { body -> json.decodeFromString<Widget>(body) }
+}
+
+val widget = WidgetsService(account).create("Lamp")
+```
+
+Paths start after the account id. Use `buildQueryString` for a query and `pathSegment` for text in a path.
 
 ## Per-Call Request Options
 

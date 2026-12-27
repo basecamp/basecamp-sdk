@@ -3548,9 +3548,11 @@ and the server answers a resend under that name with what the first attempt crea
 a second one. A resend to a server that ignores the key is the duplicate the key exists to
 prevent, so the SDK resends a create only to an origin that has said it honours keys.
 
-**Which requests carry a key.** Every POST of a generated operation that §7 Gate 2 does not
-already make retryable (the operation is not `idempotent`). Not an idempotent POST, any
-other method, OAuth traffic (§16), or download hop 2.
+**Which requests carry a key.** Every POST of a named operation that §7 Gate 2 does not
+already make retryable (the operation is not `idempotent`). An operation the app names
+itself, to call an endpoint the SDK doesn't model yet, is one of these: the SDK knows
+nothing that would make it safe to send twice. Not an idempotent POST, a raw POST sent with
+no operation name, any other method, OAuth traffic (§16), or download hop 2.
 
 **The key.** A caller's `Idempotency-Key` header (§13 caller headers, matched
 case-insensitively) is sent exactly as given, on every attempt: that is how an app that

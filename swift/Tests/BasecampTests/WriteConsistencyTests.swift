@@ -390,6 +390,49 @@ final class IdempotencyKeyTests: XCTestCase {
         XCTAssertNil(keys[3])
     }
 
+    /// An app's own service, for an endpoint the SDK has no method for.
+    private struct Widget: Decodable, Sendable, Equatable { let id: Int }
+    private final class WidgetsService: BaseService, @unchecked Sendable {
+        func create() async throws -> Widget? {
+            try await request(
+                OperationInfo(service: "Widgets", operation: "CreateWidget", resourceType: "widget", isMutation: true),
+                method: "POST", path: "/widgets.json")
+        }
+
+        func preparedCreate() async throws -> PreparedRequest<Widget?> {
+            try await prepare(
+                OperationInfo(service: "Widgets", operation: "CreateWidget", resourceType: "widget", isMutation: true),
+                method: "POST", path: "/widgets.json", requestBody: nil)
+        }
+
+        func required() async throws -> Widget {
+            try await request(
+                OperationInfo(service: "Widgets", operation: "GetWidget", resourceType: "widget", isMutation: false),
+                method: "GET", path: "/widgets/1.json")
+        }
+    }
+
+    func testACreateTheAppNamesItselfIsKeyedLikeAnyOther() async throws {
+        let transport = scripted([(201, [:], #"{"id": 1}"#)])
+        let widget = try await WidgetsService(accountClient: makeTestClient(transport: transport).forAccount(account)).create()
+        XCTAssertEqual(widget, Widget(id: 1))
+        XCTAssertTrue(isMinted(header(transport.requests[0], "Idempotency-Key")))
+    }
+
+    func testAnEmptyAnswerIsNilWhereTheResultIsOptionalAndAnErrorWhereItIsNot() async throws {
+        let widgets = WidgetsService(accountClient: makeTestClient(transport: scripted([(204, [:], "")])).forAccount(account))
+        let widget = try await widgets.create()
+        XCTAssertNil(widget)
+        let prepared = try await widgets.preparedCreate()
+        XCTAssertNil(try prepared.decode(status: 204, headers: [:], body: Data()))
+        do {
+            _ = try await widgets.required()
+            XCTFail("an empty body is not a Widget")
+        } catch let error as BasecampError {
+            XCTAssertNotNil(error.decodeFailure)
+        }
+    }
+
     func testACallersKeyIsSentAsGiven() async throws {
         let transport = scripted([(201, [:], project())])
         let client = makeTestClient(transport: transport)
