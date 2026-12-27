@@ -7296,8 +7296,10 @@ Two traits in `spec/basecamp-traits.smithy`, over one closed enum `LinkKind`:
 a member carries has at least one action and every action's kind is carried by
 some member; at most one operation per (kind, HTTP method), so a kind's methods
 are a closed set; every operation of a kind declares the same `pathSuffix`;
-and an action operation takes no `@httpQuery` or `@httpHeader` input, because
-the link is the whole request target.
+and an action operation takes no `@httpHeader` input and no required
+`@httpQuery`, because the link is the whole request target. An optional
+`@httpQuery` (`GetSubscription`'s `page`) is the id-addressed method's alone:
+the link sibling leaves it out.
 
 | Kind | Members | Methods → operation | Path suffix | Opaque |
 |------|---------|---------------------|-------------|--------|
@@ -7901,8 +7903,8 @@ names the read the address spells.
 query, everything between the first `?` and the first `#`, is not empty and
 the kind's `queryFilters` is true. Those kinds are the account pages and the
 listings whose read answers a collection or a report: every account page but
-`my/profile`, which answers one person, and `ProjectTimesheet` and
-`HillChartVersions`. A timesheet link for October resolves as
+`my/profile`, which answers one person, and `ProjectTimesheet`,
+`HillChartVersions` and `Subscription`. A timesheet link for October resolves as
 `GetTimesheetReport` with the flag set, so an app that would otherwise show
 the default report knows the link asked for something narrower. The flag says
 that a query was dropped, never what it held: the result copies no query

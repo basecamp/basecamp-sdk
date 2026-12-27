@@ -936,7 +936,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "recordings/{recordingId}/subscription",
             "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ),
-        False,
+        True,
     ),
     (
         ResourceKind.SUBTASK,

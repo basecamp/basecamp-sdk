@@ -619,8 +619,8 @@ Type: `SearchService`
 
 Type: `SubscriptionsService`
 
-- `get(recordingId: Long): Subscription`: Get subscription information for a recording
-- `getByLink(link: SubscriptionLink): Subscription`: Get subscription information for a recording
+- `get(recordingId: Long, options: GetSubscriptionOptions? = null): Subscription`: Get subscription information for a recording.
+- `getByLink(link: SubscriptionLink): Subscription`: Get subscription information for a recording.
 - `subscribe(recordingId: Long): Subscription`: Subscribe the current user to a recording
 - `subscribeByLink(link: SubscriptionLink): Subscription`: Subscribe the current user to a recording
 - `unsubscribe(recordingId: Long)`: Unsubscribe the current user from a recording
@@ -2173,6 +2173,12 @@ Options for GetRecordingTimesheet.
 Options for the page sibling of GetRecordingTimesheet: its query parameters, with no item cap.
 
 - `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `GetSubscriptionOptions`
+
+Options for GetSubscription.
+
+- `page: Long?`: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none.
 
 #### `GetTimesheetReportOptions`
 

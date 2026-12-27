@@ -98,11 +98,19 @@ class GenerateServicesLinkSiblingTest < Minitest::Test
     assert_match(/collides/, error.message)
   end
 
-  def test_an_action_taking_a_query_is_refused
-    action = operation("GetWidget", "get", kind: "Widget", returns: true, query: [ "page" ])
+  def test_an_action_requiring_a_query_is_refused
+    action = operation("GetWidget", "get", kind: "Widget", returns: true, query: [ "page" ], query_required: true)
 
     error = assert_raises(RuntimeError) { render_service([ action ]) }
-    assert_match(/query parameters/, error.message)
+    assert_match(/required query parameter/, error.message)
+  end
+
+  def test_a_sibling_leaves_out_an_optional_query
+    emitted = render_service([ operation("GetWidget", "get", kind: "Widget", returns: true, query: [ "page" ]) ])
+
+    assert_match(/def get_widget\(widget_id:, page: nil, request_options: nil\)/, emitted)
+    assert_match(/def get_widget_by_link\(link:, request_options: nil\)/, emitted)
+    assert_match(/http_get\(url, operation: "GetWidget"/, emitted)
   end
 
   def test_a_body_member_named_link_is_refused
@@ -160,11 +168,11 @@ class GenerateServicesLinkSiblingTest < Minitest::Test
       })
     end
 
-    def operation(operation_id, method, kind: nil, returns: false, body: nil, query: [], array: false)
+    def operation(operation_id, method, kind: nil, returns: false, body: nil, query: [], query_required: false, array: false)
       parameters = [
         { "name" => "accountId", "in" => "path", "required" => true, "schema" => { "type" => "string" } },
         { "name" => "widgetId", "in" => "path", "required" => true, "schema" => { "type" => "integer" } }
-      ] + query.map { |name| { "name" => name, "in" => "query", "schema" => { "type" => "integer" } } }
+      ] + query.map { |name| { "name" => name, "in" => "query", "required" => query_required, "schema" => { "type" => "integer" } } }
       schema = array ? { "type" => "array", "items" => { "type" => "object" } } : { "type" => "object" }
       response = returns ? { "content" => { "application/json" => { "schema" => schema } } } : {}
       operation = {

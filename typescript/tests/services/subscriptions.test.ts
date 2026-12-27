@@ -52,6 +52,22 @@ describe("SubscriptionsService", () => {
       expect(subscribers).toHaveLength(3);
       expect(subscribers[0].name).toBe("User One");
     });
+
+    it("asks for a page only when given one", async () => {
+      const pages: (string | null)[] = [];
+      server.use(
+        http.get(`${BASE_URL}/recordings/100/subscription.json`, ({ request }) => {
+          pages.push(new URL(request.url).searchParams.get("page"));
+          return HttpResponse.json({ subscribed: true, count: 51, url: "x", subscribers: [{ id: 51, name: "User Fifty-One" }] });
+        })
+      );
+
+      await client.subscriptions.get(100);
+      const second = await client.subscriptions.get(100, { page: 2 });
+
+      expect(pages).toEqual([null, "2"]);
+      expect(second.subscribers![0].name).toBe("User Fifty-One");
+    });
   });
 
   describe("subscribe", () => {

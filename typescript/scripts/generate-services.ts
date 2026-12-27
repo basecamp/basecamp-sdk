@@ -2142,8 +2142,8 @@ function generatePartialSibling(op: ParsedOperation, serviceName: string, siblin
  */
 function generateLinkSibling(op: ParsedOperation, serviceName: string, siblingName: string): string[] {
   const link = op.linkAction!;
-  if (op.queryParams.length > 0) {
-    throw new Error(`${op.operationId}: a link action takes no query parameters (the link owns its query)`);
+  if (op.queryParams.some((q) => q.required)) {
+    throw new Error(`${op.operationId}: a link action takes no required query parameter (the link owns its query)`);
   }
   if (op.hasPagination || (op.bodyContentType !== undefined && op.bodyContentType !== "json")) {
     throw new Error(`${op.operationId}: link siblings support single-request JSON operations only`);

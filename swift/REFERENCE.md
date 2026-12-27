@@ -612,7 +612,7 @@ Type: `SearchService`
 
 Type: `SubscriptionsService`
 
-- `get(recordingId: Int) -> Subscription`: Get subscription information for a recording
+- `get(recordingId: Int, options: GetSubscriptionOptions? = nil) -> Subscription`: Get subscription information for a recording.
 - `getByLink(_ link: SubscriptionLink) -> Subscription`: `GetSubscription` sent to a server-provided `SubscriptionLink` (SPEC §24).
 - `subscribe(recordingId: Int) -> Subscription`: Subscribe the current user to a recording
 - `subscribeByLink(_ link: SubscriptionLink) -> Subscription`: `Subscribe` sent to a server-provided `SubscriptionLink` (SPEC §24).
@@ -1920,6 +1920,10 @@ Identical to GetUpcomingScheduleOutput, member for member.
 #### `GetPersonProgressResponseContent`
 
 `events: [TimelineEvent]`, `person: Person`
+
+#### `GetSubscriptionOptions`
+
+- `page: Int?`: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none.
 
 #### `GetTodolistOptions`
 

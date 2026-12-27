@@ -14,6 +14,7 @@ use basecamp_sdk::models::{
     UpdateCardStepRequestContent, UpdateDoorRequestContent, UpdateMessageRequestContent,
     UpdateSubtaskRequestContent,
 };
+use basecamp_sdk::services::subscriptions::GetSubscriptionParams;
 use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
 use basecamp_sdk::{Date, DateChange, IdChange};
 use support::account;
@@ -1877,7 +1878,32 @@ async fn subscriptions_get_reaches_the_wire() {
         .expect(1)
         .mount(&server)
         .await;
-    account(&server).subscriptions().get(100).await.unwrap();
+    account(&server)
+        .subscriptions()
+        .get(100, &Default::default())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn subscriptions_get_reads_the_page_asked_for() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/100/subscription.json"))
+        .and(wiremock::matchers::query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "count": 51, "subscribed": false, "url": "x", "subscribers": [{"id": 51, "name": "User Fifty-One"}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let params = GetSubscriptionParams { page: Some(2) };
+    let page = account(&server)
+        .subscriptions()
+        .get(100, &params)
+        .await
+        .unwrap();
+    assert_eq!(page.subscribers.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -3605,7 +3631,9 @@ error_case!(
 
 error_case!(
     subscriptions_get_maps_a_rejection,
-    |account: basecamp_sdk::AccountClient| async move { account.subscriptions().get(100).await }
+    |account: basecamp_sdk::AccountClient| async move {
+        account.subscriptions().get(100, &Default::default()).await
+    }
 );
 
 error_case!(

@@ -1062,6 +1062,18 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(transport.lastRequest!.request.url!.query, "name=a.png&uuid=abc-123")
     }
 
+    func testSubscriptionsServiceGetAsksForAPageOnlyWhenGivenOne() async throws {
+        let data = Data(#"{"subscribed": true, "count": 51, "url": "x"}"#.utf8)
+        let transport = MockTransport(statusCode: 200, data: data)
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.subscriptions.get(recordingId: 100)
+        XCTAssertNil(transport.lastRequest!.request.url!.query)
+        let second = try await account.subscriptions.get(recordingId: 100, options: .init(page: 2))
+        XCTAssertEqual(transport.lastRequest!.request.url!.query, "page=2")
+        XCTAssertEqual(second.count, 51)
+    }
+
     func testCampfiresServiceGetLine() async throws {
         let data = try JSONSerialization.data(withJSONObject: campfireLineJSON(id: 300, content: "Hello everyone!"))
         let transport = MockTransport(statusCode: 200, data: data)

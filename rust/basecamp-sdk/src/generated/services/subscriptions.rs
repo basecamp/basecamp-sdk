@@ -15,6 +15,14 @@ use crate::generated::routes;
 use crate::generated::types::*;
 use crate::links::SubscriptionLink;
 
+/// Optional query parameters for `GetSubscription`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetSubscriptionParams {
+    /// Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+    /// past the last one has none.
+    pub page: Option<i32>,
+}
+
 /// `Subscriptions` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
 pub struct SubscriptionsService<'a> {
@@ -31,13 +39,20 @@ impl<'a> SubscriptionsService<'a> {
         self.client
     }
 
-    /// Get subscription information for a recording
+    /// Get subscription information for a recording.
+    /// `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+    /// them, and `page` reads the rest.
     ///
     /// `GET /recordings/{recordingId}/subscription.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
-    pub async fn get(&self, recording_id: i64) -> Result<GetSubscriptionResponseContent, Error> {
-        let operation = self
+    pub async fn get(
+        &self,
+        recording_id: i64,
+        params: &GetSubscriptionParams,
+    ) -> Result<GetSubscriptionResponseContent, Error> {
+        let mut operation = self
             .client
             .operation(&routes::GET_SUBSCRIPTION, &[&recording_id]);
+        operation.query_optional("page", params.page.as_ref());
         self.client.send(operation).await
     }
 

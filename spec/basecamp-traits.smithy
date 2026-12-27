@@ -345,8 +345,9 @@ structure basecampLink {
 /// (SPEC.md §24). The operation's @http uri still names its id-addressed
 /// route; the link is never rebuilt from it.
 ///
-/// An operation with a link action may take no @httpQuery or @httpHeader
-/// input: the link owns its query. At most one operation acts on a kind per
+/// An operation with a link action may take no @httpHeader input and no
+/// required @httpQuery: the link owns its query, so the link method leaves out
+/// an optional one. At most one operation acts on a kind per
 /// HTTP method, so a kind's methods are a closed set.
 ///
 /// Emits x-basecamp-link-action extension to OpenAPI for SDK code generators.

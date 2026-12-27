@@ -220,7 +220,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Schedule, listOf(ResourceLabel("scheduleId", date = false)), listOf("schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}"), queryFilters = false),
     ResourceRoute(ResourceKind.ScheduleEntry, listOf(ResourceLabel("entryId", date = false)), listOf("schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}"), queryFilters = false),
     ResourceRoute(ResourceKind.ScheduleEntryOccurrence, listOf(ResourceLabel("entryId", date = false), ResourceLabel("date", date = true)), listOf("schedule_entries/{entryId}/occurrences/{date}", "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"), queryFilters = false),
-    ResourceRoute(ResourceKind.Subscription, listOf(ResourceLabel("recordingId", date = false)), listOf("recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"), queryFilters = false),
+    ResourceRoute(ResourceKind.Subscription, listOf(ResourceLabel("recordingId", date = false)), listOf("recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"), queryFilters = true),
     ResourceRoute(ResourceKind.Subtask, listOf(ResourceLabel("subtaskId", date = false)), listOf("subtasks/{subtaskId}", "buckets/{bucketId}/subtasks/{subtaskId}"), queryFilters = false),
     ResourceRoute(ResourceKind.Template, listOf(ResourceLabel("templateId", date = false)), listOf("templates/{templateId}"), queryFilters = false),
     ResourceRoute(ResourceKind.TemplateLibraryCopy, listOf(ResourceLabel("copyId", date = false)), listOf("template_library/copies/{copyId}"), queryFilters = false),

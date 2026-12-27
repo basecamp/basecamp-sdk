@@ -8856,6 +8856,13 @@ type ListEventBoostsParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// GetSubscriptionParams defines parameters for GetSubscription.
+type GetSubscriptionParams struct {
+	// Page Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+	// past the last one has none.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
 // ListSubtasksParams defines parameters for ListSubtasks.
 type ListSubtasksParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -11125,7 +11132,7 @@ type ClientInterface interface {
 	UnsubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSubscription request
-	GetSubscription(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetSubscription(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSubscriptionAtURL sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	GetSubscriptionAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -14581,10 +14588,10 @@ func (c *Client) Unsubscribe(ctx context.Context, accountId string, recordingId 
 
 // GetSubscription is marked as idempotent and will be retried on transient failures.
 
-func (c *Client) GetSubscription(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetSubscription(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
-		return NewGetSubscriptionRequest(c.Server, accountId, recordingId)
+		return NewGetSubscriptionRequest(c.Server, accountId, recordingId, params)
 	}, true, "GetSubscription", reqEditors...)
 
 }
@@ -28759,7 +28766,7 @@ func NewUnsubscribeRequest(server string, accountId string, recordingId int64) (
 }
 
 // NewGetSubscriptionRequest generates requests for GetSubscription
-func NewGetSubscriptionRequest(server string, accountId string, recordingId int64) (*http.Request, error) {
+func NewGetSubscriptionRequest(server string, accountId string, recordingId int64, params *GetSubscriptionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -28789,6 +28796,28 @@ func NewGetSubscriptionRequest(server string, accountId string, recordingId int6
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -38561,7 +38590,7 @@ type ClientWithResponsesInterface interface {
 	UnsubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error)
 
 	// GetSubscriptionWithResponse request
-	GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
+	GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
 
 	// GetSubscriptionAtURLWithResponse sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	GetSubscriptionAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
@@ -53573,8 +53602,8 @@ func (c *ClientWithResponses) UnsubscribeWithResponse(ctx context.Context, accou
 }
 
 // GetSubscriptionWithResponse request returning *GetSubscriptionResponse
-func (c *ClientWithResponses) GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error) {
-	rsp, err := c.GetSubscription(ctx, accountId, recordingId, reqEditors...)
+func (c *ClientWithResponses) GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error) {
+	rsp, err := c.GetSubscription(ctx, accountId, recordingId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

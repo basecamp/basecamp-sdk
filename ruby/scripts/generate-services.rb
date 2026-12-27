@@ -957,7 +957,8 @@ class ServiceGenerator
   # render faithfully: one whose name another method of the service already
   # has (an operation's, a sibling's, or a hand-written one), one whose body
   # would shadow the \`link:\` keyword, and one whose operation takes input a
-  # link cannot carry (a query, which the link owns, or an upload body).
+  # link cannot carry (a required query parameter, since the link owns its query,
+  # or an upload body). An optional query parameter is left out of the sibling.
   def check_link_sibling_names!(service)
     hand_written = (HAND_WRITTEN_METHODS[service[:name]] || []).flat_map { |code| code.scan(/^\s*def\s+([a-z_][a-zA-Z0-9_]*[?!]?)/).flatten }
     taken = service[:operations].map { |op| op[:method_name] } + hand_written
@@ -967,9 +968,9 @@ class ServiceGenerator
       if taken.include?(name) || siblings.include?(name)
         raise "#{op[:operation_id]}: link sibling #{name.inspect} collides with another method of #{service[:class_name]}"
       end
-      if op[:query_params].any? || op[:has_binary_body] || op[:has_multipart_body]
+      if op[:query_params].any? { |q| q[:required] } || op[:has_binary_body] || op[:has_multipart_body]
         raise "#{op[:operation_id]}: a link sibling takes the link and JSON body members only; " \
-              'this operation also takes query parameters or an upload body'
+              'this operation also takes a required query parameter or an upload body'
       end
       shadowed = op[:body_params].map { |b| to_snake_case(b[:name]) } & %w[link url]
       if shadowed.any?
@@ -1030,7 +1031,8 @@ class ServiceGenerator
     lines << "        url = link_url(link, #{link_class})"
     lines << "        with_operation(service: \"#{service_name.downcase}\", operation: \"#{op[:method_name]}\", " \
              "is_mutation: #{op[:is_mutation]}) do"
-    body_lines = op[:returns_void] ? generate_void_method_body(op, 'url') : generate_get_method_body(op, 'url')
+    linked = op.merge(query_params: [])
+    body_lines = op[:returns_void] ? generate_void_method_body(linked, 'url') : generate_get_method_body(linked, 'url')
     body_lines.each { |l| lines << "  #{l}" }
     lines << '        end'
     lines << '      end'

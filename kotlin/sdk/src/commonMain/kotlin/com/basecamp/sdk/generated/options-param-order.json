@@ -52,6 +52,7 @@
   "GetQuestionRemindersPageOptions": ["page"],
   "GetRecordingTimesheetOptions": ["maxItems", "page"],
   "GetRecordingTimesheetPageOptions": ["page"],
+  "GetSubscriptionOptions": ["page"],
   "GetTimesheetReportOptions": ["startDate", "endDate", "peopleIds", "bucketIds"],
   "GetTodolistOrGroupOptions": ["expanded"],
   "GetUpcomingScheduleOptions": ["timeZone"],

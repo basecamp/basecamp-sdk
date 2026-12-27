@@ -116,13 +116,13 @@ class LinkActionTest {
     }
 
     @Test
-    fun `a link action with query parameters is refused`() {
+    fun `a link action with a required query parameter is refused`() {
         val e = assertFailsWith<IllegalArgumentException> {
             parser.parseOperation("/widgets", "get", buildJsonObject {
                 put("operationId", "GetWidget")
                 putJsonArray("parameters") {
                     addJsonObject {
-                        put("name", "status"); put("in", "query")
+                        put("name", "status"); put("in", "query"); put("required", true)
                         putJsonObject("schema") { put("type", "string") }
                     }
                 }
@@ -130,7 +130,7 @@ class LinkActionTest {
             })
         }
         assertEquals(
-            "GetWidget: a link action takes no query parameters (the link owns its query), but the operation declares status",
+            "GetWidget: a link action takes no required query parameter (the link owns its query), but the operation declares status",
             e.message,
         )
     }

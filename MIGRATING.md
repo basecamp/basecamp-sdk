@@ -87,6 +87,29 @@ What to change:
   pointer. `CreateUpload` and `CreateUploadFromBody` take an optional
   `*CreateUploadOptions`; an interface that names them needs the new signature.
 
+### Subscribers past the first 50 (all SDKs)
+
+A recording's subscription lists 50 subscribers at a time, and the SDKs could
+read only the first 50, though `count` was the full number. Reading one takes a
+`page` now. Where your app shows who is subscribed, read pages until you have
+`count` people.
+
+What to change:
+
+- **Kotlin**: `subscriptions.get` takes `options` before `requestOptions`: name
+  `requestOptions` if you pass it by position. A hand-written fake of
+  `SubscriptionsApi` must follow the new signature.
+- **Swift**: `get` takes `options:` before `requestOptions:`; calls are
+  unchanged, and a hand-written fake of the protocol must follow the new
+  signature.
+- **Rust**: `subscriptions().get` takes a `&GetSubscriptionParams`; pass
+  `&Default::default()` for the first page.
+- **TypeScript**: `get` takes its options before `requestOptions`: pass
+  `undefined` for them if you pass `requestOptions`.
+- **Python, Ruby**: nothing. `page` is a new keyword.
+- **Go**: `Get` takes an optional `*SubscriptionGetOptions`; an interface that
+  names it needs the new signature.
+
 ---
 
 # v0.64.0
