@@ -58987,6 +58987,9 @@ func ParseCreateCampfireLineResponse(rsp *http.Response) (*CreateCampfireLineRes
 		}
 		response.JSON201 = &dest
 
+	case rsp.StatusCode == 202:
+		break // No content-type
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {

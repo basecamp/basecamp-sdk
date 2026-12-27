@@ -17437,6 +17437,13 @@ export interface operations {
                     "application/json": components["schemas"]["CreateCampfireLineResponseContent"];
                 };
             };
+            /** @description CreateCampfireLine 202 response, with no body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description UnauthorizedError 401 response */
             401: {
                 headers: {

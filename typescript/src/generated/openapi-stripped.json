@@ -7670,6 +7670,9 @@
               }
             }
           },
+          "202": {
+            "description": "CreateCampfireLine 202 response, with no body"
+          },
           "401": {
             "description": "UnauthorizedError 401 response",
             "content": {

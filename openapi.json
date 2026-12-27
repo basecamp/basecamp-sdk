@@ -8571,6 +8571,9 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "CreateCampfireLine 202 response, with no body"
           }
         },
         "tags": [
