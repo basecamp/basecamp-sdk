@@ -803,7 +803,7 @@ internal class BasecampHttpClient(
         // stack knows it by its operation, as the other SDKs do, and sends it
         // on the download's hop-1 client, so the 3xx goes back to the SDK,
         // which fetches hop 2 bare itself.
-        if (request.operation.operation != DOWNLOAD_OPERATION) {
+        if (request.operation.operation !in DOWNLOAD_OPERATIONS) {
             return answerOf(request, sendRetrying(request, httpClient))
         }
         return withDownloadHop1Client { client -> answerOf(request, sendRetrying(request, client)) }
@@ -913,7 +913,7 @@ internal class BasecampHttpClient(
             // hop 1 that is §14's set, which no operation lookup finds. A
             // hand-built request with none gets the operation's declared one.
             if (request.retryPolicy === RetryPolicy.OPERATION_DEFAULT) declaredPolicy(request) else request.retryPolicy,
-            if (request.operation.operation == DOWNLOAD_OPERATION) displayUrl(request.url) else request.url,
+            if (request.operation.operation in DOWNLOAD_OPERATIONS) displayUrl(request.url) else request.url,
             observe = false,
             // An app executor wrapping this stack sees the error before the
             // client above it does: a create's says there that it may not be
@@ -926,7 +926,7 @@ internal class BasecampHttpClient(
 
     /** The operation's declared policy for [request], under this client's settings (SPEC §13 item 2). */
     private fun declaredPolicy(request: ExecutorRequest): RetryPolicy =
-        if (request.operation.operation == DOWNLOAD_OPERATION) {
+        if (request.operation.operation in DOWNLOAD_OPERATIONS) {
             downloadRetryPolicy(config)
         } else {
             retryPolicyFor(Metadata.operations[request.operation.operation]?.retry, request.idempotent)
@@ -947,7 +947,7 @@ internal class BasecampHttpClient(
         return ExecutorResponse(
             status = response.status.value,
             headers = response.headers,
-            body = response.readRawBytes(),
+            body = if (leavesFileUnread(request.operation.operation, response)) ByteArray(0) else response.readRawBytes(),
             url = finalUrl.takeIf { it != request.url },
         )
     }
@@ -982,7 +982,7 @@ internal class BasecampHttpClient(
                 // executor (or a wrapper of it) left them: applying them again
                 // would undo a wrapper's replacement. Values and configure only.
                 applyRequestOptionsClassified(this, request.requestOptions, applyHeaders = false)
-            }.execute(::observedThenRead)
+            }.execute { observedThenRead(it, request.operation.operation) }
         } catch (e: ResponseException) {
             e.response
         }
@@ -1253,15 +1253,29 @@ internal class BasecampHttpClient(
     /**
      * A streamed [response], its status and headers in and its body not yet
      * read: observed now, for the attempt [requestRetrying] is running (its
-     * [WireObservation]), then buffered as `HttpClient.request` buffers it.
+     * [WireObservation]), then buffered as `HttpClient.request` buffers it,
+     * unless [operation] [leavesFileUnread].
      */
-    private suspend fun observedThenRead(response: HttpResponse): HttpResponse {
+    private suspend fun observedThenRead(response: HttpResponse, operation: String? = null): HttpResponse {
         currentCoroutineContext()[WireObservation]?.let { wire ->
             wire.observe?.invoke(response)
             wire.observed = true
         }
-        return response.call.save().response
+        return readUnlessResolving(operation, response)
     }
+
+    /** [response] with its body in memory, or unread and discarded when [operation] [leavesFileUnread]. */
+    internal suspend fun readUnlessResolving(operation: String?, response: HttpResponse): HttpResponse =
+        if (leavesFileUnread(operation, response)) response else response.call.save().response
+
+    /**
+     * Whether [response] is a file nobody asked for: a server without signed
+     * URLs answers `ResolveDownloadURL` with the file itself, of any size, and
+     * the call refuses it by its status alone (SPEC §14 "Temporary Download
+     * URL Handoff").
+     */
+    private fun leavesFileUnread(operation: String?, response: HttpResponse): Boolean =
+        operation == RESOLVE_DOWNLOAD_OPERATION && response.status.isSuccess()
 
     /**
      * [FreshnessMode.Require] (SPEC §13): a GET or HEAD whose response maps to
@@ -1326,6 +1340,12 @@ internal class BasecampHttpClient(
 
         /** The operation a download's hop 1 carries (SPEC §14): the stack never follows its redirect. */
         internal const val DOWNLOAD_OPERATION = "DownloadURL"
+
+        /** The same hop 1, resolved to its redirect's address alone (SPEC §14 "Temporary Download URL Handoff"). */
+        internal const val RESOLVE_DOWNLOAD_OPERATION = "ResolveDownloadURL"
+
+        /** Every operation whose request is a download's hop 1. */
+        internal val DOWNLOAD_OPERATIONS = setOf(DOWNLOAD_OPERATION, RESOLVE_DOWNLOAD_OPERATION)
 
         private val HOP_COUNT: AttributeKey<Int> = AttributeKey("com.basecamp.sdk.RedirectHop")
 
