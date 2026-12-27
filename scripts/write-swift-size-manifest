@@ -5,10 +5,15 @@
 # in place of Package.swift: the same targets, compiled for size in Release.
 #
 # Swift keeps every public declaration of a module it links, so an app pays for
-# the whole of each service it uses, and `-Osize` makes that whole smaller. A
-# package an app takes by version may set the flag only from tools version 6.2,
+# the whole of each service it uses. `-Osize` makes that whole smaller, and
+# `-internalize-at-link` lets the linker drop the parts nothing in the app
+# reaches. Neither changes what a framework exports, so BasecampDynamic keeps
+# everything. The second is a compiler frontend flag, spelled the same from Swift
+# 5.10 on; a compiler that drops it refuses to build ("unknown argument").
+#
+# A package an app takes by version may set the flags only from tools version 6.2,
 # which Xcode 16 can't read; under a lower one Swift 6.2 refuses the package
-# ("contains unsafe build flags"). So Package.swift stays at 6.0, without it.
+# ("contains unsafe build flags"). So Package.swift stays at 6.0, without them.
 
 set -euo pipefail
 
@@ -26,6 +31,6 @@ end
 swap.("// swift-tools-version: 6.0\n",
   "// swift-tools-version: 6.2\n// Written from Package.swift by scripts/write-swift-size-manifest, which says why. Do not edit.\n")
 swap.("        sources: target.sources,\n        swiftSettings: [.swiftLanguageMode(.v6)]\n",
-  "        sources: target.sources,\n        swiftSettings: [.swiftLanguageMode(.v6), .unsafeFlags([\"-Osize\"], .when(configuration: .release))]\n")
+  "        sources: target.sources,\n        swiftSettings: [.swiftLanguageMode(.v6), .unsafeFlags([\"-Osize\", \"-Xfrontend\", \"-internalize-at-link\"], .when(configuration: .release))]\n")
 File.write(output, code)
 RUBY

@@ -32,6 +32,22 @@ What to change: nothing, unless you build one of these types by hand.
   such as `basecamp.UpdateCommentRequest{"new"}`, stops compiling: name the
   fields, as in `basecamp.UpdateCommentRequest{Content: "new"}`.
 
+### Release-built tests that run inside your app may need one setting (Swift, Xcode 26 and later)
+
+Release builds now leave out the SDK functions your app never reaches. Debug
+builds, Xcode's default for tests, aren't affected, and neither is
+`BasecampDynamic`.
+
+If you build a test bundle that runs inside your app for Release, and it calls an
+SDK function the app itself doesn't, it stops linking with "Undefined symbols".
+Do one of these:
+
+- Set `ENABLE_TESTABILITY=YES` for that test build, which keeps every name in the
+  app.
+- Add the SDK product to the test target.
+
+---
+
 # v0.64.0
 
 ### Fields Basecamp always sends are required (all SDKs)

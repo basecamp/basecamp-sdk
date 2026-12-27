@@ -73,17 +73,17 @@ They are not products: each service product re-exports the ones its models
 live in.
 
 **The size win comes only from the per-service products.** `import Basecamp`
-links every service whatever you call: Swift keeps every public declaration of a
-module it links, and the models' `Codable` conformances keep the rest, so the
-linker strips almost nothing inside a module. Measured on a Release build for
-generic iOS (Xcode 27.2), an app that makes one call:
+links every service whatever you call: Swift keeps every type and protocol
+conformance of a module it links, so the linker strips little inside a module.
+With Xcode 26 and later it does drop the functions your app never reaches.
+Measured on a Release build for generic iOS (Xcode 27.3), an app that makes one
+call:
 
 | The app imports | Linked size |
 |---|---|
-| `Basecamp` before the split (one module) | 4,380 KB |
-| `Basecamp` (the umbrella) | 5,104 KB |
-| `BasecampTodos`, `BasecampCards`, `BasecampProjects`, `BasecampPeople`, `BasecampComments`, `BasecampMessages` | 1,294 KB |
-| `BasecampBookmarks` | 712 KB |
+| `Basecamp` (the umbrella) | 4,245 KB |
+| `BasecampTodos`, `BasecampCards`, `BasecampProjects`, `BasecampPeople`, `BasecampComments`, `BasecampMessages` | 1,272 KB |
+| `BasecampBookmarks` | 749 KB |
 | nothing (an empty app, for scale) | 67 KB |
 
 ```swift
@@ -121,6 +121,14 @@ products would still add up to more than that; import `Basecamp` in code either
 way. Link it instead of the static products, never beside them: a process that
 holds both carries two copies of every SDK type, and Swift treats them as
 different types.
+
+### Tests that run inside your app, built for Release
+
+With Xcode 26 and later, the linker drops the SDK functions a Release app never
+reaches. A test bundle that runs inside that app and calls one of them fails to
+link, with "Undefined symbols". Either set `ENABLE_TESTABILITY=YES` for the test
+build, which keeps every name in the app, or add the SDK product to the test
+target. Debug builds, Xcode's default for tests, aren't affected.
 
 ### Names an app shares with the SDK
 

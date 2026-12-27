@@ -1231,7 +1231,7 @@ let basecampLibraryTargets: [Target] = basecampTargets.map { target in
         // excludes everyone else's.
         exclude: basecampAllSources.subtracting(target.sources).sorted(),
         sources: target.sources,
-        swiftSettings: [.swiftLanguageMode(.v6), .unsafeFlags(["-Osize"], .when(configuration: .release))]
+        swiftSettings: [.swiftLanguageMode(.v6), .unsafeFlags(["-Osize", "-Xfrontend", "-internalize-at-link"], .when(configuration: .release))]
     )
 }
 
