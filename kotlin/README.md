@@ -296,7 +296,7 @@ val client = BasecampClient {
 | `userAgent` | `BasecampConfig.DEFAULT_USER_AGENT` | User-Agent header |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
 | `enableCache` | `false` | Deprecated: has no effect until the SDK's ETag store lands (#1142); setting it logs a warning |
-| `timeout` | `30s` | Request timeout on the client the SDK builds; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
+| `timeout` | `30s` | Request timeout on the client the SDK builds, except that a file or stream upload is bounded by how long none of it moves, not by how long it takes; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
 | `maxRetries` | `3` | The most times a request is sent, the first included. It can lower an operation's own limit, never raise it (see [Retry Behavior](#retry-behavior)) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `developmentHttpHosts` | empty | Hosts allowed to use plain http (see [Local development on a device](#local-development-on-a-device)) |

@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
  *
  * Run by jvmTestOkHttp (sdk/build.gradle.kts): the samples use OkHttp.
  */
-class ReadmeSamplesTest {
+class ReadmeSamplesOkHttpTest {
 
     private val root = File("../..").canonicalFile
 

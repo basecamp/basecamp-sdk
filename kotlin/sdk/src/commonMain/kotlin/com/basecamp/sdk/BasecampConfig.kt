@@ -32,6 +32,12 @@ data class BasecampConfig(
      * the client, it is an idle bound, not a cap on the whole request: it
      * bounds the wait for the storage host's answer and each stall in the
      * file's body, so a large file on a slow but progressing link completes.
+     *
+     * A file or stream upload on the client the SDK builds is bounded the same
+     * way: by how long none of it moves, not by how long it all takes. A
+     * stalled one can take up to five times this to be noticed, since the SDK
+     * allows for what the engine may still have buffered. A `timeout { }` in
+     * the call's own [RequestOptions.configure] replaces both bounds.
      */
     val timeout: Duration = DEFAULT_TIMEOUT,
     /**

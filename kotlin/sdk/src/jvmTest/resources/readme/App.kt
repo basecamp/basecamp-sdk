@@ -1,5 +1,5 @@
 // The app around the README samples: names they use and don't declare, which
-// ReadmeSamplesTest compiles beside them. Only `tokens` and `await` ever run,
+// ReadmeSamplesOkHttpTest compiles beside them. Only `tokens` and `await` ever run,
 // under the OkHttp executor sample.
 @file:Suppress("UNUSED_PARAMETER", "UnusedReceiverParameter")
 

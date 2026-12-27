@@ -92,15 +92,13 @@ tasks.withType<JavaCompile>().configureEach {
 // cannot give them: it carries CIO for the socket tests.
 val noEngineTests = "com.basecamp.sdk.NoBundledEngineTest"
 
-// The tests that need OkHttp, which jvmTest leaves out (see jvmTestOkHttp): an
-// executor on OkHttp with its cache, as an Android app has, and the README
-// samples, which use it. Left out of the class scan, not only filtered by name:
-// JUnit's discovery loads every scanned class, and without OkHttp the first
-// fails to load.
-val okHttpTestClasses = listOf(
-    "com/basecamp/sdk/testing/ExecutorConformanceOkHttpTest*",
-    "com/basecamp/sdk/ReadmeSamplesTest*",
-)
+// The tests that need OkHttp, as an Android app has it (*OkHttpTest), which
+// jvmTest leaves out: see jvmTestOkHttp.
+val okHttpTests = "com.basecamp.sdk.*OkHttpTest"
+
+// Left out of the class scan, not only filtered by name: JUnit's discovery
+// loads every scanned class, and without OkHttp these fail to load.
+val okHttpTestClasses = "com/basecamp/sdk/**/*OkHttpTest*"
 
 tasks.named<Test>("jvmTest") {
     exclude(okHttpTestClasses)
@@ -126,11 +124,11 @@ dependencies {
     okHttpTestRuntime(libs.ktor.client.auth)
 }
 
-// Runs the okHttpTestClasses on jvmTest's classpath plus OkHttp: only
+// Runs the OkHttp tests on jvmTest's classpath plus OkHttp: only
 // the jars named here are added, so every jar jvmTest already has stays at its
-// version, and the test builds its client on the OkHttp engine by name.
+// version, and each test builds its client on the OkHttp engine by name.
 val jvmTestOkHttp by tasks.registering(Test::class) {
-    description = "Runs the tests that need OkHttp: the executor conformance suite over it, and the README samples."
+    description = "Runs the tests that need the OkHttp engine, the README samples and the executor conformance suite over its cache among them."
     group = "verification"
     val jvmTest = tasks.named<Test>("jvmTest").get()
     testClassesDirs = jvmTest.testClassesDirs
@@ -138,7 +136,7 @@ val jvmTestOkHttp by tasks.registering(Test::class) {
         listOf("ktor-client-okhttp", "ktor-client-auth", "okhttp", "okio").any { jar.name.startsWith(it) }
     }
     include(okHttpTestClasses)
-    // ReadmeSamplesTest reads these.
+    // ReadmeSamplesOkHttpTest reads these.
     inputs.files(rootProject.file("../README.md"), rootProject.file("README.md"))
 }
 

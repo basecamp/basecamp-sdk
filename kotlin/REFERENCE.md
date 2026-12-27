@@ -4453,7 +4453,7 @@ Builder DSL for configuring a `BasecampClient`.
 - `enableRetry: Boolean`: Enable automatic retry on 429/503.
 - `maxRetries: Int`: Maximum retry attempts (total, including the initial request). Acts as a caller-side cap: each operation's declared retry max can lower the effective attempt count below this, never raise it above.
 - `maxPages: Int`: Maximum pages to follow during pagination (safety cap).
-- `timeout: Duration`: Request timeout; a download's second hop takes it as an idle bound, not a whole-request cap (`BasecampConfig.timeout`). Use `Duration.INFINITE` to disable.
+- `timeout: Duration`: Request timeout; a file or stream upload and a download's second hop take it as an idle bound, not a whole-request cap (`BasecampConfig.timeout`). Use `Duration.INFINITE` to disable.
 - `hooks: BasecampHooks`: Observability hooks.
 - `developmentHttpHosts: Set<String>`: Hosts allowed to use plain http (see `BasecampConfig.developmentHttpHosts`). Set it only in debug builds: e.g. `developmentHttpHosts = setOf("3.basecamp.10.0.1.1.nip.io")` with `baseUrl = "http://3.basecamp.10.0.1.1.nip.io:3001"`. Exact host match, any port; an HTTPS exemption only, never a same-origin one. A malformed entry fails `build` with an IllegalArgumentException.
 - `webOrigins: Set<String>`: Further web origins whose links are this client's Basecamp's (see `BasecampConfig.webOrigins`): a staging, beta or local Basecamp's web app, each exact, e.g. `webOrigins = setOf("https://app.staging.example.com")`. A malformed entry fails `build` with an IllegalArgumentException.
