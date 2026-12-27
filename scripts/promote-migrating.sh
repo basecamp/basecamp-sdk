@@ -2,10 +2,10 @@
 # Promotes MIGRATING.md's "# Unreleased" heading to "# v<version>", or verifies
 # the promoted state (--check, used by `make release`).
 #
-# --table prints the per-language table a section opens with ("Unreleased" or a
-# version), or one that says "nothing to do" for a version with no section. It
-# fails when the section's table is missing or malformed. The GitHub Release
-# body embeds it.
+# --table prints the per-language table a section opens with ("Unreleased", a
+# version, or "newest"), or one that says "nothing to do" for a version with no
+# section. It fails when the section's table is missing or malformed. The GitHub
+# Release body embeds it.
 #
 # The current release's heading is always the FIRST release heading in the
 # file — the guide is newest-first, and its top stays prose (code blocks that
@@ -65,6 +65,8 @@ FENCE_FN='function fenceline(   run, ch, len, rest) {
 }'
 PROSE=$(awk "$FENCE_FN"'{ if (fenceline()) next } { print }' "$FILE")
 
+FIRST=$(grep -m1 -E '^# (Unreleased|v[0-9]+\.[0-9]+\.[0-9]+)$' <<< "$PROSE" || true)
+
 # table_of HEADING: the table a section opens with; nothing if it opens otherwise.
 table_of() {
   awk -v heading="$1" '
@@ -74,8 +76,11 @@ table_of() {
 }
 
 if [ "$MODE" = table ]; then
-  HEADING="# v$VERSION"
-  [ "$VERSION" != Unreleased ] || HEADING="# Unreleased"
+  case "$VERSION" in
+    newest) HEADING="$FIRST" ;;
+    Unreleased) HEADING="# Unreleased" ;;
+    *) HEADING="# v$VERSION" ;;
+  esac
   COLUMNS_ROW='| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |'
   RULE_ROW='|---|---|---|---|---|---|---|'
   if grep -qxF "$HEADING" <<< "$PROSE"; then
@@ -95,8 +100,6 @@ if [ "$MODE" = table ]; then
   printf '%s\n' "$TABLE"
   exit 0
 fi
-
-FIRST=$(grep -m1 -E '^# (Unreleased|v[0-9]+\.[0-9]+\.[0-9]+)$' <<< "$PROSE" || true)
 
 if ! printf '%s' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
   echo "ERROR: target version '$VERSION' is not X.Y.Z." >&2

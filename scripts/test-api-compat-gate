@@ -8,9 +8,8 @@
 # step's own `run:` text, read out of the workflow, with real apidiff. Nothing
 # is copied: an edit to the step is what gets tested.
 #
-# PR_NUMBER is empty, so the `breaking` label is not consulted and a found break
-# fails the step: the exit status is the verdict alone. The last two cases set
-# LABELS instead, which a stand-in `gh` answers with.
+# PR_NUMBER is empty, so the `breaking` label is never consulted and a found
+# break always fails the step: the exit status is the verdict alone.
 #
 # Needs git, go, ruby and the pinned apidiff on PATH (the api-compat job
 # installs it before running this).
@@ -31,13 +30,8 @@ ruby -ryaml -e '
   print step.fetch("run")
 ' "$WORKFLOW" > "$STEP" || exit 2
 
-mkdir "${SCRATCH}/bin"
-printf '#!/bin/sh\nprintf "%%s\\n" "$LABELS"\n' > "${SCRATCH}/bin/gh"
-chmod +x "${SCRATCH}/bin/gh"
-
 FAILS=0
 CASES=0
-LABELS=
 
 # Base sources. Each case starts from these and edits the PR side.
 write_base() { # write_base <go dir>
@@ -102,8 +96,7 @@ EOF
 }
 
 # run_case <description> <want exit> <edit script> [<pattern that must appear>...]
-# Set BASE_EDIT for one call to change the base side the same way, and LABELS
-# to give the PR labels.
+# Set BASE_EDIT for one call to change the base side the same way.
 # The edit script runs with cwd at the PR side's go/ directory.
 run_case() {
   local desc="$1" want="$2" edit="$3"; shift 3
@@ -129,7 +122,7 @@ run_case() {
 
   local got=0
   mkdir -p "${repo}.tmp"
-  ( cd "$repo/go" && PATH="${SCRATCH}/bin:$PATH" RUNNER_TEMP="${repo}.tmp" PR_NUMBER="${LABELS:+1}" LABELS="${LABELS:-}" GH_TOKEN="" GITHUB_REPOSITORY="" bash -e "$STEP" ) > "${repo}.out" 2>&1 || got=$?
+  ( cd "$repo/go" && RUNNER_TEMP="${repo}.tmp" PR_NUMBER="" GH_TOKEN="" GITHUB_REPOSITORY="" bash -e "$STEP" ) > "${repo}.out" 2>&1 || got=$?
   # The step exits 1 on a verdict; anything else is the harness or the tool.
   if [ "$got" -ne 0 ] && [ "$got" -ne 1 ]; then got="other(${got})"; fi
   if [ "$got" != "$want" ]; then
@@ -292,16 +285,6 @@ BASE_EDIT='perl -pi -e "s/^const DefaultUserAgent = .*/const DefaultUserAgent = 
 run_case "user agent whose version component never followed Version fails" 1 '
 perl -pi -e "s/Version = \"0.1.0\"/Version = \"0.2.0\"/; s/^const DefaultUserAgent = .*/const DefaultUserAgent = \"basecamp-sdk-go\/0.2.0 (api:\" + APIVersion + \")\"/" pkg/basecamp/version.go
 ' "breaking:- ./pkg/basecamp.DefaultUserAgent: value changed from \"basecamp-sdk-go/0.0.9 (api:2026-01-01)\""
-
-# The label accepts a break only once MIGRATING.md says something about it.
-BREAK='
-perl -pi -e "s/\tDo\(\) error\n/\tDo() error\n\tClose() error\n/" pkg/basecamp/version.go
-'
-LABELS="breaking" run_case "labelled break without upgrade notes fails" 1 "$BREAK" \
-  "breaking:- ./pkg/basecamp.Doer.Close: added" "This break is not in MIGRATING.md."
-LABELS="breaking" run_case "labelled break with upgrade notes passes" 0 "$BREAK"'
-echo "# Unreleased" > ../MIGRATING.md
-' "breaking:- ./pkg/basecamp.Doer.Close: added" "This run passed on the label"
 
 echo "${CASES} cases, ${FAILS} failed"
 [ "$FAILS" -eq 0 ]

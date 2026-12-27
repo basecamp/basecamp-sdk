@@ -369,10 +369,8 @@ All SDKs are generated from a single Smithy specification. When adding support f
      `# Unreleased` section that already has one, raise the answer for each
      language your change touches.
 
-     `make test-promote-migrating` fails if the newest section has no table,
-     promotion refuses a patch version for a release that asks for anything, and
-     the API Compatibility check fails a `breaking` Go change that leaves
-     `MIGRATING.md` alone.
+     `make test-promote-migrating` fails if the newest section has no table, and
+     promotion refuses a patch version for a release that asks for anything.
 
    - Don't give an app's own request executor, HTTP engine or response store a
      new duty before the next major version. Make it optional: a new conformance

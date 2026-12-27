@@ -318,11 +318,14 @@ bash "$SCRIPT" --released "0.15.0" --check 0.15.1 "$DIR/ti.md" >/dev/null 2>&1; 
 section tj.md "# Unreleased" "$COLS" "$RULE" "$NONE"
 bash "$SCRIPT" --released "0.15.0" 0.15.1 "$DIR/tj.md" >/dev/null 2>&1; check "a patch that asks nothing may have notes" 0 $?
 
-# 35. this repository's own newest section opens with its table
-GUIDE="$(dirname "$SCRIPT")/../MIGRATING.md"
-NEWEST=$(grep -m1 -E '^# (Unreleased|v[0-9]+\.[0-9]+\.[0-9]+)$' "$GUIDE")
-NEWEST="${NEWEST#\# }"
-bash "$SCRIPT" --table "${NEWEST#v}" "$GUIDE" >/dev/null; check "MIGRATING.md's newest section opens with its table" 0 $?
+# 35. "newest" is the first real section, not a heading quoted in a fence above
+{ echo "# Migrating"; echo; echo '```'; echo "# Unreleased"; echo '```'; echo; echo "# v0.16.0"; echo; echo "body"; } > "$DIR/tk.md"
+bash "$SCRIPT" --table newest "$DIR/tk.md" >/dev/null 2>&1; check "--table newest skips a fenced heading" 1 $?
+bash "$SCRIPT" --table newest "$DIR/ta.md" >/dev/null 2>&1; check "--table newest reads the first section" 0 $?
+
+# 36. this repository's own newest section opens with its table
+bash "$SCRIPT" --table newest "$(dirname "$SCRIPT")/../MIGRATING.md" >/dev/null
+check "MIGRATING.md's newest section opens with its table" 0 $?
 
 if [ "$FAILS" -gt 0 ]; then
   echo "test-promote-migrating: $FAILS of $CASES assertions failed" >&2
