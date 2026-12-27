@@ -23498,6 +23498,13 @@ export interface operations {
                     "application/json": components["schemas"]["GetTimeZoneSuggestionResponseContent"];
                 };
             };
+            /** @description GetTimeZoneSuggestion 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description UnauthorizedError 401 response */
             401: {
                 headers: {
@@ -33874,6 +33881,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CreateLinkPreviewResponseContent"];
                 };
+            };
+            /** @description CreateLinkPreview 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description BadRequestError 400 response */
             400: {

@@ -63913,6 +63913,9 @@ func ParseGetTimeZoneSuggestionResponse(rsp *http.Response) (*GetTimeZoneSuggest
 		}
 		response.JSON200 = &dest
 
+	case rsp.StatusCode == 204:
+		break // No content-type
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
@@ -72190,6 +72193,9 @@ func ParseCreateLinkPreviewResponse(rsp *http.Response) (*CreateLinkPreviewRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestErrorResponseContent

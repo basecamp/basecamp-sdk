@@ -114,7 +114,7 @@ final class EmbedsServiceTests: XCTestCase {
 
     func testCreateLinkPreviewSurfacesA429OnTheFirstAttempt() async throws {
         let transport = MockTransport(statusCode: 429, data: Data())
-        let account = makeTestAccountClient(transport: transport)
+        let account = makeTestAccountClient(transport: transport, enableRetry: true)
 
         do {
             _ = try await account.embeds.createLinkPreview(req: CreateLinkPreviewRequest(url: "https://basecamp.com"))

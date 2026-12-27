@@ -16285,6 +16285,9 @@
               }
             }
           },
+          "204": {
+            "description": "GetTimeZoneSuggestion 204 response, with no body"
+          },
           "401": {
             "description": "UnauthorizedError 401 response",
             "content": {
@@ -31854,6 +31857,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "CreateLinkPreview 204 response, with no body"
           },
           "400": {
             "description": "BadRequestError 400 response",

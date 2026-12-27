@@ -1038,9 +1038,13 @@ fn response_of(operation: &Value, naming: &Naming) -> Result<Response, String> {
     let responses = operation["responses"]
         .as_object()
         .ok_or("operation has no responses")?;
+    // The answer with no body is `may_be_empty`'s to say, not a second shape.
+    let empty = operation["x-basecamp-empty-answer"]["status"]
+        .as_u64()
+        .map(|status| status.to_string());
     let successes: Vec<&Value> = responses
         .iter()
-        .filter(|(status, _)| status.starts_with('2'))
+        .filter(|(status, _)| status.starts_with('2') && Some(*status) != empty.as_ref())
         .map(|(_, response)| response)
         .collect();
     let Some(first_success) = successes.first() else {
@@ -1055,28 +1059,23 @@ fn response_of(operation: &Value, naming: &Naming) -> Result<Response, String> {
             operation["operationId"].as_str().unwrap_or("operation")
         ));
     }
-    for (status, response) in responses {
-        if status.starts_with('2') {
-            return match response["content"].as_object() {
-                None => Ok(Response::Empty),
-                Some(content) => match content.get("application/json") {
-                    Some(json) => {
-                        let reference = json["schema"]["$ref"].as_str().ok_or(format!(
-                            "{}: JSON response without a $ref",
-                            operation["operationId"]
-                        ))?;
-                        Ok(Response::Json(naming.type_for(&reference_name(reference))))
-                    }
-                    None => Err(format!(
-                        "{}: unsupported response representation {:?}",
-                        operation["operationId"],
-                        content.keys().collect::<Vec<_>>()
-                    )),
-                },
-            };
-        }
+    match first_success["content"].as_object() {
+        None => Ok(Response::Empty),
+        Some(content) => match content.get("application/json") {
+            Some(json) => {
+                let reference = json["schema"]["$ref"].as_str().ok_or(format!(
+                    "{}: JSON response without a $ref",
+                    operation["operationId"]
+                ))?;
+                Ok(Response::Json(naming.type_for(&reference_name(reference))))
+            }
+            None => Err(format!(
+                "{}: unsupported response representation {:?}",
+                operation["operationId"],
+                content.keys().collect::<Vec<_>>()
+            )),
+        },
     }
-    Err(format!("{} has no 2xx response", operation["operationId"]))
 }
 
 fn pagination(operation: &Value, semantics: &Value) -> Result<PaginationMode, String> {

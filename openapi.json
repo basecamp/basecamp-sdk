@@ -18263,6 +18263,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "GetTimeZoneSuggestion 204 response, with no body"
           }
         },
         "tags": [
@@ -35640,6 +35643,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "CreateLinkPreview 204 response, with no body"
           }
         },
         "tags": [

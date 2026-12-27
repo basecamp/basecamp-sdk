@@ -375,7 +375,9 @@ structure basecampLinkAction {
 /// The declared output stays the operation's one modelled success, because
 /// Smithy has room for only one; `status` names the other.
 ///
-/// Emits x-basecamp-empty-answer extension to OpenAPI for SDK code generators.
+/// Emits x-basecamp-empty-answer extension to OpenAPI for SDK code generators;
+/// scripts/enhance-openapi-go-types.sh writes the status as a response with no
+/// body beside it.
 @trait(selector: "operation", conflicts: [basecampLinkAction, basecampPagination])
 @specificationExtension(as: "x-basecamp-empty-answer")
 structure basecampEmptyAnswer {

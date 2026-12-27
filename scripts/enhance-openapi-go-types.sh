@@ -653,6 +653,15 @@ walk(
       )
     else . end )
 )
+|
+# The answer with no body that x-basecamp-empty-answer names, as a response any
+# OpenAPI reader understands: Smithy models one success, the one with a body.
+walk(
+  if type == "object" and has("x-basecamp-empty-answer") and has("responses") then
+    (.["x-basecamp-empty-answer"].status | tostring) as $status
+    | .responses[$status] = { description: "\(.operationId) \($status) response, with no body" }
+  else . end
+)
 ' "$INPUT_FILE" > "${OUTPUT_FILE}.tmp"
 
 # Self-verify the array policy. The Go guard (check-go-optional-pointers)
