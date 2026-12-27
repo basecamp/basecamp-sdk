@@ -92,20 +92,23 @@ tasks.withType<JavaCompile>().configureEach {
 // cannot give them: it carries CIO for the socket tests.
 val noEngineTests = "com.basecamp.sdk.NoBundledEngineTest"
 
-// The tests that need OkHttp with its cache, as an Android app's executor has
-// (ExecutorConformanceOkHttpTest), which jvmTest leaves out: see jvmTestOkHttp.
-val okHttpTests = "com.basecamp.sdk.testing.ExecutorConformanceOkHttpTest"
-
-// Left out of the class scan, not only filtered by name: JUnit's discovery
-// loads every scanned class, and without OkHttp this one fails to load.
-val okHttpTestClasses = "com/basecamp/sdk/testing/ExecutorConformanceOkHttpTest*"
+// The tests that need OkHttp, which jvmTest leaves out (see jvmTestOkHttp): an
+// executor on OkHttp with its cache, as an Android app has, and the README
+// samples, which use it. Left out of the class scan, not only filtered by name:
+// JUnit's discovery loads every scanned class, and without OkHttp the first
+// fails to load.
+val okHttpTestClasses = listOf(
+    "com/basecamp/sdk/testing/ExecutorConformanceOkHttpTest*",
+    "com/basecamp/sdk/ReadmeSamplesTest*",
+)
 
 tasks.named<Test>("jvmTest") {
     exclude(okHttpTestClasses)
     filter { excludeTestsMatching(noEngineTests) }
 }
 
-// OkHttp's engine and the jars it needs beyond jvmTest's, resolved as jvmTest's
+// OkHttp's engine and the jars it needs beyond jvmTest's, and Ktor's Auth plugin,
+// which one README sample installs, resolved as jvmTest's
 // runtime classpath is.
 val okHttpTestRuntime by configurations.creating {
     isCanBeConsumed = false
@@ -120,21 +123,23 @@ val okHttpTestRuntime by configurations.creating {
 
 dependencies {
     okHttpTestRuntime(libs.ktor.client.okhttp)
+    okHttpTestRuntime(libs.ktor.client.auth)
 }
 
-// Runs ExecutorConformanceOkHttpTest on jvmTest's classpath plus OkHttp: only
-// the OkHttp jars are added, so every jar jvmTest already has stays at its
+// Runs the okHttpTestClasses on jvmTest's classpath plus OkHttp: only
+// the jars named here are added, so every jar jvmTest already has stays at its
 // version, and the test builds its client on the OkHttp engine by name.
 val jvmTestOkHttp by tasks.registering(Test::class) {
-    description = "Runs the executor conformance suite over a Ktor client on OkHttp with an okhttp3.Cache."
+    description = "Runs the tests that need OkHttp: the executor conformance suite over it, and the README samples."
     group = "verification"
     val jvmTest = tasks.named<Test>("jvmTest").get()
     testClassesDirs = jvmTest.testClassesDirs
     classpath = jvmTest.classpath + okHttpTestRuntime.filter { jar ->
-        listOf("ktor-client-okhttp", "okhttp", "okio").any { jar.name.startsWith(it) }
+        listOf("ktor-client-okhttp", "ktor-client-auth", "okhttp", "okio").any { jar.name.startsWith(it) }
     }
     include(okHttpTestClasses)
-    filter { includeTestsMatching(okHttpTests) }
+    // ReadmeSamplesTest reads these.
+    inputs.files(rootProject.file("../README.md"), rootProject.file("README.md"))
 }
 
 // Runs NoBundledEngineTest on jvmTest's classpath less the CIO engine, which is

@@ -6,7 +6,7 @@
 
 Official Python SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
-**Upgrading to v0.14.0?** Read [MIGRATING.md](../MIGRATING.md) before you bump the version. `uploads.list_versions` entries now carry the version event's keys with the file nested under `"upload"`, and every 507 reports the new `ErrorCode.LIMIT_EXCEEDED` instead of the retryable `ErrorCode.API` — the interpreter surfaces neither change; only a `match` ending in `typing.assert_never` fails, and only under a static type checker (this package's own CI runs mypy). Coming from v0.12.0 or earlier, read v0.13.0's section too.
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross, including the breaks that raise no error.
 
 ## Features
 
@@ -884,7 +884,7 @@ print(page_3.meta.truncated)  # True when a further page existed
 Omit `page` (or pass `0`) to auto-paginate the whole collection. `max_items`
 still trims a pinned page.
 
-All six SDKs share these semantics — one request, that page only, no
+All the SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
 ### Single-page reads

@@ -6,7 +6,7 @@
 
 Official Go SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
-**Upgrading to v0.14.0?** Read [MIGRATING.md](../MIGRATING.md) before you bump the version. The compiler catches the type changes — `ListVersions` elements became `UploadVersion`, and `UpdateUploadRequest.Description` became `*string` — but not the reroute: every 507 now reports `limit_exceeded` instead of a retryable `api_error`, so a `case` falling through to a default arm sends storage, project and webhook limits wherever that default goes. Coming from v0.12.0 or earlier, read v0.13.0's section too.
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
 
 ## Features
 
@@ -1216,7 +1216,7 @@ A handful of endpoints are not paginated server-side (`Webhooks().List()`,
 `MessageTypes().List()`, and the other cases each options struct calls out); they
 return the whole list, and `Page` there only short-circuits auto-pagination.
 
-All six SDKs share these semantics — one request, that page only, no
+All the SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
 ### Reading one page at a time

@@ -33,6 +33,7 @@ In Xcode: **File > Add Package Dependencies**, enter `https://github.com/basecam
 
 Or add the package to your `Package.swift`. Replace `MAJOR.MINOR.PATCH` with the version you want — `Package.swift` requires a literal, so this snippet does not compile until you do:
 
+<!-- not compiled: part of a package manifest -->
 ```swift
 dependencies: [
     // Replace with the latest release:
@@ -86,6 +87,7 @@ generic iOS (Xcode 27.2), an app that makes one call:
 | `BasecampBookmarks` | 712 KB |
 | nothing (an empty app, for scale) | 67 KB |
 
+<!-- not compiled: part of a package manifest -->
 ```swift
 .target(
     name: "YourApp",
@@ -437,11 +439,17 @@ let upload = try await account.attachments.prepareUpload(file: fileURL)
 let task = backgroundSession.uploadTask(with: try await account.attachments.authorize(upload), fromFile: upload.fileURL)
 task.taskDescription = try upload.serialized()
 task.resume()
+```
 
-// URLSessionTaskDelegate, willPerformHTTPRedirection (default and ephemeral sessions only):
+In the task delegate's `willPerformHTTPRedirection`, which only default and ephemeral sessions call:
+
+```swift
 completionHandler(DirectUploadRedirects.request(request, redirectedFrom: task.originalRequest))
+```
 
-// URLSessionTaskDelegate, didCompleteWithError:
+And in its `didCompleteWithError`:
+
+```swift
 let upload = try PreparedUpload(serialized: task.taskDescription!)
 let attachment = try upload.decode(response: task.response, request: task.originalRequest, body: receivedData)
 ```
@@ -519,9 +527,7 @@ action has a `...ByLink` method that sends it to the link (SPEC §24):
 if let link = recording.bookmarkLink {
     try await account.bookmarks.bookmarkReadableByLink(link)
 }
-if let link = notification.unreadLink {
-    try await account.myNotifications.markReadableReadByLink(link)
-}
+try await account.myNotifications.markReadableReadByLink(notification.unreadLink)
 
 // A link you persisted as a string is wrapped with its kind's initializer.
 try await account.todos.completeByLink(TodoCompletionLink(savedCompletionURL))
@@ -631,7 +637,7 @@ print(pageThree.meta.truncated) // true when a further page existed
 Omit `page` (or pass `0`) to auto-paginate the whole collection. `maxItems`
 still trims a pinned page.
 
-All six SDKs share these semantics — one request, that page only, no
+All the SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
 ### Reading one page at a time
@@ -701,6 +707,10 @@ let projects = try await account.projects.list()
 // Second request returns cached data if unchanged (304 Not Modified)
 let projects2 = try await account.projects.list()
 ```
+
+The cache is in memory only: it is empty again when your app starts. To keep
+responses between launches, or show them offline, cache them in an executor
+([Bring your own executor](#bring-your-own-executor)).
 
 The ETag cache is the only cache on the default transport: `URLSessionTransport()`
 sends over a session with no `URLCache`, where `URLSession.shared`'s would keep
@@ -926,11 +936,17 @@ still builds each request (URL, method, body, its own headers and your
 `requestOptions.headers`), decodes the response, maps errors and walks pages,
 and your executor sends it.
 
+Return a write's redirect as it came, never follow it: `URLSession` would send
+the write again, or turn it into a GET, wherever the redirect points. That is
+what `NoWriteRedirects` is for.
+
 ```swift
 struct AppExecutor: RequestExecutor {
     let session: URLSession
     let auth: AppAuth          // your token store and refresh
-    let cache: AppCache        // your response cache
+    // Your response cache. It skips an answer marked `no-store`, and drops
+    // `Freshness` and `Fresh-After` from one it keeps.
+    let cache: AppCache
 
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
         if request.header("Cache-Control") == "only-if-cached" {
@@ -959,10 +975,17 @@ struct AppExecutor: RequestExecutor {
     }
 
     private func send(_ request: URLRequest, body: RequestBody?) async throws -> (Data, URLResponse) {
-        guard let body else { return try await session.data(for: request) }
+        guard let body else { return try await session.data(for: request, delegate: NoWriteRedirects()) }
         var request = request
         request.httpBodyStream = try body.makeStream()   // opened afresh for each send
-        return try await session.data(for: request)
+        return try await session.data(for: request, delegate: NoWriteRedirects())
+    }
+}
+
+final class NoWriteRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        ["GET", "HEAD"].contains(task.originalRequest?.httpMethod) ? request : nil
     }
 }
 
@@ -1109,13 +1132,15 @@ What the SDK does and doesn't do on this path:
       }
   }
 
-  // In execute(_:):
-  let probe = RevalidationProbe()
-  let (data, response) = try await session.data(for: urlRequest, delegate: probe)
-  let http = response as! HTTPURLResponse
-  return ExecutorResponse(
-      status: http.statusCode, headers: http.allHeaderFields as? [String: String] ?? [:],
-      body: data, url: http.url, notModified: http.statusCode == 200 && probe.revalidated)
+  // What execute(_:) sends a GET with. A write keeps the delegate that refuses redirects.
+  func get(_ urlRequest: URLRequest, on session: URLSession) async throws -> ExecutorResponse {
+      let probe = RevalidationProbe()
+      let (data, response) = try await session.data(for: urlRequest, delegate: probe)
+      let http = response as! HTTPURLResponse
+      return ExecutorResponse(
+          status: http.statusCode, headers: http.allHeaderFields as? [String: String] ?? [:],
+          body: data, url: http.url, notModified: http.statusCode == 200 && probe.revalidated)
+  }
   ```
 
   An answer the URLCache served without asking the origin has no network
@@ -1182,56 +1207,43 @@ executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling
 
-The SDK uses a `BasecampError` enum with associated values for exhaustive `switch` matching:
+Every failure the SDK produces is a `BasecampError`, save `NotConfirmedError` and `OutcomeUnknownError`
+([Reading your own writes](#reading-your-own-writes)). Match the cases your app does something about, and
+end the `switch` with `default`: a later version can add a case.
 
 ```swift
 do {
     let todo = try await account.todos.get(todoId: 456)
 } catch let error as BasecampError {
     switch error {
-    case .auth(let message, let hint, _):
-        print("Auth failed: \(message)")
-    case .forbidden(let message, _, _):
-        print("Access denied: \(message)")
+    case .auth(let message, _, _):
+        print("Sign in again: \(message)")
     case .notFound(let message, _, _):
-        print("Not found: \(message)")
+        print("Gone, or not shared with you: \(message)")
     case .rateLimit(_, let retryAfter, _, _):
         if let seconds = retryAfter {
             try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
         }
-    case .network(let message, _):
-        print("Network error: \(message)")
-    case .api(let message, let status, _, _, _, _):
-        print("API error (\(status ?? 0)): \(message)")
+    case .network(let message, let cause):
+        // The cause is the URLError, when there was one: .notConnectedToInternet is offline.
+        let offline = (cause as? URLError)?.code == .notConnectedToInternet
+        print(offline ? "You're offline" : "No answer: \(message)")
     case .validation(let message, _, _, _, let fieldErrors):
-        print("Validation: \(message)")
+        print("Not accepted: \(message)")
         fieldErrors?.forEach { field, messages in
             messages.forEach { print("  \(field) \($0)") }
         }
     case .limitExceeded(let message, _, _):
-        // 507. An account limit, not a transient failure — do not retry.
-        print("Limit reached: \(message)")
-    case .ambiguous(let resource, _, _):
-        print("Ambiguous \(resource)")
-    case .usage(let message, _):
-        print("Usage error: \(message)")
+        print("Account limit reached: \(message)") // don't retry
+    default:
+        print(error.message)
     }
 
-    // Common properties available on all cases
-    print("Hint: \(error.hint ?? "none")")
-    print("Retryable: \(error.isRetryable)")
+    // On every case: message, hint, isRetryable, and exitCode for a command-line tool.
+    if error.isRetryable { print("Worth trying again") }
 
-    // A 2xx body this SDK could not decode. Set on that refusal, nil on
-    // everything else —
-    // including the other statusless `.api`, the pagination same-origin guard.
-    // Prefer this property over matching the case: it does not move when a case
-    // gains another associated value.
-    if let decodeFailure = error.decodeFailure {
-        print("Basecamp sent a body this SDK could not decode: \(decodeFailure)")
-    }
-
-    // CLI exit codes (matches Go/TS/Ruby SDKs)
-    Foundation.exit(Int32(error.exitCode))
+    // Set only when Basecamp answered 2xx with a body this SDK couldn't decode.
+    if let decodeFailure = error.decodeFailure { print(decodeFailure) }
 }
 ```
 
@@ -1247,6 +1259,8 @@ do {
 | `.api` | 500, 502, 503, 504, other 5xx | 7 | Server error |
 | `.ambiguous` | - | 8 | Multiple matches found |
 | `.validation` | 400, 422 | 9 | Invalid request data |
+| `.peopleConfirmationRequired` | 422 | 9 | This template copy would let more people into the project, so it needs confirming first |
+| `.contentVersionConflict` | 409 | 7 | Someone changed the record since the `content_version` you sent |
 | `.limitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
 | `.cacheMiss` | 504 to `only-if-cached`, or none | 11 | A `CachePolicy.cacheOnly` read found nothing stored — never retryable |
 | `.usage` | - | 1 | Configuration or argument error |

@@ -17,10 +17,9 @@ Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 - `59` services covering the complete Basecamp API <!-- @service-count -->
 - OAuth 2.0 with PKCE support
 - Webhook signature verification (HMAC-SHA256)
-- ETag-based HTTP caching (opt-in)
 - Automatic retry with exponential backoff
 - Automatic pagination via Link headers
-- Sealed class error hierarchy with exhaustive `when` matching
+- One sealed class for errors, so a `when` picks out the ones your app acts on
 - Observability hooks for logging, metrics, and tracing
 - Built on Ktor and kotlinx.serialization
 
@@ -97,6 +96,7 @@ The username is not load-bearing; GitHub Packages authenticates on the token. `$
 
 In your `build.gradle.kts`:
 
+<!-- not compiled: a Gradle script -->
 ```kotlin
 repositories {
     mavenCentral()
@@ -297,9 +297,8 @@ val client = BasecampClient {
 | `enableRetry` | `true` | Automatic retry on 429/503 |
 | `enableCache` | `false` | Deprecated: has no effect until the SDK's ETag store lands (#1142); setting it logs a warning |
 | `timeout` | `30s` | Request timeout on the client the SDK builds; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
-| `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
+| `maxRetries` | `3` | The most times a request is sent, the first included. It can lower an operation's own limit, never raise it (see [Retry Behavior](#retry-behavior)) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
-| `baseRetryDelay` | `1s` | Base delay for exponential backoff (fixed; not settable via the builder) |
 | `developmentHttpHosts` | empty | Hosts allowed to use plain http (see [Local development on a device](#local-development-on-a-device)) |
 | `webOrigins` | empty | More web origins to take Basecamp links on (staging, beta or a local Basecamp) |
 
@@ -674,7 +673,7 @@ println(pageThree.meta.truncated) // true when a further page existed
 Omit `page` (or pass `0`) to auto-paginate the whole collection. `maxItems`
 still trims a pinned page.
 
-All six SDKs share these semantics — one request, that page only, no
+All the SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
 ### Reading one page at a time
@@ -722,8 +721,8 @@ a notification's `unread_url`, a to-do's `completion_url`. Each model keeps the
 val notification = account.myNotifications.bubbleUps().first()
 
 // Mark it read through its unread_url, and bookmark it through its bookmark_url.
-notification.unreadLink?.let { account.myNotifications.markReadableReadByLink(it) }
-notification.bookmarkLink?.let { account.bookmarks.bookmarkReadableByLink(it) }
+account.myNotifications.markReadableReadByLink(notification.unreadLink)
+account.bookmarks.bookmarkReadableByLink(notification.bookmarkLink)
 
 // A link you stored as a string works the same way.
 account.todos.completeByLink(TodoCompletionLink(savedCompletionUrl))
@@ -811,9 +810,9 @@ The SDK automatically retries requests on transient failures:
 
 - **Retryable errors**: 429 (rate limit) and 503 (service unavailable)
 - **Network errors**: transport-level failures (connection refused/reset, DNS, connect/socket timeouts) retry for retry-eligible operations — GET/PUT/DELETE/HEAD, plus POSTs marked idempotent; non-idempotent POSTs are attempted exactly once, unless the server has said it honours idempotency keys (see below). The request timeout is not retried: an attempt that consumed its whole time budget is slowness a retry tends to repeat, and each retry would burn another full budget.
-- **Backoff**: Exponential with jitter
+- **Backoff**: Exponential with jitter, from the operation's own base delay (1 s for most)
 - **Rate limits**: Respects `Retry-After` header
-- **Max retries**: 3 attempts by default
+- **Attempts**: 3 in all by default, the first included. `maxRetries` in the builder lowers that; it can't raise an operation above its own limit
 
 Disable retry:
 
@@ -940,14 +939,14 @@ makes, or whatever your own `HttpClient` plugins do with the values. The options
   is not retried.
 
 ```kotlin
-val CachePolicyKey = AttributeKey<CachePolicy>("CachePolicy")
+val AppCachePolicyKey = AttributeKey<AppCachePolicy>("AppCachePolicy") // an enum of your own
 
 val http = HttpClient(OkHttp) {
-    install(createClientPlugin("CachePolicy") {
+    install(createClientPlugin("AppCachePolicy") {
         onRequest { request, _ ->
-            when (request.attributes.getOrNull(CachePolicyKey)) {
-                CachePolicy.CacheThenNetwork -> request.headers.remove("Cache-Control")
-                CachePolicy.NetworkOnly -> request.headers["Cache-Control"] = "no-cache"
+            when (request.attributes.getOrNull(AppCachePolicyKey)) {
+                AppCachePolicy.CacheThenNetwork -> request.headers.remove("Cache-Control")
+                AppCachePolicy.NetworkOnly -> request.headers["Cache-Control"] = "no-cache"
                 null -> Unit
             }
         }
@@ -960,7 +959,7 @@ val client = BasecampClient {
 
 val projects = client.forAccount("12345").projects.list(
     requestOptions = RequestOptions.Default
-        .with(CachePolicyKey, CachePolicy.CacheThenNetwork)
+        .with(AppCachePolicyKey, AppCachePolicy.CacheThenNetwork)
         .withHeader("X-Request-Tag", "home-screen"),
 )
 ```
@@ -1058,6 +1057,8 @@ request id, so a wrapper that logs failures catches it there.
 
 ```kotlin
 class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStore) : RequestExecutor {
+    private val writes = ok.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
     override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
         val policy = request.requestOptions[CachePolicy.Key]
         val builder = Request.Builder()
@@ -1085,7 +1086,8 @@ class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStor
             }
         }
         builder.method(request.method.value, body)
-        val call = ok.newCall(builder.build())
+        val isRead = request.method == HttpMethod.Get || request.method == HttpMethod.Head
+        val call = (if (isRead) ok else writes).newCall(builder.build())
         val response = try {
             call.await() // a suspending adapter that cancels the call when the coroutine is cancelled
         } catch (e: SocketTimeoutException) {
@@ -1094,9 +1096,11 @@ class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStor
         response.use {
             // OkHttp answers FORCE_CACHE with nothing stored as a synthetic 504.
             if (policy == CachePolicy.CacheOnly && it.code == 504) throw ExecutorException.CacheMiss()
+            // These two describe the answer that was stored, not this one.
+            val stale = if (it.cacheResponse != null) setOf("freshness", "fresh-after") else emptySet()
             return ExecutorResponse(
                 status = it.code,
-                headers = Headers.build { it.headers.forEach { (n, v) -> append(n, v) } },
+                headers = Headers.build { it.headers.forEach { (n, v) -> if (n.lowercase() !in stale) append(n, v) } },
                 body = it.body?.bytes() ?: ByteArray(0),
                 url = it.request.url.toString(),
                 // OkHttp's cache sent its validators and the origin answered 304.
@@ -1109,11 +1113,18 @@ class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStor
 
 Retry, token refresh on a 401 and the HTTP cache are the OkHttp client's own interceptors and `Cache`.
 
+Return a write's redirect as it came, never follow it: OkHttp would send the write again, or turn it
+into a GET, wherever the redirect points. That is what `writes` is for.
+
 ### Over your own Ktor HttpClient
 
 ```kotlin
 val http = HttpClient(OkHttp) {
-    install(HttpRequestRetry) { retryOnServerErrors(maxRetries = 3); exponentialDelay() }
+    install(HttpRequestRetry) {
+        // Never a POST: sent twice, it can create twice.
+        retryIf(maxRetries = 3) { request, response -> request.method != HttpMethod.Post && response.status.value >= 500 }
+        exponentialDelay()
+    }
     install(HttpCache) { privateStorage(FileStorage(cacheDir)) }
     install(Auth) { bearer { loadTokens { tokens.load() }; refreshTokens { tokens.refresh() } } }
     expectSuccess = false
@@ -1143,6 +1154,10 @@ val executor = RequestExecutor { request ->
     ExecutorResponse(response.status.value, response.headers, response.readRawBytes(), response.request.url.toString())
 }
 ```
+
+Ktor 3.6's own `HttpCache` fails three of [the suite's cases](#checking-an-executor): it throws
+`InvalidCacheStateException` on a 304 for a copy it doesn't hold, and a 304 that arrives late drops the
+newer copy. OkHttp's `Cache` passes them.
 
 #### Revalidation through OkHttp's cache
 
@@ -1175,14 +1190,20 @@ val ok = OkHttpClient.Builder()
     .addInterceptor(RevalidationMarker) // addInterceptor, never addNetworkInterceptor
     .build()
 val http = HttpClient(OkHttp) { engine { preconfigured = ok }; expectSuccess = false }
+```
 
-// In the executor above, after copying the request's headers. Only the SDK's own no-cache:
-// a Cache-Control the caller set replaces the policy's and goes as it is.
+In the executor above, after copying the request's headers, translate only the SDK's own `no-cache`:
+a `Cache-Control` the caller set replaces the policy's and goes as it is.
+
+```kotlin
 if (request.headers[HttpHeaders.CacheControl] == "no-cache") {
     headers[HttpHeaders.CacheControl] = "max-age=0"
 }
+```
 
-// And build the response from the mark, keeping the mark from the SDK:
+And build the response from the mark, keeping the mark from the SDK:
+
+```kotlin
 ExecutorResponse(
     status = response.status.value,
     headers = Headers.build {
@@ -1297,7 +1318,9 @@ or pass a larger budget: `ExecutorConformance.check(2.minutes) { baseUrl -> … 
 
 ## Error Handling
 
-The SDK uses a `BasecampException` sealed class for exhaustive `when` matching:
+Every failure the SDK produces is a `BasecampException`, save `NotConfirmedException` and
+`OutcomeUnknownException` ([Read-your-writes and idempotency keys](#read-your-writes-and-idempotency-keys)).
+Match the ones your app does something about, and end the `when` with `else`: a later version can add a type.
 
 ```kotlin
 import com.basecamp.sdk.BasecampException
@@ -1306,28 +1329,17 @@ try {
     val todo = account.todos.get(todoId = 456)
 } catch (e: BasecampException) {
     when (e) {
-        is BasecampException.Auth -> println("Token expired: ${e.message}")
-        is BasecampException.Forbidden -> println("Access denied: ${e.message}")
-        is BasecampException.NotFound -> println("Not found: ${e.message}")
-        is BasecampException.RateLimit -> println("Retry in ${e.retryAfterSeconds}s")
-        is BasecampException.Validation -> println("Invalid input: ${e.message}")
-        is BasecampException.LimitExceeded ->
-            // 507. An account limit, not a transient failure — do not retry.
-            println("Limit reached: ${e.message}")
-        is BasecampException.Ambiguous -> println("Ambiguous: ${e.message}")
-        is BasecampException.Network -> println("Network error: ${e.message}")
-        is BasecampException.Api -> println("Server error (${e.httpStatus}): ${e.message}")
-        is BasecampException.Usage -> println("Bad arguments: ${e.message}")
-        is BasecampException.DiscoverySelection -> println("OAuth discovery: ${e.reason}")
-        is BasecampException.DeviceFlow -> println("Device flow: ${e.reason}")
+        is BasecampException.Auth -> println("Sign in again: ${e.message}")
+        is BasecampException.NotFound -> println("Gone, or not shared with you: ${e.message}")
+        is BasecampException.RateLimit -> println("Try again in ${e.retryAfterSeconds}s")
+        is BasecampException.Validation -> println("Not accepted: ${e.message}")
+        is BasecampException.LimitExceeded -> println("Account limit reached: ${e.message}") // don't retry
+        is BasecampException.Network -> println("Offline, or no answer in time: ${e.message}") // e.cause says which
+        else -> println(e.message)
     }
 
-    // Common properties available on all subclasses
-    println("Hint: ${e.hint}")
-    println("Retryable: ${e.retryable}")
-
-    // CLI exit codes (matches Go/TS/Ruby/Swift SDKs)
-    kotlin.system.exitProcess(e.exitCode)
+    // On every type: hint, retryable, httpStatus, requestId, and exitCode for a command-line tool.
+    if (e.retryable) println("Worth trying again")
 }
 ```
 
@@ -1343,9 +1355,12 @@ try {
 | `Api` | 500, 502, 503, 504, other 5xx | 7 | Server error |
 | `Ambiguous` | - | 8 | Multiple matches found |
 | `Validation` | 400, 422 | 9 | Invalid request data |
+| `PeopleConfirmationRequired` | 422 | 9 | A `Validation`: this template copy would let `people` into the project, so it needs confirming first |
+| `ContentVersionConflict` | 409 | 7 | Someone changed the record since the `content_version` you sent |
 | `LimitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
 | `CacheMiss` | - (or 504) | 11 | A cache-only read found nothing cached (see Bring your own executor) — never retryable |
 | `Usage` | - | 1 | Configuration or argument error |
+| `RecordingSummaryFailure` | - | 1 | `recordings.summarize` can't summarize this recording |
 | `DiscoverySelection` | - | 7 or 9 | OAuth discovery selection failed (code derived from `reason`) |
 | `DeviceFlow` | - | 1, 3, 6, or 9 | Device authorization grant failed (code derived from `reason`) |
 

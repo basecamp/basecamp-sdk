@@ -4,7 +4,7 @@ Official [Basecamp](https://basecamp.com) [API](https://github.com/basecamp/bc3-
 
 OpenAPI 3.1 spec included.
 
-**Upgrading?** Read [MIGRATING.md](MIGRATING.md) *before* you bump the version. v0.14.0 breaks all six SDKs: `ListUploadVersions` now returns version events instead of uploads — the four typed SDKs catch that at compile time, Ruby and Python just start seeing different keys — and every 507 now reports the new `limit_exceeded` code instead of a retryable `api_error`, which silently reroutes any error handling that branches on the old code. Coming from v0.12.0 or earlier? v0.13.0's section still applies, and 61 of its breaks survive a clean build.
+**Upgrading?** Read [MIGRATING.md](MIGRATING.md) first, for every version you cross, newest at the top: it names the breaks a compiler won't catch.
 
 ## Languages
 
@@ -22,7 +22,7 @@ OpenAPI 3.1 spec included.
 |---------|:--:|:----------:|:----:|:-----:|:------:|:------:|:----:|
 | OAuth 2.0 Authentication | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Static Token Authentication | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| ETag HTTP Caching (opt-in) | ✓ | ✓ | via Faraday† | ✓ | ✓ | ✗ | ✗ |
+| ETag HTTP Caching (opt-in) | ✓ | ✓ | via Faraday† | ✓ | ✗‡ | ✗ | ✗ |
 | Automatic Retry with Backoff | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Pagination Handling | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Observability Hooks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -31,11 +31,12 @@ OpenAPI 3.1 spec included.
 
 † Ruby SDK uses Faraday - add caching via [faraday-http-cache](https://github.com/sourcelevel/faraday-http-cache)
 
+‡ Cache in the Ktor `HttpClient` or the request executor you give the SDK ([kotlin/README.md](kotlin/README.md#caching))
+
 **Note:** HTTP caching is disabled by default. Enable explicitly via configuration:
 - **Go:** `cfg.CacheEnabled = true`, or `BASECAMP_CACHE_ENABLED=true` plus a `cfg.LoadConfigFromEnv()` call
 - **TypeScript:** `enableCache: true` in client options
-- **Swift:** `BasecampConfig(enableCache: true)`
-- **Kotlin:** `enableCache = true` in builder DSL
+- **Swift:** `BasecampConfig(enableCache: true)`, in memory only
 
 All SDKs are generated from a single [Smithy](https://smithy.io/) specification, ensuring consistent behavior and API coverage across languages.
 
@@ -156,6 +157,7 @@ projects.forEach(p => console.log(`${p.id}: ${p.name}`));
 
 ```swift
 import Basecamp
+import Foundation
 
 let client = BasecampClient(
     accessToken: ProcessInfo.processInfo.environment["BASECAMP_TOKEN"]!,
@@ -234,7 +236,7 @@ All SDKs provide:
 - **OAuth 2.0 authentication** - Token refresh, PKCE support (Go, TypeScript, Ruby, Kotlin, Python, Rust), and static token options
 - **Automatic retry** - Exponential backoff with jitter, respects `Retry-After` headers
 - **Pagination** - Link header–based pagination support: walk a whole list, or read one page at a time with a continuation you can persist (see language docs and SPEC.md §8)
-- **ETag caching** - Opt-in HTTP caching for efficient API usage (Go, TypeScript, Ruby†, Swift, Kotlin); off by default everywhere
+- **ETag caching** - Opt-in HTTP caching for efficient API usage (Go, TypeScript, Ruby†, Swift); off by default everywhere
 - **Structured errors** - Typed errors with helpful hints, CLI-friendly exit codes, and per-field validation detail you can bind straight to a form
 - **Observability hooks** - Integration points for logging, metrics, and tracing
 - **Read-your-writes and safe create retries** - Each client keeps the `Fresh-After` tokens its writes earn and sends them on its reads, so a lagging replica waits for your write or says it didn't; a `require` mode turns "not confirmed fresh" into an error. Every create carries a UUIDv7 `Idempotency-Key`, and is retried only on a server that says it honours keys; when a create's outcome can't be known, the error names its key. Both are inert against servers that don't send the signals yet (SPEC.md §13)
