@@ -1257,6 +1257,15 @@ jobs:
         working-directory: .
         run: make swift-size-check
 
+      # Xcode 26 and later read Package@swift-6.2.swift, which the Xcode above
+      # doesn't. This takes the package by version, as an app does, with the
+      # oldest Xcode 26 here.
+      - name: Swift size budget, Xcode 26
+        working-directory: .
+        run: |
+          xcodes=(/Applications/Xcode_26*.app)
+          DEVELOPER_DIR="${xcodes[0]}/Contents/Developer" make swift-size-check
+
       - name: Run Swift conformance runner unit tests
         # Unit-tests the runner's own assertion helpers. Their bounds
         # branches never execute against a fixture that passes, so a

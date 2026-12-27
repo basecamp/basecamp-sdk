@@ -18,6 +18,7 @@ check: build test
 generate:
 	@echo "==> Generating Swift SDK services..."
 	swift run BasecampGenerator --openapi ../openapi.json --behavior ../behavior-model.json --output Sources/Basecamp/Generated --manifest Package.swift --manifest ../Package.swift
+	../scripts/write-swift-size-manifest
 
 # Clean build artifacts
 clean:

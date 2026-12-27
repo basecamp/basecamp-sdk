@@ -5,7 +5,9 @@
 // when a change drags a service's models into core.
 //
 // Depends on the root distribution manifest, as conformance/runner/swift does
-// and for the same package-identity reason.
+// and for the same package-identity reason. The check passes BASECAMP_PACKAGE, a
+// tagged copy, because SwiftPM allows build settings in a package on disk that it
+// refuses in one taken by version, and an app takes it by version.
 import PackageDescription
 
 let package = Package(
@@ -17,7 +19,8 @@ let package = Package(
         .executable(name: "NoSDK", targets: ["NoSDK"]),
     ],
     dependencies: [
-        .package(name: "Basecamp", path: "../.."),
+        Context.environment["BASECAMP_PACKAGE"].map { .package(url: $0, exact: "1.0.0") }
+            ?? .package(name: "Basecamp", path: "../.."),
     ],
     targets: [
         .executableTarget(
