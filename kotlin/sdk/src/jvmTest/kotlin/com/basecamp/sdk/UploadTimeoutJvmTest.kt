@@ -8,8 +8,10 @@ import io.ktor.client.plugins.timeout
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.writeByteArray
 import io.ktor.utils.io.writer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -161,6 +163,19 @@ open class UploadTimeoutJvmTest {
     fun anUploadTheServerStopsReadingFails() = runBlocking {
         val body = RequestBody.stream("image/png", length = 64L shl 20) { ByteReadChannel(ByteArray(64 shl 20)) }
         client(api(Server.NeverReads)).use { assertTimesOut(it, body) }
+    }
+
+    /** What produces the bytes (an open file, a camera) is let go, not left waiting to be read. */
+    @Test
+    fun anUploadThatFailsReleasesItsSource() = runBlocking {
+        val producer = CompletableDeferred<Job>()
+        val body = RequestBody.stream("image/png", length = 64L shl 20) {
+            CoroutineScope(Dispatchers.IO).writer {
+                repeat(64 * 1024) { channel.writeByteArray(ByteArray(1024)) }
+            }.also { producer.complete(it.job) }.channel
+        }
+        client(api(Server.NeverReads)).use { assertTimesOut(it, body) }
+        withTimeout(5.seconds) { producer.await().join() }
     }
 
     @Test

@@ -22,6 +22,7 @@ import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
 import kotlin.concurrent.Volatile
@@ -1081,12 +1082,18 @@ internal class BasecampHttpClient(
                 override suspend fun writeTo(channel: ByteWriteChannel) {
                     val source = body.open()
                     val chunk = ByteArray(8 * 1024)
-                    while (true) {
-                        val read = source.readAvailable(chunk, 0, chunk.size)
-                        if (read < 0) break
-                        channel.writeFully(chunk, 0, read)
-                        channel.flush()
-                        onSent(read)
+                    try {
+                        while (true) {
+                            val read = source.readAvailable(chunk, 0, chunk.size)
+                            if (read < 0) break
+                            channel.writeFully(chunk, 0, read)
+                            channel.flush()
+                            onSent(read)
+                        }
+                    } catch (e: Throwable) {
+                        // Releases the file or producer behind it.
+                        source.cancel(e)
+                        throw e
                     }
                     // A source that failed reads as its end too.
                     source.closedCause?.let { throw it }
