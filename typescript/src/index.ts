@@ -453,6 +453,7 @@ export {
 export {
   SubscriptionsService,
   type Subscription,
+  type GetSubscriptionOptions,
   type UpdateSubscriptionRequest,
 } from "./generated/services/subscriptions.js";
 
