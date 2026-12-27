@@ -119,7 +119,7 @@ internal suspend fun fileAndWait(
         }
         delay(wait)
         last = try {
-            getFiling(last.id)
+            getFiling(last.id).also { check(it.id == last.id) { "asked for filing ${last.id}, got ${it.id}" } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -98,7 +98,8 @@ final class FilingWaitTests: XCTestCase {
 
     func testAFailedPollKeepsTheFilingAndItsCause() async throws {
         let malformed = Data(#"{"id":4,"status":"completed","destination_recording":{"url":"u"}}"#.utf8)
-        for (status, body) in [(404, Data("{}".utf8)), (200, malformed)] {
+        let another = Data(#"{"id":5,"status":"completed","type":"Copy","source_recording_id":456,"url":"u"}"#.utf8)
+        for (status, body) in [(404, Data("{}".utf8)), (200, malformed), (200, another)] {
             let transport = MockTransport { request in
                 let start = request.httpMethod == "POST"
                 return (start ? Self.filing("pending") : body, HTTPURLResponse(
@@ -117,6 +118,19 @@ final class FilingWaitTests: XCTestCase {
                 XCTAssertEqual(error.httpStatusCode, status == 404 ? 404 : nil)
             }
             XCTAssertEqual(posts(transport), 1)
+        }
+    }
+
+    func testAnUnlimitedWaitPollsUntilCompleted() async throws {
+        for timeout in [TimeInterval.infinity, .greatestFiniteMagnitude, 1e12] {
+            let transport = Self.transport(
+                start: (201, Self.filing("pending")), polls: [Self.filing("completed", destination: true)])
+            let account = makeTestAccountClient(transport: transport)
+
+            let filing = try await account.recordings.copyAndWait(
+                recordingId: 456, req: CopyRecordingRequest(filingDestinationId: 789), timeout: timeout)
+
+            XCTAssertEqual(filing.destinationRecording?.id, 900)
         }
     }
 

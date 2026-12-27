@@ -148,23 +148,30 @@ extension RecordingsService {
         }
 
         // Nanoseconds on the monotonic uptime clock: ContinuousClock and
-        // Duration need macOS 13, and this package supports macOS 12.
-        let waitSeconds = (timeout ?? 0) > 0 ? timeout! : 60
-        let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(waitSeconds * 1_000_000_000)
+        // Duration need macOS 13, and this package supports macOS 12. The time
+        // left stays a Double until it is known to be short: converting an
+        // infinite or very long timeout to UInt64 traps.
+        let waitNanoseconds = ((timeout ?? 0) > 0 ? timeout! : 60) * 1_000_000_000
+        let started = DispatchTime.now().uptimeNanoseconds
         var delay: UInt64 = 250_000_000
         while filing.status != .completed || filing.destinationRecording == nil {
             if filing.status == .failed { throw FilingError.failed(filing) }
-            let now = DispatchTime.now().uptimeNanoseconds
-            let remaining = deadline > now ? deadline - now : 0
+            let remaining = waitNanoseconds - Double(DispatchTime.now().uptimeNanoseconds - started)
             // A cancellation during a sleep is unsettled too, carrying the
             // filing, as one during the poll is: the start already happened.
             do {
-                if remaining <= delay {
-                    if remaining > 0 { try await Task.sleep(nanoseconds: remaining) }
+                if remaining <= Double(delay) {
+                    if remaining > 0 { try await Task.sleep(nanoseconds: UInt64(remaining)) }
                     throw FilingError.unsettled(filing, cause: nil)
                 }
                 try await Task.sleep(nanoseconds: delay)
-                filing = try await getFiling(filingId: filing.id, requestOptions: requestOptions)
+                let latest = try await getFiling(filingId: filing.id, requestOptions: requestOptions)
+                guard latest.id == filing.id else {
+                    throw FilingError.unsettled(filing, cause: BasecampError.api(
+                        message: "asked for filing \(filing.id), got \(latest.id)", httpStatus: nil, hint: nil,
+                        requestId: nil, decodeFailure: nil, retryAfterSeconds: nil))
+                }
+                filing = latest
             } catch let error as FilingError {
                 throw error
             } catch {

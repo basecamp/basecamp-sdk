@@ -161,6 +161,34 @@ async fn a_failed_poll_is_unsettled_not_refused() {
 }
 
 #[tokio::test]
+async fn another_filing_is_unsettled_however_long_the_wait() {
+    let server = MockServer::start().await;
+    mount_start(
+        &server,
+        "/999/recordings/456/copies.json",
+        201,
+        filing("pending"),
+    )
+    .await;
+    let mut other = filing("completed");
+    other["id"] = 5.into();
+    other["destination_recording"] =
+        serde_json::json!({"id": 900, "type": "Message", "url": "u", "app_url": "a"});
+    Mock::given(method("GET"))
+        .and(path("/999/filings/4.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(other))
+        .mount(&server)
+        .await;
+
+    let options = FilingWaitOptions::with_timeout(Duration::MAX);
+    let error = copy_and_wait(&server, Some(&options)).await.unwrap_err();
+    assert!(matches!(
+        FilingError::of(&error),
+        Some(FilingError::Unsettled { filing, cause: Some(_) }) if filing.id == 4
+    ));
+}
+
+#[tokio::test]
 async fn a_refused_start_polls_nothing() {
     for status in [403, 404, 422] {
         let server = MockServer::start().await;

@@ -137,6 +137,25 @@ func TestRecordingsServiceCopyAndWaitPollFailureIsUnsettled(t *testing.T) {
 	}
 }
 
+func TestRecordingsServiceCopyAndWaitAnotherFilingIsUnsettled(t *testing.T) {
+	t.Parallel()
+	svc := testRecordingsServiceClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"id":4,"status":"pending","type":"Copy","source_recording_id":456,"url":"u"}`))
+			return
+		}
+		w.Write([]byte(`{"id":5,"status":"completed","type":"Copy","source_recording_id":456,"url":"u","destination_recording":{"id":900,"type":"Message","url":"u","app_url":"a"}}`))
+	})
+
+	_, err := svc.CopyAndWait(context.Background(), 456, &CopyRecordingRequest{FilingDestinationID: 789}, nil)
+	unsettled, ok := errors.AsType[*FilingUnsettledError](err)
+	if !ok || unsettled.Filing.ID != 4 || unsettled.Cause == nil {
+		t.Fatalf("expected filing 4 unsettled with a cause, got %v", err)
+	}
+}
+
 func TestRecordingsServiceFilingAndWaitStartRefused(t *testing.T) {
 	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity} {
 		t.Run(http.StatusText(status), func(t *testing.T) {

@@ -202,11 +202,11 @@ where
         Err(error) => return Err(FilingError::MayHaveStarted(error).into_error()),
     };
 
-    let deadline = Instant::now()
-        + options
-            .and_then(|o| o.timeout)
-            .filter(|t| !t.is_zero())
-            .unwrap_or(DEFAULT_WAIT);
+    let started = Instant::now();
+    let timeout = options
+        .and_then(|o| o.timeout)
+        .filter(|t| !t.is_zero())
+        .unwrap_or(DEFAULT_WAIT);
     let mut delay = FIRST_POLL;
     loop {
         match filing.status {
@@ -215,7 +215,8 @@ where
             _ => {}
         }
 
-        let remaining = deadline.saturating_duration_since(Instant::now());
+        // Not a deadline: `Instant` plus a long enough timeout panics.
+        let remaining = timeout.saturating_sub(started.elapsed());
         if remaining <= delay {
             tokio::time::sleep(remaining).await;
             return Err(FilingError::Unsettled {
@@ -226,8 +227,11 @@ where
         }
         tokio::time::sleep(delay).await;
         filing = match get_filing(filing.id).await {
-            Ok(latest) => latest,
-            Err(error) => {
+            Ok(latest) if latest.id == filing.id => latest,
+            other => {
+                let error = other.err().unwrap_or_else(|| {
+                    Error::malformed_response(format!("not filing {}", filing.id))
+                });
                 return Err(FilingError::Unsettled {
                     filing,
                     cause: Some(error),

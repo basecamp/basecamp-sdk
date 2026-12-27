@@ -227,6 +227,9 @@ func (s *RecordingsService) waitForFiling(ctx context.Context, filing *Filing, o
 			}
 			return nil, &FilingUnsettledError{Filing: filing, Cause: err}
 		}
+		if latest.ID != filing.ID {
+			return nil, &FilingUnsettledError{Filing: filing, Cause: fmt.Errorf("asked for filing %d, got %d", filing.ID, latest.ID)}
+		}
 		filing = latest
 	}
 }

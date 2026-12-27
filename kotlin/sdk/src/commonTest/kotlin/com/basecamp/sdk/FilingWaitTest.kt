@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 class FilingWaitTest {
@@ -136,6 +137,26 @@ class FilingWaitTest {
         assertEquals(BasecampException.FILING_UNSETTLED, error.reason)
         assertEquals(BasecampException.CODE_API, error.code)
         assertIs<BasecampException.NotFound>(error.cause)
+        client.close()
+    }
+
+    @Test
+    fun aPollThatAnswersAnotherFilingIsUnsettled() = runTest {
+        val client = mockClient { request ->
+            if (request.method == HttpMethod.Post) {
+                respond(filing("pending"), HttpStatusCode.Created, jsonHeaders())
+            } else {
+                respond(filing("completed", destination = true).replace("\"id\":4", "\"id\":5"), HttpStatusCode.OK, jsonHeaders())
+            }
+        }
+
+        val error = assertFailsWith<BasecampException.FilingFailure> {
+            client.forAccount("12345").recordings.copyAndWait(
+                456, CopyRecordingBody(filingDestinationId = 789), timeout = Duration.INFINITE,
+            )
+        }
+        assertEquals(BasecampException.FILING_UNSETTLED, error.reason)
+        assertEquals(4L, error.filing?.id)
         client.close()
     }
 
