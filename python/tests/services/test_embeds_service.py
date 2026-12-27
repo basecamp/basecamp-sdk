@@ -142,3 +142,12 @@ class TestCreateLinkPreview:
         respx.post(f"{BASE}/unfurl_link.json").mock(return_value=httpx.Response(204))
 
         assert await _async_embeds().create_link_preview(url="https://example.com") is None
+
+    @respx.mock
+    def test_429_surfaces_on_the_first_attempt(self):
+        route = respx.post(f"{BASE}/unfurl_link.json").mock(return_value=httpx.Response(429))
+
+        with pytest.raises(RateLimitError):
+            _embeds().create_link_preview(url="https://basecamp.com")
+
+        assert route.call_count == 1

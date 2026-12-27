@@ -165,3 +165,23 @@ async fn create_link_preview_is_none_for_a_page_without() {
         .unwrap();
     assert!(none.is_none());
 }
+
+#[tokio::test]
+async fn create_link_preview_429_surfaces_on_the_first_attempt() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/unfurl_link.json"))
+        .respond_with(ResponseTemplate::new(429))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request = CreateLinkPreviewRequestContent {
+        url: "https://basecamp.com".into(),
+    };
+    let error = account(&server)
+        .embeds()
+        .create_link_preview(&request)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::RateLimit);
+}

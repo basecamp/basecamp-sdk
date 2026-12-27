@@ -111,4 +111,17 @@ final class EmbedsServiceTests: XCTestCase {
 
         XCTAssertNil(preview)
     }
+
+    func testCreateLinkPreviewSurfacesA429OnTheFirstAttempt() async throws {
+        let transport = MockTransport(statusCode: 429, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.embeds.createLinkPreview(req: CreateLinkPreviewRequest(url: "https://basecamp.com"))
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            guard case .rateLimit = error else { return XCTFail("Expected .rateLimit, got \(error)") }
+            XCTAssertEqual(transport.requests.count, 1)
+        }
+    }
 }

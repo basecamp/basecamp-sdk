@@ -216,4 +216,11 @@ class InternalServiceTest < Minitest::Test
     assert_equal "2027-03-28", suggestion["parts_on"]
     assert_nil @account.internal.get_time_zone_suggestion(device_time_zone_name: "Etc/UTC")
   end
+
+  def test_get_time_zone_suggestion_not_found
+    stub_request(:get, "https://3.basecampapi.com/12345/my/time_zone_suggestion.json") \
+      .with(query: { device_time_zone_name: "Etc/UTC" }).to_return(status: 404)
+
+    assert_raises(Basecamp::NotFoundError) { @account.internal.get_time_zone_suggestion(device_time_zone_name: "Etc/UTC") }
+  end
 end

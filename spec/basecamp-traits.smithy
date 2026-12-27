@@ -369,7 +369,8 @@ structure basecampLinkAction {
 /// Marks an operation that may succeed with no body where it otherwise answers
 /// its declared output: a preview of a page that offers none, say. Its method
 /// returns nothing then (nil, null, None, undefined), and its return type says
-/// so. Without this, a success with no body is an error, as it always was.
+/// so. Without this, a success with no body is an error, except in TypeScript,
+/// where any empty success reads as undefined.
 ///
 /// The declared output stays the operation's one modelled success, because
 /// Smithy has room for only one; `status` names the other.

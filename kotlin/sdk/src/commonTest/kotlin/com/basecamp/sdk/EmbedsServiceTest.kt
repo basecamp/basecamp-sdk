@@ -157,4 +157,19 @@ class EmbedsServiceTest {
         assertNull(client.forAccount("195539477").embeds.createLinkPreview(CreateLinkPreviewBody(url = "https://example.com")))
         client.close()
     }
+
+    @Test
+    fun createLinkPreviewSurfacesA429OnTheFirstAttempt() = runTest {
+        var attempts = 0
+        val client = mockClient {
+            attempts++
+            respond("", HttpStatusCode.TooManyRequests)
+        }
+
+        assertFailsWith<BasecampException.RateLimit> {
+            client.forAccount("195539477").embeds.createLinkPreview(CreateLinkPreviewBody(url = "https://basecamp.com"))
+        }
+        assertEquals(1, attempts)
+        client.close()
+    }
 }

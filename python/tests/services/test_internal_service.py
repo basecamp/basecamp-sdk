@@ -304,3 +304,10 @@ class TestGetTimeZoneSuggestion:
 
         assert _internal().get_time_zone_suggestion(device_time_zone_name="Europe/London") == suggestion
         assert _internal().get_time_zone_suggestion(device_time_zone_name="Etc/UTC") is None
+
+    @respx.mock
+    def test_404_for_a_client_bc3_does_not_serve(self):
+        respx.get(f"{BASE}/my/time_zone_suggestion.json").mock(return_value=httpx.Response(404))
+
+        with pytest.raises(NotFoundError):
+            _internal().get_time_zone_suggestion(device_time_zone_name="Etc/UTC")

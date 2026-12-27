@@ -84,4 +84,11 @@ class EmbedsServiceTest < Minitest::Test
 
     assert_nil @account.embeds.create_link_preview(url: "https://example.com")
   end
+
+  def test_create_link_preview_rate_limited
+    stub = stub_request(:post, "https://3.basecampapi.com/12345/unfurl_link.json").to_return(status: 429)
+
+    assert_raises(Basecamp::RateLimitError) { @account.embeds.create_link_preview(url: "https://basecamp.com") }
+    assert_requested stub, times: 1
+  end
 end

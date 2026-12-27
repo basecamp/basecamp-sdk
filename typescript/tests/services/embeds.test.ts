@@ -132,5 +132,21 @@ describe("EmbedsService", () => {
 
       expect(await client.embeds.createLinkPreview({ url: "https://example.com" })).toBeUndefined();
     });
+
+    it("should surface a 429 as rate_limit on the first attempt, even with retry enabled", async () => {
+      let attempts = 0;
+      server.use(
+        http.post(`${BASE_URL}/unfurl_link.json`, () => {
+          attempts++;
+          return new HttpResponse(null, { status: 429 });
+        })
+      );
+      const retrying = createBasecampClient({ accountId: "12345", accessToken: "test-token" });
+
+      await expect(retrying.embeds.createLinkPreview({ url: "https://basecamp.com" })).rejects.toMatchObject({
+        code: "rate_limit",
+      });
+      expect(attempts).toBe(1);
+    });
   });
 });

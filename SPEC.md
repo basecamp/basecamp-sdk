@@ -2356,7 +2356,7 @@ Enforced for Kotlin arrays and primitive scalars by `make kt-check-optional-arra
 
 Responses with status 204 have no body. The SDK must handle this without attempting JSON parse (`[static]`). Return `void`/`nil`/`undefined`/`Unit` as appropriate. Conformance tests verify the 204 path completes without error (`[conformance]`).
 
-An operation that answers its declared output *or* nothing carries `@basecampEmptyAnswer` (`x-basecamp-empty-answer`, naming the status of the empty one). Its return type is optional (`T | undefined`, `T?`, `Option<T>`, `dict | None`, a nil pointer in Go), and a successful answer with no body returns nothing (`[static]`). On any other operation that declares an output, a success with no body is an error: a body that should be there and is not must not read as an answer.
+An operation that answers its declared output *or* nothing carries `@basecampEmptyAnswer` (`x-basecamp-empty-answer`, naming the status of the empty one). Its return type is optional (`T | undefined`, `T?`, `Option<T>`, `dict | None`, a nil pointer in Go), and a successful answer with no body returns nothing (`[static]`). On any other operation that declares an output, a success with no body is an error: a body that should be there and is not must not read as an answer. TypeScript doesn't hold that line yet: `BaseService.request` resolves any empty success to `undefined`, whatever the method's declared type.
 
 ---
 

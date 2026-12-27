@@ -332,5 +332,13 @@ describe("InternalService devices", () => {
       expect(await client.internal.timeZoneSuggestion("Europe/London")).toEqual(suggestionFixture);
       expect(await client.internal.timeZoneSuggestion("Etc/UTC")).toBeUndefined();
     });
+
+    it("should throw for a client Basecamp doesn't serve", async () => {
+      server.use(
+        http.get(`${BASE_URL}/my/time_zone_suggestion.json`, () => new HttpResponse(null, { status: 404 }))
+      );
+
+      await expect(client.internal.timeZoneSuggestion("Etc/UTC")).rejects.toMatchObject({ code: "not_found" });
+    });
   });
 });

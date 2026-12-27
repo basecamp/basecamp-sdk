@@ -305,3 +305,17 @@ func TestEmbedsService_CreateLinkPreview_NilForAPageWithout(t *testing.T) {
 		t.Errorf("got %+v, %v; want nil, nil", preview, err)
 	}
 }
+
+func TestEmbedsService_CreateLinkPreview_429SurfacesOnTheFirstAttempt(t *testing.T) {
+	attempts := 0
+	svc := testEmbedsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+
+	_, err := svc.CreateLinkPreview(context.Background(), "https://basecamp.com")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeRateLimit || attempts != 1 {
+		t.Errorf("got %v after %d attempts; want a rate limit after 1", err, attempts)
+	}
+}
