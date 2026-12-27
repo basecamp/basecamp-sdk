@@ -61,6 +61,14 @@ fi
 major=$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')
 echo "$(xcodebuild -version | tr '\n' ' ')"
 
+# Xcode 26 and later read Package@swift-6.2.swift, which compiles for size. A
+# toolchain can drop the flag without a word (Xcode 27 does, from a manifest
+# below tools version 6.2), and the budget's margin would hide it.
+if [ "$major" -ge 26 ] && ! grep -q -- ' -Osize' "$WORK/build.log"; then
+  echo "ERROR: Xcode $major built the SDK without -Osize; see scripts/write-swift-size-manifest" >&2
+  exit 1
+fi
+
 # Where the bytes come from, per module and per kind of symbol, read from the
 # linker's map: diagnostic only, so a toolchain whose map it can't read still
 # gets its verdict below.
