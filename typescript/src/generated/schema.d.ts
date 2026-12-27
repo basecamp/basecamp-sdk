@@ -9621,12 +9621,12 @@ export interface components {
              *     with `…` where it was cut. Null when the link's text isn't in the
              *     recording's text.
              */
-            excerpt?: string;
+            excerpt?: string | null;
             /**
              * @description Backlinks only: the link's text, to highlight in `excerpt`. Match it
              *     without regard to case. Null when `excerpt` is.
              */
-            excerpt_highlight?: string;
+            excerpt_highlight?: string | null;
             /**
              * @description Backlinks only: the Ping's name, when this recording is in a Ping. An
              *     unnamed Ping is named for the other people in it.

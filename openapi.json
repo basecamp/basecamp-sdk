@@ -46961,11 +46961,13 @@
           },
           "excerpt": {
             "type": "string",
-            "description": "Backlinks only: plain text around the link, up to ten words on each side,\nwith `…` where it was cut. Null when the link's text isn't in the\nrecording's text."
+            "description": "Backlinks only: plain text around the link, up to ten words on each side,\nwith `…` where it was cut. Null when the link's text isn't in the\nrecording's text.",
+            "nullable": true
           },
           "excerpt_highlight": {
             "type": "string",
-            "description": "Backlinks only: the link's text, to highlight in `excerpt`. Match it\nwithout regard to case. Null when `excerpt` is."
+            "description": "Backlinks only: the link's text, to highlight in `excerpt`. Match it\nwithout regard to case. Null when `excerpt` is.",
+            "nullable": true
           },
           "ping_title": {
             "type": "string",
