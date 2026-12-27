@@ -7,6 +7,9 @@ import Foundation
 ///
 /// Generated services inherit from this class. The `request()`, `requestVoid()`,
 /// and `requestPaginated()` methods handle the full operation lifecycle.
+///
+/// Subclass it to call an endpoint the SDK has no method for yet: see
+/// "Endpoints without a method" in swift/README.md.
 open class BaseService: @unchecked Sendable {
     /// The account client this service is bound to.
     public let accountClient: AccountClient
@@ -31,7 +34,8 @@ open class BaseService: @unchecked Sendable {
     ///   - retryConfig: Optional per-operation retry configuration.
     ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
     ///     on every request the call makes.
-    /// - Returns: The decoded response.
+    /// - Returns: The decoded response. An empty one (a 204) is `nil` when `T`
+    ///   is optional, and an error when it isn't.
     public func request<T: Decodable & Sendable>(
         _ info: OperationInfo,
         method: String,
@@ -90,7 +94,7 @@ open class BaseService: @unchecked Sendable {
             }
 
             let decoded = try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: data)
+                try Self.decoder.decode(T.self, from: Self.json(data, for: T.self))
             }
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
             return decoded
@@ -195,9 +199,15 @@ open class BaseService: @unchecked Sendable {
     ) async throws -> PreparedRequest<T> {
         try await prepared(info, method: method, path: path, requestBody: requestBody, requestOptions: requestOptions) { data in
             try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: Self.normalizePersonIds(in: data))
+                try Self.decoder.decode(T.self, from: Self.normalizePersonIds(in: Self.json(data, for: T.self)))
             }
         }
+    }
+
+    /// The JSON to decode a `T` from: an empty answer (a 204) is `null` to a
+    /// caller whose `T` can be nil.
+    private static func json<T>(_ data: Data, for _: T.Type) -> Data {
+        data.isEmpty && T.self is any ExpressibleByNilLiteral.Type ? Data("null".utf8) : data
     }
 
     /// Builds the request of an operation that answers no body, without

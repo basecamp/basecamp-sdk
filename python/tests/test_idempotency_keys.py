@@ -229,6 +229,16 @@ class TestMintedKey:
         account.todos.complete(todo_id=111)
         assert keys(put) == [None] and keys(complete) == [None]
 
+    @respx.mock
+    def test_a_create_the_app_names_itself_is_keyed_and_an_unnamed_post_is_not(self):
+        widgets = f"{BASE}/999/widgets.json"
+        route = respx.post(widgets).mock(return_value=httpx.Response(201, json={}))
+        c = client()
+        c.http.post(widgets, json_body={}, operation="CreateWidget")
+        c.http.post(widgets, json_body={})
+        named, unnamed = keys(route)
+        assert V7.fullmatch(named or "") and unnamed is None
+
 
 class TestOneKeyPerCall:
     @respx.mock
