@@ -7,7 +7,7 @@ you upgrade, not after.
 ## What an upgrade may do to your app
 
 - **A release with no section here needs nothing from you.** A patch release
-  (0.64.1) never has one.
+  (0.64.1) never asks anything of you.
 - **A change you must react to waits for a minor release** (0.65.0), or once we
   reach 1.0, a major one. It is written up here.
 - **Code of yours that sends the SDK's requests gets no new duties between major
@@ -88,7 +88,7 @@ read `""`. It is now always present and nullable.
 
 | Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
 |---|---|---|---|---|---|---|
-| read this | read this | the compiler tells you | read this | read this | the compiler tells you | read this |
+| read this | read this | read this | read this | read this | read this | read this |
 
 ### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)
 
