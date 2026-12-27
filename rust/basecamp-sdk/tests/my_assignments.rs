@@ -259,10 +259,7 @@ async fn by_project_lists_decode_cards_and_steps() {
     let (column, on_hold) = (&lists[1], &lists[2]);
     assert_ne!(on_hold.id, column.id);
     assert_eq!(on_hold.app_url, column.app_url);
-    assert_eq!(
-        on_hold.assignments[0].parent.id,
-        on_hold.id
-    );
+    assert_eq!(on_hold.assignments[0].parent.id, on_hold.id);
 
     let card = &column.assignments[0];
     assert_eq!(card.r#type, "card");
@@ -272,19 +269,13 @@ async fn by_project_lists_decode_cards_and_steps() {
     assert_eq!(step.due_on.as_ref().unwrap().to_string(), "2026-12-16");
     assert_eq!(
         step.app_url,
-        format!(
-            "{}#__recording_1069480922",
-            card.app_url
-        )
+        format!("{}#__recording_1069480922", card.app_url)
     );
 
     let todo = &lists[4].assignments[0];
     let todo_step = &todo.children[0];
     assert_eq!(todo_step.r#type, "step");
-    assert_ne!(
-        todo.assignees[0].id,
-        todo_step.assignees[0].id
-    );
+    assert_ne!(todo.assignees[0].id, todo_step.assignees[0].id);
 
     let server = one_page("/999/my/assignings/buckets.json", fixture(ASSIGNINGS_CARDS)).await;
     let client = account(&server);
@@ -297,10 +288,7 @@ async fn by_project_lists_decode_cards_and_steps() {
     assert_eq!(lists[0].r#type, RecordingType::KanbanNotNowColumn);
     let unassigned = &lists[1].assignments[0];
     assert_eq!(unassigned.assignees.len(), 0);
-    assert_eq!(
-        unassigned.children[0].r#type,
-        "step"
-    );
+    assert_eq!(unassigned.children[0].r#type, "step");
 
     let server = one_page("/999/my/assignings/overdue.json", fixture(OVERDUE_STEPS)).await;
     let client = account(&server);
