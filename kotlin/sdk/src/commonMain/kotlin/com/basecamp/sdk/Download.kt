@@ -53,7 +53,7 @@ internal fun downloadRetryPolicy(config: BasecampConfig): RetryPolicy = RetryPol
 )
 
 /** The redirects hop 1 dispatches on (SPEC §14 step 3d) and hop 2 refuses. */
-private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+internal val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 
 /**
  * Result of downloading file content from a URL.
@@ -222,8 +222,7 @@ suspend fun AccountClient.resolveDownloadURL(rawURL: String): DownloadLocation =
 private fun AccountClient.storageAddress(rewrittenURL: String, location: String?, status: Int): String {
     val address = location?.takeIf { it.isNotEmpty() }?.let { resolveReference(rewrittenURL, it) }
     val target = address?.let(::parseAbsoluteUrl)
-    // Ktor's parser reads the host of `https:///key` out of its path.
-    if (address == null || target == null || address.substringAfter("://").startsWith("/")) {
+    if (address == null || target == null || !namesAHost(address, target)) {
         throw BasecampException.Api("download redirect has no usable storage URL", status)
     }
     val secure = when (target.protocol.name) {
@@ -237,6 +236,10 @@ private fun AccountClient.storageAddress(rewrittenURL: String, location: String?
     }
     return address
 }
+
+/** Whether [url] names a host itself: Ktor's parser, which read it as [parsed], takes `https:///key`'s from its path. */
+private fun namesAHost(url: String, parsed: Url): Boolean =
+    parsed.host.isNotEmpty() && url.substringAfter("://").firstOrNull() !in setOf(null, '/', '?', '#')
 
 /**
  * Runs hop 1, the authenticated API request every download starts with, as
@@ -255,9 +258,7 @@ private suspend fun <T> AccountClient.withDownloadHop1(
     if (!rawURL.startsWith("http://") && !rawURL.startsWith("https://")) {
         throw BasecampException.Usage("download URL must be an absolute URL")
     }
-    try {
-        Url(rawURL)
-    } catch (_: Exception) {
+    if (parseAbsoluteUrl(rawURL)?.let { namesAHost(rawURL, it) } != true) {
         throw BasecampException.Usage("download URL must be an absolute URL")
     }
 

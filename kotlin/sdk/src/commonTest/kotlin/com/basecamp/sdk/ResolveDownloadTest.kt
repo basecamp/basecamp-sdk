@@ -85,6 +85,8 @@ class ResolveDownloadTest {
             Case("empty", api, ""),
             Case("malformed", api, "https://storage.example.com:port/S1GNED"),
             Case("no host", api, "https:///S1GNED"),
+            Case("no host, query", api, "https://?s=S1GNED"),
+            Case("no host, port", api, "https://:443/S1GNED"),
             Case("userinfo", api, "https://user:S1GNED@storage.example.com/file"),
             Case("non HTTP", api, "file:///tmp/S1GNED"),
             Case("downgrade", api, "http://storage.example.com/S1GNED"),
@@ -106,11 +108,12 @@ class ResolveDownloadTest {
         }
     }
 
-    /** The file's body never ends, so reading it would hang rather than answer. */
+    /** No body here ever ends, so reading it would hang rather than answer. */
     @Test
-    fun aFileServedDirectlyIsRefusedUnread() = runTest {
+    fun aRedirectOrAFileServedDirectlyIsLeftUnread() = runTest {
+        var status = HttpStatusCode.OK
         val file: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
-            { respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "video/mp4")) }
+            { respond(ByteChannel(), status, headersOf(HttpHeaders.Location, signed)) }
         val direct = client(handler = file)
         val stack = DefaultExecutor {
             accessToken("test-token")
@@ -123,13 +126,15 @@ class ResolveDownloadTest {
             executor = RequestExecutor { stack.execute(it) }
         }
         for (c in listOf(direct, wrapped)) {
-            val e = assertFailsWith<BasecampException.Usage> {
-                // On a real clock: runTest's would run out at once.
-                withContext(Dispatchers.Default) {
-                    withTimeout(5_000) { c.forAccount("12345").resolveDownloadURL(source) }
-                }
+            // On a real clock: runTest's would run out at once.
+            suspend fun resolve() = withContext(Dispatchers.Default) {
+                withTimeout(5_000) { c.forAccount("12345").resolveDownloadURL(source) }
             }
+            status = HttpStatusCode.OK
+            val e = assertFailsWith<BasecampException.Usage> { resolve() }
             assertTrue("downloadURL" in e.hint!!, "${e.hint}")
+            status = HttpStatusCode.Found
+            assertEquals(signed, resolve().url)
             c.close()
         }
         stack.close()
@@ -138,7 +143,7 @@ class ResolveDownloadTest {
     @Test
     fun refusesAnUnusableUrlBeforeSending() = runTest {
         client { redirect(signed) }.use { c ->
-            for (input in listOf("", "/relative", "://bad", "file:///tmp/f")) {
+            for (input in listOf("", "/relative", "://bad", "file:///tmp/f", "https:///f", "https://?f", "https://:443/f", "https:/f")) {
                 assertFailsWith<BasecampException.Usage>(input) { c.forAccount("12345").resolveDownloadURL(input) }
             }
         }

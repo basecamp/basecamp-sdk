@@ -947,7 +947,7 @@ internal class BasecampHttpClient(
         return ExecutorResponse(
             status = response.status.value,
             headers = response.headers,
-            body = if (leavesFileUnread(request.operation.operation, response)) ByteArray(0) else response.readRawBytes(),
+            body = if (leavesBodyUnread(request.operation.operation, response)) ByteArray(0) else response.readRawBytes(),
             url = finalUrl.takeIf { it != request.url },
         )
     }
@@ -1254,7 +1254,7 @@ internal class BasecampHttpClient(
      * A streamed [response], its status and headers in and its body not yet
      * read: observed now, for the attempt [requestRetrying] is running (its
      * [WireObservation]), then buffered as `HttpClient.request` buffers it,
-     * unless [operation] [leavesFileUnread].
+     * unless [operation] [leavesBodyUnread].
      */
     private suspend fun observedThenRead(response: HttpResponse, operation: String? = null): HttpResponse {
         currentCoroutineContext()[WireObservation]?.let { wire ->
@@ -1264,18 +1264,18 @@ internal class BasecampHttpClient(
         return readUnlessResolving(operation, response)
     }
 
-    /** [response] with its body in memory, or unread and discarded when [operation] [leavesFileUnread]. */
+    /** [response] with its body in memory, or unread and discarded when [operation] [leavesBodyUnread]. */
     internal suspend fun readUnlessResolving(operation: String?, response: HttpResponse): HttpResponse =
-        if (leavesFileUnread(operation, response)) response else response.call.save().response
+        if (leavesBodyUnread(operation, response)) response else response.call.save().response
 
     /**
-     * Whether [response] is a file nobody asked for: a server without signed
-     * URLs answers `ResolveDownloadURL` with the file itself, of any size, and
-     * the call refuses it by its status alone (SPEC §14 "Temporary Download
-     * URL Handoff").
+     * Whether `ResolveDownloadURL` settles on [response]'s status and headers
+     * alone: a redirect, or the file itself, of any size, from a server without
+     * signed URLs (SPEC §14 "Temporary Download URL Handoff").
      */
-    private fun leavesFileUnread(operation: String?, response: HttpResponse): Boolean =
-        operation == RESOLVE_DOWNLOAD_OPERATION && response.status.isSuccess()
+    private fun leavesBodyUnread(operation: String?, response: HttpResponse): Boolean =
+        operation == RESOLVE_DOWNLOAD_OPERATION &&
+            (response.status.isSuccess() || response.status.value in REDIRECT_STATUSES)
 
     /**
      * [FreshnessMode.Require] (SPEC §13): a GET or HEAD whose response maps to

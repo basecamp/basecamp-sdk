@@ -77,6 +77,8 @@ final class ResolveDownloadTests: XCTestCase {
             ("empty", Self.api, "", 302, nil),
             ("malformed", Self.api, "https://storage.example.com:port/S1GNED", 302, nil),
             ("no host", Self.api, "https:///S1GNED", 302, nil),
+            ("no host, query", Self.api, "https://?s=S1GNED", 302, nil),
+            ("no host, port", Self.api, "https://:443/S1GNED", 302, nil),
             ("userinfo", Self.api, "https://user:S1GNED@storage.example.com/file", 302, nil),
             ("non HTTP", Self.api, "file:///tmp/S1GNED", 302, nil),
             ("downgrade", Self.api, "http://storage.example.com/S1GNED", 302, nil),
@@ -112,7 +114,7 @@ final class ResolveDownloadTests: XCTestCase {
     func testRefusesAnUnusableURLBeforeSending() async {
         let transport = MockTransport { Self.redirect(Self.signed, from: $0) }
         let account = makeTestAccountClient(transport: transport)
-        for input in ["", "/relative", "://bad", "file:///tmp/f"] {
+        for input in ["", "/relative", "://bad", "file:///tmp/f", "https:///f", "https://?f", "https://:443/f", "https:/f"] {
             let error = await failure { try await account.resolveDownloadURL(input) }
             guard case .usage? = error else { return XCTFail("\(input): got \(String(describing: error))") }
         }

@@ -250,7 +250,8 @@ extension AccountClient {
         }
         guard let parsed = URLComponents(string: rawURL),
               let scheme = parsed.scheme,
-              scheme == "http" || scheme == "https" else {
+              scheme == "http" || scheme == "https",
+              parsed.host?.isEmpty == false else {
             throw BasecampError.usage(message: "download URL must be an absolute URL", hint: nil)
         }
 

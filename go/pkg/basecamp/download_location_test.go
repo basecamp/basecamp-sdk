@@ -221,14 +221,13 @@ func TestResolveDownloadURL_Executor(t *testing.T) {
 
 func TestDownloadLocation_RendersRedacted(t *testing.T) {
 	location := DownloadLocation{URL: "https://storage.example.com/key?signature=canary", Filename: "video.mp4"}
-	renderings := []string{
-		fmt.Sprintf("%v %+v %#v %s", location, location, location, location),
-		fmt.Sprintf("%v %+v", &location, []DownloadLocation{location}),
-	}
 	var log bytes.Buffer
 	slog.New(slog.NewJSONHandler(&log, nil)).Info("resolved", "location", location, "pointer", &location)
-	renderings = append(renderings, log.String())
-	for _, out := range renderings {
+	for _, out := range []string{
+		fmt.Sprintf("%v %+v %#v %s", location, location, location, location),
+		fmt.Sprintf("%v %+v", &location, []DownloadLocation{location}),
+		log.String(),
+	} {
 		if strings.Contains(out, "storage.example.com") || !strings.Contains(out, "[REDACTED]") || !strings.Contains(out, "video.mp4") {
 			t.Errorf("rendering is not redacted: %s", out)
 		}
