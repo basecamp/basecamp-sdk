@@ -143,7 +143,7 @@ fn the_route_table_is_complete_and_consistent() {
     assert_eq!(basecamp_sdk::metadata::OPERATIONS.len(), 343);
     let mut ids: Vec<&str> = ROUTES.iter().map(|route| route.id).collect();
     ids.dedup();
-    assert_eq!(ids.len(), 339, "operation ids are unique");
+    assert_eq!(ids.len(), 343, "operation ids are unique");
     for route in ROUTES {
         assert_eq!(route.id, route.metadata.operation);
         assert!(route.path.starts_with('/'));
@@ -154,12 +154,12 @@ fn the_route_table_is_complete_and_consistent() {
         .iter()
         .filter(|route| route.metadata.idempotent)
         .count();
-    assert_eq!(idempotent, 122);
+    assert_eq!(idempotent, 123);
     let readonly = ROUTES
         .iter()
         .filter(|route| route.metadata.readonly)
         .count();
-    assert_eq!(readonly, 160);
+    assert_eq!(readonly, 163);
     let paginated = ROUTES
         .iter()
         .filter(|route| {

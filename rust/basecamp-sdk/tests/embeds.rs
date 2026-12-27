@@ -148,7 +148,8 @@ async fn create_link_preview_is_none_for_a_page_without() {
             .mount(&server)
             .await;
     }
-    let embeds = account(&server).embeds();
+    let account = account(&server);
+    let embeds = account.embeds();
     let request = |url: &str| CreateLinkPreviewRequestContent { url: url.into() };
 
     let some = embeds
