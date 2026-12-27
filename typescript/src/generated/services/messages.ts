@@ -256,7 +256,7 @@ export class MessagesService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.messages.update(123, { });
+   * const result = await client.messages.update(123, { subject: "example" });
    * ```
    */
   async update(messageId: number, req: UpdateMessageRequest, requestOptions?: RequestOptions): Promise<Message> {

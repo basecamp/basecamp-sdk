@@ -126,7 +126,7 @@ export class LineupService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.lineup.update(123, { });
+   * const result = await client.lineup.update(123, { name: "My example" });
    * ```
    */
   async update(markerId: number, req: UpdateLineupRequest, requestOptions?: RequestOptions): Promise<LineupMarker> {

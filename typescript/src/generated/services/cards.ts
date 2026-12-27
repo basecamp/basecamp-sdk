@@ -142,7 +142,7 @@ export class CardsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.cards.updateVerbatim(123, { });
+   * const result = await client.cards.updateVerbatim(123, { title: "example" });
    * ```
    */
   async updateVerbatim(cardId: number, req: UpdateVerbatimCardRequest, requestOptions?: RequestOptions): Promise<Card> {

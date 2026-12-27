@@ -224,7 +224,7 @@ export class CardColumnsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.cardColumns.update(123, { });
+   * const result = await client.cardColumns.update(123, { title: "example" });
    * ```
    */
   async update(columnId: number, req: UpdateCardColumnRequest, requestOptions?: RequestOptions): Promise<CardColumn> {

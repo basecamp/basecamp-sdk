@@ -289,7 +289,7 @@ export class RecordingsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.recordings.copy(123, { });
+   * const result = await client.recordings.copy(123, { filingDestinationId: 1 });
    * ```
    */
   async copy(recordingId: number, req: CopyRecordingRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CopyRecordingResponseContent"]> {
@@ -366,7 +366,7 @@ export class RecordingsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.recordings.move(123, { });
+   * const result = await client.recordings.move(123, { filingDestinationId: 1 });
    * ```
    */
   async move(recordingId: number, req: MoveRecordingRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["MoveRecordingResponseContent"]> {

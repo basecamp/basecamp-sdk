@@ -617,7 +617,7 @@ export class CampfiresService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.campfires.createLine(123, { });
+   * const result = await client.campfires.createLine(123, { content: "Hello world" });
    * ```
    */
   async createLine(campfireId: number, req: CreateLineCampfireRequest, requestOptions?: RequestOptions): Promise<CampfireLine | undefined> {

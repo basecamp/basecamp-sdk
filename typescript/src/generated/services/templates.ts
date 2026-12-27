@@ -140,7 +140,7 @@ export class TemplatesService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.templates.createTemplatification(123, 123, { });
+   * const result = await client.templates.createTemplatification(123, 123, { templateName: "example" });
    * ```
    */
   async createTemplatification(bucketId: number, recordingId: number, req: CreateTemplatificationTemplateRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateTemplatificationResponseContent"]> {
@@ -557,7 +557,7 @@ export class TemplatesService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.templates.update(123, { });
+   * const result = await client.templates.update(123, { name: "My example" });
    * ```
    */
   async update(templateId: number, req: UpdateTemplateRequest, requestOptions?: RequestOptions): Promise<Template> {

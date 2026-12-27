@@ -2467,13 +2467,16 @@ function generateExampleArgs(op: ParsedOperation, hasRequest: boolean): string {
     args.push(p.type === "number" ? "123" : '"example"');
   }
 
-  // Request body (JSON) — show required fields with realistic values
+  // Request body (JSON) — show required fields with realistic values. With none
+  // required, show the first one: an empty body says nothing, and some
+  // operations refuse it.
   if (hasRequest) {
     const requiredProps = op.bodyProperties.filter((p) => p.required);
-    if (requiredProps.length === 0) {
+    const shownProps = requiredProps.length > 0 ? requiredProps : op.bodyProperties.slice(0, 1);
+    if (shownProps.length === 0) {
       args.push("{ }");
     } else {
-      const fields = requiredProps.map((p) => {
+      const fields = shownProps.map((p) => {
         const camelName = toCamelCase(p.name);
         const value = generateExampleValue(p.name, p.type, p.formatHint, p.schema);
         return `${camelName}: ${value}`;

@@ -166,7 +166,7 @@ export class SubscriptionsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.subscriptions.update(123, { });
+   * const result = await client.subscriptions.update(123, { subscriptions: [1234] });
    * ```
    */
   async update(recordingId: number, req: UpdateSubscriptionRequest, requestOptions?: RequestOptions): Promise<Subscription> {

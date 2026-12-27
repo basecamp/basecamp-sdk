@@ -102,7 +102,7 @@ export class VaultsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.vaults.update(123, { });
+   * const result = await client.vaults.update(123, { title: "example" });
    * ```
    */
   async update(vaultId: number, req: UpdateVaultRequest, requestOptions?: RequestOptions): Promise<Vault> {
