@@ -483,6 +483,7 @@ Type: `MyNotificationsService`
 - `markReadableUnreadByLink(link: UnreadLink)`: Mark one readable unread for the current user, by its `readable_sgid`.
 - `myNotificationSettings(): NotificationSettings`: Get the current user's notification settings: whether notifications are on, and how they are shown.
 - `myNotifications(options: GetMyNotificationsOptions? = null): GetMyNotificationsResponseContent`: Get the current user's notifications (the "Hey!" menu in Basecamp 4).
+- `myUnreads(): List<Unread>`: Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows.
 - `snoozeMyNotifications(body: SnoozeMyNotificationsBody): NotificationSettings`: Snooze the current user's notifications for `duration` seconds.
 - `updateMyNotificationSettings(body: UpdateMyNotificationSettingsBody): NotificationSettings`: Choose whether Pings come first among the current user's notifications.
 
@@ -561,6 +562,7 @@ Type: `RecordingsService`
 - `get(recordingId: Long): Recording`: Get any recording by its id, without knowing its type.
 - `getFiling(filingId: Long): Filing`: Get the state of a move or copy started by MoveRecording or CopyRecording.
 - `list(type: String, options: ListRecordingsOptions? = null): ListResult<Recording>`: List recordings of a given type across projects
+- `listBacklinks(recordingId: Long): List<Recording>`: List the recordings that link to a recording, newest first, up to 20.
 - `listPage(type: String? = null, options: ListRecordingsPageOptions? = null, continuation: String? = null): Page<Recording>`: List recordings of a given type across projects — one page.
 - `move(recordingId: Long, body: MoveRecordingBody): Filing`: Start moving a recording into another project; poll GetFiling for the result.
 - `moveToVault(recordingId: Long, body: MoveRecordingToVaultBody)`: Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
@@ -3346,6 +3348,10 @@ The project's wallpaper, included only in single-project responses when attached
 - `position: Int?`: Ordinal position within the project's External links section. Present on `Door` (external-link) recordings.
 - `description: String?`: Rich-text (HTML) description shown beneath an external link. Present only on `Door` recordings returned by the `type=Door` recordings query (the only endpoint that returns the full door shape). The external destination address is `url` (not this field); `app_url` is the Basecamp redirector. See `spec/api-gaps/external-links-doors.md`.
 - `contentVersion: String?`: Present on a message or document (BC3 #15108): see `Message.content_version` and `Document.content_version`.
+- `referencedAt: Instant?`: Backlinks only: when this recording was last saved with the link in it.
+- `excerpt: String?`: Backlinks only: plain text around the link, up to ten words on each side, with `…` where it was cut. Null when the link's text isn't in the recording's text.
+- `excerptHighlight: String?`: Backlinks only: the link's text, to highlight in `excerpt`. Match it without regard to case. Null when `excerpt` is.
+- `pingTitle: String?`: Backlinks only: the Ping's name, when this recording is in a Ping. An unnamed Ping is named for the other people in it.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `bubbleUpLink: BubbleUpLink?`: `bubbleUpUrl` as a typed `BubbleUpLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
@@ -3940,6 +3946,14 @@ Request body for ToggleGauge.
 Options for UngroupTodolistGroup.
 
 - `parentId: Long?`: Another to-do list, or a group, in the same project to move the to-dos into instead of the list that holds the group. BC3 looks it up among the project's to-do lists, groups included, and answers 404 when it isn't one.
+
+#### `Unread`
+
+One thing that is unread for the current user.
+
+- `section: String`: The part of the notifications menu it belongs to, as `Notification.section`.
+- `readable: String`: Its signed global id, the same value as `Notification.readable_sgid`. Pass it to MarkAsRead or MarkReadableRead.
+- `identifier: String`: Names what is unread, the same value as `Notification.readable_identifier`.
 
 #### `UnreadLink`
 

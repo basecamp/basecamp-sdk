@@ -235,6 +235,50 @@ func (s *MyNotificationsService) get(ctx context.Context, page int32, opts ...My
 	return &notifications, nil
 }
 
+// Unread is one thing that is unread for the current user.
+type Unread struct {
+	// Section is the part of the notifications menu it belongs to, as
+	// Notification.Section.
+	Section string `json:"section"`
+	// Readable is its signed global id, the same value as
+	// Notification.ReadableSGID. Pass it to MarkAsRead or MarkReadableRead.
+	Readable string `json:"readable"`
+	// Identifier names what is unread, the same value as
+	// Notification.ReadableIdentifier.
+	Identifier string `json:"identifier"`
+}
+
+func unreadFromGenerated(gu generated.Unread) Unread {
+	return Unread{Section: gu.Section, Readable: gu.Readable, Identifier: gu.Identifier}
+}
+
+// Unreads returns what is unread for the current user, one short entry each:
+// enough to badge or clear items an app already shows, where Get carries
+// everything a notifications menu shows. All of it is answered at once.
+func (s *MyNotificationsService) Unreads(ctx context.Context) (result []Unread, err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "Unreads",
+		ResourceType: "notification", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.GetMyUnreadsWithResponse(ctx, s.client.accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return convertAll(resp.JSON200, unreadFromGenerated), nil
+}
+
 // MarkAsRead marks items as read by their readable SGIDs.
 func (s *MyNotificationsService) MarkAsRead(ctx context.Context, readables []string) (err error) {
 	op := OperationInfo{

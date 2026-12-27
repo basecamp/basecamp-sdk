@@ -452,6 +452,9 @@ pub static GET_MY_PREFERENCES: OperationMetadata = OperationMetadata { operation
 /// `GetMyProfile`.
 #[rustfmt::skip]
 pub static GET_MY_PROFILE: OperationMetadata = OperationMetadata { operation: "GetMyProfile", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetMyUnreads`.
+#[rustfmt::skip]
+pub static GET_MY_UNREADS: OperationMetadata = OperationMetadata { operation: "GetMyUnreads", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetMyUpcomingSchedule`.
 #[rustfmt::skip]
 pub static GET_MY_UPCOMING_SCHEDULE: OperationMetadata = OperationMetadata { operation: "GetMyUpcomingSchedule", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -578,6 +581,9 @@ pub static LIST_ANSWERS: OperationMetadata = OperationMetadata { operation: "Lis
 /// `ListAssignablePeople`.
 #[rustfmt::skip]
 pub static LIST_ASSIGNABLE_PEOPLE: OperationMetadata = OperationMetadata { operation: "ListAssignablePeople", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListBacklinks`.
+#[rustfmt::skip]
+pub static LIST_BACKLINKS: OperationMetadata = OperationMetadata { operation: "ListBacklinks", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListCampfireLines`.
 #[rustfmt::skip]
 pub static LIST_CAMPFIRE_LINES: OperationMetadata = OperationMetadata { operation: "ListCampfireLines", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1174,6 +1180,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
+    &GET_MY_UNREADS,
     &GET_MY_UPCOMING_SCHEDULE,
     &GET_NAVIGATION_ASSIGNMENTS,
     &GET_NAVIGATION_PINGS,
@@ -1216,6 +1223,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &JOIN_PROJECT,
     &LIST_ANSWERS,
     &LIST_ASSIGNABLE_PEOPLE,
+    &LIST_BACKLINKS,
     &LIST_CAMPFIRE_LINES,
     &LIST_CAMPFIRE_UPLOADS,
     &LIST_CAMPFIRES,

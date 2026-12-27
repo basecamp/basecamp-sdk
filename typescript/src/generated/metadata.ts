@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-27T20:10:16.893Z",
+  "generated": "2026-12-27T20:22:33.959Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -2263,6 +2263,17 @@ const metadata: MetadataOutput = {
         ]
       }
     },
+    "GetMyUnreads": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "MarkAsRead": {
       "retry": {
         "maxAttempts": 2,
@@ -2920,6 +2931,17 @@ const metadata: MetadataOutput = {
       }
     },
     "GetRecording": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListBacklinks": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,

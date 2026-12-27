@@ -336,6 +336,33 @@ export class MyNotificationsService extends BaseService {
   }
 
   /**
+   * Get what is unread for the current user, one short entry each: enough to
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Array of results
+   *
+   * @example
+   * ```ts
+   * const result = await client.myNotifications.myUnreads();
+   * ```
+   */
+  async myUnreads(requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyUnreadsResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetMyUnreadsResponseContent"]>(
+      {
+        service: "MyNotifications",
+        operation: "GetMyUnreads",
+        resourceType: "my_unread",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/my/unreads.json", {
+          ...init,
+        })
+      , requestOptions
+    );
+    return response ?? [];
+  }
+
+  /**
    * Mark specified items as read
    * @param req - Resource request parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)

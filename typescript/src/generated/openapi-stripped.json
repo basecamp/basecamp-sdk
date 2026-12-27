@@ -16259,6 +16259,75 @@
       }
     },
     "/my/unreads.json": {
+      "get": {
+        "description": "Get what is unread for the current user, one short entry each: enough to\nbadge or clear items an app already shows, where GetMyNotifications carries\neverything a notifications menu shows. All of it is answered at once; this\nendpoint is not paginated.",
+        "operationId": "GetMyUnreads",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "GetMyUnreads 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMyUnreadsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
       "put": {
         "description": "Mark specified items as read\n\nA batch is capped at 500 readables; a larger one is refused with 422\nbefore any per-item work (bc3 `f3437f5c732`).",
         "operationId": "MarkAsRead",
@@ -21210,6 +21279,97 @@
             "circles/{bucketId}@{recordingId}"
           ]
         },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/recordings/{recordingId}/backlinks.json": {
+      "get": {
+        "description": "List the recordings that link to a recording, newest first, up to 20.\n\nEach is the recording holding the link, with `referenced_at`, `excerpt` and\n`excerpt_highlight` about the link itself, and `ping_title` when it is in a\nPing. Only recordings the current user can see are listed. This endpoint is\nnot paginated.",
+        "operationId": "ListBacklinks",
+        "parameters": [
+          {
+            "name": "recordingId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListBacklinks 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBacklinksResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Recordings"
+        ],
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -38672,6 +38832,12 @@
       "GetMyProfileResponseContent": {
         "$ref": "#/components/schemas/Person"
       },
+      "GetMyUnreadsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Unread"
+        }
+      },
       "GetMyUpcomingScheduleResponseContent": {
         "type": "object",
         "description": "Identical to GetUpcomingScheduleOutput, member for member.",
@@ -39523,6 +39689,12 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Person"
+        }
+      },
+      "ListBacklinksResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Recording"
         }
       },
       "ListCampfireLinesResponseContent": {
@@ -42829,6 +43001,27 @@
           "content_version": {
             "type": "string",
             "description": "Present on a message or document (BC3 #15108): see `Message.content_version`\nand `Document.content_version`."
+          },
+          "referenced_at": {
+            "type": "string",
+            "description": "Backlinks only: when this recording was last saved with the link in it.",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Backlinks only: plain text around the link, up to ten words on each side,\nwith `…` where it was cut. Null when the link's text isn't in the\nrecording's text."
+          },
+          "excerpt_highlight": {
+            "type": "string",
+            "description": "Backlinks only: the link's text, to highlight in `excerpt`. Match it\nwithout regard to case. Null when `excerpt` is."
+          },
+          "ping_title": {
+            "type": "string",
+            "description": "Backlinks only: the Ping's name, when this recording is in a Ping. An\nunnamed Ping is named for the other people in it."
           }
         },
         "required": [
@@ -45869,6 +46062,29 @@
         },
         "required": [
           "error"
+        ]
+      },
+      "Unread": {
+        "type": "object",
+        "description": "One thing that is unread for the current user.",
+        "properties": {
+          "section": {
+            "type": "string",
+            "description": "The part of the notifications menu it belongs to, as `Notification.section`."
+          },
+          "readable": {
+            "type": "string",
+            "description": "Its signed global id, the same value as `Notification.readable_sgid`. Pass\nit to MarkAsRead or MarkReadableRead."
+          },
+          "identifier": {
+            "type": "string",
+            "description": "Names what is unread, the same value as `Notification.readable_identifier`."
+          }
+        },
+        "required": [
+          "identifier",
+          "readable",
+          "section"
         ]
       },
       "UpcomingAssignable": {

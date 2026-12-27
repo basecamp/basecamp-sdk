@@ -5001,6 +5001,9 @@ pub type GetMyPreferencesResponseContent = Preferences;
 /// `GetMyProfileResponseContent`.
 pub type GetMyProfileResponseContent = Person;
 
+/// `GetMyUnreadsResponseContent`.
+pub type GetMyUnreadsResponseContent = Vec<Unread>;
+
 /// Identical to GetUpcomingScheduleOutput, member for member.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -5641,6 +5644,9 @@ pub type ListAnswersResponseContent = Vec<QuestionAnswer>;
 
 /// `ListAssignablePeopleResponseContent`.
 pub type ListAssignablePeopleResponseContent = Vec<Person>;
+
+/// `ListBacklinksResponseContent`.
+pub type ListBacklinksResponseContent = Vec<Recording>;
 
 /// `ListCampfireLinesResponseContent`.
 pub type ListCampfireLinesResponseContent = Vec<CampfireLine>;
@@ -8192,6 +8198,22 @@ pub struct Recording {
     /// and `Document.content_version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_version: Option<String>,
+    /// Backlinks only: when this recording was last saved with the link in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referenced_at: Option<DateTime>,
+    /// Backlinks only: plain text around the link, up to ten words on each side,
+    /// with `…` where it was cut. Null when the link's text isn't in the
+    /// recording's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// Backlinks only: the link's text, to highlight in `excerpt`. Match it
+    /// without regard to case. Null when `excerpt` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt_highlight: Option<String>,
+    /// Backlinks only: the Ping's name, when this recording is in a Ping. An
+    /// unnamed Ping is named for the other people in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ping_title: Option<String>,
 }
 
 impl Recording {
@@ -11251,6 +11273,19 @@ pub struct UnauthorizedErrorResponseContent {
     /// `message`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+}
+
+/// One thing that is unread for the current user.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Unread {
+    /// The part of the notifications menu it belongs to, as `Notification.section`.
+    pub section: String,
+    /// Its signed global id, the same value as `Notification.readable_sgid`. Pass
+    /// it to MarkAsRead or MarkReadableRead.
+    pub readable: String,
+    /// Names what is unread, the same value as `Notification.readable_identifier`.
+    pub identifier: String,
 }
 
 /// A dated to-do, card or step as the upcoming-schedule report renders it.

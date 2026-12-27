@@ -3,6 +3,7 @@ package basecamp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -349,5 +350,46 @@ func TestCardTables_SignedStreamName(t *testing.T) {
 	}
 	if table.SignedStreamName != "InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature" {
 		t.Errorf("SignedStreamName = %q", table.SignedStreamName)
+	}
+}
+
+func TestRecordings_ListBacklinks(t *testing.T) {
+	backlinks, err := readsAccount(t, readsFixture(t, "recordings/backlinks.json")).Recordings().ListBacklinks(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	todo, line := backlinks[0], backlinks[1]
+	if todo.Type != "Todo" || todo.ReferencedAt == nil || todo.ExcerptHighlight == nil || *todo.ExcerptHighlight != "Research findings" || todo.PingTitle != nil {
+		t.Errorf("to-do = %+v", todo)
+	}
+	if line.Excerpt != nil || line.ExcerptHighlight != nil || line.PingTitle == nil || *line.PingTitle != "Annie B." {
+		t.Errorf("chat line = %+v", line)
+	}
+}
+
+func TestMyNotifications_Unreads(t *testing.T) {
+	unreads, err := readsAccount(t, readsFixture(t, "my_notifications/unreads.json")).MyNotifications().Unreads(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unreads) != 2 || unreads[0].Section != "inbox" || unreads[1].Readable == "" || unreads[1].Identifier == "" {
+		t.Errorf("unreads = %+v", unreads)
+	}
+}
+
+func TestBacklinksAndUnreads_Errors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	account := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}).ForAccount("99999")
+	_, backlinksErr := account.Recordings().ListBacklinks(context.Background(), 1)
+	_, unreadsErr := account.MyNotifications().Unreads(context.Background())
+	for _, err := range []error{backlinksErr, unreadsErr} {
+		if apiErr, ok := errors.AsType[*Error](err); !ok || apiErr.Code != CodeNotFound {
+			t.Errorf("err = %v, want not found", err)
+		}
 	}
 }

@@ -19,370 +19,347 @@ object Metadata {
         val retry: RetryConfig?,
     )
 
-    val operations: Map<String, OperationConfig> = buildMap {
-        putAll(
-            OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
-            "ArchiveProject " +
-            "ArchiveRecording " +
-            "AssignCard " +
-            "BookmarkReadable " +
-            "CompleteSubtask " +
-            "CompleteTodo " +
-            "CreateBookmark " +
-            "CreateBubbleUp " +
-            "CreateStreamTicket " +
-            "DeleteBookmark " +
-            "DeleteBoost " +
-            "DeleteBubbleUp " +
-            "DeleteCampfireLine " +
-            "DeleteChatbot " +
-            "DeleteDoor " +
-            "DeleteFolder " +
-            "DeleteLineupMarker " +
-            "DeleteMessageType " +
-            "DeleteSubtask " +
-            "DeleteTemplate " +
-            "DeleteTool " +
-            "DeleteWebhook " +
-            "DeleteWormhole " +
-            "DeprioritizeAssignment " +
-            "DestroyTimesheetEntry " +
-            "DisableCardColumnOnHold " +
-            "DisableMyNotifications " +
-            "DisableProjectClients " +
-            "DisableTool " +
-            "EnableMyNotifications " +
-            "EnableProjectClients " +
-            "MarkReadableRead " +
-            "MarkReadableUnread " +
-            "PauseQuestion " +
-            "PrioritizeAssignment " +
-            "RecordProjectVisit " +
-            "RemoveProjectLogo " +
-            "RemoveProjectWallpaper " +
-            "ReplaceDocument " +
-            "ReplaceScheduleEntry " +
-            "ReplaceTodo " +
-            "RepositionSubtask " +
-            "RepositionTodo " +
-            "RepositionTodolist " +
-            "RepositionTodolistGroup " +
-            "RepositionTool " +
-            "ResumeQuestion " +
-            "SetCardColumnColor " +
-            "SetCardStepCompletion " +
-            "SetClientVisibility " +
-            "SnoozeMyNotifications " +
-            "SpotlightRecording " +
-            "StarBucket " +
-            "SubscribeToCardColumn " +
-            "TrashProject " +
-            "TrashRecording " +
-            "UnarchiveProject " +
-            "UnarchiveRecording " +
-            "UncompleteSubtask " +
-            "UncompleteTodo " +
-            "UngroupTodolistGroup " +
-            "UnpinMessage " +
-            "UnspotlightRecording " +
-            "UnstarBucket " +
-            "Unsubscribe " +
-            "UnsubscribeFromCardColumn " +
-            "UpdateAnswer " +
-            "UpdateBoost " +
-            "UpdateCalendar " +
-            "UpdateCampfireLine " +
-            "UpdateCard " +
-            "UpdateCardColumn " +
-            "UpdateCardStep " +
-            "UpdateChatbot " +
-            "UpdateCloudFile " +
-            "UpdateComment " +
-            "UpdateDoor " +
-            "UpdateFolder " +
-            "UpdateGoogleDocument " +
-            "UpdateHillChartSettings " +
-            "UpdateLineupMarker " +
-            "UpdateMessage " +
-            "UpdateMessageType " +
-            "UpdateMyNote " +
-            "UpdateMyNotificationSettings " +
-            "UpdateMyProfile " +
-            "UpdateProject " +
-            "UpdateProjectAccess " +
-            "UpdateProjectLogo " +
-            "UpdateProjectWallpaper " +
-            "UpdateQuestion " +
-            "UpdateQuestionNotificationSettings " +
-            "UpdateScheduleSettings " +
-            "UpdateSubscription " +
-            "UpdateSubtask " +
-            "UpdateTemplate " +
-            "UpdateTimesheetEntry " +
-            "UpdateTodolistGroup " +
-            "UpdateTodolistOrGroup " +
-            "UpdateTool " +
-            "UpdateUpload " +
-            "UpdateVault " +
-            "UpdateWebhook " +
-            "UpdateWormhole",
-        )
-        putAll(
-            OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
-            "CopyRecording " +
-            "CreateAnswer " +
-            "CreateCampfireLine " +
-            "CreateCard " +
-            "CreateCardColumn " +
-            "CreateCardStep " +
-            "CreateChatbot " +
-            "CreateCloudFile " +
-            "CreateComment " +
-            "CreateDevice " +
-            "CreateDocument " +
-            "CreateDoor " +
-            "CreateEventBoost " +
-            "CreateGaugeNeedle " +
-            "CreateGoogleDocument " +
-            "CreateHillChartVersion " +
-            "CreateLineupMarker " +
-            "CreateMessage " +
-            "CreateMessageType " +
-            "CreatePing " +
-            "CreateProjectFromTemplate " +
-            "CreateQuestion " +
-            "CreateRecordingBoost " +
-            "CreateReply " +
-            "CreateScheduleEntry " +
-            "CreateSubtask " +
-            "CreateTemplate " +
-            "CreateTemplateLibraryCardTable " +
-            "CreateTemplateLibraryCopy " +
-            "CreateTemplateLibraryTodolist " +
-            "CreateTemplatification " +
-            "CreateTodolist " +
-            "CreateTodolistGroup " +
-            "CreateTool " +
-            "CreateUpload " +
-            "CreateUploadVersion " +
-            "CreateVault " +
-            "CreateWebhook " +
-            "CreateWormhole " +
-            "EnableOutOfOffice " +
-            "EnableTool " +
-            "MoveCard " +
-            "MoveCardColumn " +
-            "MoveRecording " +
-            "MoveRecordingToVault " +
-            "PinMessage " +
-            "RepositionCardStep",
-        )
-        putAll(
-            OperationConfig(false, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
-            "CreateAttachment " +
-            "CreateCampfireUpload " +
-            "CreateDirectUpload",
-        )
-        putAll(
-            OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(503))),
-            "CreateEmbed " +
-            "UpdateProjectClientAccess",
-        )
-        putAll(
-            OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
-            "CreateFolder " +
-            "CreateProject " +
-            "CreateTimesheetEntry " +
-            "CreateTodo " +
-            "CreateTodosetTodo " +
-            "GetAccount " +
-            "GetAnswer " +
-            "GetAnswersByPerson " +
-            "GetAssignedTodos " +
-            "GetBookmark " +
-            "GetBoost " +
-            "GetBubbleUp " +
-            "GetBubbleUps " +
-            "GetCalendar " +
-            "GetCampfire " +
-            "GetCampfireLine " +
-            "GetCard " +
-            "GetCardColumn " +
-            "GetCardStep " +
-            "GetCardTable " +
-            "GetChatbot " +
-            "GetClientApproval " +
-            "GetClientCorrespondence " +
-            "GetClientReply " +
-            "GetCloudFile " +
-            "GetComment " +
-            "GetDevice " +
-            "GetDocument " +
-            "GetDoor " +
-            "GetEmbed " +
-            "GetEverythingCheckins " +
-            "GetEverythingComments " +
-            "GetEverythingCompletedCards " +
-            "GetEverythingCompletedTodos " +
-            "GetEverythingFiles " +
-            "GetEverythingForwards " +
-            "GetEverythingMessages " +
-            "GetEverythingNoDueDateCards " +
-            "GetEverythingNoDueDateTodos " +
-            "GetEverythingNotNowCards " +
-            "GetEverythingOpenCards " +
-            "GetEverythingOpenTodos " +
-            "GetEverythingOverdueCards " +
-            "GetEverythingOverdueTodos " +
-            "GetEverythingUnassignedCards " +
-            "GetEverythingUnassignedTodos " +
-            "GetFiling " +
-            "GetFolder " +
-            "GetForward " +
-            "GetForwardReply " +
-            "GetGaugeNeedle " +
-            "GetGoogleDocument " +
-            "GetHillChart " +
-            "GetHillChartVersion " +
-            "GetHome " +
-            "GetInbox " +
-            "GetMatchingPingGroups " +
-            "GetMessage " +
-            "GetMessageBoard " +
-            "GetMessageType " +
-            "GetMyAssignments " +
-            "GetMyCompletedAssignments " +
-            "GetMyDueAssignments " +
-            "GetMyNote " +
-            "GetMyNotificationSettings " +
-            "GetMyNotifications " +
-            "GetMyPreferences " +
-            "GetMyProfile " +
-            "GetMyUpcomingSchedule " +
-            "GetNavigationAssignments " +
-            "GetNavigationPings " +
-            "GetOutOfOffice " +
-            "GetOverdueTodos " +
-            "GetPerson " +
-            "GetPersonProgress " +
-            "GetPing " +
-            "GetProgressReport " +
-            "GetProject " +
-            "GetProjectConstruction " +
-            "GetProjectTimeline " +
-            "GetProjectTimesheet " +
-            "GetQuestion " +
-            "GetQuestionReminders " +
-            "GetQuestionnaire " +
-            "GetRecording " +
-            "GetRecordingTimesheet " +
-            "GetSchedule " +
-            "GetScheduleEntry " +
-            "GetScheduleEntryOccurrence " +
-            "GetSearchMetadata " +
-            "GetSubscription " +
-            "GetSubtask " +
-            "GetTemplate " +
-            "GetTemplateLibraryCardTables " +
-            "GetTemplateLibraryCopy " +
-            "GetTemplateLibraryTodolists " +
-            "GetTemplatification " +
-            "GetTimesheetEntry " +
-            "GetTimesheetReport " +
-            "GetTodo " +
-            "GetTodolistOrGroup " +
-            "GetTodoset " +
-            "GetTool " +
-            "GetUpcomingSchedule " +
-            "GetUpload " +
-            "GetVault " +
-            "GetWebhook " +
-            "JoinProject " +
-            "ListAnswers " +
-            "ListAssignablePeople " +
-            "ListCampfireLines " +
-            "ListCampfireUploads " +
-            "ListCampfires " +
-            "ListCards " +
-            "ListChatbots " +
-            "ListClientApprovals " +
-            "ListClientCorrespondences " +
-            "ListClientReplies " +
-            "ListComments " +
-            "ListDocuments " +
-            "ListDoors " +
-            "ListEventBoosts " +
-            "ListEvents " +
-            "ListFolders " +
-            "ListForwardReplies " +
-            "ListForwards " +
-            "ListGaugeNeedles " +
-            "ListGauges " +
-            "ListHillChartVersions " +
-            "ListLineupMarkers " +
-            "ListMessageTypes " +
-            "ListMessages " +
-            "ListMyAssigningsByProject " +
-            "ListMyAssignmentsByProject " +
-            "ListMyBookmarks " +
-            "ListMyCompletedAssignings " +
-            "ListMyCompletedAssignments " +
-            "ListMyDrafts " +
-            "ListMyOverdueAssignings " +
-            "ListPeople " +
-            "ListPingAutocompletables " +
-            "ListPingablePeople " +
-            "ListPings " +
-            "ListProjectAutocompletables " +
-            "ListProjectPeople " +
-            "ListProjects " +
-            "ListProjectsDirectory " +
-            "ListQuestionAnswerers " +
-            "ListQuestions " +
-            "ListRecentProjects " +
-            "ListRecordingBoosts " +
-            "ListRecordings " +
-            "ListScheduleEntries " +
-            "ListSubtasks " +
-            "ListTemplates " +
-            "ListTodolistGroups " +
-            "ListTodolists " +
-            "ListTodos " +
-            "ListTodosetTodos " +
-            "ListUploadVersions " +
-            "ListUploads " +
-            "ListVaults " +
-            "ListWebhooks " +
-            "PollEvents " +
-            "PollInbox " +
-            "ReorderUpNext " +
-            "Search",
-        )
-        putAll(
-            OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
-            "DeleteDevice " +
-            "DeleteMyAvatar " +
-            "DestroyGaugeNeedle " +
-            "DisableOutOfOffice " +
-            "EnableCardColumnOnHold " +
-            "MarkAsRead " +
-            "RemoveAccountLogo " +
-            "Subscribe " +
-            "ToggleGauge " +
-            "UpdateAccountLogo " +
-            "UpdateAccountName " +
-            "UpdateDevice " +
-            "UpdateGaugeNeedle " +
-            "UpdateMyAvatar " +
-            "UpdateMyPreferences",
-        )
-        putAll(
-            OperationConfig(true, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
-            "UploadDirectUpload",
-        )
-    }
-
-    private fun MutableMap<String, OperationConfig>.putAll(config: OperationConfig, operations: String) {
-        for (operation in operations.split(' ')) put(operation, config)
-    }
+    val operations: Map<String, OperationConfig> = mapOf(
+        "ArchiveProject" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ArchiveRecording" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "AssignCard" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "BookmarkReadable" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CompleteSubtask" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CompleteTodo" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CopyRecording" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateAnswer" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateAttachment" to OperationConfig(false, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
+        "CreateBookmark" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateBubbleUp" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateCampfireLine" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateCampfireUpload" to OperationConfig(false, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
+        "CreateCard" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateCardColumn" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateCardStep" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateChatbot" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateCloudFile" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateComment" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateDevice" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateDirectUpload" to OperationConfig(false, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
+        "CreateDocument" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateDoor" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateEmbed" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(503))),
+        "CreateEventBoost" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateFolder" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateGaugeNeedle" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateGoogleDocument" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateHillChartVersion" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateLineupMarker" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateMessage" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateMessageType" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreatePing" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateProject" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateProjectFromTemplate" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateQuestion" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateRecordingBoost" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateReply" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateScheduleEntry" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateStreamTicket" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateSubtask" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTemplate" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTemplateLibraryCardTable" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTemplateLibraryCopy" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTemplateLibraryTodolist" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTemplatification" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTimesheetEntry" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateTodo" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateTodolist" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTodolistGroup" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateTodosetTodo" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "CreateTool" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateUpload" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateUploadVersion" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateVault" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateWebhook" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateWormhole" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "DeleteBookmark" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteBoost" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteBubbleUp" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteCampfireLine" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteChatbot" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteDevice" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "DeleteDoor" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteFolder" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteLineupMarker" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteMessageType" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteMyAvatar" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "DeleteSubtask" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteTemplate" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteTool" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteWebhook" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeleteWormhole" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DeprioritizeAssignment" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DestroyGaugeNeedle" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "DestroyTimesheetEntry" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DisableCardColumnOnHold" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DisableMyNotifications" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DisableOutOfOffice" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "DisableProjectClients" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "DisableTool" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "EnableCardColumnOnHold" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "EnableMyNotifications" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "EnableOutOfOffice" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "EnableProjectClients" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "EnableTool" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "GetAccount" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetAnswer" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetAnswersByPerson" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetAssignedTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetBookmark" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetBoost" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetBubbleUp" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetBubbleUps" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCalendar" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCampfire" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCampfireLine" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCard" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCardColumn" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCardStep" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCardTable" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetChatbot" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetClientApproval" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetClientCorrespondence" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetClientReply" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetCloudFile" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetComment" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetDevice" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetDocument" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetDoor" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEmbed" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingCheckins" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingComments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingCompletedCards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingCompletedTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingFiles" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingForwards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingMessages" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingNoDueDateCards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingNoDueDateTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingNotNowCards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingOpenCards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingOpenTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingOverdueCards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingOverdueTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingUnassignedCards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetEverythingUnassignedTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetFiling" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetFolder" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetForward" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetForwardReply" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetGaugeNeedle" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetGoogleDocument" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetHillChart" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetHillChartVersion" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetHome" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetInbox" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMatchingPingGroups" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMessage" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMessageBoard" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMessageType" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyAssignments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyCompletedAssignments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyDueAssignments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyNote" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyNotificationSettings" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyNotifications" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyPreferences" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyProfile" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyUnreads" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyUpcomingSchedule" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetNavigationAssignments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetNavigationPings" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetOutOfOffice" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetOverdueTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetPerson" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetPersonProgress" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetPing" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetProgressReport" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetProject" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetProjectConstruction" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetProjectTimeline" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetProjectTimesheet" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetQuestion" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetQuestionReminders" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetQuestionnaire" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetRecording" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetRecordingTimesheet" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetSchedule" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetScheduleEntry" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetScheduleEntryOccurrence" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetSearchMetadata" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetSubscription" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetSubtask" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTemplate" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTemplateLibraryCardTables" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTemplateLibraryCopy" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTemplateLibraryTodolists" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTemplatification" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTimesheetEntry" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTimesheetReport" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTodo" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTodolistOrGroup" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTodoset" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetTool" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetUpcomingSchedule" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetUpload" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetVault" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetWebhook" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "JoinProject" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListAnswers" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListAssignablePeople" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListBacklinks" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListCampfireLines" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListCampfireUploads" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListCampfires" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListCards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListChatbots" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListClientApprovals" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListClientCorrespondences" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListClientReplies" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListComments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListDocuments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListDoors" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListEventBoosts" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListEvents" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListFolders" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListForwardReplies" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListForwards" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListGaugeNeedles" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListGauges" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListHillChartVersions" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListLineupMarkers" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMessageTypes" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMessages" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMyAssigningsByProject" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMyAssignmentsByProject" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMyBookmarks" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMyCompletedAssignings" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMyCompletedAssignments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMyDrafts" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListMyOverdueAssignings" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListPeople" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListPingAutocompletables" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListPingablePeople" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListPings" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListProjectAutocompletables" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListProjectPeople" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListProjects" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListProjectsDirectory" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListQuestionAnswerers" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListQuestions" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListRecentProjects" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListRecordingBoosts" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListRecordings" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListScheduleEntries" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListSubtasks" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListTemplates" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListTodolistGroups" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListTodolists" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListTodosetTodos" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListUploadVersions" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListUploads" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListVaults" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ListWebhooks" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "MarkAsRead" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "MarkReadableRead" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "MarkReadableUnread" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "MoveCard" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "MoveCardColumn" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "MoveRecording" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "MoveRecordingToVault" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "PauseQuestion" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "PinMessage" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "PollEvents" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "PollInbox" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "PrioritizeAssignment" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RecordProjectVisit" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RemoveAccountLogo" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "RemoveProjectLogo" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RemoveProjectWallpaper" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ReorderUpNext" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ReplaceDocument" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ReplaceScheduleEntry" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ReplaceTodo" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RepositionCardStep" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "RepositionSubtask" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RepositionTodo" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RepositionTodolist" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RepositionTodolistGroup" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "RepositionTool" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ResumeQuestion" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "Search" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "SetCardColumnColor" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "SetCardStepCompletion" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "SetClientVisibility" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "SnoozeMyNotifications" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "SpotlightRecording" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "StarBucket" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "Subscribe" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "SubscribeToCardColumn" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "ToggleGauge" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "TrashProject" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "TrashRecording" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UnarchiveProject" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UnarchiveRecording" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UncompleteSubtask" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UncompleteTodo" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UngroupTodolistGroup" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UnpinMessage" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UnspotlightRecording" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UnstarBucket" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "Unsubscribe" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UnsubscribeFromCardColumn" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateAccountLogo" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "UpdateAccountName" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "UpdateAnswer" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateBoost" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateCalendar" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateCampfireLine" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateCard" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateCardColumn" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateCardStep" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateChatbot" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateCloudFile" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateComment" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateDevice" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "UpdateDoor" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateFolder" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateGaugeNeedle" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "UpdateGoogleDocument" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateHillChartSettings" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateLineupMarker" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMessage" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMessageType" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMyAvatar" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMyNote" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMyNotificationSettings" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMyPreferences" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMyProfile" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateProject" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateProjectAccess" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateProjectClientAccess" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(503))),
+        "UpdateProjectLogo" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateProjectWallpaper" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateQuestion" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateQuestionNotificationSettings" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateScheduleSettings" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateSubscription" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateSubtask" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateTemplate" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateTimesheetEntry" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateTodolistGroup" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateTodolistOrGroup" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateTool" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateUpload" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateVault" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateWebhook" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateWormhole" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UploadDirectUpload" to OperationConfig(true, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
+    )
 }

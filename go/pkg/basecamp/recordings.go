@@ -87,6 +87,18 @@ type Recording struct {
 	Parent      *Parent      `json:"parent,omitempty"`
 	Bucket      *Bucket      `json:"bucket,omitempty"`
 	Creator     *Person      `json:"creator,omitempty"`
+	// ReferencedAt, Excerpt, ExcerptHighlight and PingTitle are set only by
+	// ListBacklinks. ReferencedAt is when this recording was last saved with the
+	// link in it.
+	ReferencedAt *time.Time `json:"referenced_at,omitempty"`
+	// Excerpt is plain text around the link, up to ten words on each side, with
+	// "…" where it was cut. Nil when the link's text isn't in the recording's.
+	Excerpt *string `json:"excerpt,omitempty"`
+	// ExcerptHighlight is the link's text, to highlight in Excerpt. Match it
+	// without regard to case. Nil when Excerpt is.
+	ExcerptHighlight *string `json:"excerpt_highlight,omitempty"`
+	// PingTitle is the Ping's name, when this recording is in a Ping.
+	PingTitle *string `json:"ping_title,omitempty"`
 }
 
 // RecordingCategory is a message category (type): id, display name, and icon.
@@ -784,6 +796,35 @@ func (s *RecordingsService) SetClientVisibility(ctx context.Context, recordingID
 	return &recording, nil
 }
 
+// ListBacklinks returns the recordings that link to a recording, newest first,
+// up to 20. Each carries ReferencedAt, Excerpt and ExcerptHighlight about the
+// link, and PingTitle when it is in a Ping. Only recordings the current user can
+// see are listed.
+func (s *RecordingsService) ListBacklinks(ctx context.Context, recordingID int64) (result []Recording, err error) {
+	op := OperationInfo{
+		Service: "Recordings", Operation: "ListBacklinks",
+		ResourceType: "recording", IsMutation: false,
+		ResourceID: recordingID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.ListBacklinksWithResponse(ctx, s.client.accountID, recordingID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return convertAll(resp.JSON200, recordingFromGenerated), nil
+}
+
 // recordingFromGenerated converts a generated Recording to our clean type.
 func recordingFromGenerated(gr generated.Recording) Recording {
 	r := Recording{
@@ -858,6 +899,11 @@ func recordingFromGenerated(gr generated.Recording) Recording {
 	}
 
 	r.Category = recordingCategoryFromGenerated(gr.Category)
+
+	r.ReferencedAt = gr.ReferencedAt
+	r.Excerpt = gr.Excerpt
+	r.ExcerptHighlight = gr.ExcerptHighlight
+	r.PingTitle = gr.PingTitle
 
 	r.ContentAttachments = richTextAttachmentsPtrFromGenerated(gr.ContentAttachments)
 	r.DescriptionAttachments = richTextAttachmentsPtrFromGenerated(gr.DescriptionAttachments)

@@ -4117,3 +4117,69 @@ async fn attachments_create_returns_the_attachment() {
     assert!(sparse.attachable_sgid.is_some());
     assert!(sparse.sgid.is_none() && sparse.previewable.is_none());
 }
+
+#[tokio::test]
+async fn recordings_list_backlinks_carries_the_text_around_the_link() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/1/backlinks.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            include_str!("../../../spec/fixtures/recordings/backlinks.json"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let backlinks = account(&server)
+        .recordings()
+        .list_backlinks(1)
+        .await
+        .unwrap();
+    assert_eq!(
+        backlinks[0].excerpt_highlight.as_deref(),
+        Some("Research findings")
+    );
+    assert!(backlinks[0].referenced_at.is_some() && backlinks[0].ping_title.is_none());
+    assert_eq!(backlinks[1].excerpt, None);
+    assert_eq!(backlinks[1].ping_title.as_deref(), Some("Annie B."));
+}
+
+#[tokio::test]
+async fn my_notifications_my_unreads_lists_what_is_unread() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/unreads.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            include_str!("../../../spec/fixtures/my_notifications/unreads.json"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let unreads = account(&server)
+        .my_notifications()
+        .my_unreads()
+        .await
+        .unwrap();
+    let sections: Vec<_> = unreads
+        .iter()
+        .map(|unread| unread.section.as_str())
+        .collect();
+    assert_eq!(sections, ["inbox", "pings"]);
+}
+
+#[tokio::test]
+async fn recordings_list_backlinks_not_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/2/backlinks.json"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .recordings()
+        .list_backlinks(2)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::NotFound);
+}

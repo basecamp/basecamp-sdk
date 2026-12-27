@@ -3418,6 +3418,9 @@ type GetMyPreferencesResponseContent = Preferences
 // GetMyProfileResponseContent defines model for GetMyProfileResponseContent.
 type GetMyProfileResponseContent = Person
 
+// GetMyUnreadsResponseContent defines model for GetMyUnreadsResponseContent.
+type GetMyUnreadsResponseContent = []Unread
+
 // GetMyUpcomingScheduleResponseContent Identical to GetUpcomingScheduleOutput, member for member.
 type GetMyUpcomingScheduleResponseContent struct {
 	// Assignables To-dos, cards and steps assigned to the current user whose span, from
@@ -3831,6 +3834,9 @@ type ListAnswersResponseContent = []QuestionAnswer
 
 // ListAssignablePeopleResponseContent defines model for ListAssignablePeopleResponseContent.
 type ListAssignablePeopleResponseContent = []Person
+
+// ListBacklinksResponseContent defines model for ListBacklinksResponseContent.
+type ListBacklinksResponseContent = []Recording
 
 // ListCampfireLinesResponseContent defines model for ListCampfireLinesResponseContent.
 type ListCampfireLinesResponseContent = []CampfireLine
@@ -5231,6 +5237,15 @@ type Recording struct {
 	// DescriptionAttachments See `content_attachments` — the description-attribute companion array.
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments,omitempty"`
 
+	// Excerpt Backlinks only: plain text around the link, up to ten words on each side,
+	// with `…` where it was cut. Null when the link's text isn't in the
+	// recording's text.
+	Excerpt *string `json:"excerpt,omitempty"`
+
+	// ExcerptHighlight Backlinks only: the link's text, to highlight in `excerpt`. Match it
+	// without regard to case. Null when `excerpt` is.
+	ExcerptHighlight *string `json:"excerpt_highlight,omitempty"`
+
 	// From Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably
 	// the `/forwards.json` aggregate feed, whose forward partial renders `from`.
 	From *string `json:"from,omitempty"`
@@ -5243,9 +5258,16 @@ type Recording struct {
 	InheritsStatus bool             `json:"inherits_status"`
 	Parent         *RecordingParent `json:"parent,omitempty"`
 
+	// PingTitle Backlinks only: the Ping's name, when this recording is in a Ping. An
+	// unnamed Ping is named for the other people in it.
+	PingTitle *string `json:"ping_title,omitempty"`
+
 	// Position Ordinal position within the project's External links section. Present on
 	// `Door` (external-link) recordings.
 	Position *int32 `json:"position,omitempty"`
+
+	// ReferencedAt Backlinks only: when this recording was last saved with the link in it.
+	ReferencedAt *time.Time `json:"referenced_at,omitempty"`
 
 	// RepliesCount Reply count/URL for an inbox forward. Present on `Inbox::Forward`
 	// recordings — notably the `/forwards.json` aggregate feed.
@@ -7037,6 +7059,19 @@ type Tool struct {
 type UnauthorizedErrorResponseContent struct {
 	Error   string  `json:"error"`
 	Message *string `json:"message,omitempty"`
+}
+
+// Unread One thing that is unread for the current user.
+type Unread struct {
+	// Identifier Names what is unread, the same value as `Notification.readable_identifier`.
+	Identifier string `json:"identifier"`
+
+	// Readable Its signed global id, the same value as `Notification.readable_sgid`. Pass
+	// it to MarkAsRead or MarkReadableRead.
+	Readable string `json:"readable"`
+
+	// Section The part of the notifications menu it belongs to, as `Notification.section`.
+	Section string `json:"section"`
 }
 
 // UpcomingAssignable A dated to-do, card or step as the upcoming-schedule report renders it.
@@ -10688,6 +10723,9 @@ type ClientInterface interface {
 	// GetMatchingPingGroups request
 	GetMatchingPingGroups(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMyUnreads request
+	GetMyUnreads(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkAsReadWithBody request with any body
 	MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -10866,6 +10904,9 @@ type ClientInterface interface {
 
 	// GetRecording request
 	GetRecording(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListBacklinks request
+	ListBacklinks(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteBookmark request
 	DeleteBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -13504,6 +13545,16 @@ func (c *Client) GetMatchingPingGroups(ctx context.Context, accountId string, pa
 
 }
 
+// GetMyUnreads is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetMyUnreads(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetMyUnreadsRequest(c.Server, accountId)
+	}, true, "GetMyUnreads", reqEditors...)
+
+}
+
 // MarkAsReadWithBody is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14095,6 +14146,16 @@ func (c *Client) GetRecording(ctx context.Context, accountId string, recordingId
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewGetRecordingRequest(c.Server, accountId, recordingId)
 	}, true, "GetRecording", reqEditors...)
+
+}
+
+// ListBacklinks is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListBacklinks(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListBacklinksRequest(c.Server, accountId, recordingId)
+	}, true, "ListBacklinks", reqEditors...)
 
 }
 
@@ -24710,6 +24771,40 @@ func NewGetMatchingPingGroupsRequest(server string, accountId string, params *Ge
 	return req, nil
 }
 
+// NewGetMyUnreadsRequest generates requests for GetMyUnreads
+func NewGetMyUnreadsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/my/unreads.json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewMarkAsReadRequest calls the generic MarkAsRead builder with application/json body
 func NewMarkAsReadRequest(server string, accountId string, body MarkAsReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -27244,6 +27339,47 @@ func NewGetRecordingRequest(server string, accountId string, recordingId int64) 
 	}
 
 	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + ".json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListBacklinksRequest generates requests for ListBacklinks
+func NewListBacklinksRequest(server string, accountId string, recordingId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "recordingId", runtime.ParamLocationPath, recordingId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/backlinks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -34715,6 +34851,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"ListRecentProjects":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetMyUpcomingSchedule":              {Idempotent: true, HasSensitiveParams: false},
 	"GetMatchingPingGroups":              {Idempotent: true, HasSensitiveParams: false},
+	"GetMyUnreads":                       {Idempotent: true, HasSensitiveParams: false},
 	"MarkAsRead":                         {Idempotent: true, HasSensitiveParams: false},
 	"MarkReadableRead":                   {Idempotent: true, HasSensitiveParams: false},
 	"MarkReadableUnread":                 {Idempotent: true, HasSensitiveParams: false},
@@ -34764,6 +34901,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UnpinMessage":                       {Idempotent: true, HasSensitiveParams: false},
 	"PinMessage":                         {Idempotent: false, HasSensitiveParams: false},
 	"GetRecording":                       {Idempotent: true, HasSensitiveParams: false},
+	"ListBacklinks":                      {Idempotent: true, HasSensitiveParams: false},
 	"DeleteBookmark":                     {Idempotent: true, HasSensitiveParams: false},
 	"GetBookmark":                        {Idempotent: true, HasSensitiveParams: false},
 	"CreateBookmark":                     {Idempotent: true, HasSensitiveParams: false},
@@ -35063,6 +35201,7 @@ var operationRetryMax = map[string]int{
 	"ListRecentProjects":                 3,
 	"GetMyUpcomingSchedule":              3,
 	"GetMatchingPingGroups":              3,
+	"GetMyUnreads":                       3,
 	"MarkAsRead":                         2,
 	"MarkReadableRead":                   3,
 	"MarkReadableUnread":                 3,
@@ -35112,6 +35251,7 @@ var operationRetryMax = map[string]int{
 	"UnpinMessage":                       3,
 	"PinMessage":                         2,
 	"GetRecording":                       3,
+	"ListBacklinks":                      3,
 	"DeleteBookmark":                     3,
 	"GetBookmark":                        3,
 	"CreateBookmark":                     3,
@@ -35409,6 +35549,7 @@ var operationRetryOn = map[string][]int{
 	"ListRecentProjects":                 {429, 503},
 	"GetMyUpcomingSchedule":              {429, 503},
 	"GetMatchingPingGroups":              {429, 503},
+	"GetMyUnreads":                       {429, 503},
 	"MarkAsRead":                         {429, 503},
 	"MarkReadableRead":                   {429, 503},
 	"MarkReadableUnread":                 {429, 503},
@@ -35458,6 +35599,7 @@ var operationRetryOn = map[string][]int{
 	"UnpinMessage":                       {429, 503},
 	"PinMessage":                         {429, 503},
 	"GetRecording":                       {429, 503},
+	"ListBacklinks":                      {429, 503},
 	"DeleteBookmark":                     {429, 503},
 	"GetBookmark":                        {429, 503},
 	"CreateBookmark":                     {429, 503},
@@ -35757,6 +35899,7 @@ var operationRetryDelay = map[string]struct {
 	"ListRecentProjects":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyUpcomingSchedule":              {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMatchingPingGroups":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyUnreads":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkAsRead":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkReadableRead":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkReadableUnread":                 {baseDelayMs: 1000, backoff: "exponential"},
@@ -35806,6 +35949,7 @@ var operationRetryDelay = map[string]struct {
 	"UnpinMessage":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"PinMessage":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"GetRecording":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListBacklinks":                      {baseDelayMs: 1000, backoff: "exponential"},
 	"DeleteBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"GetBookmark":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
@@ -37856,6 +38000,9 @@ type ClientWithResponsesInterface interface {
 	// GetMatchingPingGroupsWithResponse request
 	GetMatchingPingGroupsWithResponse(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*GetMatchingPingGroupsResponse, error)
 
+	// GetMyUnreadsWithResponse request
+	GetMyUnreadsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyUnreadsResponse, error)
+
 	// MarkAsReadWithBodyWithResponse request with any body
 	MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
 
@@ -38034,6 +38181,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetRecordingWithResponse request
 	GetRecordingWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetRecordingResponse, error)
+
+	// ListBacklinksWithResponse request
+	ListBacklinksWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*ListBacklinksResponse, error)
 
 	// DeleteBookmarkWithResponse request
 	DeleteBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error)
@@ -44401,6 +44551,40 @@ func (r GetMatchingPingGroupsResponse) ContentType() string {
 	return ""
 }
 
+type GetMyUnreadsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetMyUnreadsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyUnreadsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyUnreadsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyUnreadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkAsReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -46080,6 +46264,41 @@ func (r GetRecordingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetRecordingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListBacklinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListBacklinksResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListBacklinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListBacklinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListBacklinksResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -52165,6 +52384,15 @@ func (c *ClientWithResponses) GetMatchingPingGroupsWithResponse(ctx context.Cont
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMatchingPingGroupsResponse)
 }
 
+// GetMyUnreadsWithResponse request returning *GetMyUnreadsResponse
+func (c *ClientWithResponses) GetMyUnreadsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyUnreadsResponse, error) {
+	rsp, err := c.GetMyUnreads(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyUnreadsResponse)
+}
+
 // MarkAsReadWithBodyWithResponse request with arbitrary body returning *MarkAsReadResponse
 func (c *ClientWithResponses) MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error) {
 	rsp, err := c.MarkAsReadWithBody(ctx, accountId, contentType, body, reqEditors...)
@@ -52708,6 +52936,15 @@ func (c *ClientWithResponses) GetRecordingWithResponse(ctx context.Context, acco
 		return nil, err
 	}
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetRecordingResponse)
+}
+
+// ListBacklinksWithResponse request returning *ListBacklinksResponse
+func (c *ClientWithResponses) ListBacklinksWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*ListBacklinksResponse, error) {
+	rsp, err := c.ListBacklinks(ctx, accountId, recordingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListBacklinksResponse)
 }
 
 // DeleteBookmarkWithResponse request returning *DeleteBookmarkResponse
@@ -63330,6 +63567,56 @@ func ParseGetMatchingPingGroupsResponse(rsp *http.Response) (*GetMatchingPingGro
 	return response, nil
 }
 
+// ParseGetMyUnreadsResponse parses an HTTP response from a GetMyUnreadsWithResponse call
+func ParseGetMyUnreadsResponse(rsp *http.Response) (*GetMyUnreadsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyUnreadsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetMyUnreadsResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseMarkAsReadResponse parses an HTTP response from a MarkAsReadWithResponse call
 func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -65886,6 +66173,62 @@ func ParseGetRecordingResponse(rsp *http.Response) (*GetRecordingResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetRecordingResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListBacklinksResponse parses an HTTP response from a ListBacklinksWithResponse call
+func ParseListBacklinksResponse(rsp *http.Response) (*ListBacklinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListBacklinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListBacklinksResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

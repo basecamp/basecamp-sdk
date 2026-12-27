@@ -11,6 +11,7 @@ import pytest
 import respx
 
 from basecamp import Client
+from basecamp.errors import ForbiddenError
 from basecamp.generated import types
 
 
@@ -362,6 +363,22 @@ class TestSettings:
         notifications = AsyncClient(access_token="t").for_account("12345").my_notifications
         assert await notifications.get_my_notification_settings() == body
         assert await notifications.update_my_notification_settings(sort_pings_first=True) == body
+
+
+class TestMyUnreads:
+    @respx.mock
+    def test_lists_what_is_unread(self):
+        unreads = _settings_fixture("unreads.json")
+        respx.get("https://3.basecampapi.com/12345/my/unreads.json").mock(return_value=httpx.Response(200, json=unreads))
+
+        assert Client(access_token="t").for_account("12345").my_notifications.get_my_unreads() == unreads
+
+    @respx.mock
+    def test_forbidden(self):
+        respx.get("https://3.basecampapi.com/12345/my/unreads.json").mock(return_value=httpx.Response(403))
+
+        with pytest.raises(ForbiddenError):
+            Client(access_token="t").for_account("12345").my_notifications.get_my_unreads()
 
 
 def _settings_fixture(name):

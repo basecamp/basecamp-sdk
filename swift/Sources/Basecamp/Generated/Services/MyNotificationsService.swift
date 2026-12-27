@@ -50,6 +50,7 @@ public protocol MyNotificationsServiceProtocol: Sendable {
     func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification>
     func myNotificationSettings(requestOptions: RequestOptions) async throws -> NotificationSettings
     func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent
+    func myUnreads(requestOptions: RequestOptions) async throws -> [Unread]
     func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws
     func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws
     func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
@@ -60,115 +61,121 @@ public protocol MyNotificationsServiceProtocol: Sendable {
 }
 
 extension MyNotificationsServiceProtocol {
-    @_alwaysEmitIntoClient public func disableMyNotifications() async throws -> NotificationSettings {
+    public func disableMyNotifications() async throws -> NotificationSettings {
         return try await disableMyNotifications(requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func enableMyNotifications() async throws -> NotificationSettings {
+    public func enableMyNotifications() async throws -> NotificationSettings {
         return try await enableMyNotifications(requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func bubbleUps() async throws -> ListResult<BasecampNotification> {
+    public func bubbleUps() async throws -> ListResult<BasecampNotification> {
         return try await bubbleUps(options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func bubbleUps(options: BubbleUpsMyNotificationOptions?) async throws -> ListResult<BasecampNotification> {
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions?) async throws -> ListResult<BasecampNotification> {
         return try await bubbleUps(options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func bubbleUps(requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification> {
+    public func bubbleUps(requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification> {
         return try await bubbleUps(options: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage() async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage() async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: nil, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?) async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?) async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: options, continuation: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage(continuation: String?) async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage(continuation: String?) async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: nil, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?) async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?) async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: options, continuation: continuation, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage(requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage(requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: options, continuation: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func myNotificationSettings() async throws -> NotificationSettings {
+    public func myNotificationSettings() async throws -> NotificationSettings {
         return try await myNotificationSettings(requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func myNotifications() async throws -> GetMyNotificationsResponseContent {
+    public func myNotifications() async throws -> GetMyNotificationsResponseContent {
         return try await myNotifications(options: nil, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func myNotifications(options: MyNotificationsMyNotificationOptions?) async throws -> GetMyNotificationsResponseContent {
+    public func myNotifications(options: MyNotificationsMyNotificationOptions?) async throws -> GetMyNotificationsResponseContent {
         return try await myNotifications(options: options, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func myNotifications(requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
+    public func myNotifications(requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
         return try await myNotifications(options: nil, requestOptions: requestOptions)
     }
-    @_alwaysEmitIntoClient public func markAsRead(req: MarkAsReadRequest) async throws {
+    public func myUnreads() async throws -> [Unread] {
+        return try await myUnreads(requestOptions: .init())
+    }
+    public func markAsRead(req: MarkAsReadRequest) async throws {
         try await markAsRead(req: req, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func markReadableRead(readableSgid: String) async throws {
+    public func markReadableRead(readableSgid: String) async throws {
         try await markReadableRead(readableSgid: readableSgid, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func markReadableReadByLink(_ link: UnreadLink) async throws {
+    public func markReadableReadByLink(_ link: UnreadLink) async throws {
         try await markReadableReadByLink(link, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func markReadableUnread(readableSgid: String) async throws {
+    public func markReadableUnread(readableSgid: String) async throws {
         try await markReadableUnread(readableSgid: readableSgid, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func markReadableUnreadByLink(_ link: UnreadLink) async throws {
+    public func markReadableUnreadByLink(_ link: UnreadLink) async throws {
         try await markReadableUnreadByLink(link, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest) async throws -> NotificationSettings {
+    public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest) async throws -> NotificationSettings {
         return try await snoozeMyNotifications(req: req, requestOptions: .init())
     }
-    @_alwaysEmitIntoClient public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest) async throws -> NotificationSettings {
+    public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest) async throws -> NotificationSettings {
         return try await updateMyNotificationSettings(req: req, requestOptions: .init())
     }
 }
 
 extension MyNotificationsServiceProtocol where Self: BasecampFake {
-    @_alwaysEmitIntoClient public func disableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings {
+    public func disableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings {
         throw NotFakedError(service: "MyNotificationsService", method: "disableMyNotifications", requirement: "disableMyNotifications(requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func enableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings {
+    public func enableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings {
         throw NotFakedError(service: "MyNotificationsService", method: "enableMyNotifications", requirement: "enableMyNotifications(requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func bubbleUps(options: BubbleUpsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification> {
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification> {
         throw NotFakedError(service: "MyNotificationsService", method: "bubbleUps", requirement: "bubbleUps(options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
         throw NotFakedError(service: "MyNotificationsService", method: "bubbleUpsPage", requirement: "bubbleUpsPage(options:continuation:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func myNotificationSettings(requestOptions: RequestOptions) async throws -> NotificationSettings {
+    public func myNotificationSettings(requestOptions: RequestOptions) async throws -> NotificationSettings {
         throw NotFakedError(service: "MyNotificationsService", method: "myNotificationSettings", requirement: "myNotificationSettings(requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
+    public func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
         throw NotFakedError(service: "MyNotificationsService", method: "myNotifications", requirement: "myNotifications(options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws {
+    public func myUnreads(requestOptions: RequestOptions) async throws -> [Unread] {
+        throw NotFakedError(service: "MyNotificationsService", method: "myUnreads", requirement: "myUnreads(requestOptions:)")
+    }
+    public func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markAsRead", requirement: "markAsRead(req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws {
+    public func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableRead", requirement: "markReadableRead(readableSgid:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
+    public func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableReadByLink", requirement: "markReadableReadByLink(_:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws {
+    public func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableUnread", requirement: "markReadableUnread(readableSgid:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
+    public func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableUnreadByLink", requirement: "markReadableUnreadByLink(_:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings {
+    public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings {
         throw NotFakedError(service: "MyNotificationsService", method: "snoozeMyNotifications", requirement: "snoozeMyNotifications(req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings {
+    public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings {
         throw NotFakedError(service: "MyNotificationsService", method: "updateMyNotificationSettings", requirement: "updateMyNotificationSettings(req:requestOptions:)")
     }
 }
@@ -259,6 +266,17 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/my/readings.json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetMyNotifications"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows.
+    public func myUnreads(requestOptions: RequestOptions = .init()) async throws -> [Unread] {
+        return try await request(
+            OperationInfo(service: "MyNotifications", operation: "GetMyUnreads", resourceType: "my_unread", isMutation: false),
+            method: "GET",
+            path: "/my/unreads.json",
+            retryConfig: Metadata.retryConfig(for: "GetMyUnreads"),
             requestOptions: requestOptions
         )
     }

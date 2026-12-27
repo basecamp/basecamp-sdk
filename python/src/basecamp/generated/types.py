@@ -2354,12 +2354,16 @@ Recording = TypedDict(
         "creator": "Person",
         "description": NotRequired[Optional[str]],
         "description_attachments": NotRequired[list["RichTextAttachment"]],
+        "excerpt": NotRequired[str],
+        "excerpt_highlight": NotRequired[str],
         "from": NotRequired[str],
         "group_on": NotRequired[DateString],
         "id": int,
         "inherits_status": bool,
         "parent": NotRequired["RecordingParent"],
+        "ping_title": NotRequired[str],
         "position": NotRequired[int],
+        "referenced_at": NotRequired[DateTimeString],
         "replies_count": NotRequired[int],
         "replies_url": NotRequired[str],
         "service": NotRequired["DoorService"],
@@ -3040,6 +3044,12 @@ class Tool(TypedDict):
 class UnauthorizedErrorResponseContent(TypedDict):
     error: str
     message: NotRequired[str]
+
+
+class Unread(TypedDict):
+    identifier: str
+    readable: str
+    section: str
 
 
 class UpcomingAssignable(TypedDict):

@@ -1989,6 +1989,7 @@
       "pattern": "/{accountId}/my/unreads",
       "resource": "MyNotifications",
       "operations": {
+        "GET": "GetMyUnreads",
         "PUT": "MarkAsRead"
       },
       "params": {
@@ -2542,6 +2543,23 @@
         },
         "recordingId": {
           "role": "recording",
+          "type": "int64"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/recordings/{recordingId}/backlinks",
+      "resource": "Recordings",
+      "operations": {
+        "GET": "ListBacklinks"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "recordingId": {
+          "role": "parent",
           "type": "int64"
         }
       }
