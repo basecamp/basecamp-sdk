@@ -25,49 +25,49 @@ public protocol ToolsServiceProtocol: Sendable {
 }
 
 extension ToolsServiceProtocol {
-    public func create(bucketId: Int, req: CreateToolRequest) async throws -> Tool {
+    @_alwaysEmitIntoClient public func create(bucketId: Int, req: CreateToolRequest) async throws -> Tool {
         return try await create(bucketId: bucketId, req: req, requestOptions: .init())
     }
-    public func delete(toolId: Int) async throws {
+    @_alwaysEmitIntoClient public func delete(toolId: Int) async throws {
         try await delete(toolId: toolId, requestOptions: .init())
     }
-    public func disable(toolId: Int) async throws {
+    @_alwaysEmitIntoClient public func disable(toolId: Int) async throws {
         try await disable(toolId: toolId, requestOptions: .init())
     }
-    public func enable(toolId: Int) async throws {
+    @_alwaysEmitIntoClient public func enable(toolId: Int) async throws {
         try await enable(toolId: toolId, requestOptions: .init())
     }
-    public func get(toolId: Int) async throws -> Tool {
+    @_alwaysEmitIntoClient public func get(toolId: Int) async throws -> Tool {
         return try await get(toolId: toolId, requestOptions: .init())
     }
-    public func reposition(toolId: Int, req: RepositionToolRequest) async throws {
+    @_alwaysEmitIntoClient public func reposition(toolId: Int, req: RepositionToolRequest) async throws {
         try await reposition(toolId: toolId, req: req, requestOptions: .init())
     }
-    public func update(toolId: Int, req: UpdateToolRequest) async throws -> Tool {
+    @_alwaysEmitIntoClient public func update(toolId: Int, req: UpdateToolRequest) async throws -> Tool {
         return try await update(toolId: toolId, req: req, requestOptions: .init())
     }
 }
 
 extension ToolsServiceProtocol where Self: BasecampFake {
-    public func create(bucketId: Int, req: CreateToolRequest, requestOptions: RequestOptions) async throws -> Tool {
+    @_alwaysEmitIntoClient public func create(bucketId: Int, req: CreateToolRequest, requestOptions: RequestOptions) async throws -> Tool {
         throw NotFakedError(service: "ToolsService", method: "create", requirement: "create(bucketId:req:requestOptions:)")
     }
-    public func delete(toolId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func delete(toolId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ToolsService", method: "delete", requirement: "delete(toolId:requestOptions:)")
     }
-    public func disable(toolId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func disable(toolId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ToolsService", method: "disable", requirement: "disable(toolId:requestOptions:)")
     }
-    public func enable(toolId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func enable(toolId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ToolsService", method: "enable", requirement: "enable(toolId:requestOptions:)")
     }
-    public func get(toolId: Int, requestOptions: RequestOptions) async throws -> Tool {
+    @_alwaysEmitIntoClient public func get(toolId: Int, requestOptions: RequestOptions) async throws -> Tool {
         throw NotFakedError(service: "ToolsService", method: "get", requirement: "get(toolId:requestOptions:)")
     }
-    public func reposition(toolId: Int, req: RepositionToolRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func reposition(toolId: Int, req: RepositionToolRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ToolsService", method: "reposition", requirement: "reposition(toolId:req:requestOptions:)")
     }
-    public func update(toolId: Int, req: UpdateToolRequest, requestOptions: RequestOptions) async throws -> Tool {
+    @_alwaysEmitIntoClient public func update(toolId: Int, req: UpdateToolRequest, requestOptions: RequestOptions) async throws -> Tool {
         throw NotFakedError(service: "ToolsService", method: "update", requirement: "update(toolId:req:requestOptions:)")
     }
 }

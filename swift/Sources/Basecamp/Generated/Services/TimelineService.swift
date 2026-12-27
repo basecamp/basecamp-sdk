@@ -43,43 +43,43 @@ public protocol TimelineServiceProtocol: Sendable {
 }
 
 extension TimelineServiceProtocol {
-    public func projectTimeline(projectId: Int) async throws -> ListResult<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimeline(projectId: Int) async throws -> ListResult<TimelineEvent> {
         return try await projectTimeline(projectId: projectId, options: nil, requestOptions: .init())
     }
-    public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions?) async throws -> ListResult<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions?) async throws -> ListResult<TimelineEvent> {
         return try await projectTimeline(projectId: projectId, options: options, requestOptions: .init())
     }
-    public func projectTimeline(projectId: Int, requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimeline(projectId: Int, requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent> {
         return try await projectTimeline(projectId: projectId, options: nil, requestOptions: requestOptions)
     }
-    public func projectTimelinePage(projectId: Int) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int) async throws -> Page<TimelineEvent> {
         return try await projectTimelinePage(projectId: projectId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?) async throws -> Page<TimelineEvent> {
         return try await projectTimelinePage(projectId: projectId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func projectTimelinePage(projectId: Int, continuation: String?) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int, continuation: String?) async throws -> Page<TimelineEvent> {
         return try await projectTimelinePage(projectId: projectId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?, continuation: String?) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?, continuation: String?) async throws -> Page<TimelineEvent> {
         return try await projectTimelinePage(projectId: projectId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func projectTimelinePage(projectId: Int, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
         return try await projectTimelinePage(projectId: projectId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
         return try await projectTimelinePage(projectId: projectId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func projectTimelinePage(projectId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
         return try await projectTimelinePage(projectId: projectId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
 }
 
 extension TimelineServiceProtocol where Self: BasecampFake {
-    public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent> {
         throw NotFakedError(service: "TimelineService", method: "projectTimeline", requirement: "projectTimeline(projectId:options:requestOptions:)")
     }
-    public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+    @_alwaysEmitIntoClient public func projectTimelinePage(projectId: Int, options: ProjectTimelinePageTimelineOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
         throw NotFakedError(service: "TimelineService", method: "projectTimelinePage", requirement: "projectTimelinePage(projectId:options:continuation:requestOptions:)")
     }
 }

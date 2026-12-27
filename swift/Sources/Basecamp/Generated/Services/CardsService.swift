@@ -50,73 +50,73 @@ public protocol CardsServiceProtocol: Sendable {
 }
 
 extension CardsServiceProtocol {
-    public func assign(cardId: Int, req: AssignCardRequest) async throws -> Card {
+    @_alwaysEmitIntoClient public func assign(cardId: Int, req: AssignCardRequest) async throws -> Card {
         return try await assign(cardId: cardId, req: req, requestOptions: .init())
     }
-    public func create(columnId: Int, req: CreateCardRequest) async throws -> Card {
+    @_alwaysEmitIntoClient public func create(columnId: Int, req: CreateCardRequest) async throws -> Card {
         return try await create(columnId: columnId, req: req, requestOptions: .init())
     }
-    public func get(cardId: Int) async throws -> Card {
+    @_alwaysEmitIntoClient public func get(cardId: Int) async throws -> Card {
         return try await get(cardId: cardId, requestOptions: .init())
     }
-    public func list(columnId: Int) async throws -> ListResult<Card> {
+    @_alwaysEmitIntoClient public func list(columnId: Int) async throws -> ListResult<Card> {
         return try await list(columnId: columnId, options: nil, requestOptions: .init())
     }
-    public func list(columnId: Int, options: ListCardOptions?) async throws -> ListResult<Card> {
+    @_alwaysEmitIntoClient public func list(columnId: Int, options: ListCardOptions?) async throws -> ListResult<Card> {
         return try await list(columnId: columnId, options: options, requestOptions: .init())
     }
-    public func list(columnId: Int, requestOptions: RequestOptions) async throws -> ListResult<Card> {
+    @_alwaysEmitIntoClient public func list(columnId: Int, requestOptions: RequestOptions) async throws -> ListResult<Card> {
         return try await list(columnId: columnId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(columnId: Int) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int) async throws -> Page<Card> {
         return try await listPage(columnId: columnId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(columnId: Int, options: ListPageCardOptions?) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int, options: ListPageCardOptions?) async throws -> Page<Card> {
         return try await listPage(columnId: columnId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(columnId: Int, continuation: String?) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int, continuation: String?) async throws -> Page<Card> {
         return try await listPage(columnId: columnId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(columnId: Int, options: ListPageCardOptions?, continuation: String?) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int, options: ListPageCardOptions?, continuation: String?) async throws -> Page<Card> {
         return try await listPage(columnId: columnId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(columnId: Int, requestOptions: RequestOptions) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int, requestOptions: RequestOptions) async throws -> Page<Card> {
         return try await listPage(columnId: columnId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(columnId: Int, options: ListPageCardOptions?, requestOptions: RequestOptions) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int, options: ListPageCardOptions?, requestOptions: RequestOptions) async throws -> Page<Card> {
         return try await listPage(columnId: columnId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(columnId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Card> {
         return try await listPage(columnId: columnId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func move(cardId: Int, req: MoveCardRequest) async throws {
+    @_alwaysEmitIntoClient public func move(cardId: Int, req: MoveCardRequest) async throws {
         try await move(cardId: cardId, req: req, requestOptions: .init())
     }
-    public func updateVerbatim(cardId: Int, req: UpdateCardRequest) async throws -> Card {
+    @_alwaysEmitIntoClient public func updateVerbatim(cardId: Int, req: UpdateCardRequest) async throws -> Card {
         return try await updateVerbatim(cardId: cardId, req: req, requestOptions: .init())
     }
 }
 
 extension CardsServiceProtocol where Self: BasecampFake {
-    public func assign(cardId: Int, req: AssignCardRequest, requestOptions: RequestOptions) async throws -> Card {
+    @_alwaysEmitIntoClient public func assign(cardId: Int, req: AssignCardRequest, requestOptions: RequestOptions) async throws -> Card {
         throw NotFakedError(service: "CardsService", method: "assign", requirement: "assign(cardId:req:requestOptions:)")
     }
-    public func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions) async throws -> Card {
+    @_alwaysEmitIntoClient public func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions) async throws -> Card {
         throw NotFakedError(service: "CardsService", method: "create", requirement: "create(columnId:req:requestOptions:)")
     }
-    public func get(cardId: Int, requestOptions: RequestOptions) async throws -> Card {
+    @_alwaysEmitIntoClient public func get(cardId: Int, requestOptions: RequestOptions) async throws -> Card {
         throw NotFakedError(service: "CardsService", method: "get", requirement: "get(cardId:requestOptions:)")
     }
-    public func list(columnId: Int, options: ListCardOptions?, requestOptions: RequestOptions) async throws -> ListResult<Card> {
+    @_alwaysEmitIntoClient public func list(columnId: Int, options: ListCardOptions?, requestOptions: RequestOptions) async throws -> ListResult<Card> {
         throw NotFakedError(service: "CardsService", method: "list", requirement: "list(columnId:options:requestOptions:)")
     }
-    public func listPage(columnId: Int, options: ListPageCardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Card> {
+    @_alwaysEmitIntoClient public func listPage(columnId: Int, options: ListPageCardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Card> {
         throw NotFakedError(service: "CardsService", method: "listPage", requirement: "listPage(columnId:options:continuation:requestOptions:)")
     }
-    public func move(cardId: Int, req: MoveCardRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func move(cardId: Int, req: MoveCardRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CardsService", method: "move", requirement: "move(cardId:req:requestOptions:)")
     }
-    public func updateVerbatim(cardId: Int, req: UpdateCardRequest, requestOptions: RequestOptions) async throws -> Card {
+    @_alwaysEmitIntoClient public func updateVerbatim(cardId: Int, req: UpdateCardRequest, requestOptions: RequestOptions) async throws -> Card {
         throw NotFakedError(service: "CardsService", method: "updateVerbatim", requirement: "updateVerbatim(cardId:req:requestOptions:)")
     }
 }

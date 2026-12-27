@@ -19,43 +19,43 @@ public protocol BubbleUpsServiceProtocol: Sendable {
 }
 
 extension BubbleUpsServiceProtocol {
-    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest) async throws {
+    @_alwaysEmitIntoClient public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest) async throws {
         try await createBubbleUp(recordingId: recordingId, req: req, requestOptions: .init())
     }
-    public func createBubbleUpByLink(_ link: BubbleUpLink, req: CreateBubbleUpRequest) async throws {
+    @_alwaysEmitIntoClient public func createBubbleUpByLink(_ link: BubbleUpLink, req: CreateBubbleUpRequest) async throws {
         try await createBubbleUpByLink(link, req: req, requestOptions: .init())
     }
-    public func deleteBubbleUp(recordingId: Int) async throws {
+    @_alwaysEmitIntoClient public func deleteBubbleUp(recordingId: Int) async throws {
         try await deleteBubbleUp(recordingId: recordingId, requestOptions: .init())
     }
-    public func deleteBubbleUpByLink(_ link: BubbleUpLink) async throws {
+    @_alwaysEmitIntoClient public func deleteBubbleUpByLink(_ link: BubbleUpLink) async throws {
         try await deleteBubbleUpByLink(link, requestOptions: .init())
     }
-    public func getBubbleUp(recordingId: Int) async throws -> BubbleUpStatus {
+    @_alwaysEmitIntoClient public func getBubbleUp(recordingId: Int) async throws -> BubbleUpStatus {
         return try await getBubbleUp(recordingId: recordingId, requestOptions: .init())
     }
-    public func getBubbleUpByLink(_ link: BubbleUpLink) async throws -> BubbleUpStatus {
+    @_alwaysEmitIntoClient public func getBubbleUpByLink(_ link: BubbleUpLink) async throws -> BubbleUpStatus {
         return try await getBubbleUpByLink(link, requestOptions: .init())
     }
 }
 
 extension BubbleUpsServiceProtocol where Self: BasecampFake {
-    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "BubbleUpsService", method: "createBubbleUp", requirement: "createBubbleUp(recordingId:req:requestOptions:)")
     }
-    public func createBubbleUpByLink(_ link: BubbleUpLink, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func createBubbleUpByLink(_ link: BubbleUpLink, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "BubbleUpsService", method: "createBubbleUpByLink", requirement: "createBubbleUpByLink(_:req:requestOptions:)")
     }
-    public func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "BubbleUpsService", method: "deleteBubbleUp", requirement: "deleteBubbleUp(recordingId:requestOptions:)")
     }
-    public func deleteBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func deleteBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "BubbleUpsService", method: "deleteBubbleUpByLink", requirement: "deleteBubbleUpByLink(_:requestOptions:)")
     }
-    public func getBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws -> BubbleUpStatus {
+    @_alwaysEmitIntoClient public func getBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws -> BubbleUpStatus {
         throw NotFakedError(service: "BubbleUpsService", method: "getBubbleUp", requirement: "getBubbleUp(recordingId:requestOptions:)")
     }
-    public func getBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws -> BubbleUpStatus {
+    @_alwaysEmitIntoClient public func getBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws -> BubbleUpStatus {
         throw NotFakedError(service: "BubbleUpsService", method: "getBubbleUpByLink", requirement: "getBubbleUpByLink(_:requestOptions:)")
     }
 }

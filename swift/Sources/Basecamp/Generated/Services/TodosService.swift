@@ -121,133 +121,133 @@ public protocol TodosServiceProtocol: Sendable {
 }
 
 extension TodosServiceProtocol {
-    public func complete(todoId: Int) async throws {
+    @_alwaysEmitIntoClient public func complete(todoId: Int) async throws {
         try await complete(todoId: todoId, requestOptions: .init())
     }
-    public func completeByLink(_ link: TodoCompletionLink) async throws {
+    @_alwaysEmitIntoClient public func completeByLink(_ link: TodoCompletionLink) async throws {
         try await completeByLink(link, requestOptions: .init())
     }
-    public func create(todolistId: Int, req: CreateTodoRequest) async throws -> Todo {
+    @_alwaysEmitIntoClient public func create(todolistId: Int, req: CreateTodoRequest) async throws -> Todo {
         return try await create(todolistId: todolistId, req: req, requestOptions: .init())
     }
-    public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) async throws -> Todo {
+    @_alwaysEmitIntoClient public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) async throws -> Todo {
         return try await createTodosetTodo(bucketId: bucketId, todosetId: todosetId, req: req, requestOptions: .init())
     }
-    public func get(todoId: Int) async throws -> Todo {
+    @_alwaysEmitIntoClient public func get(todoId: Int) async throws -> Todo {
         return try await get(todoId: todoId, requestOptions: .init())
     }
-    public func list(todolistId: Int) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int) async throws -> ListResult<Todo> {
         return try await list(todolistId: todolistId, options: nil, requestOptions: .init())
     }
-    public func list(todolistId: Int, options: ListTodoOptions?) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int, options: ListTodoOptions?) async throws -> ListResult<Todo> {
         return try await list(todolistId: todolistId, options: options, requestOptions: .init())
     }
-    public func list(todolistId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
         return try await list(todolistId: todolistId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(todolistId: Int) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, options: ListPageTodoOptions?) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodoOptions?) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(todolistId: Int, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, requestOptions: RequestOptions) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(todolistId: Int, options: ListPageTodoOptions?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodoOptions?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func listTodosetTodos(bucketId: Int, todosetId: Int) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodos(bucketId: Int, todosetId: Int) async throws -> ListResult<Todo> {
         return try await listTodosetTodos(bucketId: bucketId, todosetId: todosetId, options: nil, requestOptions: .init())
     }
-    public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions?) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions?) async throws -> ListResult<Todo> {
         return try await listTodosetTodos(bucketId: bucketId, todosetId: todosetId, options: options, requestOptions: .init())
     }
-    public func listTodosetTodos(bucketId: Int, todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodos(bucketId: Int, todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
         return try await listTodosetTodos(bucketId: bucketId, todosetId: todosetId, options: nil, requestOptions: requestOptions)
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int) async throws -> Page<Todo> {
         return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?) async throws -> Page<Todo> {
         return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, continuation: String?) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int, continuation: String?) async throws -> Page<Todo> {
         return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, continuation: String?) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, continuation: String?) async throws -> Page<Todo> {
         return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int, requestOptions: RequestOptions) async throws -> Page<Todo> {
         return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         return try await listTodosetTodosPage(bucketId: bucketId, todosetId: todosetId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo {
+    @_alwaysEmitIntoClient public func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo {
         return try await replace(todoId: todoId, req: req, requestOptions: .init())
     }
-    public func reposition(todoId: Int, req: RepositionTodoRequest) async throws {
+    @_alwaysEmitIntoClient public func reposition(todoId: Int, req: RepositionTodoRequest) async throws {
         try await reposition(todoId: todoId, req: req, requestOptions: .init())
     }
-    public func uncomplete(todoId: Int) async throws {
+    @_alwaysEmitIntoClient public func uncomplete(todoId: Int) async throws {
         try await uncomplete(todoId: todoId, requestOptions: .init())
     }
-    public func uncompleteByLink(_ link: TodoCompletionLink) async throws {
+    @_alwaysEmitIntoClient public func uncompleteByLink(_ link: TodoCompletionLink) async throws {
         try await uncompleteByLink(link, requestOptions: .init())
     }
 }
 
 extension TodosServiceProtocol where Self: BasecampFake {
-    public func complete(todoId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func complete(todoId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodosService", method: "complete", requirement: "complete(todoId:requestOptions:)")
     }
-    public func completeByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func completeByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodosService", method: "completeByLink", requirement: "completeByLink(_:requestOptions:)")
     }
-    public func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
+    @_alwaysEmitIntoClient public func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
         throw NotFakedError(service: "TodosService", method: "create", requirement: "create(todolistId:req:requestOptions:)")
     }
-    public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
+    @_alwaysEmitIntoClient public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
         throw NotFakedError(service: "TodosService", method: "createTodosetTodo", requirement: "createTodosetTodo(bucketId:todosetId:req:requestOptions:)")
     }
-    public func get(todoId: Int, requestOptions: RequestOptions) async throws -> Todo {
+    @_alwaysEmitIntoClient public func get(todoId: Int, requestOptions: RequestOptions) async throws -> Todo {
         throw NotFakedError(service: "TodosService", method: "get", requirement: "get(todoId:requestOptions:)")
     }
-    public func list(todolistId: Int, options: ListTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func list(todolistId: Int, options: ListTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
         throw NotFakedError(service: "TodosService", method: "list", requirement: "list(todolistId:options:requestOptions:)")
     }
-    public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         throw NotFakedError(service: "TodosService", method: "listPage", requirement: "listPage(todolistId:options:continuation:requestOptions:)")
     }
-    public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
         throw NotFakedError(service: "TodosService", method: "listTodosetTodos", requirement: "listTodosetTodos(bucketId:todosetId:options:requestOptions:)")
     }
-    public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+    @_alwaysEmitIntoClient public func listTodosetTodosPage(bucketId: Int, todosetId: Int, options: ListTodosetTodosPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
         throw NotFakedError(service: "TodosService", method: "listTodosetTodosPage", requirement: "listTodosetTodosPage(bucketId:todosetId:options:continuation:requestOptions:)")
     }
-    public func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
+    @_alwaysEmitIntoClient public func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
         throw NotFakedError(service: "TodosService", method: "replace", requirement: "replace(todoId:req:requestOptions:)")
     }
-    public func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodosService", method: "reposition", requirement: "reposition(todoId:req:requestOptions:)")
     }
-    public func uncomplete(todoId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func uncomplete(todoId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodosService", method: "uncomplete", requirement: "uncomplete(todoId:requestOptions:)")
     }
-    public func uncompleteByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func uncompleteByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodosService", method: "uncompleteByLink", requirement: "uncompleteByLink(_:requestOptions:)")
     }
 }

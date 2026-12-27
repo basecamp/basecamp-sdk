@@ -23,25 +23,25 @@ public protocol CloudFilesServiceProtocol: Sendable {
 }
 
 extension CloudFilesServiceProtocol {
-    public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest) async throws -> CloudFile {
+    @_alwaysEmitIntoClient public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest) async throws -> CloudFile {
         return try await createCloudFile(bucketId: bucketId, vaultId: vaultId, req: req, requestOptions: .init())
     }
-    public func cloudFile(cloudFileId: Int) async throws -> CloudFile {
+    @_alwaysEmitIntoClient public func cloudFile(cloudFileId: Int) async throws -> CloudFile {
         return try await cloudFile(cloudFileId: cloudFileId, requestOptions: .init())
     }
-    public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest) async throws -> CloudFile {
+    @_alwaysEmitIntoClient public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest) async throws -> CloudFile {
         return try await updateCloudFile(cloudFileId: cloudFileId, req: req, requestOptions: .init())
     }
 }
 
 extension CloudFilesServiceProtocol where Self: BasecampFake {
-    public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile {
+    @_alwaysEmitIntoClient public func createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile {
         throw NotFakedError(service: "CloudFilesService", method: "createCloudFile", requirement: "createCloudFile(bucketId:vaultId:req:requestOptions:)")
     }
-    public func cloudFile(cloudFileId: Int, requestOptions: RequestOptions) async throws -> CloudFile {
+    @_alwaysEmitIntoClient public func cloudFile(cloudFileId: Int, requestOptions: RequestOptions) async throws -> CloudFile {
         throw NotFakedError(service: "CloudFilesService", method: "cloudFile", requirement: "cloudFile(cloudFileId:requestOptions:)")
     }
-    public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile {
+    @_alwaysEmitIntoClient public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest, requestOptions: RequestOptions) async throws -> CloudFile {
         throw NotFakedError(service: "CloudFilesService", method: "updateCloudFile", requirement: "updateCloudFile(cloudFileId:req:requestOptions:)")
     }
 }

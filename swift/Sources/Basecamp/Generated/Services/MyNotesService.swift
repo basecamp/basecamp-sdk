@@ -16,19 +16,19 @@ public protocol MyNotesServiceProtocol: Sendable {
 }
 
 extension MyNotesServiceProtocol {
-    public func getMyNote() async throws -> MyNote {
+    @_alwaysEmitIntoClient public func getMyNote() async throws -> MyNote {
         return try await getMyNote(requestOptions: .init())
     }
-    public func updateMyNote(req: UpdateMyNoteRequest) async throws -> MyNote {
+    @_alwaysEmitIntoClient public func updateMyNote(req: UpdateMyNoteRequest) async throws -> MyNote {
         return try await updateMyNote(req: req, requestOptions: .init())
     }
 }
 
 extension MyNotesServiceProtocol where Self: BasecampFake {
-    public func getMyNote(requestOptions: RequestOptions) async throws -> MyNote {
+    @_alwaysEmitIntoClient public func getMyNote(requestOptions: RequestOptions) async throws -> MyNote {
         throw NotFakedError(service: "MyNotesService", method: "getMyNote", requirement: "getMyNote(requestOptions:)")
     }
-    public func updateMyNote(req: UpdateMyNoteRequest, requestOptions: RequestOptions) async throws -> MyNote {
+    @_alwaysEmitIntoClient public func updateMyNote(req: UpdateMyNoteRequest, requestOptions: RequestOptions) async throws -> MyNote {
         throw NotFakedError(service: "MyNotesService", method: "updateMyNote", requirement: "updateMyNote(req:requestOptions:)")
     }
 }

@@ -91,127 +91,127 @@ public protocol RecordingsServiceProtocol: Sendable {
 }
 
 extension RecordingsServiceProtocol {
-    public func archive(recordingId: Int) async throws {
+    @_alwaysEmitIntoClient public func archive(recordingId: Int) async throws {
         try await archive(recordingId: recordingId, requestOptions: .init())
     }
-    public func copy(recordingId: Int, req: CopyRecordingRequest) async throws -> Filing {
+    @_alwaysEmitIntoClient public func copy(recordingId: Int, req: CopyRecordingRequest) async throws -> Filing {
         return try await copy(recordingId: recordingId, req: req, requestOptions: .init())
     }
-    public func getFiling(filingId: Int) async throws -> Filing {
+    @_alwaysEmitIntoClient public func getFiling(filingId: Int) async throws -> Filing {
         return try await getFiling(filingId: filingId, requestOptions: .init())
     }
-    public func get(recordingId: Int) async throws -> Recording {
+    @_alwaysEmitIntoClient public func get(recordingId: Int) async throws -> Recording {
         return try await get(recordingId: recordingId, requestOptions: .init())
     }
-    public func list(type: String) async throws -> ListResult<Recording> {
+    @_alwaysEmitIntoClient public func list(type: String) async throws -> ListResult<Recording> {
         return try await list(type: type, options: nil, requestOptions: .init())
     }
-    public func list(type: String, options: ListRecordingOptions?) async throws -> ListResult<Recording> {
+    @_alwaysEmitIntoClient public func list(type: String, options: ListRecordingOptions?) async throws -> ListResult<Recording> {
         return try await list(type: type, options: options, requestOptions: .init())
     }
-    public func list(type: String, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+    @_alwaysEmitIntoClient public func list(type: String, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
         return try await list(type: type, options: nil, requestOptions: requestOptions)
     }
-    public func listPage() async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage() async throws -> Page<Recording> {
         return try await listPage(type: nil, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(type: String?) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?) async throws -> Page<Recording> {
         return try await listPage(type: type, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(options: ListPageRecordingOptions?) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageRecordingOptions?) async throws -> Page<Recording> {
         return try await listPage(type: nil, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(type: String?, options: ListPageRecordingOptions?) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?, options: ListPageRecordingOptions?) async throws -> Page<Recording> {
         return try await listPage(type: type, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(continuation: String?) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(continuation: String?) async throws -> Page<Recording> {
         return try await listPage(type: nil, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(type: String?, continuation: String?) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?, continuation: String?) async throws -> Page<Recording> {
         return try await listPage(type: type, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(options: ListPageRecordingOptions?, continuation: String?) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageRecordingOptions?, continuation: String?) async throws -> Page<Recording> {
         return try await listPage(type: nil, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(type: String?, options: ListPageRecordingOptions?, continuation: String?) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?, options: ListPageRecordingOptions?, continuation: String?) async throws -> Page<Recording> {
         return try await listPage(type: type, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(requestOptions: RequestOptions) async throws -> Page<Recording> {
         return try await listPage(type: nil, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(type: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
         return try await listPage(type: type, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(options: ListPageRecordingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageRecordingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
         return try await listPage(type: nil, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(type: String?, options: ListPageRecordingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?, options: ListPageRecordingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
         return try await listPage(type: type, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
         return try await listPage(type: nil, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func listPage(type: String?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
         return try await listPage(type: type, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func listPage(options: ListPageRecordingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageRecordingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
         return try await listPage(type: nil, options: options, continuation: continuation, requestOptions: requestOptions)
     }
-    public func move(recordingId: Int, req: MoveRecordingRequest) async throws -> Filing {
+    @_alwaysEmitIntoClient public func move(recordingId: Int, req: MoveRecordingRequest) async throws -> Filing {
         return try await move(recordingId: recordingId, req: req, requestOptions: .init())
     }
-    public func moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest) async throws {
+    @_alwaysEmitIntoClient public func moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest) async throws {
         try await moveToVault(recordingId: recordingId, req: req, requestOptions: .init())
     }
-    public func spotlight(recordingId: Int) async throws -> Recording {
+    @_alwaysEmitIntoClient public func spotlight(recordingId: Int) async throws -> Recording {
         return try await spotlight(recordingId: recordingId, requestOptions: .init())
     }
-    public func trash(recordingId: Int) async throws {
+    @_alwaysEmitIntoClient public func trash(recordingId: Int) async throws {
         try await trash(recordingId: recordingId, requestOptions: .init())
     }
-    public func unarchive(recordingId: Int) async throws {
+    @_alwaysEmitIntoClient public func unarchive(recordingId: Int) async throws {
         try await unarchive(recordingId: recordingId, requestOptions: .init())
     }
-    public func unspotlight(recordingId: Int) async throws {
+    @_alwaysEmitIntoClient public func unspotlight(recordingId: Int) async throws {
         try await unspotlight(recordingId: recordingId, requestOptions: .init())
     }
 }
 
 extension RecordingsServiceProtocol where Self: BasecampFake {
-    public func archive(recordingId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func archive(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "RecordingsService", method: "archive", requirement: "archive(recordingId:requestOptions:)")
     }
-    public func copy(recordingId: Int, req: CopyRecordingRequest, requestOptions: RequestOptions) async throws -> Filing {
+    @_alwaysEmitIntoClient public func copy(recordingId: Int, req: CopyRecordingRequest, requestOptions: RequestOptions) async throws -> Filing {
         throw NotFakedError(service: "RecordingsService", method: "copy", requirement: "copy(recordingId:req:requestOptions:)")
     }
-    public func getFiling(filingId: Int, requestOptions: RequestOptions) async throws -> Filing {
+    @_alwaysEmitIntoClient public func getFiling(filingId: Int, requestOptions: RequestOptions) async throws -> Filing {
         throw NotFakedError(service: "RecordingsService", method: "getFiling", requirement: "getFiling(filingId:requestOptions:)")
     }
-    public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Recording {
+    @_alwaysEmitIntoClient public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Recording {
         throw NotFakedError(service: "RecordingsService", method: "get", requirement: "get(recordingId:requestOptions:)")
     }
-    public func list(type: String, options: ListRecordingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+    @_alwaysEmitIntoClient public func list(type: String, options: ListRecordingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
         throw NotFakedError(service: "RecordingsService", method: "list", requirement: "list(type:options:requestOptions:)")
     }
-    public func listPage(type: String?, options: ListPageRecordingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+    @_alwaysEmitIntoClient public func listPage(type: String?, options: ListPageRecordingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
         throw NotFakedError(service: "RecordingsService", method: "listPage", requirement: "listPage(type:options:continuation:requestOptions:)")
     }
-    public func move(recordingId: Int, req: MoveRecordingRequest, requestOptions: RequestOptions) async throws -> Filing {
+    @_alwaysEmitIntoClient public func move(recordingId: Int, req: MoveRecordingRequest, requestOptions: RequestOptions) async throws -> Filing {
         throw NotFakedError(service: "RecordingsService", method: "move", requirement: "move(recordingId:req:requestOptions:)")
     }
-    public func moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func moveToVault(recordingId: Int, req: MoveRecordingToVaultRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "RecordingsService", method: "moveToVault", requirement: "moveToVault(recordingId:req:requestOptions:)")
     }
-    public func spotlight(recordingId: Int, requestOptions: RequestOptions) async throws -> Recording {
+    @_alwaysEmitIntoClient public func spotlight(recordingId: Int, requestOptions: RequestOptions) async throws -> Recording {
         throw NotFakedError(service: "RecordingsService", method: "spotlight", requirement: "spotlight(recordingId:requestOptions:)")
     }
-    public func trash(recordingId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func trash(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "RecordingsService", method: "trash", requirement: "trash(recordingId:requestOptions:)")
     }
-    public func unarchive(recordingId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func unarchive(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "RecordingsService", method: "unarchive", requirement: "unarchive(recordingId:requestOptions:)")
     }
-    public func unspotlight(recordingId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func unspotlight(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "RecordingsService", method: "unspotlight", requirement: "unspotlight(recordingId:requestOptions:)")
     }
 }
