@@ -21,9 +21,16 @@ you read, and if someone has edited the comment since, Basecamp answers 409,
 saves nothing, and the SDK reports a content version conflict. Without it, an
 update still overwrites that edit without telling anyone.
 
-What to change: nothing, unless you use Rust. There the generated
-`UpdateCommentRequestContent` has a new `content_version` field, so a struct
-literal that names every field needs it, or `..Default::default()`.
+What to change: nothing, unless you build one of these types by hand.
+
+- **Rust**: `UpdateCommentRequestContent` and `Comment` have a new
+  `content_version` field, so a struct literal of either needs it. To update
+  without the check, use `UpdateCommentRequestContent::new(content)` or add
+  `content_version: None`.
+- **Go**: `UpdateCommentRequest` and `Comment` have a new `ContentVersion`
+  field, as do their `generated` counterparts. A literal without field names,
+  such as `basecamp.UpdateCommentRequest{"new"}`, stops compiling: name the
+  fields, as in `basecamp.UpdateCommentRequest{Content: "new"}`.
 
 # v0.64.0
 
