@@ -8286,7 +8286,7 @@ export interface components {
             url: string;
             description: string;
             /** @description Null when the page names no picture. */
-            image?: string;
+            image?: string | null;
         };
         ListAnswersResponseContent: components["schemas"]["QuestionAnswer"][];
         ListAssignablePeopleResponseContent: components["schemas"]["Person"][];
@@ -10725,13 +10725,13 @@ export interface components {
              * @description The day the two clocks part, on the device's calendar. Null when they
              *     differ already.
              */
-            parts_on?: string;
+            parts_on?: string | null;
             /**
              * Format: int32
              * @description How many seconds apart the clocks will then be. Null when they differ
              *     already.
              */
-            difference?: number;
+            difference?: number | null;
         };
         /**
          * @description A single timeline-event attachment. This is an optional-field superset over

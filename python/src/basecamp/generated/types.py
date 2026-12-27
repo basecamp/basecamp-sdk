@@ -1706,7 +1706,7 @@ class LineupMarker(TypedDict):
 
 class LinkPreview(TypedDict):
     description: str
-    image: NotRequired[str]
+    image: NotRequired[Optional[str]]
     title: str
     url: str
 
@@ -2785,8 +2785,8 @@ class Templatification(TypedDict):
 
 class TimeZoneSuggestion(TypedDict):
     current_time_zone_label: str
-    difference: NotRequired[int]
-    parts_on: NotRequired[DateString]
+    difference: NotRequired[Optional[int]]
+    parts_on: NotRequired[Optional[DateString]]
     time_zone_label: str
     time_zone_name: str
 

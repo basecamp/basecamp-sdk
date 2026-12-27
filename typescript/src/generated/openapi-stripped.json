@@ -39917,7 +39917,8 @@
           },
           "image": {
             "type": "string",
-            "description": "Null when the page names no picture."
+            "description": "Null when the page names no picture.",
+            "nullable": true
           }
         },
         "required": [
@@ -45112,12 +45113,14 @@
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
-            }
+            },
+            "nullable": true
           },
           "difference": {
             "type": "integer",
             "description": "How many seconds apart the clocks will then be. Null when they differ\nalready.",
-            "format": "int32"
+            "format": "int32",
+            "nullable": true
           }
         },
         "required": [
