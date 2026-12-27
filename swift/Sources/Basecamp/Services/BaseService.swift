@@ -671,7 +671,7 @@ open class BaseService: @unchecked Sendable {
         var urlString = try buildURL(path)
         if let queryItems, !queryItems.isEmpty {
             var components = URLComponents(string: urlString)
-            components?.queryItems = queryItems
+            components?.percentEncodedQuery = queryString(queryItems, separator: "")
             urlString = components?.string ?? urlString
         }
         return urlString

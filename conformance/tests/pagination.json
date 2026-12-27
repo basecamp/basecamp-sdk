@@ -1622,6 +1622,43 @@
     ]
   },
   {
+    "name": "A query value holding & # + and spaces reaches a list's first page whole",
+    "description": "A query value is percent-encoded, + included: left as they are, & ends the value, # ends the query and the server reads + as a space, so a search for this file name would look for something else. The assertion reads the query as the server does, form-decoded.",
+    "operation": "SearchPage",
+    "method": "GET",
+    "path": "/search.json",
+    "queryParams": {
+      "q": "R&D #2 a+b.pdf"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "q",
+        "expected": [
+          "R&D #2 a+b.pdf"
+        ]
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "query-encoding"
+    ]
+  },
+  {
     "name": "A page read with no continuation and no required query argument is a usage error",
     "description": "With no continuation there is no query to carry, so a page read missing Search's required q is refused with a usage error before any request (SPEC section 8, Single-Page Reads).",
     "operation": "SearchPage",
