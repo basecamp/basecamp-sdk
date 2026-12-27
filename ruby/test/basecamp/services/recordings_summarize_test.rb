@@ -645,6 +645,7 @@ class RecordingsSummarizeTest < Minitest::Test
       "creator.company.name")
     assert_nested_refusal("creator", { "id" => 9, "name" => "V", "company" => { "id" => "1", "name" => "N" } },
       "creator.company.id")
+    assert_nested_refusal("creator", { "id" => 9, "name" => "V", "boss" => 7 }, "creator.boss")
 
     # A person's dates away: an object of three strings.
     assert_nested_refusal("creator", { "id" => 9, "name" => "V", "out_of_office" => 7 }, "creator.out_of_office")

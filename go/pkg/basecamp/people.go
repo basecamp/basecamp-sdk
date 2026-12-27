@@ -1233,7 +1233,7 @@ func personFromGenerated(gp generated.Person) Person {
 	}
 	p.OutOfOffice = personOutOfOfficeFromGenerated(gp.OutOfOffice)
 	if gp.Boss != nil {
-		p.Boss = &PersonBoss{ID: int64(gp.Boss.Id), Name: gp.Boss.Name}
+		p.Boss = &PersonBoss{ID: gp.Boss.Id, Name: gp.Boss.Name}
 	}
 
 	return p

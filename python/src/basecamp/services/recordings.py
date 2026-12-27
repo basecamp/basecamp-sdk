@@ -376,10 +376,11 @@ def _decoded_person(value: Any, what: str) -> dict[str, Any] | None:
         _decoded_optional_string(person.get(field), f"{what} {field}")
     for field in _PERSON_BOOLS:
         _decoded_optional_bool(person.get(field), f"{what} {field}")
-    company = decoded_optional_object(person.get("company"), f"{what} company")
-    if company is not None:
-        _decoded_int64(company.get("id"), f"{what} company id")
-        decoded_string(company.get("name"), f"{what} company name")
+    for field in ("company", "boss"):
+        named = decoded_optional_object(person.get(field), f"{what} {field}")
+        if named is not None:
+            _decoded_int64(named.get("id"), f"{what} {field} id")
+            decoded_string(named.get("name"), f"{what} {field} name")
     away = decoded_optional_object(person.get("out_of_office"), f"{what} out_of_office")
     if away is not None:
         for field in _OUT_OF_OFFICE_STRINGS:
