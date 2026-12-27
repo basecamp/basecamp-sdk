@@ -290,10 +290,16 @@ func TestCache_ShortSweepsConverge(t *testing.T) {
 	}
 
 	c := NewCache(dir)
-	before := len(storedFiles(t, dir))
+	before := storedFiles(t, dir)
 	c.sweep(0)
-	if after := len(storedFiles(t, dir)); after >= before || after < before-2 {
-		t.Errorf("a sweep with no time took %d files to %d, want one or two gone", before, after)
+	taken, after := 0, storedFiles(t, dir)
+	for name := range before {
+		if !after[name] {
+			taken++
+		}
+	}
+	if taken != 1 {
+		t.Errorf("a sweep with no time moved or deleted %d files, want one", taken)
 	}
 	for sweeps := 1; ; sweeps++ {
 		if _, err := os.Stat(filepath.Join(c.dayDir(time.Now(), 0), "swept")); err == nil {

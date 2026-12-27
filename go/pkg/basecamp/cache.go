@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -175,10 +174,14 @@ func (c *Cache) read(key string) *cacheEntry {
 		return nil
 	}
 	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(f)
-	if err != nil {
+	var buf bytes.Buffer
+	if info, err := f.Stat(); err == nil {
+		buf.Grow(int(info.Size()) + bytes.MinRead) // the whole file, and room to find its end
+	}
+	if _, err := buf.ReadFrom(f); err != nil {
 		return nil
 	}
+	data := buf.Bytes()
 	i := bytes.IndexByte(data, '\n')
 	if i < 0 {
 		return nil
@@ -461,13 +464,19 @@ func (c *Cache) sweep(budget time.Duration) {
 		return dir < oldest || dir > newest
 	}
 
-	progress := 0
+	// It stops at the deadline, but not before one file is gone: every sweep
+	// starts from the same files, so one that stopped among those to keep would
+	// leave the rest to a next one that stops there too.
+	progress := false
+	over := func() bool { return progress && time.Now().After(deadline) }
+	take := func(err error) { progress = progress || gone(err) }
+
 	days, _ := os.ReadDir(filepath.Dir(today)) // #nosec G703 -- cache dir is caller-configured
 	for _, day := range days {
-		if t, err := time.Parse(time.DateOnly, day.Name()); err == nil && expired(t) {
+		if t, err := time.Parse(time.DateOnly, day.Name()); err == nil && expired(t) && !over() {
 			dir := c.dayDir(t, 0)
-			progress += sweepDir(dir, deadline, func(e fs.DirEntry) bool {
-				return gone(os.Remove(filepath.Join(dir, e.Name()))) // #nosec G703 -- cache dir is caller-configured
+			sweepDir(dir, over, func(e fs.DirEntry) {
+				take(os.Remove(filepath.Join(dir, e.Name()))) // #nosec G703 -- cache dir is caller-configured
 			})
 			_ = os.Remove(dir) // fails while anything is left in it
 		}
@@ -476,56 +485,47 @@ func (c *Cache) sweep(budget time.Duration) {
 	// In responses/ itself an entry's age is its file's. One still young enough
 	// to keep moves to its day's directory, so that no sweep meets it again;
 	// a .entry stays, since only an older SDK sharing the directory reads it.
-	progress += sweepDir(responses, deadline, func(e fs.DirEntry) bool {
+	sweepDir(responses, over, func(e fs.DirEntry) {
 		ext := filepath.Ext(e.Name())
 		if e.IsDir() || ext != ".entry2" && ext != ".entry" && (ext != ".tmp" || !strings.HasPrefix(e.Name(), "entry-")) {
-			return false
+			return
 		}
 		name := filepath.Join(responses, e.Name())
 		info, err := e.Info()
 		switch {
 		case err != nil:
-			return gone(err)
+			take(err)
 		case expired(info.ModTime()):
-			return gone(os.Remove(name)) // #nosec G703 -- cache dir is caller-configured
+			take(os.Remove(name)) // #nosec G703 -- cache dir is caller-configured
 		case ext == ".entry2":
-			return gone(moveInto(c.dayDir(info.ModTime(), 0), name))
-		default:
-			return false
+			take(moveInto(c.dayDir(info.ModTime(), 0), name))
 		}
 	})
 
 	// A sweep that did something isn't the day's last, even if it reached the
 	// end: removing files from a directory while listing it can make the listing
 	// skip others.
-	if progress == 0 {
+	if !progress {
 		_ = os.WriteFile(swept, nil, 0600) // #nosec G703 -- cache dir is caller-configured
 	}
 }
 
-// sweepDir passes a directory's files to sweep, and returns how many it reports
-// gone. It stops at the deadline, but not before one is: every sweep starts from
-// the same files, so one that stopped among those to keep would leave the rest
-// to a next one that stops there too. So 0 means it reached the end.
-func sweepDir(dir string, deadline time.Time, sweep func(fs.DirEntry) bool) int {
+// sweepDir passes a directory's files to sweep, one at a time, until the sweep
+// is over.
+func sweepDir(dir string, over func() bool, sweep func(fs.DirEntry)) {
 	f, err := os.Open(dir) // #nosec G703 -- cache dir is caller-configured
 	if err != nil {
-		return 0
+		return
 	}
 	defer func() { _ = f.Close() }()
-	taken := 0
-	for {
-		batch, err := f.ReadDir(256)
+	for err == nil {
+		var batch []fs.DirEntry
+		batch, err = f.ReadDir(256)
 		for _, e := range batch {
-			if sweep(e) {
-				taken++
-				if time.Now().After(deadline) {
-					return taken
-				}
+			if over() {
+				return
 			}
-		}
-		if err != nil || taken > 0 && time.Now().After(deadline) {
-			return taken
+			sweep(e)
 		}
 	}
 }

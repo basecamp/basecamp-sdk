@@ -4819,8 +4819,9 @@ for `CACHE_UNUSED_DAYS` whole days. Any read that finds an entry is a use of it,
   the entry it finds into today's, and a write goes there, so a directory older than that
   holds only unused entries.
 - The deleting is done by the store's own reads, at most once an hour per client: for about
-  `CACHE_SWEEP_BUDGET`, and the read waits for it no longer than twice that. What is left goes
-  in later runs, in any process. Once one finds nothing to do, there are no more that day.
+  `CACHE_SWEEP_BUDGET`, though never stopping before one file is gone, and the read waits for
+  it no longer than twice that. What is left goes in later runs, in any process. Once one
+  finds nothing to do, there are no more that day.
 - What earlier versions wrote into `responses/` itself goes by the file's age: `<key>.entry2`,
   `<key>.entry` and temporary files left by a crash. `<key>.body` and `etags.json` stay: they
   are two halves of one response, and an older version sharing the directory still reads them.
