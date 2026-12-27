@@ -512,6 +512,8 @@ walk(
 #   TimelineEvent.target/summary_excerpt: timelines/events/_event.json.jbuilder
 #     writes what its helpers return, nil for an event kind they do not name or
 #     one with no recording.
+#   LinkPreview.image: the picture an unfurled page names, or nil.
+#   TimeZoneSuggestion.parts_on/difference: nil when the two clocks already differ.
 #   Recording.description: the door shape writes doors.description, nullable.
 #   Recording.excerpt/excerpt_highlight: recordings/backlinks/index.json.jbuilder
 #     writes both, nil when the link is not in the text of the recording.
@@ -555,6 +557,12 @@ walk(
 .components.schemas.TimelineEvent.properties.target += { "nullable": true }
 |
 .components.schemas.TimelineEvent.properties.summary_excerpt += { "nullable": true }
+|
+.components.schemas.LinkPreview.properties.image += { "nullable": true }
+|
+.components.schemas.TimeZoneSuggestion.properties.parts_on += { "nullable": true }
+|
+.components.schemas.TimeZoneSuggestion.properties.difference += { "nullable": true }
 |
 .components.schemas.Recording.properties.description += { "nullable": true }
 |
