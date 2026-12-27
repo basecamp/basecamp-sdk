@@ -1568,6 +1568,9 @@ A single item in the /files.json feed. An optional-field superset over three wir
 - `attachableSgid: String?`: Present on the rich-text attachment variant: signed global id of the attachment (uploads/documents omit it).
 - `width: Int?`: Pixel width; null for non-image blobs and may be float-spelled (1024.0).
 - `height: Int?`: Pixel height; null for non-image blobs and may be float-spelled (1024.0).
+- `previewable: Boolean?`: Whether Basecamp can draw a preview of the file. Attachment variant only; uploads and documents omit it.
+- `previewUrl: String?`: URL of a full-size preview image of the file (attachment variant only).
+- `thumbnailUrl: String?`: URL of a thumbnail image of the file, sized for a card (attachment variant only).
 - `description: String?`: Rich-text description (upload/document variants).
 - `content: String?`: Rich-text body of the Document variant (uploads/attachments omit it).
 - `color: String?`: Color label in Docs & Files, on the Upload and Document variants: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null and white both mean no label (BC3 #14775). Attachments omit it.
@@ -3507,6 +3510,7 @@ Structured metadata for a downloadable file attachment embedded in a rich text a
 
 - `width: Int?`: Pixel dimensions, present as keys on every attachment but null for non-image blobs, and the BC3 API may serialize them float-spelled (`1024.0`) — hence optional/nullable rather than `@required` (the enhance pass marks them `nullable: true` in the OpenAPI). All SDKs decode both forms faithfully and type the nullable value statically: Go `types.FlexInt` → `*int32`, Kotlin `Int?` via `FlexibleIntSerializer`, Swift `Int32?`, TypeScript `number | null`, Python `Optional[int | float]` (raw JSON keeps the float), Ruby nilable. See SPEC.md §10 Type Fidelity.
 - `height: Int?`: See `width` — same nullable/float-spelled behavior and cross-SDK note.
+- `caption: String?`: The caption written under the file, null when it has none.
 
 #### `Schedule`
 

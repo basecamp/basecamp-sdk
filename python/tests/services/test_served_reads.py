@@ -136,6 +136,23 @@ def test_everything_files_carry_color(account):
 
 
 @respx.mock
+def test_an_attached_file_carries_its_previews(account):
+    serve("/files.json", load_fixture("everything/files.json"))
+    upload, _document, attached = account.everything.get_everything_files()
+    assert not {"previewable", "preview_url", "thumbnail_url"} & upload.keys()
+    assert attached["previewable"] is True
+    assert attached["preview_url"] == "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full"
+    assert attached["thumbnail_url"] == "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card"
+
+
+@respx.mock
+def test_a_file_in_a_todos_notes_carries_its_caption(account):
+    serve("/todos/1.json", load_fixture("todos/get.json"))
+    files = account.todos.get(todo_id=1)["description_attachments"]
+    assert [file["caption"] for file in files] == ["The locator board, front side", None]
+
+
+@respx.mock
 def test_chat_lines_carry_sound_picture_and_language(account):
     serve("/chats/1/lines.json", load_fixture("campfires/play_and_code_lines.json"))
     play, code = account.campfires.list_lines(campfire_id=1)

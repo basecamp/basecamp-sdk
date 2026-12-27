@@ -88,9 +88,15 @@ type EverythingFile struct {
 	AppDownloadURL *string `json:"app_download_url,omitempty"`
 	// Width and Height are null for non-image blobs and may be float-spelled
 	// (1024.0) on the wire; narrowed to *int32 here (nil when absent/null).
-	Width       *int32  `json:"width,omitempty"`
-	Height      *int32  `json:"height,omitempty"`
-	Description *string `json:"description,omitempty"`
+	Width  *int32 `json:"width,omitempty"`
+	Height *int32 `json:"height,omitempty"`
+	// Previewable tells whether Basecamp can draw a preview of the file;
+	// PreviewURL is a full-size preview image and ThumbnailURL one sized for a
+	// card. All three are on the attachment variant only.
+	Previewable  *bool   `json:"previewable,omitempty"`
+	PreviewURL   *string `json:"preview_url,omitempty"`
+	ThumbnailURL *string `json:"thumbnail_url,omitempty"`
+	Description  *string `json:"description,omitempty"`
 	// DescriptionAttachments carries the rich-text companion array for the
 	// upload/document Description (absent on the attachment variant).
 	DescriptionAttachments *[]RichTextAttachment `json:"description_attachments,omitempty"`
@@ -148,6 +154,9 @@ func everythingFileFromGenerated(gf generated.EverythingFile) EverythingFile {
 		Filename:         gf.Filename,
 		DownloadURL:      gf.DownloadUrl,
 		AppDownloadURL:   gf.AppDownloadUrl,
+		Previewable:      gf.Previewable,
+		PreviewURL:       gf.PreviewUrl,
+		ThumbnailURL:     gf.ThumbnailUrl,
 		Description:      gf.Description,
 		Content:          gf.Content,
 		ContentVersion:   gf.ContentVersion,

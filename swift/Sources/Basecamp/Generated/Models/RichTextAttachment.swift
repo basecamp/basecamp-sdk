@@ -18,6 +18,8 @@ public struct RichTextAttachment: Codable, Sendable {
     public let previewable: Bool
     public let sgid: String
     public let thumbnailUrl: String
+    /// The caption written under the file, null when it has none.
+    public var caption: String?
     /// See `width` — same nullable/float-spelled behavior and cross-SDK note.
     public var height: Int32?
     /// Pixel dimensions, present as keys on every attachment but null for
@@ -40,6 +42,7 @@ public struct RichTextAttachment: Codable, Sendable {
         previewable: Bool,
         sgid: String,
         thumbnailUrl: String,
+        caption: String? = nil,
         height: Int32? = nil,
         width: Int32? = nil
     ) {
@@ -52,6 +55,7 @@ public struct RichTextAttachment: Codable, Sendable {
         self.previewable = previewable
         self.sgid = sgid
         self.thumbnailUrl = thumbnailUrl
+        self.caption = caption
         self.height = height
         self.width = width
     }
@@ -67,6 +71,7 @@ public struct RichTextAttachment: Codable, Sendable {
         self.previewable = try container.decode(Bool.self, forKey: "previewable")
         self.sgid = try container.decode(String.self, forKey: "sgid")
         self.thumbnailUrl = try container.decode(String.self, forKey: "thumbnailUrl")
+        self.caption = try container.decodeIfPresent(String.self, forKey: "caption")
         self.height = try container.decodeDimensionIfPresent(forKey: "height")
         self.width = try container.decodeDimensionIfPresent(forKey: "width")
     }
@@ -82,6 +87,7 @@ public struct RichTextAttachment: Codable, Sendable {
         try container.encode(self.previewable, forKey: "previewable")
         try container.encode(self.sgid, forKey: "sgid")
         try container.encode(self.thumbnailUrl, forKey: "thumbnailUrl")
+        try container.encodeIfPresent(self.caption, forKey: "caption")
         try container.encodeIfPresent(self.height, forKey: "height")
         try container.encodeIfPresent(self.width, forKey: "width")
     }

@@ -7342,6 +7342,18 @@ export interface components {
              * @description Pixel height; null for non-image blobs and may be float-spelled (1024.0).
              */
             height?: number | null;
+            /**
+             * @description Whether Basecamp can draw a preview of the file. Attachment variant only;
+             *     uploads and documents omit it.
+             */
+            previewable?: boolean;
+            /** @description URL of a full-size preview image of the file (attachment variant only). */
+            preview_url?: string;
+            /**
+             * @description URL of a thumbnail image of the file, sized for a card (attachment variant
+             *     only).
+             */
+            thumbnail_url?: string;
             /** @description Rich-text description (upload/document variants). */
             description?: string;
             description_attachments?: components["schemas"]["RichTextAttachment"][];
@@ -9961,6 +9973,8 @@ export interface components {
             previewable: boolean;
             preview_url: string;
             thumbnail_url: string;
+            /** @description The caption written under the file, null when it has none. */
+            caption?: string | null;
         };
         Schedule: {
             /** Format: int64 */

@@ -135,6 +135,25 @@ final class ServedReadsTests: XCTestCase {
         XCTAssertEqual(files.map(\.color), ["orange", nil, nil])
     }
 
+    func testAnAttachedFileCarriesItsPreviews() async throws {
+        let files = Array(
+            try await account(serving: fixture("everything/files.json")).everything.everythingFiles())
+        XCTAssertNil(files[0].previewable)
+        XCTAssertEqual([files[0].previewUrl, files[0].thumbnailUrl], [nil, nil])
+        XCTAssertEqual(files[2].previewable, true)
+        XCTAssertEqual(
+            [files[2].previewUrl, files[2].thumbnailUrl],
+            [
+                "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+                "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card",
+            ])
+    }
+
+    func testAFileInATodosNotesCarriesItsCaption() async throws {
+        let todo = try await account(serving: fixture("todos/get.json")).todos.get(todoId: 1)
+        XCTAssertEqual(todo.descriptionAttachments.map(\.caption), ["The locator board, front side", nil])
+    }
+
     func testChatLinesCarrySoundPictureAndLanguage() async throws {
         let lines = Array(
             try await account(serving: fixture("campfires/play_and_code_lines.json"))

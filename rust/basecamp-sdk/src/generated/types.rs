@@ -3885,6 +3885,17 @@ pub struct EverythingFile {
         skip_serializing_if = "Option::is_none"
     )]
     pub height: Option<i32>,
+    /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+    /// uploads and documents omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// URL of a full-size preview image of the file (attachment variant only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    /// URL of a thumbnail image of the file, sized for a card (attachment variant
+    /// only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_url: Option<String>,
     /// Rich-text description (upload/document variants).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -9310,6 +9321,9 @@ pub struct RichTextAttachment {
     pub preview_url: String,
     /// `thumbnail_url`.
     pub thumbnail_url: String,
+    /// The caption written under the file, null when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
 }
 
 /// The `Schedule` shape of the Basecamp API.

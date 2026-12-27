@@ -2866,6 +2866,9 @@ structure RichTextAttachment {
   preview_url: String
   @required
   thumbnail_url: String
+
+  /// The caption written under the file, null when it has none.
+  caption: String
 }
 
 structure TodoParent {
@@ -15412,6 +15415,14 @@ structure EverythingFile {
   width: Integer
   /// Pixel height; null for non-image blobs and may be float-spelled (1024.0).
   height: Integer
+  /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+  /// uploads and documents omit it.
+  previewable: Boolean
+  /// URL of a full-size preview image of the file (attachment variant only).
+  preview_url: String
+  /// URL of a thumbnail image of the file, sized for a card (attachment variant
+  /// only).
+  thumbnail_url: String
 
   /// Rich-text description (upload/document variants).
   description: String

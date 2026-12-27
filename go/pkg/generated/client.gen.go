@@ -2735,6 +2735,13 @@ type EverythingFile struct {
 	Parent         *RecordingParent `json:"parent,omitempty"`
 	Position       *int32           `json:"position,omitempty"`
 
+	// PreviewUrl URL of a full-size preview image of the file (attachment variant only).
+	PreviewUrl *string `json:"preview_url,omitempty"`
+
+	// Previewable Whether Basecamp can draw a preview of the file. Attachment variant only;
+	// uploads and documents omit it.
+	Previewable *bool `json:"previewable,omitempty"`
+
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
@@ -2742,7 +2749,11 @@ type EverythingFile struct {
 	// keeps its exact string, and is sent back unchanged.
 	Status          *RecordingStatus `json:"status,omitempty"`
 	SubscriptionUrl *string          `json:"subscription_url,omitempty"`
-	Title           *string          `json:"title,omitempty"`
+
+	// ThumbnailUrl URL of a thumbnail image of the file, sized for a card (attachment variant
+	// only).
+	ThumbnailUrl *string `json:"thumbnail_url,omitempty"`
+	Title        *string `json:"title,omitempty"`
 
 	// Type "Upload", "Document", or "Attachment".
 	Type             *string    `json:"type,omitempty"`
@@ -5635,10 +5646,13 @@ type ResumeQuestionResponseContent struct {
 // Mentions, remote images, and opengraph embeds are excluded — only
 // downloadable file attachments appear.
 type RichTextAttachment struct {
-	ByteSize    int64  `json:"byte_size"`
-	ContentType string `json:"content_type"`
-	DownloadUrl string `json:"download_url"`
-	Filename    string `json:"filename"`
+	ByteSize int64 `json:"byte_size"`
+
+	// Caption The caption written under the file, null when it has none.
+	Caption     *string `json:"caption,omitempty"`
+	ContentType string  `json:"content_type"`
+	DownloadUrl string  `json:"download_url"`
+	Filename    string  `json:"filename"`
 
 	// Height See `width` — same nullable/float-spelled behavior and cross-SDK note.
 	Height       *types.FlexInt `json:"height,omitempty"`

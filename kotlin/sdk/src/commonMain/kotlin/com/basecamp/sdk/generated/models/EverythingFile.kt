@@ -60,6 +60,18 @@ data class EverythingFile(
     /** Pixel height; null for non-image blobs and may be float-spelled (1024.0). */
     @Serializable(with = FlexibleIntSerializer::class)
     val height: Int? = null,
+    /**
+     * Whether Basecamp can draw a preview of the file. Attachment variant only;
+     * uploads and documents omit it.
+     */
+    val previewable: Boolean? = null,
+    /** URL of a full-size preview image of the file (attachment variant only). */
+    @SerialName("preview_url") val previewUrl: String? = null,
+    /**
+     * URL of a thumbnail image of the file, sized for a card (attachment variant
+     * only).
+     */
+    @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
     /** Rich-text description (upload/document variants). */
     val description: String? = null,
     @SerialName("description_attachments") val descriptionAttachments: List<RichTextAttachment>? = null,

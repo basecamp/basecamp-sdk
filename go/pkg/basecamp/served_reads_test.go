@@ -277,6 +277,32 @@ func TestEverything_FilesColor(t *testing.T) {
 	}
 }
 
+func TestEverything_AttachedFileCarriesItsPreviews(t *testing.T) {
+	page, err := readsAccount(t, readsFixture(t, "everything/files.json")).Everything().Files(context.Background(), 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload, attached := page.Files[0], page.Files[2]
+	if upload.Previewable != nil || upload.PreviewURL != nil || upload.ThumbnailURL != nil {
+		t.Errorf("upload previews = %v, %v, %v, want nil", upload.Previewable, upload.PreviewURL, upload.ThumbnailURL)
+	}
+	const previews = "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/"
+	if !deref(attached.Previewable) || deref(attached.PreviewURL) != previews+"full" || deref(attached.ThumbnailURL) != previews+"card" {
+		t.Errorf("attached file previews = %v, %q, %q", deref(attached.Previewable), deref(attached.PreviewURL), deref(attached.ThumbnailURL))
+	}
+}
+
+func TestTodo_AttachmentsCarryTheirCaptions(t *testing.T) {
+	todo, err := readsAccount(t, readsFixture(t, "todos/get.json")).Todos().Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := todo.DescriptionAttachments
+	if deref(files[0].Caption) != "The locator board, front side" || files[1].Caption != nil {
+		t.Errorf("captions = %q, %v", deref(files[0].Caption), files[1].Caption)
+	}
+}
+
 func TestCampfireLine_UnmarshalReadsFloatDimensions(t *testing.T) {
 	var lines []CampfireLine
 	if err := json.Unmarshal(readsFixture(t, "campfires/gallery_lines.json"), &lines); err != nil {

@@ -226,6 +226,8 @@ type RichTextAttachment struct {
 	Previewable  bool   `json:"previewable"`
 	PreviewURL   string `json:"preview_url"`
 	ThumbnailURL string `json:"thumbnail_url"`
+	// Caption is the caption written under the file, nil when it has none.
+	Caption *string `json:"caption"`
 }
 
 // UnmarshalJSON decodes a RichTextAttachment from JSON, delegating through
@@ -1565,6 +1567,7 @@ func richTextAttachmentFromGenerated(ga generated.RichTextAttachment) RichTextAt
 		Previewable:  ga.Previewable,
 		PreviewURL:   ga.PreviewUrl,
 		ThumbnailURL: ga.ThumbnailUrl,
+		Caption:      ga.Caption,
 	}
 	if ga.Width != nil {
 		w := int32(*ga.Width)
