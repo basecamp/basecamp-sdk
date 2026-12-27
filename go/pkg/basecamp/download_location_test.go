@@ -1,10 +1,13 @@
 package basecamp
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -213,5 +216,24 @@ func TestResolveDownloadURL_Executor(t *testing.T) {
 	result, err := ac.ResolveDownloadURL(context.Background(), "https://api.example.com/123/blobs/k/download/f.mp4")
 	if err != nil || result == nil || calls != 1 {
 		t.Fatal("executor did not resolve the storage location")
+	}
+}
+
+func TestDownloadLocation_RendersRedacted(t *testing.T) {
+	location := DownloadLocation{URL: "https://storage.example.com/key?signature=canary", Filename: "video.mp4"}
+	var log bytes.Buffer
+	slog.New(slog.NewJSONHandler(&log, nil)).Info("resolved", "location", location, "pointer", &location)
+	for _, out := range []string{
+		fmt.Sprintf("%v %+v %#v %s", location, location, location, location),
+		fmt.Sprintf("%v %+v", &location, []DownloadLocation{location}),
+		log.String(),
+	} {
+		if strings.Contains(out, "storage.example.com") || !strings.Contains(out, "[REDACTED]") || !strings.Contains(out, "video.mp4") {
+			t.Errorf("rendering is not redacted: %s", out)
+		}
+	}
+	// Handing the address on is the caller's to do: JSON carries it.
+	if body, err := json.Marshal(location); err != nil || !strings.Contains(string(body), "signature=canary") {
+		t.Errorf("JSON lost the address: %v", err)
 	}
 }

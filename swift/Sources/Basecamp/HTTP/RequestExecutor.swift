@@ -122,8 +122,8 @@ public struct ExecutorRequest: Sendable {
     ) {
         // With no policy, the one the default stack gives this operation:
         // its behavior-model retry, or a download hop 1's own retry set and
-        // redirect handling for `DownloadURL` (SPEC §14).
-        let isDownload = operation.operation == "DownloadURL"
+        // redirect handling for `DownloadURL` and `ResolveDownloadURL` (SPEC §14).
+        let isDownload = ["DownloadURL", "ResolveDownloadURL"].contains(operation.operation)
         self.init(
             operation: operation, method: method, url: url, headers: headers, body: body,
             idempotent: idempotent, requestOptions: requestOptions,
