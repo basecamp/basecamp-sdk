@@ -1348,8 +1348,8 @@ or pass a larger budget: `ExecutorConformance.check(2.minutes) { baseUrl -> … 
 ## Error Handling
 
 Every failure the SDK produces is a `BasecampException`, save `NotConfirmedException` and
-`OutcomeUnknownException` ([Read-your-writes and idempotency keys](#read-your-writes-and-idempotency-keys)).
-Match the ones your app does something about, and end the `when` with `else`: a later version can add a type.
+`OutcomeUnknownException` ([Read-your-writes and idempotency keys](#read-your-writes-and-idempotency-keys)). Cancelling a call
+throws `CancellationException`, as in any coroutine. Match the ones your app does something about, and end the `when` with `else`: a later version can add a type.
 
 ```kotlin
 import com.basecamp.sdk.BasecampException
@@ -1389,7 +1389,7 @@ try {
 | `LimitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
 | `CacheMiss` | - (or 504) | 11 | A cache-only read found nothing cached (see Bring your own executor) — never retryable |
 | `Usage` | - | 1 | Configuration or argument error |
-| `RecordingSummaryFailure` | - | 1 | `recordings.summarize` can't summarize this recording |
+| `RecordingSummaryFailure` | - | 1 or 2 | `recordings.summarize` can't summarize this recording (code derived from `reason`) |
 | `DiscoverySelection` | - | 7 or 9 | OAuth discovery selection failed (code derived from `reason`) |
 | `DeviceFlow` | - | 1, 3, 6, or 9 | Device authorization grant failed (code derived from `reason`) |
 

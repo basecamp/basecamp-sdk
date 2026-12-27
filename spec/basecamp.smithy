@@ -1650,8 +1650,7 @@ structure ListTodosOutput {
   todos: TodoItems
 }
 
-/// Get a single todo by id. One in the trash still answers, with `status`
-/// `trashed`: check it before treating the to-do as current.
+/// Get a single todo by id, even one in the trash: its `status` is then `trashed`.
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/todos/{todoId}")

@@ -1236,7 +1236,9 @@ executor's auth at anything; the loopback server ignores it.
 ## Error Handling
 
 Every failure the SDK produces is a `BasecampError`, save `NotConfirmedError` and `OutcomeUnknownError`
-([Reading your own writes](#reading-your-own-writes)). Match the cases your app does something about, and
+([Reading your own writes](#reading-your-own-writes)), and `RecordingSummaryError` when
+`recordings.summarize` can't summarize a recording. Cancelling a call throws `CancellationError` or
+`URLError(.cancelled)`. Match the cases your app does something about, and
 end the `switch` with `default`: a later version can add a case.
 
 ```swift

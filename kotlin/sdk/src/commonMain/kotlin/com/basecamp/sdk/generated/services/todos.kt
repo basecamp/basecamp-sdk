@@ -99,7 +99,7 @@ interface TodosApi {
         throw NotImplementedError("TodosApi.create is not faked: override it in your fake")
 
     /**
-     * Get a single todo by id.
+     * Get a single todo by id, even one in the trash: its `status` is then `trashed`.
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -370,7 +370,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
     }
 
     /**
-     * Get a single todo by id.
+     * Get a single todo by id, even one in the trash: its `status` is then `trashed`.
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */

@@ -719,7 +719,7 @@ Type: `TodosService`
 - `createTodosetTodo(bucketId: Long, todosetId: Long, body: CreateTodosetTodoBody): Todo`: Create a to-do directly under a project's to-do set, outside any to-do list.
 - `edit(todoId: Long, block: TodoFields.() -> Unit): Todo`: Edits a todo through a block: GETs the current todo, runs the block with its writable state (`TodoFields`) as receiver, and PUTs only the fields the block assigned. Takes no `requestOptions`.
 - `edit(todoId: Long, requestOptions: RequestOptions, block: TodoFields.() -> Unit): Todo`: `edit` carrying `requestOptions` to both of its calls, the GET and the PUT.
-- `get(todoId: Long): Todo`: Get a single todo by id.
+- `get(todoId: Long): Todo`: Get a single todo by id, even one in the trash: its `status` is then `trashed`.
 - `list(todolistId: Long, options: ListTodosOptions? = null): ListResult<Todo>`: List todos in a todolist
 - `listPage(todolistId: Long, options: ListTodosPageOptions? = null, continuation: String? = null): Page<Todo>`: List todos in a todolist — one page.
 - `listTodosetTodos(bucketId: Long, todosetId: Long, options: ListTodosetTodosOptions? = null): ListResult<Todo>`: List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos).

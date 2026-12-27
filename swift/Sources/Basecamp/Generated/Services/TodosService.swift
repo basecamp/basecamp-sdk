@@ -302,7 +302,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
-    /// Get a single todo by id.
+    /// Get a single todo by id, even one in the trash: its `status` is then `trashed`.
     public func get(todoId: Int, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "GetTodo", resourceType: "todo", isMutation: false, resourceId: todoId),

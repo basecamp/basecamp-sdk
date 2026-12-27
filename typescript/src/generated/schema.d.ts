@@ -5012,10 +5012,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * @description Get a single todo by id. One in the trash still answers, with `status`
-         *     `trashed`: check it before treating the to-do as current.
-         */
+        /** @description Get a single todo by id, even one in the trash: its `status` is then `trashed`. */
         get: operations["GetTodo"];
         /**
          * @description Replace a todo with a new complete representation.

@@ -708,7 +708,7 @@ Type: `TodosService`
 - `create(todolistId: Int, req: CreateTodoRequest) -> Todo`: Create a new todo in a todolist
 - `createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) -> Todo`: Create a to-do directly under a project's to-do set, outside any to-do list.
 - `edit(todoId: Int, requestOptions: RequestOptions = .init(), isolation: isolated (any Actor)? = #isolation, _ mutate: (inout TodoFields) throws -> Void) -> Todo`: GETs the todo, hands the closure its writable state (`TodoFields`), and PUTs only the fields the closure assigned.
-- `get(todoId: Int) -> Todo`: Get a single todo by id.
+- `get(todoId: Int) -> Todo`: Get a single todo by id, even one in the trash: its `status` is then `trashed`.
 - `list(todolistId: Int, options: ListTodoOptions? = nil) -> ListResult<Todo>`: List todos in a todolist
 - `listPage(todolistId: Int, options: ListPageTodoOptions? = nil, continuation: String? = nil) -> Page<Todo>`: Reads one page of `list` in exactly one request (SPEC section 8, Single-Page Reads).
 - `listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions? = nil) -> ListResult<Todo>`: List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos).
