@@ -1160,6 +1160,53 @@
     ]
   },
   {
+    "name": "my-upcoming-merged-plus-in-time-zone: a zone name holding + reaches the server whole",
+    "description": "Etc/GMT+5 is an IANA zone name. A query value is percent-encoded, + included: the server reads a bare + as a space, and answers 400 for the zone \"Etc/GMT 5\". The assertion reads the query as the server does, form-decoded.",
+    "operation": "ReportsMyUpcomingScheduleMerged",
+    "method": "GET",
+    "path": "/my/schedules/upcoming.json",
+    "queryParams": {
+      "window_starts_on": "2026-06-01",
+      "window_ends_on": "2026-06-30",
+      "time_zone": "Etc/GMT+5"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "schedule_entries": [],
+          "recurring_schedule_entry_occurrences": [],
+          "assignables": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "time_zone",
+        "expected": [
+          "Etc/GMT+5"
+        ]
+      }
+    ],
+    "tags": [
+      "reports",
+      "schedules",
+      "composite",
+      "query-encoding"
+    ]
+  },
+  {
     "name": "upcoming-merged-bad-time-zone: a time zone that is not an IANA zone name is refused before any request",
     "description": "The merge keys started-before-window and all-day midnight in the caller's zone, so a time_zone argument the SDK cannot resolve as an IANA zone name is a usage error before any request.",
     "operation": "ReportsUpcomingMerged",
