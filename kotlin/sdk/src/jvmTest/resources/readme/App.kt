@@ -56,6 +56,7 @@ val ok: okhttp3.OkHttpClient get() = TODO()
 fun OkHttpExecutor(ok: okhttp3.OkHttpClient, tokens: TokenStore): RequestExecutor = TODO()
 object RevalidationMarker { const val HEADER = "" }
 val cacheDir: File get() = TODO()
+val file: File get() = TODO()
 suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {

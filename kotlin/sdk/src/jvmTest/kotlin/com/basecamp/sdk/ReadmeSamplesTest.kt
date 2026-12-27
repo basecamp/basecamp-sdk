@@ -146,7 +146,7 @@ class ReadmeSamplesTest {
             "io.ktor.util.*", "io.ktor.utils.io.*",
             "okhttp3.Cache", "okhttp3.CacheControl", "okhttp3.Interceptor", "okhttp3.OkHttpClient", "okhttp3.Request",
             "okhttp3.Response", "okhttp3.MediaType.Companion.toMediaType", "okio.BufferedSink",
-            "kotlinx.coroutines.*", "java.net.SocketTimeoutException", "kotlin.test.assertTrue",
+            "kotlinx.coroutines.*", "java.io.IOException", "java.net.SocketTimeoutException", "kotlin.test.assertTrue",
             "kotlin.time.Duration.Companion.minutes",
             "readme.*",
         ).map { "import $it" }
