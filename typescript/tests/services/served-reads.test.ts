@@ -142,6 +142,10 @@ describe("served reads", () => {
       undefined,
     ]);
     expect([code!.language, code!.sound_url, code!.image_url]).toEqual(["ruby", undefined, undefined]);
+    expect([code!.original!.sound_url, code!.original!.image_url]).toEqual([
+      "https://3.basecamp.com/sounds/trombone.mp3",
+      "https://3.basecamp.com/images/trombone.gif",
+    ]);
   });
 
   it("reads who a personal agent works for", async () => {

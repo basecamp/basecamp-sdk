@@ -147,6 +147,8 @@ final class ServedReadsTests: XCTestCase {
         let original = try XCTUnwrap(play.original)
         XCTAssertEqual([original.language, original.soundUrl, original.imageUrl], ["ruby", nil, nil])
         XCTAssertEqual([code.language, code.soundUrl, code.imageUrl], ["ruby", nil, nil])
+        XCTAssertEqual(code.original?.soundUrl, "https://3.basecamp.com/sounds/trombone.mp3")
+        XCTAssertEqual(code.original?.imageUrl, "https://3.basecamp.com/images/trombone.gif")
     }
 
     func testAPersonalAgentCarriesItsBoss() async throws {

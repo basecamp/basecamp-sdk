@@ -143,6 +143,8 @@ def test_chat_lines_carry_sound_picture_and_language(account):
     assert play["image_url"] == "https://3.basecamp.com/images/nyan.gif"
     assert not {"content", "language"} & play.keys()
     assert (play["original"]["language"], code["language"]) == ("ruby", "ruby")
+    assert code["original"]["sound_url"] == "https://3.basecamp.com/sounds/trombone.mp3"
+    assert code["original"]["image_url"] == "https://3.basecamp.com/images/trombone.gif"
 
 
 @respx.mock

@@ -297,6 +297,10 @@ targets:
     fixture: campfires/play_and_code_lines.json
     pointer: "/0/original"
     schema: CampfireLineOriginal
+  - id: campfire-line-play-original
+    fixture: campfires/play_and_code_lines.json
+    pointer: "/1/original"
+    schema: CampfireLineOriginal
   - id: upload-version-recordable-gone
     fixture: uploads/versions.json
     pointer: "/2"

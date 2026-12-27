@@ -176,6 +176,8 @@ class ServedReadsTest {
         val original = assertNotNull(play.original)
         assertEquals(listOf("ruby", null, null), listOf(original.language, original.soundUrl, original.imageUrl))
         assertEquals(listOf("ruby", null, null), listOf(code.language, code.soundUrl, code.imageUrl))
+        assertEquals("https://3.basecamp.com/sounds/trombone.mp3", code.original?.soundUrl)
+        assertEquals("https://3.basecamp.com/images/trombone.gif", code.original?.imageUrl)
     }
 
     @Test

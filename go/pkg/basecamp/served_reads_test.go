@@ -314,6 +314,9 @@ func TestCampfires_LinesSoundPictureAndLanguage(t *testing.T) {
 	if code.Language != "ruby" || code.SoundURL != "" || code.ImageURL != "" {
 		t.Errorf("code line = %+v", code)
 	}
+	if o := code.Original; o == nil || o.SoundURL != "https://3.basecamp.com/sounds/trombone.mp3" || o.ImageURL != "https://3.basecamp.com/images/trombone.gif" {
+		t.Errorf("quoted /play line = %+v", o)
+	}
 }
 
 func TestPeople_PersonalAgentBoss(t *testing.T) {

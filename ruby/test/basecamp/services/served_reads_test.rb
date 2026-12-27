@@ -84,6 +84,8 @@ class ServedReadsTest < Minitest::Test
       [ play.sound_url, play.image_url, play.content, play.language ]
     assert_equal [ nil, nil, "ruby" ], [ play.original.sound_url, play.original.image_url, play.original.language ]
     assert_equal [ nil, nil, "ruby" ], [ code.sound_url, code.image_url, code.language ]
+    assert_equal [ "https://3.basecamp.com/sounds/trombone.mp3", "https://3.basecamp.com/images/trombone.gif" ],
+      [ code.original.sound_url, code.original.image_url ]
   end
 
   def test_a_personal_agent_carries_its_boss

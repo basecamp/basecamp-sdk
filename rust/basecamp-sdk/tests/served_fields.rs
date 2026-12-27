@@ -282,6 +282,15 @@ fn chat_lines_carry_sound_picture_and_language() {
     assert_eq!((&original.sound_url, &original.image_url), (&None, &None));
     assert_eq!(code.language.as_deref(), Some("ruby"));
     assert_eq!((&code.sound_url, &code.image_url), (&None, &None));
+    let quoted = code.original.as_ref().unwrap();
+    assert_eq!(
+        quoted.sound_url.as_deref(),
+        Some("https://3.basecamp.com/sounds/trombone.mp3")
+    );
+    assert_eq!(
+        quoted.image_url.as_deref(),
+        Some("https://3.basecamp.com/images/trombone.gif")
+    );
 }
 
 #[test]
