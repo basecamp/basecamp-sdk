@@ -3,7 +3,7 @@
 import Foundation
 import XCTest
 
-/// Type-checks every `swift` sample in the root README and swift/README.md
+/// Compiles every `swift` sample in the root README and swift/README.md
 /// against the modules this test was built with, so one that stops compiling
 /// fails here and not in an app. What a sample does when run is not checked.
 ///
@@ -28,7 +28,7 @@ final class ReadmeSamplesTests: XCTestCase {
             return found
         }
         let app = root.appendingPathComponent("swift/Tests/BasecampTests/Fixtures/readme/App.swift")
-        let (status, output) = try typeCheck(samples, app: app)
+        let (status, output) = try compile(samples, app: app)
         XCTAssertEqual(status, 0, output)
     }
 
@@ -43,10 +43,19 @@ final class ReadmeSamplesTests: XCTestCase {
         let broken: String = fine
         ```
         """
-        let (status, output) = try typeCheck(Self.samples("X.md", readme), app: nil)
+        let noReturn = """
+        ```swift
+        func title() -> String { /* ... */ }
+        ```
+        """
+        let (status, output) = try compile(Self.samples("X.md", readme), app: nil)
         XCTAssertNotEqual(status, 0)
         XCTAssertTrue(output.contains("X.md:7:"), output)
         XCTAssertFalse(output.contains("nonsense"), output)
+
+        let (noReturnStatus, noReturnOutput) = try compile(Self.samples("Y.md", noReturn), app: nil)
+        XCTAssertNotEqual(noReturnStatus, 0)
+        XCTAssertTrue(noReturnOutput.contains("Y.md:2:"), noReturnOutput)
     }
 
     private static func samples(_ path: String, _ text: String) -> [Sample] {
@@ -69,7 +78,7 @@ final class ReadmeSamplesTests: XCTestCase {
         }
     }
 
-    private func typeCheck(_ samples: [Sample], app: URL?) throws -> (status: Int32, output: String) {
+    private func compile(_ samples: [Sample], app: URL?) throws -> (status: Int32, output: String) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("readme-samples-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -85,7 +94,8 @@ final class ReadmeSamplesTests: XCTestCase {
         let swiftc = Process()
         swiftc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
         swiftc.arguments = [
-            "swiftc", "-typecheck", "-swift-version", "6", "-module-name", "ReadmeSamples",
+            // Not -typecheck, which lets a missing return through: that is found on the way to SIL.
+            "swiftc", "-emit-sil", "-wmo", "-o", "/dev/null", "-swift-version", "6", "-module-name", "ReadmeSamples",
             // SwiftPM keeps the built modules in Modules/, or beside the products.
             "-I", products.appendingPathComponent("Modules").path, "-I", products.path,
         ] + files + (app.map { [$0.path] } ?? [])

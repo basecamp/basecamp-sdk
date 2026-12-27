@@ -854,20 +854,22 @@ enum CachePolicyKey: RequestOptionKey {
 }
 
 struct AppTransport: Transport {
-    let session: URLSession
+    let api = URLSessionTransport() // sends as the SDK does: no write's redirect followed
 
     func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         switch requestOptions[CachePolicyKey.self] {
         case .cacheOnly?: return try await cachedResponse(for: request)
-        default: return try await session.data(for: request)
+        default: return try await api.data(for: request, requestOptions: requestOptions)
         }
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try await session.data(for: request)
+        try await api.data(for: request)
     }
 
-    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) { /* ... */ }
+    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await api.dataNoRedirect(for: request)
+    }
 }
 
 let projects = try await account.projects.list(

@@ -1,5 +1,5 @@
 // The app around the README samples: names they use and don't declare, which
-// ReadmeSamplesTests type-checks beside them. Nothing here ever runs.
+// ReadmeSamplesTests compiles beside them. Nothing here ever runs.
 import Foundation
 import Basecamp
 
@@ -64,5 +64,5 @@ func route(_ link: String, toAccount accountId: String) {}
 struct LoggingHooks: BasecampHooks {}
 struct MetricsHooks: BasecampHooks {}
 
-// XCTest's, which isn't on the type checker's path
+// XCTest's, which isn't on the compiler's path
 func XCTAssertTrue(_ expression: Bool, _ message: String) {}
