@@ -41,10 +41,10 @@ type Comment struct {
 	// edited, and not for a boost. Send it back in UpdateCommentRequest to have
 	// Basecamp refuse the update if someone edited the comment in between.
 	// Opaque: compare for equality only.
-	ContentVersion string `json:"content_version,omitempty"`
-	Parent             *Parent              `json:"parent,omitempty"`
-	Bucket             *Bucket              `json:"bucket,omitempty"`
-	Creator            *Person              `json:"creator,omitempty"`
+	ContentVersion string  `json:"content_version,omitempty"`
+	Parent         *Parent `json:"parent,omitempty"`
+	Bucket         *Bucket `json:"bucket,omitempty"`
+	Creator        *Person `json:"creator,omitempty"`
 	// Boosts is every boost on the comment, oldest first. Only List sends it:
 	// empty there when the comment has none, nil on every other read, which has
 	// BoostsCount and BoostsURL alone.

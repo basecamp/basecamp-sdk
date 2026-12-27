@@ -11,6 +11,20 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# v0.65.0
+
+### Comment updates can refuse to overwrite a newer edit (every SDK)
+
+Comments now read back a `content_version`, and `comments.update` takes it, as
+messages and documents have since v0.62.0 (basecamp/bc3#15264). Send the version
+you read, and if someone has edited the comment since, Basecamp answers 409,
+saves nothing, and the SDK reports a content version conflict. Without it, an
+update still overwrites that edit without telling anyone.
+
+What to change: nothing, unless you use Rust. There the generated
+`UpdateCommentRequestContent` has a new `content_version` field, so a struct
+literal that names every field needs it, or `..Default::default()`.
+
 # v0.64.0
 
 ### Fields Basecamp always sends are required (all SDKs)
