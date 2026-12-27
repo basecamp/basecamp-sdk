@@ -7924,8 +7924,8 @@ export interface components {
         GetMessageResponseContent: components["schemas"]["Message"];
         GetMessageTypeResponseContent: components["schemas"]["MessageType"];
         GetMyAssignmentsResponseContent: {
-            priorities?: components["schemas"]["MyAssignment"][];
-            non_priorities?: components["schemas"]["MyAssignment"][];
+            priorities: components["schemas"]["MyAssignment"][];
+            non_priorities: components["schemas"]["MyAssignment"][];
         };
         GetMyCompletedAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
         GetMyDueAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
@@ -8498,26 +8498,26 @@ export interface components {
         MyAssignment: {
             /** Format: int64 */
             id: number;
-            app_url?: string;
-            content?: string;
+            app_url: string;
+            content: string;
             /** Format: date */
             starts_on?: string | null;
             /** Format: date */
             due_on?: string | null;
-            bucket?: components["schemas"]["MyAssignmentBucket"];
-            completed?: boolean;
-            type?: string;
-            assignees?: components["schemas"]["MyAssignmentAssignee"][];
+            bucket: components["schemas"]["MyAssignmentBucket"];
+            completed: boolean;
+            type: string;
+            assignees: components["schemas"]["MyAssignmentAssignee"][];
             /** Format: int32 */
-            comments_count?: number;
-            has_description?: boolean;
+            comments_count: number;
+            has_description: boolean;
             /**
              * Format: int64
              * @description Present on priority items
              */
             priority_recording_id?: number;
-            parent?: components["schemas"]["MyAssignmentParent"];
-            children?: components["schemas"]["MyAssignment"][];
+            parent: components["schemas"]["MyAssignmentParent"];
+            children: components["schemas"]["MyAssignment"][];
         };
         /**
          * @description A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -8536,14 +8536,14 @@ export interface components {
         MyAssignmentBucket: {
             /** Format: int64 */
             id: number;
-            name?: string;
-            app_url?: string;
+            name: string;
+            app_url: string;
         };
         MyAssignmentParent: {
             /** Format: int64 */
             id: number;
-            title?: string;
-            app_url?: string;
+            title: string;
+            app_url: string;
         };
         /**
          * @description One project's slice of a by-project assignment list. The same project can

@@ -1873,7 +1873,7 @@ One folder plus the projects grouped inside it, as get/create/update return it.
 
 #### `GetMyAssignmentsResponseContent`
 
-`nonPriorities: [MyAssignment]?`, `priorities: [MyAssignment]?`
+`nonPriorities: [MyAssignment]`, `priorities: [MyAssignment]`
 
 #### `GetMyNotificationsResponseContent`
 
@@ -2535,7 +2535,7 @@ The upcoming schedule with its two entry arrays merged into one list, as `Report
 
 #### `MyAssignment`
 
-`id: Int`, `appUrl: String?`, `assignees: [MyAssignmentAssignee]?`, `bucket: MyAssignmentBucket?`, `children: [MyAssignment]?`, `commentsCount: Int32?`, `completed: Bool?`, `content: String?`, `dueOn: CalendarDate?`, `hasDescription: Bool?`, `parent: MyAssignmentParent?`, `startsOn: CalendarDate?`, `type: String?`
+`appUrl: String`, `assignees: [MyAssignmentAssignee]`, `bucket: MyAssignmentBucket`, `children: [MyAssignment]`, `commentsCount: Int32`, `completed: Bool`, `content: String`, `hasDescription: Bool`, `id: Int`, `parent: MyAssignmentParent`, `type: String`, `dueOn: CalendarDate?`, `startsOn: CalendarDate?`
 
 - `priorityRecordingId: Int?`: Present on priority items
 
@@ -2547,11 +2547,11 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `MyAssignmentBucket`
 
-`id: Int`, `appUrl: String?`, `name: String?`
+`appUrl: String`, `id: Int`, `name: String`
 
 #### `MyAssignmentParent`
 
-`id: Int`, `appUrl: String?`, `title: String?`
+`appUrl: String`, `id: Int`, `title: String`
 
 #### `MyAssignmentProject`
 

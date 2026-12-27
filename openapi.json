@@ -42900,17 +42900,19 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "non_priorities": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           }
-        }
+        },
+        "required": [
+          "non_priorities",
+          "priorities"
+        ]
       },
       "GetMyCompletedAssignmentsResponseContent": {
         "type": "array",
@@ -44597,8 +44599,7 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignmentAssignee"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -44619,12 +44620,21 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "assignees",
+          "bucket",
+          "children",
+          "comments_count",
+          "completed",
+          "content",
+          "has_description",
+          "id",
+          "parent",
+          "type"
         ]
       },
       "MyAssignmentAssignee": {
@@ -44665,7 +44675,9 @@
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "id",
+          "name"
         ]
       },
       "MyAssignmentParent": {
@@ -44683,7 +44695,9 @@
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "id",
+          "title"
         ]
       },
       "MyAssignmentProject": {

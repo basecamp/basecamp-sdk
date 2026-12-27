@@ -44,7 +44,7 @@ describe("MyAssignmentsService — Up Next writes", () => {
       );
 
       const result = await client.myAssignments.myAssignments();
-      const assignee = result.priorities![0]!.assignees![0]!;
+      const assignee = result.priorities[0]!.assignees[0]!;
       expect(assignee.id).toBe(1049715914);
       expect(assignee.name).toBe("Victor Cooper");
       expect(assignee.avatar_url).toBe("https://example.com/avatar");

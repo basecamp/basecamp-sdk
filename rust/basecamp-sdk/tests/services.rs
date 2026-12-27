@@ -1274,7 +1274,10 @@ async fn my_assignments_my_assignments_reaches_the_wire() {
             "User-Agent",
             basecamp_sdk::version::default_user_agent().as_str(),
         ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"priorities": [], "non_priorities": []})),
+        )
         .expect(1)
         .mount(&server)
         .await;

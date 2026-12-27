@@ -11,6 +11,38 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Assignments have the fields Basecamp always sends (all SDKs)
+
+These were optional though every answer carries them, so typed code had to
+handle an absence that never happens:
+
+- **`MyAssignment`**: `app_url`, `content`, `bucket`, `completed`, `type`,
+  `assignees`, `comments_count`, `has_description`, `parent` and `children`.
+  `starts_on`, `due_on` and `priority_recording_id` stay optional.
+- **`MyAssignmentBucket`**: `name` and `app_url`.
+- **`MyAssignmentParent`**: `title` and `app_url`.
+- **The assignments answer**: `priorities` and `non_priorities`.
+
+What to change:
+
+- **Kotlin, Swift, Rust**: drop the null handling. Swift and Rust stop
+  compiling where you unwrap one of these; Kotlin warns on a needless `?.` or
+  `?:`. Code that builds one of these models by hand, such as a test, must pass
+  the new fields. The constructors' parameter order changed too: name the
+  arguments in Kotlin, and reorder them in Swift.
+- **Kotlin, Swift, Rust**: an answer without one of these fields now fails to
+  decode. Basecamp's own answers have them; JSON written by hand for a test may
+  not.
+- **TypeScript, Python**: types only. Code that builds one of these by hand must
+  include the new fields.
+- **Go**: the `basecamp` package keeps its field types. In `generated`, the
+  fields are values where they were pointers.
+- **Ruby**: the types' `required_fields` lists grow. Nothing else changes.
+
+---
+
 # v0.64.0
 
 ### Fields Basecamp always sends are required (all SDKs)

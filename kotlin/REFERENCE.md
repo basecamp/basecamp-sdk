@@ -1993,7 +1993,7 @@ The body of a GetMatchingPingGroups response.
 
 The body of a GetMyAssignments response.
 
-`priorities: List<MyAssignment>?`, `nonPriorities: List<MyAssignment>?`
+`priorities: List<MyAssignment>`, `nonPriorities: List<MyAssignment>`
 
 #### `GetMyDueAssignmentsOptions`
 
@@ -2929,7 +2929,7 @@ Request body for MoveRecordingToVault.
 
 #### `MyAssignment`
 
-`id: Long`, `appUrl: String?`, `content: String?`, `startsOn: CalendarDate?`, `dueOn: CalendarDate?`, `bucket: MyAssignmentBucket?`, `completed: Boolean?`, `type: String?`, `assignees: List<MyAssignmentAssignee>?`, `commentsCount: Int?`, `hasDescription: Boolean?`, `parent: MyAssignmentParent?`, `children: List<MyAssignment>?`
+`id: Long`, `appUrl: String`, `content: String`, `bucket: MyAssignmentBucket`, `completed: Boolean`, `type: String`, `assignees: List<MyAssignmentAssignee>`, `commentsCount: Int`, `hasDescription: Boolean`, `parent: MyAssignmentParent`, `children: List<MyAssignment>`, `startsOn: CalendarDate?`, `dueOn: CalendarDate?`
 
 - `priorityRecordingId: Long?`: Present on priority items
 
@@ -2941,11 +2941,11 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `MyAssignmentBucket`
 
-`id: Long`, `name: String?`, `appUrl: String?`
+`id: Long`, `name: String`, `appUrl: String`
 
 #### `MyAssignmentParent`
 
-`id: Long`, `title: String?`, `appUrl: String?`
+`id: Long`, `title: String`, `appUrl: String`
 
 #### `MyAssignmentProject`
 
