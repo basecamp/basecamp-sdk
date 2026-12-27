@@ -25,12 +25,14 @@ data class Recording(
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: RecordingType,
     /**
-     * API URL of the recording. Exception: in the `type=Door` (external-link)
+     * The record's address in the API: JSON, for the SDK. To open the record in
+     * Basecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)
      * projection, `url` is the door's **external destination address** (e.g. the
      * Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
      * door-specific `service`/`description` fields below.
      */
     val url: String,
+    /** The record's web address, to open in Basecamp or a browser. */
     @SerialName("app_url") val appUrl: String,
     val bucket: RecordingBucket,
     val creator: Person,

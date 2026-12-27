@@ -11,8 +11,10 @@ import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 
 public struct Message: Codable, Sendable {
+    /// The record's web address, to open in Basecamp or a browser.
     public let appUrl: String
     public let bucket: TodoBucket
+    /// The body of the message, as HTML.
     public let content: String
     public let contentAttachments: [RichTextAttachment]
     public let createdAt: Date
@@ -22,9 +24,12 @@ public struct Message: Codable, Sendable {
     public let parent: RecordingParent
     public let status: RecordingStatus
     public let subject: String
+    /// Same as `subject`.
     public let title: String
     public let type: String
     public let updatedAt: Date
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`.
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?

@@ -458,14 +458,18 @@ pub struct CampfireLine {
     pub inherits_status: bool,
     /// `type`.
     pub r#type: String,
-    /// `url`.
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`.
     pub url: String,
-    /// `app_url`.
+    /// The record's web address, to open in Basecamp or a browser.
     pub app_url: String,
     /// `bookmark_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bookmark_url: Option<String>,
-    /// `content`.
+    /// What was said, as HTML: a line typed as plain text comes back escaped. On
+    /// a code snippet it is the code itself, not HTML. Absent on an uploaded
+    /// file, which is in `attachments`, and on a `/play` sound that shows only a
+    /// picture. `title` is the same as plain text, cut to 100 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
     /// `attachments`.
@@ -5804,15 +5808,16 @@ pub struct Message {
     pub created_at: DateTime,
     /// `updated_at`.
     pub updated_at: DateTime,
-    /// `title`.
+    /// Same as `subject`.
     pub title: String,
     /// `inherits_status`.
     pub inherits_status: bool,
     /// `type`.
     pub r#type: String,
-    /// `url`.
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`.
     pub url: String,
-    /// `app_url`.
+    /// The record's web address, to open in Basecamp or a browser.
     pub app_url: String,
     /// `bookmark_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5834,7 +5839,7 @@ pub struct Message {
     pub creator: Person,
     /// `subject`.
     pub subject: String,
-    /// `content`.
+    /// The body of the message, as HTML.
     pub content: String,
     /// `content_attachments`.
     pub content_attachments: Vec<RichTextAttachment>,
@@ -6044,10 +6049,10 @@ impl MoveRecordingToVaultRequestContent {
 pub struct MyAssignment {
     /// `id`.
     pub id: i64,
-    /// `app_url`.
+    /// The assignment's web address, to open in Basecamp or a browser.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_url: Option<String>,
-    /// `content`.
+    /// The assignment's title, as plain text. A to-do's is cut to 100 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
     /// `starts_on`.
@@ -6062,7 +6067,8 @@ pub struct MyAssignment {
     /// `completed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed: Option<bool>,
-    /// `type`.
+    /// `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
+    /// such as `Todo` or `Kanban::Card`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
     /// `assignees`.
@@ -6080,7 +6086,10 @@ pub struct MyAssignment {
     /// `parent`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<MyAssignmentParent>,
-    /// `children`.
+    /// The steps on this to-do or card that are part of the same list, such as the
+    /// ones assigned to you. Not every step it has. A card can be listed only
+    /// because a step on it is yours, so check `assignees` before calling the card
+    /// itself yours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub children: Option<Vec<MyAssignment>>,
 }
@@ -6715,7 +6724,7 @@ pub struct Person {
     /// `employee`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub employee: Option<bool>,
-    /// `time_zone`.
+    /// The person's time zone, as an IANA name such as `America/Chicago`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
     /// `avatar_url`.
@@ -6730,7 +6739,8 @@ pub struct Person {
     /// `can_manage_people`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_manage_people: Option<bool>,
-    /// `can_ping`.
+    /// Whether this person's company has Pings turned on. It doesn't say whether
+    /// you may ping them: `ListPingablePeople` lists the people you can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_ping: Option<bool>,
     /// `can_access_timesheet`.
@@ -8041,12 +8051,13 @@ pub struct Recording {
     pub inherits_status: bool,
     /// `type`.
     pub r#type: RecordingType,
-    /// API URL of the recording. Exception: in the `type=Door` (external-link)
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)
     /// projection, `url` is the door's **external destination address** (e.g. the
     /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
     /// door-specific `service`/`description` fields below.
     pub url: String,
-    /// `app_url`.
+    /// The record's web address, to open in Basecamp or a browser.
     pub app_url: String,
     /// `bookmark_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10538,15 +10549,16 @@ pub struct Todo {
     pub created_at: DateTime,
     /// `updated_at`.
     pub updated_at: DateTime,
-    /// `title`.
+    /// The to-do's text cut to 100 characters. `content` is all of it.
     pub title: String,
     /// `inherits_status`.
     pub inherits_status: bool,
     /// `type`.
     pub r#type: String,
-    /// `url`.
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`.
     pub url: String,
-    /// `app_url`.
+    /// The record's web address, to open in Basecamp or a browser.
     pub app_url: String,
     /// `bookmark_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10578,7 +10590,8 @@ pub struct Todo {
     /// `completion`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion: Option<RecordingCompletion>,
-    /// `content`.
+    /// The to-do's text, plain and in full. The notes under it are `description`,
+    /// which is HTML.
     pub content: String,
     /// `description_attachments`.
     pub description_attachments: Vec<RichTextAttachment>,

@@ -5,12 +5,18 @@ import BasecampSharedRecordingType
 
 public struct MyAssignment: Codable, Sendable {
     public let id: Int
+    /// The assignment's web address, to open in Basecamp or a browser.
     public var appUrl: String?
     public var assignees: [MyAssignmentAssignee]?
     public var bucket: MyAssignmentBucket?
+    /// The steps on this to-do or card that are part of the same list, such as the
+    /// ones assigned to you. Not every step it has. A card can be listed only
+    /// because a step on it is yours, so check `assignees` before calling the card
+    /// itself yours.
     public var children: [MyAssignment]?
     public var commentsCount: Int32?
     public var completed: Bool?
+    /// The assignment's title, as plain text. A to-do's is cut to 100 characters.
     public var content: String?
     public var dueOn: CalendarDate?
     public var hasDescription: Bool?
@@ -18,6 +24,8 @@ public struct MyAssignment: Codable, Sendable {
     /// Present on priority items
     public var priorityRecordingId: Int?
     public var startsOn: CalendarDate?
+    /// `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
+    /// such as `Todo` or `Kanban::Card`.
     public var type: String?
 
     public init(

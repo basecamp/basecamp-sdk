@@ -23,12 +23,23 @@ data class CampfireLine(
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
+    /**
+     * The record's address in the API: JSON, for the SDK. To open the record in
+     * Basecamp or a browser, use `app_url`.
+     */
     val url: String,
+    /** The record's web address, to open in Basecamp or a browser. */
     @SerialName("app_url") val appUrl: String,
     val parent: RecordingParent,
     val bucket: TodoBucket,
     val creator: Person,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
+    /**
+     * What was said, as HTML: a line typed as plain text comes back escaped. On
+     * a code snippet it is the code itself, not HTML. Absent on an uploaded
+     * file, which is in `attachments`, and on a `/play` sound that shows only a
+     * picture. `title` is the same as plain text, cut to 100 characters.
+     */
     val content: String? = null,
     val attachments: List<CampfireLineAttachment>? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,

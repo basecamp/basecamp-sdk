@@ -10,8 +10,11 @@ import BasecampSharedSubtask
 import BasecampSharedTodoBucket
 
 public struct Todo: Codable, Sendable {
+    /// The record's web address, to open in Basecamp or a browser.
     public let appUrl: String
     public let bucket: TodoBucket
+    /// The to-do's text, plain and in full. The notes under it are `description`,
+    /// which is HTML.
     public let content: String
     public let createdAt: Date
     public let creator: Person
@@ -20,9 +23,12 @@ public struct Todo: Codable, Sendable {
     public let inheritsStatus: Bool
     public let parent: TodoParent
     public let status: RecordingStatus
+    /// The to-do's text cut to 100 characters. `content` is all of it.
     public let title: String
     public let type: String
     public let updatedAt: Date
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`.
     public let url: String
     public let visibleToClients: Bool
     public var assignees: [Person]?

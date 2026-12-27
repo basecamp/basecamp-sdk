@@ -291,7 +291,8 @@ class TodosService(BaseService):
         )
 
     def get(self, *, todo_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
-        """Get a single todo by id.
+        """Get a single todo by id. One in the trash still answers, with `status`
+        `trashed`: check it before treating the to-do as current.
 
         Args:
             todo_id: The todo id.
@@ -801,7 +802,8 @@ class AsyncTodosService(AsyncBaseService):
         )
 
     async def get(self, *, todo_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
-        """Get a single todo by id.
+        """Get a single todo by id. One in the trash still answers, with `status`
+        `trashed`: check it before treating the to-do as current.
 
         Args:
             todo_id: The todo id.

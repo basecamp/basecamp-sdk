@@ -10,6 +10,7 @@ import BasecampSharedRecordingType
 import BasecampSharedTodoBucket
 
 public struct CampfireLine: Codable, Sendable {
+    /// The record's web address, to open in Basecamp or a browser.
     public let appUrl: String
     public let bucket: TodoBucket
     public let createdAt: Date
@@ -21,12 +22,18 @@ public struct CampfireLine: Codable, Sendable {
     public let title: String
     public let type: String
     public let updatedAt: Date
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`.
     public let url: String
     public let visibleToClients: Bool
     public var attachments: [CampfireLineAttachment]?
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// What was said, as HTML: a line typed as plain text comes back escaped. On
+    /// a code snippet it is the code itself, not HTML. Absent on an uploaded
+    /// file, which is in `attachments`, and on a `/play` sound that shows only a
+    /// picture. `title` is the same as plain text, cut to 100 characters.
     public var content: String?
     public var original: CampfireLineOriginal?
     /// The ID of the line this one replies to (BC3 #14407). Absent when the line

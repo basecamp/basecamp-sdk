@@ -46,11 +46,16 @@ data class Person(
     val owner: Boolean? = null,
     val client: Boolean? = null,
     val employee: Boolean? = null,
+    /** The person's time zone, as an IANA name such as `America/Chicago`. */
     @SerialName("time_zone") val timeZone: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val company: PersonCompany? = null,
     @SerialName("can_manage_projects") val canManageProjects: Boolean? = null,
     @SerialName("can_manage_people") val canManagePeople: Boolean? = null,
+    /**
+     * Whether this person's company has Pings turned on. It doesn't say whether
+     * you may ping them: `ListPingablePeople` lists the people you can.
+     */
     @SerialName("can_ping") val canPing: Boolean? = null,
     @SerialName("can_access_timesheet") val canAccessTimesheet: Boolean? = null,
     @SerialName("can_access_hill_charts") val canAccessHillCharts: Boolean? = null,

@@ -436,7 +436,7 @@ export class TodosService extends BaseService {
   }
 
   /**
-   * Get a single todo by id
+   * Get a single todo by id. One in the trash still answers, with `status`
    * @param todoId - The todo ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
