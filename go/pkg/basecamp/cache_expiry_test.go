@@ -84,10 +84,16 @@ func writeFlat(t *testing.T, dir, name, content string, daysAgo int) {
 const flatEntry = "{\"etag\":\"\\\"v\\\"\"}\nbody"
 
 // process stands in for another short process on the directory: a new Cache that
-// makes one read. It returns once the sweep that read runs has ended.
+// makes one read, and whatever sweep that read runs.
 func process(dir string) {
 	c := NewCache(dir)
 	c.GetBody("another")
+	awaitSweep(c)
+}
+
+// awaitSweep returns once no sweep is running, one that outlasted its call
+// included.
+func awaitSweep(c *Cache) {
 	c.sweeping.Lock()
 	defer c.sweeping.Unlock()
 }
@@ -236,11 +242,33 @@ func TestCache_AnEarlierSDKsEntryInUseStays(t *testing.T) {
 	}
 }
 
+// An older SDK sharing the directory can store a key this one has stored too. A
+// move to the day this one's is in leaves it alone.
+func TestCache_AMoveKeepsTheEntryAlreadyThere(t *testing.T) {
+	dir := t.TempDir()
+	if err := NewCache(dir).Set("k", []byte("newer"), `"v2"`); err != nil {
+		t.Fatal(err)
+	}
+	writeFlat(t, dir, "k.entry2", flatEntry, 0)
+
+	process(dir)
+
+	if etag, body := NewCache(dir).entry("k"); etag != `"v2"` || string(body) != "newer" {
+		t.Errorf("entry = (%q, %q), want the one this SDK stored", etag, body)
+	}
+	if files := storedFiles(t, dir); len(files) != 1 {
+		t.Errorf("files = %v, want one entry", files)
+	}
+}
+
 // Many sweeps too short to finish still get through everything, whatever is
 // still in use beside it.
 func TestCache_ShortSweepsConverge(t *testing.T) {
 	dir := t.TempDir()
-	const live, each = 600, 40 // enough live ones to fill a listing's first batches
+	const kept, live, each = 600, 600, 40 // enough to keep to fill a listing's first batches
+	for i := range kept {
+		writeFlat(t, dir, fmt.Sprintf("kept%d.body", i), "body", 30)
+	}
 	for i := range live {
 		writeFlat(t, dir, fmt.Sprintf("live%d.entry2", i), flatEntry, i%7)
 	}
@@ -276,8 +304,8 @@ func TestCache_ShortSweepsConverge(t *testing.T) {
 		}
 		c.sweep(0)
 	}
-	if left := len(storedFiles(t, dir)); left != live+1 {
-		t.Errorf("%d files left, want the %d in use", left, live+1)
+	if left := len(storedFiles(t, dir)); left != kept+live+1 {
+		t.Errorf("%d files left, want the %d in use or not to be split", left, kept+live+1)
 	}
 }
 
@@ -321,12 +349,16 @@ func TestCache_SweepsOnceForAllOfAClientsCalls(t *testing.T) {
 // One file operation can block for longer than a sweep's budget. The call that
 // started the sweep goes on without it.
 func TestCache_ACallDoesNotWaitForAStuckSweep(t *testing.T) {
-	c := NewCache(t.TempDir())
+	dir := t.TempDir()
+	c := NewCache(dir)
 	if err := c.Set("k", []byte("body"), `"v"`); err != nil {
 		t.Fatal(err)
 	}
 	c.sweeping.Lock()
 	defer c.sweeping.Unlock()
+	// With nothing left to sweep, the one let go here writes nothing into the
+	// directory while the test deletes it.
+	defer func() { _ = os.RemoveAll(filepath.Join(dir, "responses")) }()
 	body := make(chan []byte, 1)
 	go func() { body <- c.GetBody("k") }()
 	select {
@@ -473,8 +505,8 @@ func TestCache_SharedDirectoryNeverLosesAnEntryInUse(t *testing.T) {
 			writeFlat(t, dir, fmt.Sprintf("old%d.entry", i), "\"v\"\nbody", 30)
 		}
 		var wg sync.WaitGroup
-		for range 2 {
-			c := NewCache(dir)
+		caches := []*Cache{NewCache(dir), NewCache(dir)}
+		for _, c := range caches {
 			for range 2 {
 				wg.Add(1)
 				go func() {
@@ -494,5 +526,8 @@ func TestCache_SharedDirectoryNeverLosesAnEntryInUse(t *testing.T) {
 			}
 		}
 		wg.Wait()
+		for _, c := range caches {
+			awaitSweep(c)
+		}
 	}
 }

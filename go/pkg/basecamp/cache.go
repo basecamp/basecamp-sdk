@@ -409,8 +409,9 @@ func (c *Cache) legacyEntryFile(key string) string {
 }
 
 // sweepIfDue runs a sweep, unless this Cache ran one within sweepEvery. The
-// sweep checks its own budget, but only between files, and a busy disk can hold
-// one deletion for seconds: the call then goes on without it.
+// call goes on without a sweep that far outlasts its budget: a busy disk can
+// hold one deletion for seconds, and a sweep looks past any number of files to
+// keep for one to delete.
 func (c *Cache) sweepIfDue() {
 	now, due := time.Now(), c.nextSweep.Load()
 	if now.UnixNano() < due || !c.nextSweep.CompareAndSwap(due, now.Add(sweepEvery).UnixNano()) {
@@ -502,9 +503,10 @@ func (c *Cache) sweep(budget time.Duration) {
 	}
 }
 
-// sweepDir passes a directory's files to sweep until the deadline, and returns
-// how many it reports gone. It gets through at least a batch, or one file gone,
-// however late it starts, so a slow disk can't keep it from ever progressing.
+// sweepDir passes a directory's files to sweep, and returns how many it reports
+// gone. It stops at the deadline, but not before one is: every sweep starts from
+// the same files, so one that stopped among those to keep would leave the rest
+// to a next one that stops there too. So 0 means it reached the end.
 func sweepDir(dir string, deadline time.Time, sweep func(fs.DirEntry) bool) int {
 	f, err := os.Open(dir) // #nosec G703 -- cache dir is caller-configured
 	if err != nil {
@@ -522,18 +524,25 @@ func sweepDir(dir string, deadline time.Time, sweep func(fs.DirEntry) bool) int 
 				}
 			}
 		}
-		if err != nil || time.Now().After(deadline) {
+		if err != nil || taken > 0 && time.Now().After(deadline) {
 			return taken
 		}
 	}
 }
 
-// moveInto moves a file into a directory, under the same name.
+// moveInto moves a file into a directory, under the same name, or deletes it if
+// the directory has one: that is the one reads already find first. (Another
+// process can still store one between this look and the rename. It is then lost
+// to the older entry, which is whole, and the next revalidation replaces it.)
 func moveInto(dir, name string) error {
 	if err := os.MkdirAll(dir, 0700); err != nil { // #nosec G703 -- cache dir is caller-configured
 		return err
 	}
-	return os.Rename(name, filepath.Join(dir, filepath.Base(name))) // #nosec G703 -- cache dir is caller-configured
+	to := filepath.Join(dir, filepath.Base(name))
+	if _, err := os.Lstat(to); err == nil { // #nosec G703 -- cache dir is caller-configured
+		return os.Remove(name) // #nosec G703 -- cache dir is caller-configured
+	}
+	return os.Rename(name, to) // #nosec G703 -- cache dir is caller-configured
 }
 
 // gone reports whether the file an operation was to delete or move is no
