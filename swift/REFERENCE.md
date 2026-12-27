@@ -926,7 +926,10 @@ The writable calendar payload — the wire body is the nested {calendar: {color}
 
 `appUrl: String`, `bucket: TodoBucket`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `parent: RecordingParent`, `status: RecordingStatus`, `title: String`, `type: String`, `updatedAt: Date`, `url: String`, `visibleToClients: Bool`, `attachments: [CampfireLineAttachment]?`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `content: String?`, `original: CampfireLineOriginal?`
 
+- `imageUrl: String?`: The picture of a `/play` line whose sound has one, sent in place of `content`. Absent on every other line.
+- `language: String?`: The language of a code line, such as `ruby`. Absent on every other line.
 - `originalId: Int?`: The ID of the line this one replies to (BC3 #14407). Absent when the line is not a reply; kept after the quoted line is deleted.
+- `soundUrl: String?`: The sound a `/play` line plays. Absent on every other line.
 - `uuid: String?`: The string the line's sender gave when creating it, so a client can match a line it sent to its own pending copy. Null when there was none (BC3 #14759).
 - `bookmarkLink: BookmarkLink?`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
 
@@ -955,7 +958,10 @@ The line a reply quotes, as carried in a reply's `original` (`chats/lines/_origi
 - `title: String`: The quoted line as plain text, cut to its first 100 characters.
 - `type: RecordingType`: The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
 - `excerpt: String?`: The part of the quoted line the reply picked out, as plain text. Present only when the reply was created with an `excerpt`.
+- `imageUrl: String?`: The picture of a `/play` line whose sound has one, sent in place of `content`. Absent on every other line.
+- `language: String?`: The language of a code line, such as `ruby`. Absent on every other line.
 - `plainTextContent: String?`: Search results only: the quoted line as plain text, up to 300 characters, with no highlighting.
+- `soundUrl: String?`: The sound a `/play` line plays. Absent on every other line.
 
 #### `Card`
 
@@ -993,6 +999,7 @@ The line a reply quotes, as carried in a reply's `original` (`chats/lines/_origi
 - `canSharePublicly: Bool?`: See `can_move`.
 - `position: Int32?`: Position on the project dock. Absent on a card table template, which the library orders by title instead.
 - `publicLinkUrl: String?`: Public sharing URL. Absent for callers who may not share publicly, so the same card table can carry it for one person and not another.
+- `signedStreamName: String?`: Names the card table's live update stream, for Basecamp's own apps: they subscribe to `Turbo::StreamsChannel` with it, and get the card table again on each change. No other client may subscribe; use webhooks instead. Only `GetCardTable` answers it.
 - `wormholes: [Wormhole]?`: The card table's wormholes: shortcuts for sending cards to other card tables, usually in other projects. Only wormholes whose destination the requester can reach are listed; the rest are omitted, not shown unlinked. Not needed to move a card within its project; MoveCard reaches any column there directly.
 - `bookmarkLink: BookmarkLink?`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
 - `subscriptionLink: SubscriptionLink?`: `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
@@ -2647,11 +2654,17 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `Person`
 
-`id: FlexibleInt`, `name: String`, `admin: Bool?`, `attachableSgid: String?`, `avatarUrl: String?`, `bio: String?`, `canAccessHillCharts: Bool?`, `canAccessTimesheet: Bool?`, `canManagePeople: Bool?`, `canManageProjects: Bool?`, `canPing: Bool?`, `client: Bool?`, `company: PersonCompany?`, `createdAt: Date?`, `emailAddress: String?`, `employee: Bool?`, `location: String?`, `outOfOffice: PersonOutOfOffice?`, `owner: Bool?`, `personableType: String?`, `timeZone: String?`, `title: String?`, `updatedAt: Date?`
+`id: FlexibleInt`, `name: String`, `admin: Bool?`, `attachableSgid: String?`, `avatarUrl: String?`, `bio: String?`, `boss: PersonBoss?`, `canAccessHillCharts: Bool?`, `canAccessTimesheet: Bool?`, `canManagePeople: Bool?`, `canManageProjects: Bool?`, `canPing: Bool?`, `client: Bool?`, `company: PersonCompany?`, `createdAt: Date?`, `emailAddress: String?`, `employee: Bool?`, `location: String?`, `outOfOffice: PersonOutOfOffice?`, `owner: Bool?`, `personableType: String?`, `timeZone: String?`, `title: String?`, `updatedAt: Date?`
 
 - `systemLabel: String?`: When the id arrives as a word (`"basecamp"`, `"campfire"`), `id` is 0 and this holds the word. Nil when the id is a number.
 - `tagline: String?`: Alias of `bio` introduced in BC5. BC3 emits both keys with identical content; older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
 - `tombstonedAt: Date?`: When the person was removed from the account. Absent for anyone who hasn't been.
+
+#### `PersonBoss`
+
+The person a personal agent works for. Basecamp shows their face on the agent's avatar.
+
+`id: Int`, `name: String`
 
 #### `PersonCompany`
 
@@ -3281,7 +3294,7 @@ The recurrence pattern a schedule entry is created with.
 
 One hit from account-wide search — a polymorphic projection over every searchable recording type.
 
-`bookmarkUrl: String?`, `bucket: RecordingBucket?`, `createdAt: Date?`, `creator: Person?`, `inheritsStatus: Bool?`, `onHold: CardColumnOnHold?`, `original: CampfireLineOriginal?`, `parent: RecordingParent?`, `status: String?`, `subject: String?`, `updatedAt: Date?`, `visibleToClients: Bool?`
+`bookmarkUrl: String?`, `bucket: RecordingBucket?`, `category: RecordingCategory?`, `createdAt: Date?`, `creator: Person?`, `inheritsStatus: Bool?`, `onHold: CardColumnOnHold?`, `original: CampfireLineOriginal?`, `parent: RecordingParent?`, `status: String?`, `subject: String?`, `updatedAt: Date?`, `visibleToClients: Bool?`
 
 - `content: String?`: Always present, always null. `api/searches/show.json.jbuilder` renders the recording's own partial and then unconditionally overwrites `content` with `nil` to strip the large HTML body out of the search payload. The key is therefore guaranteed present on every result — required — and its value is guaranteed null. Read `plain_text_content` instead.
 - `description: String?`: Always present, always null — the description-attribute counterpart to `content`. Read `plain_text_description` instead.

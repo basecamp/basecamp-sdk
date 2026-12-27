@@ -2244,25 +2244,25 @@ function memberBool(member: Record<string, unknown>, field: string, what: string
 }
 
 /**
- * A person's `company`: `PersonCompany{Id int64, Name string}`.
+ * A person's `company` or `boss`: `{Id int64, Name string}`.
  *
  * Its id takes the PLAIN reader, not the flexible one the person's own id
  * takes — `{"company":{"id":"1"}}` fails the read in the reference where
  * `{"id":"1"}` on the person beside it resolves.
  */
-function memberCompany(member: Record<string, unknown>, what: string): void {
-  const company = member["company"];
-  if (company === undefined || company === null) return;
-  if (typeof company !== "object" || Array.isArray(company)) {
+function memberNamed(member: Record<string, unknown>, field: "company" | "boss", what: string): void {
+  const value = member[field];
+  if (value === undefined || value === null) return;
+  if (typeof value !== "object" || Array.isArray(value)) {
     throw Errors.apiError(
-      truncateErrorMessage(`${what} company is ${describeWireValue(company)} rather than an object`),
+      truncateErrorMessage(`${what} ${field} is ${describeWireValue(value)} rather than an object`),
       undefined,
       { retryable: false, hint: "the response is malformed; the recording cannot be summarized from it" },
     );
   }
-  const fields = company as Record<string, unknown>;
-  wireInteger(fields["id"], `${what} company`, RECORDING_HINT);
-  memberString(fields, "name", `${what} company`);
+  const fields = value as Record<string, unknown>;
+  wireInteger(fields["id"], `${what} ${field}`, RECORDING_HINT);
+  memberString(fields, "name", `${what} ${field}`);
 }
 
 /** A person's `out_of_office`: `PersonOutOfOffice`, three display strings. */
@@ -2448,7 +2448,8 @@ function nestedIdentity<T>(value: T, what: string, kind: NestedKind, parentHasBu
     case "person": {
       for (const field of PERSON_STRING_FIELDS) memberString(member, field, what);
       for (const field of PERSON_BOOL_FIELDS) memberBool(member, field, what);
-      memberCompany(member, what);
+      memberNamed(member, "company", what);
+      memberNamed(member, "boss", what);
       memberOutOfOffice(member, what);
       // Absent is the zero value and is NOT invented — the reference emits a
       // whole struct and this tier emits the object it was given, so writing an

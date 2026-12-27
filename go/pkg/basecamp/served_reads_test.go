@@ -295,3 +295,59 @@ func TestComment_UnmarshalReadsReplies(t *testing.T) {
 		t.Errorf("got %+v", comments)
 	}
 }
+
+func TestCampfires_LinesSoundPictureAndLanguage(t *testing.T) {
+	page, err := readsAccount(t, readsFixture(t, "campfires/play_and_code_lines.json")).Campfires().ListLines(context.Background(), 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	play, code := page.Lines[0], page.Lines[1]
+	if play.SoundURL != "https://3.basecamp.com/sounds/nyan.mp3" || play.ImageURL != "https://3.basecamp.com/images/nyan.gif" {
+		t.Errorf("SoundURL, ImageURL = %q, %q", play.SoundURL, play.ImageURL)
+	}
+	if play.Content != "" || play.Language != "" {
+		t.Errorf("a /play line with a picture has no content or language, got %q, %q", play.Content, play.Language)
+	}
+	if o := play.Original; o == nil || o.Language != "ruby" || o.SoundURL != "" || o.ImageURL != "" {
+		t.Errorf("Original = %+v", o)
+	}
+	if code.Language != "ruby" || code.SoundURL != "" || code.ImageURL != "" {
+		t.Errorf("code line = %+v", code)
+	}
+	if o := code.Original; o == nil || o.SoundURL != "https://3.basecamp.com/sounds/trombone.mp3" || o.ImageURL != "https://3.basecamp.com/images/trombone.gif" {
+		t.Errorf("quoted /play line = %+v", o)
+	}
+}
+
+func TestPeople_PersonalAgentBoss(t *testing.T) {
+	agent, err := readsAccount(t, readsFixture(t, "people/get-personal-agent.json")).People().Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if agent.Boss == nil || *agent.Boss != (PersonBoss{ID: 1049715915, Name: "Victor Cooper"}) {
+		t.Errorf("Boss = %+v", agent.Boss)
+	}
+}
+
+func TestSearch_MessageCategory(t *testing.T) {
+	result, err := readsAccount(t, readsFixture(t, "search/results.json")).Search().Search(context.Background(), "leto", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := result.Results[0].Category; c == nil || c.Name != "Announcement" || c.Icon == nil || *c.Icon != "📢" {
+		t.Errorf("Category = %+v", c)
+	}
+	if result.Results[1].Category != nil {
+		t.Errorf("a to-do has no category, got %+v", result.Results[1].Category)
+	}
+}
+
+func TestCardTables_SignedStreamName(t *testing.T) {
+	table, err := readsAccount(t, readsFixture(t, "cards/card_table.json")).CardTables().Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if table.SignedStreamName != "InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature" {
+		t.Errorf("SignedStreamName = %q", table.SignedStreamName)
+	}
+}

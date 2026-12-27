@@ -53,6 +53,10 @@ type CardTable struct {
 	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
 	// ArchivedColumnsCount counts the columns archived in the card table.
 	ArchivedColumnsCount *int32 `json:"archived_columns_count,omitempty"`
+	// SignedStreamName names the card table's live update stream, for Basecamp's
+	// own apps. No other client may subscribe; use webhooks instead. Set only by
+	// Get.
+	SignedStreamName string `json:"signed_stream_name,omitempty"`
 }
 
 // CardColumn represents a column in a card table.
@@ -1598,6 +1602,7 @@ func cardTableFromGenerated(gc generated.CardTable) CardTable {
 	ct.CanMove = gc.CanMove
 	ct.CanSharePublicly = gc.CanSharePublicly
 	ct.ArchivedColumnsCount = gc.ArchivedColumnsCount
+	ct.SignedStreamName = deref(gc.SignedStreamName)
 
 	return ct
 }

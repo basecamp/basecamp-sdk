@@ -5,6 +5,7 @@ import BasecampSharedCampfireLineOriginal
 import BasecampSharedCardColumnOnHold
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType

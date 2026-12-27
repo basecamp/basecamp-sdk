@@ -949,6 +949,7 @@ describe("recordings.summarize", () => {
         // A person's company, both levels. Its id takes the PLAIN reader, not
         // the flexible one the person's own id takes.
         ["creator.company", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","company":7}}`],
+        ["creator.boss", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","boss":7}}`],
         ["creator.company.name", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","company":{"id":1,"name":7}}}`],
         ["creator.company.id", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","company":{"id":"1","name":"N"}}}`],
         // A person's dates away: an object of three strings.

@@ -267,7 +267,8 @@ data class SearchResult(
      * A to-do list's name, the same text as its `title`. Absent on every other
      * type of result.
      */
-    val name: String? = null
+    val name: String? = null,
+    val category: RecordingCategory? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

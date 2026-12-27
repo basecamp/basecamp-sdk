@@ -903,6 +903,9 @@ A per-account calendar (wire type Calendar), keyed by its own bucket id.
 
 - `originalId: Long?`: The ID of the line this one replies to (BC3 #14407). Absent when the line is not a reply; kept after the quoted line is deleted.
 - `uuid: String?`: The string the line's sender gave when creating it, so a client can match a line it sent to its own pending copy. Null when there was none (BC3 #14759).
+- `language: String?`: The language of a code line, such as `ruby`. Absent on every other line.
+- `soundUrl: String?`: The sound a `/play` line plays. Absent on every other line.
+- `imageUrl: String?`: The picture of a `/play` line whose sound has one, sent in place of `content`. Absent on every other line.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 
 #### `CampfireLineAttachment`
@@ -931,6 +934,9 @@ The line a reply quotes, as carried in a reply's `original` (`chats/lines/_origi
 - `type: RecordingType`: The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
 - `excerpt: String?`: The part of the quoted line the reply picked out, as plain text. Present only when the reply was created with an `excerpt`.
 - `plainTextContent: String?`: Search results only: the quoted line as plain text, up to 300 characters, with no highlighting.
+- `language: String?`: The language of a code line, such as `ruby`. Absent on every other line.
+- `soundUrl: String?`: The sound a `/play` line plays. Absent on every other line.
+- `imageUrl: String?`: The picture of a `/play` line whose sound has one, sent in place of `content`. Absent on every other line.
 
 #### `Card`
 
@@ -969,6 +975,7 @@ The line a reply quotes, as carried in a reply's `original` (`chats/lines/_origi
 - `canMove: Boolean?`: What the current user can do from this recording's menu in Basecamp (BC3 #14599). Emitted only by the endpoints whose view asks for it (`permissions: true`), such as this resource's own read. Absent elsewhere, so absence means "not reported", not "no". These answer for the user only, not for the recording's `status`.
 - `canSharePublicly: Boolean?`: See `can_move`.
 - `archivedColumnsCount: Int?`: Columns archived in the card table (BC3 #14599).
+- `signedStreamName: String?`: Names the card table's live update stream, for Basecamp's own apps: they subscribe to `Turbo::StreamsChannel` with it, and get the card table again on each change. No other client may subscribe; use webhooks instead. Only `GetCardTable` answers it.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
 
@@ -3036,11 +3043,17 @@ The body of a PauseQuestion response.
 
 #### `Person`
 
-`id: Long`, `name: String`, `attachableSgid: String?`, `emailAddress: String?`, `personableType: String?`, `title: String?`, `bio: String?`, `location: String?`, `createdAt: Instant?`, `updatedAt: Instant?`, `admin: Boolean?`, `owner: Boolean?`, `client: Boolean?`, `employee: Boolean?`, `timeZone: String?`, `avatarUrl: String?`, `company: PersonCompany?`, `canManageProjects: Boolean?`, `canManagePeople: Boolean?`, `canPing: Boolean?`, `canAccessTimesheet: Boolean?`, `canAccessHillCharts: Boolean?`, `outOfOffice: PersonOutOfOffice?`
+`id: Long`, `name: String`, `attachableSgid: String?`, `emailAddress: String?`, `personableType: String?`, `title: String?`, `bio: String?`, `location: String?`, `createdAt: Instant?`, `updatedAt: Instant?`, `admin: Boolean?`, `owner: Boolean?`, `client: Boolean?`, `employee: Boolean?`, `timeZone: String?`, `avatarUrl: String?`, `company: PersonCompany?`, `canManageProjects: Boolean?`, `canManagePeople: Boolean?`, `canPing: Boolean?`, `canAccessTimesheet: Boolean?`, `canAccessHillCharts: Boolean?`, `outOfOffice: PersonOutOfOffice?`, `boss: PersonBoss?`
 
 - `systemLabel: String?`: When the id arrives as a word (`"basecamp"`, `"campfire"`), `id` is 0 and this holds the word. Null when the id is a number.
 - `tagline: String?`: Alias of `bio` introduced in BC5. BC3 emits both keys with identical content; older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
 - `tombstonedAt: Instant?`: When the person was removed from the account. Absent for anyone who hasn't been.
+
+#### `PersonBoss`
+
+The person a personal agent works for. Basecamp shows their face on the agent's avatar.
+
+`id: Long`, `name: String`
 
 #### `PersonCompany`
 
@@ -3576,7 +3589,7 @@ Options for the page sibling of Search: its query parameters, with no item cap.
 
 One hit from account-wide search — a polymorphic projection over every searchable recording type.
 
-`status: String?`, `visibleToClients: Boolean?`, `createdAt: Instant?`, `updatedAt: Instant?`, `inheritsStatus: Boolean?`, `bookmarkUrl: String?`, `parent: RecordingParent?`, `bucket: RecordingBucket?`, `creator: Person?`, `subject: String?`, `original: CampfireLineOriginal?`, `onHold: CardColumnOnHold?`
+`status: String?`, `visibleToClients: Boolean?`, `createdAt: Instant?`, `updatedAt: Instant?`, `inheritsStatus: Boolean?`, `bookmarkUrl: String?`, `parent: RecordingParent?`, `bucket: RecordingBucket?`, `creator: Person?`, `subject: String?`, `original: CampfireLineOriginal?`, `onHold: CardColumnOnHold?`, `category: RecordingCategory?`
 
 - `content: String?`: Always present, always null. `api/searches/show.json.jbuilder` renders the recording's own partial and then unconditionally overwrites `content` with `nil` to strip the large HTML body out of the search payload. The key is therefore guaranteed present on every result — required — and its value is guaranteed null. Read `plain_text_content` instead.
 - `description: String?`: Always present, always null — the description-attribute counterpart to `content`. Read `plain_text_description` instead.
