@@ -369,7 +369,9 @@ class TestMyUnreads:
     @respx.mock
     def test_lists_what_is_unread(self):
         unreads = _settings_fixture("unreads.json")
-        respx.get("https://3.basecampapi.com/12345/my/unreads.json").mock(return_value=httpx.Response(200, json=unreads))
+        respx.get("https://3.basecampapi.com/12345/my/unreads.json").mock(
+            return_value=httpx.Response(200, json=unreads)
+        )
 
         assert Client(access_token="t").for_account("12345").my_notifications.get_my_unreads() == unreads
 
