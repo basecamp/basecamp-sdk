@@ -2383,6 +2383,7 @@ Recording = TypedDict(
 
 
 class RecordingBucket(TypedDict):
+    app_url: NotRequired[str]
     id: int
     name: str
     type: str
@@ -2901,6 +2902,7 @@ class Todo(TypedDict):
 
 
 class TodoBucket(TypedDict):
+    app_url: NotRequired[str]
     id: int
     name: str
     type: str

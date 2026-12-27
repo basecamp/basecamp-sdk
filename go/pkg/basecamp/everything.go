@@ -164,7 +164,7 @@ func everythingFileFromGenerated(gf generated.EverythingFile) EverythingFile {
 		f.Parent = &Parent{ID: gf.Parent.Id, Title: gf.Parent.Title, Type: gf.Parent.Type, URL: gf.Parent.Url, AppURL: gf.Parent.AppUrl}
 	}
 	if gf.Bucket != nil {
-		f.Bucket = &Bucket{ID: gf.Bucket.Id, Name: gf.Bucket.Name, Type: gf.Bucket.Type}
+		f.Bucket = bucketFromGenerated(*gf.Bucket)
 	}
 	if gf.Creator != nil {
 		creator := personFromGenerated(*gf.Creator)
@@ -676,7 +676,7 @@ type BucketCardsGroupsPage struct {
 
 func bucketTodosGroupFromGenerated(g generated.BucketTodosGroup) BucketTodosGroup {
 	grp := BucketTodosGroup{
-		Bucket: Bucket{ID: g.Bucket.Id, Name: g.Bucket.Name, Type: g.Bucket.Type},
+		Bucket: *bucketFromGenerated(g.Bucket),
 		Todos:  make([]Todo, 0, len(g.Todos)),
 	}
 	for _, gt := range g.Todos {
@@ -687,7 +687,7 @@ func bucketTodosGroupFromGenerated(g generated.BucketTodosGroup) BucketTodosGrou
 
 func bucketCardsGroupFromGenerated(g generated.BucketCardsGroup) BucketCardsGroup {
 	grp := BucketCardsGroup{
-		Bucket: Bucket{ID: g.Bucket.Id, Name: g.Bucket.Name, Type: g.Bucket.Type},
+		Bucket: *bucketFromGenerated(g.Bucket),
 		Cards:  make([]Card, 0, len(g.Cards)),
 	}
 	for _, gc := range g.Cards {

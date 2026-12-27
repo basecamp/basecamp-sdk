@@ -2888,6 +2888,12 @@ structure TodoBucket {
   name: String
   @required
   type: String
+
+  /// The project's page on the web. Every recording in a current answer has
+  /// it. It is absent from an answer cached before Basecamp sent it (December
+  /// 27, 2026), from an older server, and from a bucket that only heads a list,
+  /// such as a group of to-dos.
+  app_url: String
 }
 
 structure Person {
@@ -9408,6 +9414,12 @@ structure RecordingBucket {
   name: String
   @required
   type: String
+
+  /// The project's page on the web. Every recording in a current answer has
+  /// it. It is absent from an answer cached before Basecamp sent it (December
+  /// 27, 2026), from an older server, and from a bucket that only heads a list,
+  /// such as a group of to-dos.
+  app_url: String
 }
 
 // =============================================================================

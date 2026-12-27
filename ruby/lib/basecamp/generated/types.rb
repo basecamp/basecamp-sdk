@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-27T21:03:53Z
+# Generated: 2026-12-27T22:00:52Z
 
 require "json"
 require "time"
@@ -5989,7 +5989,7 @@ module Basecamp
     # RecordingBucket
     class RecordingBucket
       include TypeHelpers
-      attr_accessor :id, :name, :type
+      attr_accessor :id, :name, :type, :app_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6000,6 +6000,7 @@ module Basecamp
         @id = parse_integer(data["id"])
         @name = data["name"]
         @type = data["type"]
+        @app_url = data["app_url"]
       end
 
       def to_h
@@ -6007,6 +6008,7 @@ module Basecamp
           "id" => @id,
           "name" => @name,
           "type" => @type,
+          "app_url" => @app_url,
         }.compact
       end
 
@@ -7397,7 +7399,7 @@ module Basecamp
     # TodoBucket
     class TodoBucket
       include TypeHelpers
-      attr_accessor :id, :name, :type
+      attr_accessor :id, :name, :type, :app_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -7408,6 +7410,7 @@ module Basecamp
         @id = parse_integer(data["id"])
         @name = data["name"]
         @type = data["type"]
+        @app_url = data["app_url"]
       end
 
       def to_h
@@ -7415,6 +7418,7 @@ module Basecamp
           "id" => @id,
           "name" => @name,
           "type" => @type,
+          "app_url" => @app_url,
         }.compact
       end
 

@@ -670,11 +670,7 @@ func searchResultFromGenerated(gsr generated.SearchResult) SearchResult {
 	}
 
 	if gsr.Bucket != nil {
-		sr.Bucket = &Bucket{
-			ID:   gsr.Bucket.Id,
-			Name: gsr.Bucket.Name,
-			Type: gsr.Bucket.Type,
-		}
+		sr.Bucket = bucketFromGenerated(*gsr.Bucket)
 	}
 
 	if gsr.Creator != nil {

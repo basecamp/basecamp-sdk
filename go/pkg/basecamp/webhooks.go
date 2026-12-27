@@ -492,8 +492,9 @@ func webhookEventFromGenerated(ge generated.WebhookEvent) WebhookEvent {
 		}
 		if rec.Bucket.Id != 0 {
 			event.Recording.Bucket = &WebhookEventBucket{
-				Name: rec.Bucket.Name,
-				Type: rec.Bucket.Type,
+				Name:   rec.Bucket.Name,
+				Type:   rec.Bucket.Type,
+				AppURL: deref(rec.Bucket.AppUrl),
 			}
 			event.Recording.Bucket.ID = rec.Bucket.Id
 		}

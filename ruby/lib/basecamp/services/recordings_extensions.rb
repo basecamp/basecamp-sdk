@@ -85,7 +85,7 @@ module Basecamp
       PARENT_STRING_FIELDS = %w[title type url app_url].freeze
 
       # +generated.TodoBucket+ / +generated.RecordingBucket+.
-      BUCKET_STRING_FIELDS = %w[name type].freeze
+      BUCKET_STRING_FIELDS = %w[name type app_url].freeze
 
       # Maps BC3's recording type strings to a read. It is the routing contract,
       # and it is a DELIBERATE set, not an exhaustive one: the recording types

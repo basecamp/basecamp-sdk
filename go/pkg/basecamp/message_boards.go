@@ -95,11 +95,7 @@ func messageBoardFromGenerated(gb generated.MessageBoard) MessageBoard {
 	}
 
 	if gb.Bucket.Id != 0 || gb.Bucket.Name != "" {
-		mb.Bucket = &Bucket{
-			ID:   gb.Bucket.Id,
-			Name: gb.Bucket.Name,
-			Type: gb.Bucket.Type,
-		}
+		mb.Bucket = bucketFromGenerated(gb.Bucket)
 	}
 
 	if gb.Creator.Id != 0 || gb.Creator.Name != "" {

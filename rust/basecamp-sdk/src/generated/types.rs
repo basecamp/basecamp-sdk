@@ -8249,6 +8249,12 @@ pub struct RecordingBucket {
     pub name: String,
     /// `type`.
     pub r#type: String,
+    /// The project's page on the web. Every recording in a current answer has
+    /// it. It is absent from an answer cached before Basecamp sent it (December
+    /// 27, 2026), from an older server, and from a bucket that only heads a list,
+    /// such as a group of to-dos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 /// A message category (type) as rendered by the shared recordings/_category
@@ -10744,6 +10750,12 @@ pub struct TodoBucket {
     pub name: String,
     /// `type`.
     pub r#type: String,
+    /// The project's page on the web. Every recording in a current answer has
+    /// it. It is absent from an answer cached before Basecamp sent it (December
+    /// 27, 2026), from an older server, and from a bucket that only heads a list,
+    /// such as a group of to-dos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 /// The `TodoParent` shape of the Basecamp API.

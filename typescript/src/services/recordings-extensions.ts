@@ -2149,7 +2149,7 @@ const OUT_OF_OFFICE_STRING_FIELDS = ["back_on_date", "end_date", "start_date"] a
 
 const PARENT_STRING_FIELDS = ["title", "type", "url", "app_url"] as const;
 
-const BUCKET_STRING_FIELDS = ["name", "type"] as const;
+const BUCKET_STRING_FIELDS = ["name", "type", "app_url"] as const;
 
 type NestedKind = "person" | "parent" | "bucket";
 

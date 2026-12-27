@@ -243,11 +243,7 @@ func wormholeFromGenerated(gw generated.Wormhole) Wormhole {
 	}
 
 	if gw.Bucket.Id != 0 || gw.Bucket.Name != "" {
-		w.Bucket = &Bucket{
-			ID:   gw.Bucket.Id,
-			Name: gw.Bucket.Name,
-			Type: gw.Bucket.Type,
-		}
+		w.Bucket = bucketFromGenerated(gw.Bucket)
 	}
 
 	if gw.Creator.Id != 0 || gw.Creator.Name != "" {

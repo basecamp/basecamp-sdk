@@ -3045,6 +3045,8 @@ The schedule a question is created or updated with. BC3 reads the time of day as
 
 `id: Int`, `name: String`, `type: String`
 
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
+
 #### `RecordingCategory`
 
 A message category (type) as rendered by the shared recordings/_category partial: id, display name, and icon. Present on categorized Message recordings.
@@ -3093,7 +3095,9 @@ The projection `RecordingsService/summarize(_:)` returns. Fields a type does not
 
 The project a summarized recording lives in, for the same reason `RecordingSummaryParent` is its own type.
 
-`id: Int`, `name: String`, `type: String`, `init(id: Int, name: String, type: String)`
+`id: Int`, `name: String`, `type: String`, `init(id: Int, name: String, type: String, appUrl: String? = nil)`
+
+- `appUrl: String?`: The project's page on the web, when Basecamp sent it.
 
 #### `RecordingSummaryError`
 
@@ -3544,6 +3548,8 @@ Schedule-entry timing carried on schedule_entry_* timeline events. starts_at and
 #### `TodoBucket`
 
 `id: Int`, `name: String`, `type: String`
+
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
 
 #### `TodoFields`
 

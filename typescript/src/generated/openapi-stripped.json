@@ -43053,6 +43053,10 @@
           },
           "type": {
             "type": "string"
+          },
+          "app_url": {
+            "type": "string",
+            "description": "The project's page on the web. Every recording in a current answer has\nit. It is absent from an answer cached before Basecamp sent it (December\n27, 2026), from an older server, and from a bucket that only heads a list,\nsuch as a group of to-dos."
           }
         },
         "required": [
@@ -45452,6 +45456,10 @@
           },
           "type": {
             "type": "string"
+          },
+          "app_url": {
+            "type": "string",
+            "description": "The project's page on the web. Every recording in a current answer has\nit. It is absent from an answer cached before Basecamp sent it (December\n27, 2026), from an older server, and from a bucket that only heads a list,\nsuch as a group of to-dos."
           }
         },
         "required": [

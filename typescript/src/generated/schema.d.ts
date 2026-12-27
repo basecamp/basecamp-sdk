@@ -9638,6 +9638,13 @@ export interface components {
             id: number;
             name: string;
             type: string;
+            /**
+             * @description The project's page on the web. Every recording in a current answer has
+             *     it. It is absent from an answer cached before Basecamp sent it (December
+             *     27, 2026), from an older server, and from a bucket that only heads a list,
+             *     such as a group of to-dos.
+             */
+            app_url?: string;
         };
         /**
          * @description A message category (type) as rendered by the shared recordings/_category
@@ -10913,6 +10920,13 @@ export interface components {
             id: number;
             name: string;
             type: string;
+            /**
+             * @description The project's page on the web. Every recording in a current answer has
+             *     it. It is absent from an answer cached before Basecamp sent it (December
+             *     27, 2026), from an older server, and from a bucket that only heads a list,
+             *     such as a group of to-dos.
+             */
+            app_url?: string;
         };
         TodoParent: {
             /** Format: int64 */

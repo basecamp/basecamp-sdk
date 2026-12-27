@@ -364,11 +364,7 @@ func toolFromGenerated(gt generated.Tool) Tool {
 	}
 
 	if gt.Bucket != nil {
-		t.Bucket = &Bucket{
-			ID:   gt.Bucket.Id,
-			Name: gt.Bucket.Name,
-			Type: gt.Bucket.Type,
-		}
+		t.Bucket = bucketFromGenerated(*gt.Bucket)
 	}
 
 	if gt.Creator.Id != 0 || gt.Creator.Name != "" {

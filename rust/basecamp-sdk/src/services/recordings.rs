@@ -600,6 +600,7 @@ impl Projected {
             id: bucket.id,
             name: bucket.name,
             r#type: bucket.r#type,
+            app_url: bucket.app_url,
         })
     }
 

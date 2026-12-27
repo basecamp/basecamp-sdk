@@ -481,11 +481,7 @@ func hillChartVersionFromGenerated(gv generated.HillChartVersion) HillChartVersi
 	}
 
 	if gv.Bucket.Id != 0 || gv.Bucket.Name != "" {
-		v.Bucket = &Bucket{
-			ID:   gv.Bucket.Id,
-			Name: gv.Bucket.Name,
-			Type: gv.Bucket.Type,
-		}
+		v.Bucket = bucketFromGenerated(gv.Bucket)
 	}
 
 	if gv.Creator.Id != 0 || gv.Creator.Name != "" {

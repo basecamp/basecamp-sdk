@@ -5320,9 +5320,14 @@ type Recording struct {
 
 // RecordingBucket defines model for RecordingBucket.
 type RecordingBucket struct {
-	Id   int64  `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+	// AppUrl The project's page on the web. Every recording in a current answer has
+	// it. It is absent from an answer cached before Basecamp sent it (December
+	// 27, 2026), from an older server, and from a bucket that only heads a list,
+	// such as a group of to-dos.
+	AppUrl *string `json:"app_url,omitempty"`
+	Id     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Type   string  `json:"type"`
 }
 
 // RecordingCategory A message category (type) as rendered by the shared recordings/_category
@@ -6685,9 +6690,14 @@ type Todo struct {
 
 // TodoBucket defines model for TodoBucket.
 type TodoBucket struct {
-	Id   int64  `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+	// AppUrl The project's page on the web. Every recording in a current answer has
+	// it. It is absent from an answer cached before Basecamp sent it (December
+	// 27, 2026), from an older server, and from a bucket that only heads a list,
+	// such as a group of to-dos.
+	AppUrl *string `json:"app_url,omitempty"`
+	Id     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Type   string  `json:"type"`
 }
 
 // TodoParent defines model for TodoParent.
