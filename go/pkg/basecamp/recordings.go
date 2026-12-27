@@ -857,13 +857,7 @@ func recordingFromGenerated(gr generated.Recording) Recording {
 		r.Creator = &creator
 	}
 
-	if gr.Category != nil {
-		r.Category = &RecordingCategory{
-			ID:   gr.Category.Id,
-			Name: gr.Category.Name,
-			Icon: gr.Category.Icon,
-		}
-	}
+	r.Category = recordingCategoryFromGenerated(gr.Category)
 
 	r.ContentAttachments = richTextAttachmentsPtrFromGenerated(gr.ContentAttachments)
 	r.DescriptionAttachments = richTextAttachmentsPtrFromGenerated(gr.DescriptionAttachments)
@@ -901,4 +895,12 @@ func filingFromGenerated(gf generated.Filing) Filing {
 		}
 	}
 	return filing
+}
+
+// recordingCategoryFromGenerated converts a message's category; nil in, nil out.
+func recordingCategoryFromGenerated(gc *generated.RecordingCategory) *RecordingCategory {
+	if gc == nil {
+		return nil
+	}
+	return &RecordingCategory{ID: gc.Id, Name: gc.Name, Icon: gc.Icon}
 }

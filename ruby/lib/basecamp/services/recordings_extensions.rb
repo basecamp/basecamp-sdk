@@ -883,7 +883,7 @@ module Basecamp
         when :person
           PERSON_STRING_FIELDS.each { |field| read_member_string(member, field, member_name) }
           PERSON_BOOL_FIELDS.each { |field| read_member_bool(member, field, member_name) }
-          read_person_company(member, member_name)
+          %w[company boss].each { |field| read_person_named_member(member, field, member_name) }
           read_person_out_of_office(member, member_name)
         when :parent
           PARENT_STRING_FIELDS.each { |field| read_member_string(member, field, member_name) }
@@ -918,25 +918,25 @@ module Basecamp
         BUCKET_STRING_FIELDS.each { |field| read_member_string(value, field, member_name) }
       end
 
-      # A person's company: an object, with a plain integer id and a string name.
-      def read_person_company(member, member_name)
-        company = member["company"]
-        return if company.nil?
+      # A person's company or boss: an object, with a plain integer id and a string name.
+      def read_person_named_member(member, field, member_name)
+        value = member[field]
+        return if value.nil?
 
-        unless company.is_a?(Hash)
-          raise malformed_response("the #{member_name}'s company is " \
-                                   "#{ReadErrors.describe(company)}, not an object")
+        unless value.is_a?(Hash)
+          raise malformed_response("the #{member_name}'s #{field} is " \
+                                   "#{ReadErrors.describe(value)}, not an object")
         end
 
-        # Plain <tt>int64</tt> on <tt>PersonCompany</tt>, NOT the flexible
-        # reader the person's own id takes — a company id of "1" fails the read
-        # there where the person's resolves.
-        id = Ids.from_wire(company["id"])
+        # Plain <tt>int64</tt> on <tt>PersonCompany</tt> and <tt>PersonBoss</tt>,
+        # NOT the flexible reader the person's own id takes — a company id of
+        # "1" fails the read there where the person's resolves.
+        id = Ids.from_wire(value["id"])
         if id.nil?
-          raise malformed_response("the #{member_name}'s company id is " \
-                                   "#{ReadErrors.describe(company["id"])}, not an integer")
+          raise malformed_response("the #{member_name}'s #{field} id is " \
+                                   "#{ReadErrors.describe(value["id"])}, not an integer")
         end
-        read_member_string(company, "name", "#{member_name}'s company")
+        read_member_string(value, "name", "#{member_name}'s #{field}")
       end
 
       # A person's dates away: an object of display strings.

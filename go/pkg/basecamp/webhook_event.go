@@ -68,6 +68,8 @@ type WebhookEventPerson struct {
 	// OutOfOffice is the person's dates away, nil unless they were out of office
 	// when the event was sent.
 	OutOfOffice *PersonOutOfOffice `json:"out_of_office,omitempty"`
+	// Boss is the person a personal agent works for. Nil for everyone else.
+	Boss *PersonBoss `json:"boss,omitempty"`
 }
 
 // WebhookEventCompany is a company embedded in a webhook event person.

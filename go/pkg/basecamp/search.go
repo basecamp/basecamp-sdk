@@ -170,6 +170,9 @@ type SearchResult struct {
 	// Name is a to-do list's name, the same text as Title. Nil on every other
 	// type of result.
 	Name *string `json:"name,omitempty"`
+	// Category is a message's category (type), when the message is filed under
+	// one. Nil on every other type of result.
+	Category *RecordingCategory `json:"category,omitempty"`
 }
 
 // SearchResultAttachment is a file attached to a search result, in either of
@@ -619,6 +622,7 @@ func searchResultFromGenerated(gsr generated.SearchResult) SearchResult {
 		VaultsCount:          gsr.VaultsCount,
 		Summary:              gsr.Summary,
 		Name:                 gsr.Name,
+		Category:             recordingCategoryFromGenerated(gsr.Category),
 	}
 
 	if gsr.Id != nil {

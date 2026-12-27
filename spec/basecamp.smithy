@@ -2942,6 +2942,19 @@ structure Person {
   /// Absence doesn't mean the person is in: some responses carry an
   /// abbreviated person, which never has it.
   out_of_office: PersonOutOfOffice
+
+  /// The person a personal agent works for. Absent for everyone else.
+  boss: PersonBoss
+}
+
+/// The person a personal agent works for. Basecamp shows their face on the
+/// agent's avatar.
+structure PersonBoss {
+  @required
+  id: PersonId
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  name: PersonName
 }
 
 /// The days a person is away, as short display strings (`"Sep 01"`), with no
@@ -7019,6 +7032,16 @@ structure CampfireLine {
   /// a line it sent to its own pending copy. Null when there was none
   /// (BC3 #14759).
   uuid: String
+
+  /// The language of a code line, such as `ruby`. Absent on every other line.
+  language: String
+
+  /// The sound a `/play` line plays. Absent on every other line.
+  sound_url: String
+
+  /// The picture of a `/play` line whose sound has one, sent in place of
+  /// `content`. Absent on every other line.
+  image_url: String
 }
 
 /// The line a reply quotes, as carried in a reply's `original`
@@ -7055,6 +7078,16 @@ structure CampfireLineOriginal {
   /// Search results only: the quoted line as plain text, up to 300
   /// characters, with no highlighting.
   plain_text_content: String
+
+  /// The language of a code line, such as `ruby`. Absent on every other line.
+  language: String
+
+  /// The sound a `/play` line plays. Absent on every other line.
+  sound_url: String
+
+  /// The picture of a `/play` line whose sound has one, sent in place of
+  /// `content`. Absent on every other line.
+  image_url: String
 }
 
 list CampfireLineAttachmentList {
@@ -8073,6 +8106,12 @@ structure CardTable {
 
   /// Columns archived in the card table (BC3 #14599).
   archived_columns_count: Integer
+
+  /// Names the card table's live update stream, for Basecamp's own apps: they
+  /// subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+  /// on each change. No other client may subscribe; use webhooks instead.
+  /// Only `GetCardTable` answers it.
+  signed_stream_name: String
 }
 
 list CardColumnList {
@@ -13617,6 +13656,10 @@ structure SearchResult {
   /// A to-do list's name, the same text as its `title`. Absent on every other
   /// type of result.
   name: String
+
+  /// A message's category (type), when the message is filed under one. Absent on
+  /// every other type of result.
+  category: RecordingCategory
 }
 
 list SearchResultAttachmentList {

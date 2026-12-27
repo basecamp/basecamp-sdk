@@ -495,6 +495,16 @@ pub struct CampfireLine {
     /// (BC3 #14759).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
+    /// The language of a code line, such as `ruby`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// The sound a `/play` line plays. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_url: Option<String>,
+    /// The picture of a `/play` line whose sound has one, sent in place of
+    /// `content`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
 }
 
 impl CampfireLine {
@@ -600,6 +610,16 @@ pub struct CampfireLineOriginal {
     /// characters, with no highlighting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plain_text_content: Option<String>,
+    /// The language of a code line, such as `ruby`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// The sound a `/play` line plays. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_url: Option<String>,
+    /// The picture of a `/play` line whose sound has one, sent in place of
+    /// `content`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
 }
 
 /// The `Card` shape of the Basecamp API.
@@ -928,6 +948,12 @@ pub struct CardTable {
     /// Columns archived in the card table (BC3 #14599).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_columns_count: Option<i32>,
+    /// Names the card table's live update stream, for Basecamp's own apps: they
+    /// subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+    /// on each change. No other client may subscribe; use webhooks instead.
+    /// Only `GetCardTable` answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_stream_name: Option<String>,
 }
 
 impl CardTable {
@@ -6746,6 +6772,20 @@ pub struct Person {
     /// `out_of_office`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub out_of_office: Option<PersonOutOfOffice>,
+    /// `boss`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boss: Option<PersonBoss>,
+}
+
+/// The person a personal agent works for. Basecamp shows their face on the
+/// agent's avatar.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PersonBoss {
+    /// `id`.
+    pub id: i64,
+    /// `name`.
+    pub name: SensitiveString,
 }
 
 /// The `PersonCompany` shape of the Basecamp API.
@@ -9790,6 +9830,9 @@ pub struct SearchResult {
     /// type of result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// `category`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<RecordingCategory>,
 }
 
 impl SearchResult {

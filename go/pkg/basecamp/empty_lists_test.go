@@ -232,6 +232,9 @@ func emptyListCases() []emptyListCase {
 		sweep("questionnaireFromGenerated", questionnaireFromGenerated),
 		sweep("questionNotificationSettingsFromGenerated", questionNotificationSettingsFromGenerated),
 		sweep("questionReminderFromGenerated", questionReminderFromGenerated),
+		sweep("recordingCategoryFromGenerated", func(g generated.RecordingCategory) *RecordingCategory {
+			return recordingCategoryFromGenerated(&g)
+		}),
 		sweep("recordingFromGenerated", recordingFromGenerated),
 		sweep("recurrenceScheduleFromGenerated", recurrenceScheduleFromGenerated),
 		sweep("richTextAttachmentFromGenerated", richTextAttachmentFromGenerated),

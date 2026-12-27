@@ -202,6 +202,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("OutOfOfficePerson", Basecamp.OutOfOfficePerson.self),
         ("PauseQuestionResponseContent", Basecamp.PauseQuestionResponseContent.self),
         ("Person", Basecamp.Person.self),
+        ("PersonBoss", Basecamp.PersonBoss.self),
         ("PersonCompany", Basecamp.PersonCompany.self),
         ("PersonOutOfOffice", Basecamp.PersonOutOfOffice.self),
         ("Ping", Basecamp.Ping.self),

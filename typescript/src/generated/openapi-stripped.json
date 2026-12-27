@@ -33609,6 +33609,18 @@
             "type": "string",
             "description": "The string the line's sender gave when creating it, so a client can match\na line it sent to its own pending copy. Null when there was none\n(BC3 #14759).",
             "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of a code line, such as `ruby`. Absent on every other line."
+          },
+          "sound_url": {
+            "type": "string",
+            "description": "The sound a `/play` line plays. Absent on every other line."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The picture of a `/play` line whose sound has one, sent in place of\n`content`. Absent on every other line."
           }
         },
         "required": [
@@ -33748,6 +33760,18 @@
           "plain_text_content": {
             "type": "string",
             "description": "Search results only: the quoted line as plain text, up to 300\ncharacters, with no highlighting."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of a code line, such as `ruby`. Absent on every other line."
+          },
+          "sound_url": {
+            "type": "string",
+            "description": "The sound a `/play` line plays. Absent on every other line."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The picture of a `/play` line whose sound has one, sent in place of\n`content`. Absent on every other line."
           }
         },
         "required": [
@@ -34235,6 +34259,10 @@
             "type": "integer",
             "description": "Columns archived in the card table (BC3 #14599).",
             "format": "int32"
+          },
+          "signed_stream_name": {
+            "type": "string",
+            "description": "Names the card table's live update stream, for Basecamp's own apps: they\nsubscribe to `Turbo::StreamsChannel` with it, and get the card table again\non each change. No other client may subscribe; use webhooks instead.\nOnly `GetCardTable` answers it."
           }
         },
         "required": [
@@ -41157,6 +41185,31 @@
           },
           "out_of_office": {
             "$ref": "#/components/schemas/PersonOutOfOffice"
+          },
+          "boss": {
+            "$ref": "#/components/schemas/PersonBoss"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PersonBoss": {
+        "type": "object",
+        "description": "The person a personal agent works for. Basecamp shows their face on the\nagent's avatar.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
           }
         },
         "required": [
@@ -44030,6 +44083,9 @@
           "name": {
             "type": "string",
             "description": "A to-do list's name, the same text as its `title`. Absent on every other\ntype of result."
+          },
+          "category": {
+            "$ref": "#/components/schemas/RecordingCategory"
           }
         },
         "required": [
