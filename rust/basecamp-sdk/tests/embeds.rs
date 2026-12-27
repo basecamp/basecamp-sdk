@@ -130,10 +130,14 @@ async fn get_maps_404() {
 #[tokio::test]
 async fn create_link_preview_is_none_for_a_page_without() {
     let server = MockServer::start().await;
-    let preview: Value =
-        fixture(include_str!("../../../spec/fixtures/embeds/link_preview.json"));
+    let preview: Value = fixture(include_str!(
+        "../../../spec/fixtures/embeds/link_preview.json"
+    ));
     for (url, answer) in [
-        ("https://basecamp.com", ResponseTemplate::new(200).set_body_json(&preview)),
+        (
+            "https://basecamp.com",
+            ResponseTemplate::new(200).set_body_json(&preview),
+        ),
         ("https://example.com", ResponseTemplate::new(204)),
     ] {
         Mock::given(method("POST"))

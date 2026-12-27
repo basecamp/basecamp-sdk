@@ -319,7 +319,7 @@ class InternalServiceTest {
         val suggestion = internal.timeZoneSuggestion("Europe/London")
 
         assertEquals("London", suggestion?.timeZoneName)
-        assertEquals("2027-03-28", suggestion?.partsOn)
+        assertEquals("2027-03-28", suggestion?.partsOn?.toString())
         assertNull(internal.timeZoneSuggestion("Etc/UTC"))
         client.close()
     }
