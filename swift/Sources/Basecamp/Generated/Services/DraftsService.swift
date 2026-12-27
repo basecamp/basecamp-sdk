@@ -36,43 +36,43 @@ public protocol DraftsServiceProtocol: Sendable {
 }
 
 extension DraftsServiceProtocol {
-    public func listMyDrafts() async throws -> ListResult<Draft> {
+    @_alwaysEmitIntoClient public func listMyDrafts() async throws -> ListResult<Draft> {
         return try await listMyDrafts(options: nil, requestOptions: .init())
     }
-    public func listMyDrafts(options: ListMyDraftsDraftOptions?) async throws -> ListResult<Draft> {
+    @_alwaysEmitIntoClient public func listMyDrafts(options: ListMyDraftsDraftOptions?) async throws -> ListResult<Draft> {
         return try await listMyDrafts(options: options, requestOptions: .init())
     }
-    public func listMyDrafts(requestOptions: RequestOptions) async throws -> ListResult<Draft> {
+    @_alwaysEmitIntoClient public func listMyDrafts(requestOptions: RequestOptions) async throws -> ListResult<Draft> {
         return try await listMyDrafts(options: nil, requestOptions: requestOptions)
     }
-    public func listMyDraftsPage() async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage() async throws -> Page<Draft> {
         return try await listMyDraftsPage(options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?) async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?) async throws -> Page<Draft> {
         return try await listMyDraftsPage(options: options, continuation: nil, requestOptions: .init())
     }
-    public func listMyDraftsPage(continuation: String?) async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage(continuation: String?) async throws -> Page<Draft> {
         return try await listMyDraftsPage(options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?, continuation: String?) async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?, continuation: String?) async throws -> Page<Draft> {
         return try await listMyDraftsPage(options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listMyDraftsPage(requestOptions: RequestOptions) async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage(requestOptions: RequestOptions) async throws -> Page<Draft> {
         return try await listMyDraftsPage(options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?, requestOptions: RequestOptions) async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?, requestOptions: RequestOptions) async throws -> Page<Draft> {
         return try await listMyDraftsPage(options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listMyDraftsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Draft> {
         return try await listMyDraftsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
 }
 
 extension DraftsServiceProtocol where Self: BasecampFake {
-    public func listMyDrafts(options: ListMyDraftsDraftOptions?, requestOptions: RequestOptions) async throws -> ListResult<Draft> {
+    @_alwaysEmitIntoClient public func listMyDrafts(options: ListMyDraftsDraftOptions?, requestOptions: RequestOptions) async throws -> ListResult<Draft> {
         throw NotFakedError(service: "DraftsService", method: "listMyDrafts", requirement: "listMyDrafts(options:requestOptions:)")
     }
-    public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Draft> {
+    @_alwaysEmitIntoClient public func listMyDraftsPage(options: ListMyDraftsPageDraftOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Draft> {
         throw NotFakedError(service: "DraftsService", method: "listMyDraftsPage", requirement: "listMyDraftsPage(options:continuation:requestOptions:)")
     }
 }

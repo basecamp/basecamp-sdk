@@ -222,12 +222,12 @@ final class PaginationTests: XCTestCase {
     func testMultiPagePagination() async throws {
         let page1 = [
             ["id": 1, "name": "Project A", "status": "active",
-             "app_url": "https://3.basecamp.com/1/projects/1", "url": "https://3.basecampapi.com/1/projects/1.json",
+             "app_url": "https://3.basecamp.com/1/projects/1", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/1.json",
              "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any],
         ]
         let page2 = [
             ["id": 2, "name": "Project B", "status": "active",
-             "app_url": "https://3.basecamp.com/1/projects/2", "url": "https://3.basecampapi.com/1/projects/2.json",
+             "app_url": "https://3.basecamp.com/1/projects/2", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/2.json",
              "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any],
         ]
 
@@ -333,7 +333,7 @@ final class PaginationTests: XCTestCase {
     func testSSRFRejectionOnDifferentOrigin() async throws {
         let page1 = [
             ["id": 1, "name": "Project", "status": "active",
-             "app_url": "https://3.basecamp.com/1/projects/1", "url": "https://3.basecampapi.com/1/projects/1.json",
+             "app_url": "https://3.basecamp.com/1/projects/1", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]], "url": "https://3.basecampapi.com/1/projects/1.json",
              "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any],
         ]
         let page1Data = try JSONSerialization.data(withJSONObject: page1)
@@ -374,7 +374,7 @@ final class PaginationTests: XCTestCase {
             let pageNum = urlString.contains("page=") ?
                 Int(urlString.split(separator: "=").last!) ?? 1 : 1
             let item = [["id": pageNum, "name": "Project \(pageNum)", "status": "active",
-                          "app_url": "https://3.basecamp.com/1/projects/\(pageNum)",
+                          "app_url": "https://3.basecamp.com/1/projects/\(pageNum)", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]],
                           "url": "https://3.basecampapi.com/1/projects/\(pageNum).json",
                           "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any]]
             let data = try! JSONSerialization.data(withJSONObject: item)
@@ -588,7 +588,7 @@ final class PaginationTests: XCTestCase {
 private func projectPageData(ids: [Int]) -> Data {
     let items = ids.map { id in
         ["id": id, "name": "Project \(id)", "status": "active",
-         "app_url": "https://3.basecamp.com/1/projects/\(id)",
+         "app_url": "https://3.basecamp.com/1/projects/\(id)", "people": ["team": ["count": 0, "sample": [Any]()] as [String: Any]],
          "url": "https://3.basecampapi.com/1/projects/\(id).json",
          "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any]
     }

@@ -1,0 +1,31 @@
+#!/bin/bash
+# write-swift-size-manifest [<Package.swift>] [<output>]
+#
+# Writes Package@swift-6.2.swift, the manifest SwiftPM and Xcode 26 or later read
+# in place of Package.swift: the same targets, compiled for size in Release.
+#
+# Swift keeps every public declaration of a module it links, so an app pays for
+# the whole of each service it uses, and `-Osize` makes that whole smaller. A
+# package an app takes by version may set the flag only from tools version 6.2,
+# which Xcode 16 can't read; under a lower one Swift 6.2 refuses the package
+# ("contains unsafe build flags"). So Package.swift stays at 6.0, without it.
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source="${1:-$ROOT_DIR/Package.swift}"
+output="${2:-$ROOT_DIR/Package@swift-6.2.swift}"
+
+ruby - "$source" "$output" <<'RUBY'
+source, output = ARGV
+code = File.read(source)
+swap = lambda do |from, to|
+  abort "#{source}: expected one #{from.inspect}" unless code.scan(from).size == 1
+  code.sub!(from) { to }
+end
+swap.("// swift-tools-version: 6.0\n",
+  "// swift-tools-version: 6.2\n// Written from Package.swift by scripts/write-swift-size-manifest, which says why. Do not edit.\n")
+swap.("        sources: target.sources,\n        swiftSettings: [.swiftLanguageMode(.v6)]\n",
+  "        sources: target.sources,\n        swiftSettings: [.swiftLanguageMode(.v6), .unsafeFlags([\"-Osize\"], .when(configuration: .release))]\n")
+File.write(output, code)
+RUBY

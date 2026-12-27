@@ -46,7 +46,7 @@ class ExecutorTest {
     private val base = "https://3.basecampapi.com"
 
     private val project = """{"id":1,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
-        """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/1.json","app_url":"https://x/1"}"""
+        """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/1.json","app_url":"https://x/1","people":{"team":{"count":0,"sample":[]}}}"""
 
     private val todo = """{"id":100,"content":"Buy milk","completed":false,"status":"active",""" +
         """"title":"Buy milk","type":"Todo","visible_to_clients":false,"inherits_status":true,""" +

@@ -100,6 +100,8 @@
             "/components/schemas/ClientInvitationError/properties/email_address/x-go-type": "string",
             "/components/schemas/Folder/properties/gauges_url/type": ["string", "null"],
             "/components/schemas/Folder/properties/gauges_url/x-go-type": "string",
+            "/components/schemas/Calendar/properties/color/type": ["string", "null"],
+            "/components/schemas/Calendar/properties/color/x-go-type": "string",
             "/components/schemas/Folder/properties/color/type": ["string", "null"],
             "/components/schemas/Folder/properties/color/x-go-type": "string",
             "/components/schemas/Folder/properties/image_url/type": ["string", "null"],

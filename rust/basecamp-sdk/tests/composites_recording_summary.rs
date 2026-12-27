@@ -119,7 +119,7 @@ fn project_with_chat(campfire_id: i64) -> Value {
         "updated_at": "2022-10-28T15:25:00.000Z",
         "name": "A project",
         "url": "https://3.basecampapi.com/999/projects/x.json",
-        "app_url": "https://3.basecamp.com/999/projects/x",
+        "app_url": "https://3.basecamp.com/999/projects/x", "people": {"team": {"count": 0, "sample": []}},
         "dock": [
             { "id": 1, "title": "To-dos", "name": "todoset", "enabled": true, "url": "u", "app_url": "a" },
             { "id": campfire_id, "title": "Campfire", "name": "chat", "enabled": true, "url": "u", "app_url": "a" },

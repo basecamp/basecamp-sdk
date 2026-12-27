@@ -1529,7 +1529,8 @@ structure Project {
   /// the project's own and isn't returned.
   color: String
 
-  /// Who is on the project, as a count and a sample of avatars. Absent on BC4.
+  /// Who is on the project, as a count and a sample of avatars.
+  @required
   people: ProjectPeople
 
   /// True when the project is all-access for the current user: its access policy
@@ -1539,7 +1540,7 @@ structure Project {
 }
 
 /// The people on a project, by group, for drawing a row of avatars. Only the
-/// team is sent: the project's clients are not in it. Absent on BC4.
+/// team is sent: the project's clients are not in it.
 structure ProjectPeople {
   @required
   team: ProjectTeam
@@ -16128,7 +16129,9 @@ structure GetMyNotificationsInput {
 }
 
 structure GetMyNotificationsOutput {
+  @required
   unreads: NotificationList
+  @required
   reads: NotificationList
 
   /// Total number of current bubble-ups, for notification UI counts
@@ -16149,11 +16152,13 @@ structure GetMyNotificationsOutput {
   /// recorded in `spec/api-gaps/memories-emptied-regression.md`. New
   /// integrations should use `bubble_ups` / `scheduled_bubble_ups` and must
   /// not rely on `memories` on BC5.
+  @required
   memories: NotificationList
 
   /// Items the user has saved with Bubble Up (BC5 addition). Roughly the
   /// successor to `memories` but with optional scheduling — see
   /// `scheduled_bubble_ups` for the time-deferred subset.
+  @required
   bubble_ups: NotificationList
 
   /// Bubble Ups scheduled to resurface in the future (BC5 addition).
@@ -16290,7 +16295,8 @@ structure Calendar {
   @required
   name: String
   /// One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
-  /// pink, brown.
+  /// pink, brown. Always sent, and `null` until someone picks a color.
+  /// Required-and-nullable, like Folder.color.
   @required
   color: String
   @required
@@ -17079,13 +17085,19 @@ structure Notification {
 
   /// The notification category: `inbox`, `chats`, `pings`, `bubbles`,
   /// or `mentions`.
+  @required
   section: String
+  @required
   unread_count: Integer
   unread_at: ISO8601Timestamp
   read_at: ISO8601Timestamp
+  @required
   readable_sgid: String
+  @required
   readable_identifier: String
+  @required
   title: String
+  @required
   type: String
 
   /// The icon a client shows for the item, finer-grained than `type`:
@@ -17093,15 +17105,20 @@ structure Notification {
   /// card and step events, and otherwise the readable's type in snake case
   /// (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
   /// Open-ended, so match the values you draw and fall back for the rest.
-  /// Absent on BC4.
+  @required
   icon_type: String
 
+  @required
   bucket_name: String
+  @required
   creator: Person
   content_excerpt: String
+  @required
   app_url: String
+  @required
   @basecampLink(kind: "Unread")
   unread_url: String
+  @required
   @basecampLink(kind: "Bookmark")
   bookmark_url: String
   memory_url: String
@@ -17117,6 +17134,7 @@ structure Notification {
 
   @basecampLink(kind: "Subscription")
   subscription_url: String
+  @required
   subscribed: Boolean
   previewable_attachments: PreviewableAttachmentList
   /// Present on ping notifications

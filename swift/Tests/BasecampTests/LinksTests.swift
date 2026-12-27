@@ -587,6 +587,7 @@ final class LinkValueTests: XCTestCase {
     func testModelsKeepTheirStringsAndGainTypedAccessors() throws {
         let json = #"""
         {"id": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+         "section": "inbox", "unread_count": 0, "readable_sgid": "s", "readable_identifier": "r", "title": "T", "type": "Message", "icon_type": "message", "bucket_name": "B", "app_url": "https://3.basecamp.com/1", "subscribed": true, "creator": {"id": 1, "name": "P"},
          "bookmark_url": "https://3.basecampapi.com/1/my/bookmarks/s.json",
          "unread_url": "https://3.basecampapi.com/1/my/unreads/s.json",
          "bubble_up_url": "https://3.basecampapi.com/1/my/readings/7/bubble_up.json",
@@ -595,14 +596,18 @@ final class LinkValueTests: XCTestCase {
         let notification = try BaseService.decoder.decode(Basecamp.BasecampNotification.self, from: Data(json.utf8))
         XCTAssertEqual(notification.unreadUrl, "https://3.basecampapi.com/1/my/unreads/s.json")
         XCTAssertEqual(notification.unreadLink, UnreadLink("https://3.basecampapi.com/1/my/unreads/s.json"))
-        XCTAssertEqual(notification.bookmarkLink?.url, notification.bookmarkUrl)
+        XCTAssertEqual(notification.bookmarkLink.url, notification.bookmarkUrl)
         XCTAssertEqual(notification.bubbleUpLink?.url, notification.bubbleUpUrl)
         XCTAssertEqual(notification.subscriptionLink?.url, notification.subscriptionUrl)
 
         let bare = try BaseService.decoder.decode(
             Basecamp.BasecampNotification.self,
-            from: Data(#"{"id":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#.utf8))
-        XCTAssertNil(bare.unreadLink)
+            from: Data(#"""
+            {"id":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z",
+             "section": "inbox", "unread_count": 0, "readable_sgid": "s", "readable_identifier": "r", "title": "T", "type": "Message", "icon_type": "message", "bucket_name": "B", "app_url": "https://3.basecamp.com/1", "unread_url": "https://3.basecampapi.com/1/my/unreads/s.json", "bookmark_url": "https://3.basecampapi.com/1/my/bookmarks/s.json", "subscribed": true, "creator": {"id": 1, "name": "P"}}
+            """#.utf8))
+        XCTAssertNil(bare.bubbleUpLink)
+        XCTAssertNil(bare.subscriptionLink)
         // Accessors are computed: they never reach the wire.
         let encoded = String(decoding: try BaseService.encoder.encode(bare), as: UTF8.self)
         XCTAssertFalse(encoded.contains("link"), encoded)

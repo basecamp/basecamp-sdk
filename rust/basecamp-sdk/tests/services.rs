@@ -304,6 +304,23 @@ async fn calendars_get_calendar_reaches_the_wire() {
 }
 
 #[tokio::test]
+async fn calendars_get_calendar_reads_a_calendar_with_no_color() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/calendars/100.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"app_url": "x", "color": null, "created_at": "2025-01-01T00:00:00Z", "id": 1, "name": "x", "schedule_url": "x", "type": "x", "updated_at": "2025-01-01T00:00:00Z", "url": "x"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let calendar = account(&server)
+        .calendars()
+        .get_calendar(100)
+        .await
+        .unwrap();
+    assert_eq!(calendar.color, None);
+}
+
+#[tokio::test]
 async fn campfires_list_chatbots_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -1295,7 +1312,7 @@ async fn my_notifications_my_notifications_reaches_the_wire() {
             basecamp_sdk::version::default_user_agent().as_str(),
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({"bubble_ups_count": 1, "scheduled_bubble_ups_count": 1}),
+            serde_json::json!({"unreads": [], "reads": [], "memories": [], "bubble_ups": [], "bubble_ups_count": 1, "scheduled_bubble_ups_count": 1}),
         ))
         .expect(1)
         .mount(&server)
@@ -1327,15 +1344,15 @@ async fn my_notifications_reads_icon_type_and_ping_avatar_url() {
         .my_notifications(&Default::default())
         .await
         .unwrap();
-    let unreads = result.unreads.expect("unreads");
+    let unreads = result.unreads;
     let [message, event, direct, group] = unreads.as_slice() else {
         panic!("expected four unreads, got {}", unreads.len());
     };
-    assert_eq!(message.icon_type.as_deref(), Some("message"));
+    assert_eq!(message.icon_type, "message");
     assert_eq!(message.avatar_url, None);
-    assert_eq!(event.r#type.as_deref(), Some("Event"));
-    assert_eq!(event.icon_type.as_deref(), Some("todo_scheduled"));
-    assert_eq!(direct.icon_type.as_deref(), Some("chat"));
+    assert_eq!(event.r#type, "Event");
+    assert_eq!(event.icon_type, "todo_scheduled");
+    assert_eq!(direct.icon_type, "chat");
     let other = &direct.participants.as_ref().expect("participants")[0];
     let direct_avatar = direct
         .avatar_url
@@ -1395,11 +1412,11 @@ async fn my_notifications_reads_a_link_announcements_external_url() {
         .bubble_ups(&Default::default())
         .await
         .unwrap();
-    for items in [&menu.bubble_ups.expect("bubble_ups")[..], &page[..]] {
+    for items in [&menu.bubble_ups[..], &page[..]] {
         let [message, link] = items else {
             panic!("expected two bubble-ups, got {}", items.len());
         };
-        assert_eq!(link.r#type.as_deref(), Some("Bulletin"));
+        assert_eq!(link.r#type, "Bulletin");
         assert_eq!(link.external_url.as_deref(), Some("https://37signals.com/"));
         assert_eq!(message.external_url, None);
     }
@@ -1424,7 +1441,7 @@ async fn my_notifications_reads_previewable_attachments() {
         .my_notifications(&Default::default())
         .await
         .unwrap();
-    let unreads = result.unreads.expect("unreads");
+    let unreads = result.unreads;
     let attachments = unreads[0].previewable_attachments.as_deref();
     let Some([logo, video]) = attachments else {
         panic!("expected two previewable attachments");
@@ -2935,7 +2952,7 @@ fn assert_project_color_people_and_all_access(projects: &[basecamp_sdk::models::
     };
     assert_eq!(colored.color.as_deref(), Some("blue"));
     assert_eq!(colored.all_access, Some(false));
-    let team = &colored.people.as_ref().expect("people").team;
+    let team = &colored.people.team;
     assert_eq!((team.count, team.sample.len()), (3, 3));
     let annie = &team.sample[0];
     assert_eq!(annie.id, 1_049_715_938);
@@ -2981,21 +2998,25 @@ async fn projects_read_color_people_and_all_access() {
     let project = account.projects().get(2_085_958_499).await.unwrap();
     assert_eq!(project.color.as_deref(), Some("blue"));
     assert_eq!(project.all_access, Some(false));
-    assert_eq!(project.people.expect("people").team.count, 3);
+    assert_eq!(project.people.team.count, 3);
 }
 
-/// A project without the three keys, as BC4 sends it, still decodes.
+/// A project without the two optional keys still decodes; one without `people`,
+/// which Basecamp always sends, does not.
 #[test]
-fn project_without_color_people_or_all_access_decodes() {
+fn project_decodes_without_color_or_all_access_but_not_without_people() {
     let mut body: serde_json::Value =
         serde_json::from_str(include_str!("../../../spec/fixtures/projects/get.json")).unwrap();
     let fields = body.as_object_mut().unwrap();
-    for key in ["color", "people", "all_access"] {
+    for key in ["color", "all_access"] {
         assert!(fields.remove(key).is_some(), "{key}");
     }
-    let project: basecamp_sdk::models::Project = serde_json::from_value(body).unwrap();
+    let project: basecamp_sdk::models::Project = serde_json::from_value(body.clone()).unwrap();
     assert_eq!((project.color, project.all_access), (None, None));
-    assert!(project.people.is_none());
+
+    body.as_object_mut().unwrap().remove("people");
+    let error = serde_json::from_value::<basecamp_sdk::models::Project>(body).unwrap_err();
+    assert!(error.to_string().contains("people"), "{error}");
 }
 
 #[tokio::test]

@@ -383,9 +383,9 @@ fn models_answer_their_links_beside_the_untouched_strings() {
     assert_eq!(recording.bubble_up_link(), None);
 
     let mut notification = Notification::default();
-    notification.unread_url = Some(format!("{API}/999/my/unreads/sgid.json"));
+    notification.unread_url = format!("{API}/999/my/unreads/sgid.json");
     assert_eq!(
-        notification.unread_link().map(UnreadLink::into_string),
+        notification.unread_link().into_string(),
         notification.unread_url
     );
 

@@ -34,7 +34,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -46,7 +47,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -131,7 +133,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -143,7 +146,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -217,7 +221,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -232,7 +237,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -244,7 +250,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -346,7 +353,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -361,7 +369,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -376,7 +385,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -391,7 +401,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -406,7 +417,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -418,7 +430,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -473,7 +486,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -485,7 +499,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -545,7 +560,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -561,7 +577,8 @@
             "updated_at": "2025-01-01T00:00:00Z",
             "name": "Project 1",
             "url": "https://3.basecampapi.com/999/projects/1.json",
-            "app_url": "https://3.basecamp.com/999/projects/1"
+            "app_url": "https://3.basecamp.com/999/projects/1",
+            "people": {"team": {"count": 0, "sample": []}}
           }
         ]
       },
@@ -575,7 +592,8 @@
             "updated_at": "2025-01-01T00:00:00Z",
             "name": "Project 2",
             "url": "https://3.basecampapi.com/999/projects/2.json",
-            "app_url": "https://3.basecamp.com/999/projects/2"
+            "app_url": "https://3.basecamp.com/999/projects/2",
+            "people": {"team": {"count": 0, "sample": []}}
           }
         ]
       }
@@ -635,7 +653,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -702,7 +721,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -714,7 +734,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -776,7 +797,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -802,7 +824,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -873,7 +896,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -885,7 +909,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -950,7 +975,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -962,7 +988,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1032,7 +1059,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1044,7 +1072,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         },
         "headers": {
           "Freshness": "invalid"
@@ -1059,7 +1088,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1131,7 +1161,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1143,7 +1174,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1155,7 +1187,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1235,7 +1268,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1251,7 +1285,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1267,7 +1302,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1279,7 +1315,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1362,7 +1399,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1377,7 +1415,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1389,7 +1428,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1464,7 +1504,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1481,7 +1522,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1493,7 +1535,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1562,7 +1605,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1578,7 +1622,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1647,7 +1692,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1662,7 +1708,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1723,7 +1770,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1738,7 +1786,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1794,7 +1843,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1809,7 +1859,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1865,7 +1916,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {
@@ -1877,7 +1929,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Project",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       }
     ],
@@ -1933,7 +1986,8 @@
           "updated_at": "2025-01-01T00:00:00Z",
           "name": "Updated Name",
           "url": "https://3.basecampapi.com/999/projects/12345.json",
-          "app_url": "https://3.basecamp.com/999/projects/12345"
+          "app_url": "https://3.basecamp.com/999/projects/12345",
+          "people": {"team": {"count": 0, "sample": []}}
         }
       },
       {

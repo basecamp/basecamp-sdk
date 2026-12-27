@@ -43,7 +43,8 @@ type Project struct {
 	// when they haven't picked one. It is not the color CreateProjectRequest and
 	// UpdateProjectRequest set, which is the project's and isn't returned.
 	Color *string `json:"color"`
-	// People is who is on the project, for drawing a row of avatars. Nil on BC4.
+	// People is who is on the project, for drawing a row of avatars. Always
+	// set on a project read from Basecamp.
 	People *ProjectPeople `json:"people,omitempty"`
 	// AllAccess is true when the project's access policy lets the caller join
 	// without an invitation, whether or not they have. Nil on BC4.
@@ -1111,12 +1112,10 @@ func projectFromGenerated(gp generated.Project) Project {
 
 	p.Color = gp.Color
 	p.AllAccess = gp.AllAccess
-	if gp.People != nil {
-		p.People = &ProjectPeople{Team: ProjectTeam{
-			Count:  int(gp.People.Team.Count),
-			Sample: mapSlice(gp.People.Team.Sample, projectTeamPersonFromGenerated),
-		}}
-	}
+	p.People = &ProjectPeople{Team: ProjectTeam{
+		Count:  int(gp.People.Team.Count),
+		Sample: mapSlice(gp.People.Team.Sample, projectTeamPersonFromGenerated),
+	}}
 
 	return p
 }

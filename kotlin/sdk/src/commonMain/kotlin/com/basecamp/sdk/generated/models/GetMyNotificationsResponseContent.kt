@@ -12,6 +12,8 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class GetMyNotificationsResponseContent(
+    val unreads: List<Notification>,
+    val reads: List<Notification>,
     /**
      * Total number of current bubble-ups, for notification UI counts
      * (independent of the `limit_bubble_ups` cap on the `bubble_ups` array).
@@ -23,8 +25,6 @@ data class GetMyNotificationsResponseContent(
      * array).
      */
     @SerialName("scheduled_bubble_ups_count") val scheduledBubbleUpsCount: Int,
-    val unreads: List<Notification>? = null,
-    val reads: List<Notification>? = null,
     /**
      * Legacy "save forever" collection. Permanently `[]` on BC5 by documented
      * contract (`doc/api/sections/my_notifications.md`, codified by BC3 #11628):
@@ -34,13 +34,13 @@ data class GetMyNotificationsResponseContent(
      * integrations should use `bubble_ups` / `scheduled_bubble_ups` and must
      * not rely on `memories` on BC5.
      */
-    val memories: List<Notification>? = null,
+    val memories: List<Notification>,
     /**
      * Items the user has saved with Bubble Up (BC5 addition). Roughly the
      * successor to `memories` but with optional scheduling — see
      * `scheduled_bubble_ups` for the time-deferred subset.
      */
-    @SerialName("bubble_ups") val bubbleUps: List<Notification>? = null,
+    @SerialName("bubble_ups") val bubbleUps: List<Notification>,
     /** Bubble Ups scheduled to resurface in the future (BC5 addition). */
     @SerialName("scheduled_bubble_ups") val scheduledBubbleUps: List<Notification>? = null
 )

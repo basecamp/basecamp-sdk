@@ -20,9 +20,10 @@ data class Calendar(
     val name: String,
     /**
      * One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
-     * pink, brown.
+     * pink, brown. Always sent, and `null` until someone picks a color.
+     * Required-and-nullable, like Folder.color.
      */
-    val color: String,
+    val color: String?,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant,
     val url: String,

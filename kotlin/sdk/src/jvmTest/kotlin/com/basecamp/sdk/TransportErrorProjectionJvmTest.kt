@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
@@ -9,8 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -18,6 +18,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * never answers drives the HttpTimeout plugin to throw the exception whose
  * message renders the request URL. On `main` this fails with the signed query
  * in the SDK error's message.
+ *
+ * The client gives the request and socket timeouts the same budget, so either
+ * can fire first. Both render the URL, so the test accepts both.
  */
 class TransportErrorProjectionJvmTest {
     private val secret = "SECRETVALUE"
@@ -39,7 +42,7 @@ class TransportErrorProjectionJvmTest {
     }
 
     @Test
-    fun requestTimeoutThroughTheShippedEngineRendersNoSignedQuery() = runBlocking {
+    fun timeoutThroughTheShippedEngineRendersNoSignedQuery() = runBlocking {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { silent ->
             val base = "http://127.0.0.1:${silent.localPort}"
             val spy = EndSpy()
@@ -56,12 +59,16 @@ class TransportErrorProjectionJvmTest {
             }
             client.close()
 
-            assertIs<HttpRequestTimeoutException>(e.cause)
-            assertEquals("Network error: Request timeout has expired [url=$base/12345/blob, request_timeout=300 ms]", e.message)
+            val timeout = when (val cause = e.cause) {
+                is HttpRequestTimeoutException -> "Request timeout has expired [url=$base/12345/blob, request_timeout=300 ms]"
+                is SocketTimeoutException -> "Socket timeout has expired [url=$base/12345/blob, socket_timeout=300 ms]"
+                else -> fail("expected a timeout, got $cause")
+            }
+            assertEquals("Network error: $timeout", e.message)
             for ((label, text) in renderings(e) + renderings(spy.errors.single(), "RequestResult.error")) {
                 assertFalse(text.contains(secret), "the signed query leaked into $label: $text")
             }
-            assertTrue(spy.errors.single() is HttpRequestTimeoutException)
+            assertEquals(e.cause!!::class, spy.errors.single()!!::class)
         }
     }
 }

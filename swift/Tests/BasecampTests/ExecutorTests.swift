@@ -27,7 +27,7 @@ private func projectsFixture() throws -> Data {
     [{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
     "updated_at": "2025-01-01T00:00:00Z", "name": "One", \
     "url": "https://3.basecampapi.com/999999999/projects/1.json", \
-    "app_url": "https://3.basecamp.com/999999999/projects/1"}]
+    "app_url": "https://3.basecamp.com/999999999/projects/1", "people": {"team": {"count": 0, "sample": []}}}]
     """.utf8)
 }
 
@@ -659,7 +659,7 @@ final class ExecutorTests: XCTestCase {
         ], report.description)
     }
 
-    fileprivate static let rewrittenStoredBody = Data(#"{"id":9,"name":"Stored","status":"active","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z","url":"https://3.basecampapi.com/1/projects/9.json","app_url":"https://3.basecamp.com/1/projects/9"}"#.utf8)
+    fileprivate static let rewrittenStoredBody = Data(#"{"id":9,"name":"Stored","status":"active","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z","url":"https://3.basecampapi.com/1/projects/9.json","app_url":"https://3.basecamp.com/1/projects/9", "people": {"team": {"count": 0, "sample": []}}}"#.utf8)
 
     func testAnExecutorThatKeepsARedirectAsAnEmpty200FailsRedirectedReadWhole() async throws {
         let report = await ExecutorConformance.run(StoringExecutor(.keepsRedirectsAs200))

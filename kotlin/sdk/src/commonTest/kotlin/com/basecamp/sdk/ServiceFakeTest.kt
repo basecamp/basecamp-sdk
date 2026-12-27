@@ -3,7 +3,9 @@ package com.basecamp.sdk
 import com.basecamp.sdk.generated.campfires
 import com.basecamp.sdk.generated.models.Campfire
 import com.basecamp.sdk.generated.models.Project
+import com.basecamp.sdk.generated.models.ProjectPeople
 import com.basecamp.sdk.generated.models.ProjectStatus
+import com.basecamp.sdk.generated.models.ProjectTeam
 import com.basecamp.sdk.generated.models.StarLink
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.services.CampfiresApi
@@ -31,6 +33,7 @@ class ServiceFakeTest {
         createdAt = Instant.parse("2025-01-01T00:00:00Z"), updatedAt = Instant.parse("2025-01-01T00:00:00Z"),
         name = "Test Project", url = "https://3.basecampapi.com/12345/projects/100.json",
         appUrl = "https://3.basecamp.com/12345/projects/100",
+        people = ProjectPeople(ProjectTeam(count = 0, sample = emptyList())),
     )
 
     /** The fake an app test writes: the one method its test reaches. */
@@ -93,7 +96,7 @@ class ServiceFakeTest {
                     content = """{"id": 100, "status": "active", "name": "Test Project",
                         "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
                         "url": "https://3.basecampapi.com/12345/projects/100.json",
-                        "app_url": "https://3.basecamp.com/12345/projects/100"}""",
+                        "app_url": "https://3.basecamp.com/12345/projects/100", "people": {"team": {"count": 0, "sample": []}}}""",
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
                 )

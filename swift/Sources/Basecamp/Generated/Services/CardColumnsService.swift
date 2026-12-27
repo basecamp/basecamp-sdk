@@ -30,61 +30,61 @@ public protocol CardColumnsServiceProtocol: Sendable {
 }
 
 extension CardColumnsServiceProtocol {
-    public func create(cardTableId: Int, req: CreateCardColumnRequest) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func create(cardTableId: Int, req: CreateCardColumnRequest) async throws -> CardColumn {
         return try await create(cardTableId: cardTableId, req: req, requestOptions: .init())
     }
-    public func disableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func disableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
         return try await disableOnHold(bucketId: bucketId, columnId: columnId, requestOptions: .init())
     }
-    public func enableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func enableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
         return try await enableOnHold(bucketId: bucketId, columnId: columnId, requestOptions: .init())
     }
-    public func get(columnId: Int) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func get(columnId: Int) async throws -> CardColumn {
         return try await get(columnId: columnId, requestOptions: .init())
     }
-    public func move(cardTableId: Int, req: MoveCardColumnRequest) async throws {
+    @_alwaysEmitIntoClient public func move(cardTableId: Int, req: MoveCardColumnRequest) async throws {
         try await move(cardTableId: cardTableId, req: req, requestOptions: .init())
     }
-    public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest) async throws -> CardColumn {
         return try await setColor(bucketId: bucketId, columnId: columnId, req: req, requestOptions: .init())
     }
-    public func subscribeToColumn(columnId: Int) async throws {
+    @_alwaysEmitIntoClient public func subscribeToColumn(columnId: Int) async throws {
         try await subscribeToColumn(columnId: columnId, requestOptions: .init())
     }
-    public func unsubscribeFromColumn(columnId: Int) async throws {
+    @_alwaysEmitIntoClient public func unsubscribeFromColumn(columnId: Int) async throws {
         try await unsubscribeFromColumn(columnId: columnId, requestOptions: .init())
     }
-    public func update(columnId: Int, req: UpdateCardColumnRequest) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func update(columnId: Int, req: UpdateCardColumnRequest) async throws -> CardColumn {
         return try await update(columnId: columnId, req: req, requestOptions: .init())
     }
 }
 
 extension CardColumnsServiceProtocol where Self: BasecampFake {
-    public func create(cardTableId: Int, req: CreateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func create(cardTableId: Int, req: CreateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn {
         throw NotFakedError(service: "CardColumnsService", method: "create", requirement: "create(cardTableId:req:requestOptions:)")
     }
-    public func disableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func disableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
         throw NotFakedError(service: "CardColumnsService", method: "disableOnHold", requirement: "disableOnHold(bucketId:columnId:requestOptions:)")
     }
-    public func enableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func enableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
         throw NotFakedError(service: "CardColumnsService", method: "enableOnHold", requirement: "enableOnHold(bucketId:columnId:requestOptions:)")
     }
-    public func get(columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func get(columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
         throw NotFakedError(service: "CardColumnsService", method: "get", requirement: "get(columnId:requestOptions:)")
     }
-    public func move(cardTableId: Int, req: MoveCardColumnRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func move(cardTableId: Int, req: MoveCardColumnRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CardColumnsService", method: "move", requirement: "move(cardTableId:req:requestOptions:)")
     }
-    public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest, requestOptions: RequestOptions) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest, requestOptions: RequestOptions) async throws -> CardColumn {
         throw NotFakedError(service: "CardColumnsService", method: "setColor", requirement: "setColor(bucketId:columnId:req:requestOptions:)")
     }
-    public func subscribeToColumn(columnId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func subscribeToColumn(columnId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CardColumnsService", method: "subscribeToColumn", requirement: "subscribeToColumn(columnId:requestOptions:)")
     }
-    public func unsubscribeFromColumn(columnId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func unsubscribeFromColumn(columnId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CardColumnsService", method: "unsubscribeFromColumn", requirement: "unsubscribeFromColumn(columnId:requestOptions:)")
     }
-    public func update(columnId: Int, req: UpdateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn {
+    @_alwaysEmitIntoClient public func update(columnId: Int, req: UpdateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn {
         throw NotFakedError(service: "CardColumnsService", method: "update", requirement: "update(columnId:req:requestOptions:)")
     }
 }

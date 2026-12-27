@@ -23,25 +23,25 @@ public protocol GoogleDocumentsServiceProtocol: Sendable {
 }
 
 extension GoogleDocumentsServiceProtocol {
-    public func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest) async throws -> GoogleDocument {
+    @_alwaysEmitIntoClient public func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest) async throws -> GoogleDocument {
         return try await createGoogleDocument(bucketId: bucketId, vaultId: vaultId, req: req, requestOptions: .init())
     }
-    public func googleDocument(googleDocumentId: Int) async throws -> GoogleDocument {
+    @_alwaysEmitIntoClient public func googleDocument(googleDocumentId: Int) async throws -> GoogleDocument {
         return try await googleDocument(googleDocumentId: googleDocumentId, requestOptions: .init())
     }
-    public func updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest) async throws -> GoogleDocument {
+    @_alwaysEmitIntoClient public func updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest) async throws -> GoogleDocument {
         return try await updateGoogleDocument(googleDocumentId: googleDocumentId, req: req, requestOptions: .init())
     }
 }
 
 extension GoogleDocumentsServiceProtocol where Self: BasecampFake {
-    public func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest, requestOptions: RequestOptions) async throws -> GoogleDocument {
+    @_alwaysEmitIntoClient public func createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest, requestOptions: RequestOptions) async throws -> GoogleDocument {
         throw NotFakedError(service: "GoogleDocumentsService", method: "createGoogleDocument", requirement: "createGoogleDocument(bucketId:vaultId:req:requestOptions:)")
     }
-    public func googleDocument(googleDocumentId: Int, requestOptions: RequestOptions) async throws -> GoogleDocument {
+    @_alwaysEmitIntoClient public func googleDocument(googleDocumentId: Int, requestOptions: RequestOptions) async throws -> GoogleDocument {
         throw NotFakedError(service: "GoogleDocumentsService", method: "googleDocument", requirement: "googleDocument(googleDocumentId:requestOptions:)")
     }
-    public func updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest, requestOptions: RequestOptions) async throws -> GoogleDocument {
+    @_alwaysEmitIntoClient public func updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest, requestOptions: RequestOptions) async throws -> GoogleDocument {
         throw NotFakedError(service: "GoogleDocumentsService", method: "updateGoogleDocument", requirement: "updateGoogleDocument(googleDocumentId:req:requestOptions:)")
     }
 }

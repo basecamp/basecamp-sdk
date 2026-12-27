@@ -17,7 +17,7 @@ type Notification struct {
 	// IconType is the icon a client shows for the item, finer-grained than
 	// Type: "todo_added", "todo_scheduled", "kanban" or "subtask" for to-do,
 	// card and step events, otherwise the readable's type in snake case.
-	// Open-ended; empty on BC4.
+	// Open-ended.
 	IconType           string `json:"icon_type,omitempty"`
 	Title              string `json:"title,omitempty"`
 	Section            string `json:"section,omitempty"`

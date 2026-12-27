@@ -5572,9 +5572,10 @@ export interface components {
             name: string;
             /**
              * @description One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
-             *     pink, brown.
+             *     pink, brown. Always sent, and `null` until someone picks a color.
+             *     Required-and-nullable, like Folder.color.
              */
-            color: string;
+            color: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -7807,8 +7808,8 @@ export interface components {
         GetMyNoteResponseContent: components["schemas"]["MyNote"];
         GetMyNotificationSettingsResponseContent: components["schemas"]["NotificationSettings"];
         GetMyNotificationsResponseContent: {
-            unreads?: components["schemas"]["Notification"][];
-            reads?: components["schemas"]["Notification"][];
+            unreads: components["schemas"]["Notification"][];
+            reads: components["schemas"]["Notification"][];
             /**
              * Format: int32
              * @description Total number of current bubble-ups, for notification UI counts
@@ -7831,13 +7832,13 @@ export interface components {
              *     integrations should use `bubble_ups` / `scheduled_bubble_ups` and must
              *     not rely on `memories` on BC5.
              */
-            memories?: components["schemas"]["Notification"][];
+            memories: components["schemas"]["Notification"][];
             /**
              * @description Items the user has saved with Bubble Up (BC5 addition). Roughly the
              *     successor to `memories` but with optional scheduling — see
              *     `scheduled_bubble_ups` for the time-deferred subset.
              */
-            bubble_ups?: components["schemas"]["Notification"][];
+            bubble_ups: components["schemas"]["Notification"][];
             /** @description Bubble Ups scheduled to resurface in the future (BC5 addition). */
             scheduled_bubble_ups?: components["schemas"]["Notification"][];
         };
@@ -8565,32 +8566,31 @@ export interface components {
              * @description The notification category: `inbox`, `chats`, `pings`, `bubbles`,
              *     or `mentions`.
              */
-            section?: string;
+            section: string;
             /** Format: int32 */
-            unread_count?: number;
+            unread_count: number;
             /** Format: date-time */
             unread_at?: string | null;
             /** Format: date-time */
             read_at?: string | null;
-            readable_sgid?: string;
-            readable_identifier?: string;
-            title?: string;
-            type?: string;
+            readable_sgid: string;
+            readable_identifier: string;
+            title: string;
+            type: string;
             /**
              * @description The icon a client shows for the item, finer-grained than `type`:
              *     `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
              *     card and step events, and otherwise the readable's type in snake case
              *     (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
              *     Open-ended, so match the values you draw and fall back for the rest.
-             *     Absent on BC4.
              */
-            icon_type?: string;
-            bucket_name?: string;
-            creator?: components["schemas"]["Person"];
+            icon_type: string;
+            bucket_name: string;
+            creator: components["schemas"]["Person"];
             content_excerpt?: string;
-            app_url?: string;
-            unread_url?: import("./links.js").UnreadLink;
-            bookmark_url?: import("./links.js").BookmarkLink;
+            app_url: string;
+            unread_url: import("./links.js").UnreadLink;
+            bookmark_url: import("./links.js").BookmarkLink;
             memory_url?: string;
             /**
              * @description URL for the Bubble Up record covering this notification (BC5 addition).
@@ -8604,7 +8604,7 @@ export interface components {
              */
             bubble_up_at?: string;
             subscription_url?: import("./links.js").SubscriptionLink;
-            subscribed?: boolean;
+            subscribed: boolean;
             previewable_attachments?: components["schemas"]["PreviewableAttachment"][];
             /** @description Present on ping notifications */
             participants?: components["schemas"]["Person"][];
@@ -9125,7 +9125,7 @@ export interface components {
              *     the project's own and isn't returned.
              */
             color?: string | null;
-            people?: components["schemas"]["ProjectPeople"];
+            people: components["schemas"]["ProjectPeople"];
             /**
              * @description True when the project is all-access for the current user: its access policy
              *     lets them join without an invitation, whether or not they have. False on an
@@ -9238,7 +9238,7 @@ export interface components {
         };
         /**
          * @description The people on a project, by group, for drawing a row of avatars. Only the
-         *     team is sent: the project's clients are not in it. Absent on BC4.
+         *     team is sent: the project's clients are not in it.
          */
         ProjectPeople: {
             team: components["schemas"]["ProjectTeam"];

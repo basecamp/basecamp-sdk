@@ -19,7 +19,7 @@ final class RequestOptionsTests: XCTestCase {
     {"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
     "updated_at": "2025-01-01T00:00:00Z", "name": "P", \
     "url": "https://3.basecampapi.com/999999999/projects/1.json", \
-    "app_url": "https://3.basecamp.com/999999999/projects/1"}
+    "app_url": "https://3.basecamp.com/999999999/projects/1", "people": {"team": {"count": 0, "sample": []}}}
     """
 
     private static let projectData = Data(projectJSON.utf8)
@@ -439,7 +439,7 @@ private final class LegacyTransport: Transport, @unchecked Sendable {
         {"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
         "updated_at": "2025-01-01T00:00:00Z", "name": "P", \
         "url": "https://3.basecampapi.com/999999999/projects/1.json", \
-        "app_url": "https://3.basecamp.com/999999999/projects/1"}
+        "app_url": "https://3.basecamp.com/999999999/projects/1", "people": {"team": {"count": 0, "sample": []}}}
         """
         return (Data(json.utf8), makeHTTPResponse())
     }

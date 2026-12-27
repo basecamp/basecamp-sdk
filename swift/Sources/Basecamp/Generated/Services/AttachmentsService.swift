@@ -18,37 +18,37 @@ public protocol AttachmentsServiceProtocol: Sendable {
 }
 
 extension AttachmentsServiceProtocol {
-    public func create(data: Data, contentType: String, name: String) async throws -> CreateAttachmentResponseContent {
+    @_alwaysEmitIntoClient public func create(data: Data, contentType: String, name: String) async throws -> CreateAttachmentResponseContent {
         return try await create(data: data, contentType: contentType, name: name, requestOptions: .init())
     }
-    public func create(body: RequestBody, name: String) async throws -> CreateAttachmentResponseContent {
+    @_alwaysEmitIntoClient public func create(body: RequestBody, name: String) async throws -> CreateAttachmentResponseContent {
         return try await create(body: body, name: name, requestOptions: .init())
     }
-    public func createDirectUpload(req: CreateDirectUploadRequest) async throws -> CreateDirectUploadResponseContent {
+    @_alwaysEmitIntoClient public func createDirectUpload(req: CreateDirectUploadRequest) async throws -> CreateDirectUploadResponseContent {
         return try await createDirectUpload(req: req, requestOptions: .init())
     }
-    public func uploadDirectUpload(attachableSgid: String, data: Data, contentType: String) async throws {
+    @_alwaysEmitIntoClient public func uploadDirectUpload(attachableSgid: String, data: Data, contentType: String) async throws {
         try await uploadDirectUpload(attachableSgid: attachableSgid, data: data, contentType: contentType, requestOptions: .init())
     }
-    public func uploadDirectUpload(attachableSgid: String, body: RequestBody) async throws {
+    @_alwaysEmitIntoClient public func uploadDirectUpload(attachableSgid: String, body: RequestBody) async throws {
         try await uploadDirectUpload(attachableSgid: attachableSgid, body: body, requestOptions: .init())
     }
 }
 
 extension AttachmentsServiceProtocol where Self: BasecampFake {
-    public func create(data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CreateAttachmentResponseContent {
+    @_alwaysEmitIntoClient public func create(data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CreateAttachmentResponseContent {
         throw NotFakedError(service: "AttachmentsService", method: "create", requirement: "create(data:contentType:name:requestOptions:)")
     }
-    public func create(body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CreateAttachmentResponseContent {
+    @_alwaysEmitIntoClient public func create(body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CreateAttachmentResponseContent {
         throw NotFakedError(service: "AttachmentsService", method: "create", requirement: "create(body:name:requestOptions:)")
     }
-    public func createDirectUpload(req: CreateDirectUploadRequest, requestOptions: RequestOptions) async throws -> CreateDirectUploadResponseContent {
+    @_alwaysEmitIntoClient public func createDirectUpload(req: CreateDirectUploadRequest, requestOptions: RequestOptions) async throws -> CreateDirectUploadResponseContent {
         throw NotFakedError(service: "AttachmentsService", method: "createDirectUpload", requirement: "createDirectUpload(req:requestOptions:)")
     }
-    public func uploadDirectUpload(attachableSgid: String, data: Data, contentType: String, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func uploadDirectUpload(attachableSgid: String, data: Data, contentType: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "AttachmentsService", method: "uploadDirectUpload", requirement: "uploadDirectUpload(attachableSgid:data:contentType:requestOptions:)")
     }
-    public func uploadDirectUpload(attachableSgid: String, body: RequestBody, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func uploadDirectUpload(attachableSgid: String, body: RequestBody, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "AttachmentsService", method: "uploadDirectUpload", requirement: "uploadDirectUpload(attachableSgid:body:requestOptions:)")
     }
 }

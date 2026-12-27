@@ -1356,6 +1356,8 @@ projects, _ = account.Projects().List(ctx, nil)
 
 An entry is keyed on the URL and every credential the request carries (`Authorization`, `Cookie`, and any header your `AuthStrategy` sets), so two identities never read each other's entries; a request carrying no credential is not cached. A call with any `RequestOptions.Header` bypasses the cache entirely. A 401, 403, 404 or 410 removes the entry. A credential added below the SDK (a `WithTransport` round-tripper, or a `WithHTTPClient` client's `Transport`, that sets a cookie) is invisible to the key: authenticate through an `AuthStrategy` instead, or give clients that authenticate differently below the SDK caches of their own.
 
+An entry unused for 7 days is deleted. Any read that finds an entry counts as a use, so one that 304s keep revalidating stays. A client's own reads do the deleting: the first one, and one an hour after that, also spends up to about 100 ms on expired entries when there are any, so a large backlog goes over many runs. The cache has no size limit; `Cache.Clear` empties it.
+
 ## Custom HTTP Client
 
 ```go
@@ -1412,7 +1414,7 @@ projects, err := client.ForAccount(accountID).Projects().List(ctx, nil)
 | `CachePolicyCacheOnly` | Answered from the store with nothing sent; a `cache_miss` error when nothing is stored, or when a caller header turns the store off | `Cache-Control: only-if-cached` |
 | `CachePolicyNetworkOnly` | `Cache-Control: no-cache` with the stored validator; the answer is stored | `Cache-Control: no-cache` |
 
-The directive is the SDK's, set before the caller's headers, so it does not turn the store off and a caller's own `Cache-Control` wins. It applies to GETs only: an executor is handed `CachePolicyDefault` for any other method. The read an `Edit` or `Schedules().UpdateEntry` makes before its write goes under `CachePolicyNetworkOnly` whatever the call's policy. A cache-only list walk follows the `Link` each stored page kept, refreshed by every 304. Entries live in `responses/v2/`, so an older SDK version sharing the cache directory never reads them, and this one starts with none of the older entries; an entry `Cache.Set` stored, without a URL, is a cache-only miss. The store's key needs the call's credential, so a cache-only read still runs the auth strategy, and a token provider that refreshes an expired token does so over the wire.
+The directive is the SDK's, set before the caller's headers, so it does not turn the store off and a caller's own `Cache-Control` wins. It applies to GETs only: an executor is handed `CachePolicyDefault` for any other method. The read an `Edit` or `Schedules().UpdateEntry` makes before its write goes under `CachePolicyNetworkOnly` whatever the call's policy. A cache-only list walk follows the `Link` each stored page kept, refreshed by every 304. Entries live in `responses/days/`, where an older SDK version sharing the cache directory never looks. This one takes over the entries v0.41.0 and later wrote in `responses/`, and never reads what came before; an entry `Cache.Set` stored, without a URL, is a cache-only miss. The store's key needs the call's credential, so a cache-only read still runs the auth strategy, and a token provider that refreshes an expired token does so over the wire.
 
 ## Read-Your-Writes and Idempotency Keys
 

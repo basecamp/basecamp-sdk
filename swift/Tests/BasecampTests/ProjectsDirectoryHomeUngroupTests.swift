@@ -16,12 +16,12 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
         let body = """
             [
                 {"id": 2085958499, "status": "active", "name": "Launch",
-                 "app_url": "https://3.basecamp.com/999999999/projects/2085958499",
+                 "app_url": "https://3.basecamp.com/999999999/projects/2085958499", "people": {"team": {"count": 0, "sample": []}},
                  "bookmark_url": "https://3.basecampapi.com/999999999/my/bookmarks/BAh7.json",
                  "star_url": "https://3.basecampapi.com/999999999/buckets/2085958499/stars.json",
                  "bookmarked": true, "color": "#3b8fd8", "can_join": false, "client_name": "Honcho Design"},
                 {"id": 2085958500, "status": "archived", "name": "Launch party",
-                 "app_url": "https://3.basecamp.com/999999999/projects/2085958500",
+                 "app_url": "https://3.basecamp.com/999999999/projects/2085958500", "people": {"team": {"count": 0, "sample": []}},
                  "bookmark_url": "https://3.basecampapi.com/999999999/my/bookmarks/BAh8.json",
                  "star_url": "https://3.basecampapi.com/999999999/buckets/2085958500/stars.json",
                  "bookmarked": false, "color": null, "can_join": true}

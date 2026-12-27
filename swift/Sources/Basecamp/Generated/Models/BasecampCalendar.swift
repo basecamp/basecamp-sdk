@@ -6,8 +6,9 @@ import BasecampSDKCore
 public struct BasecampCalendar: Codable, Sendable {
     public let appUrl: String
     /// One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
-    /// pink, brown.
-    public let color: String
+    /// pink, brown. Always sent, and `null` until someone picks a color.
+    /// Required-and-nullable, like Folder.color.
+    public let color: String?
     public let createdAt: Date
     public let id: Int
     public let name: String
@@ -19,7 +20,7 @@ public struct BasecampCalendar: Codable, Sendable {
 
     public init(
         appUrl: String,
-        color: String,
+        color: String?,
         createdAt: Date,
         id: Int,
         name: String,
@@ -42,7 +43,7 @@ public struct BasecampCalendar: Codable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.appUrl = try container.decode(String.self, forKey: "appUrl")
-        self.color = try container.decode(String.self, forKey: "color")
+        self.color = try container.decode(String?.self, forKey: "color")
         self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
         self.id = try container.decode(Int.self, forKey: "id")
         self.name = try container.decode(String.self, forKey: "name")

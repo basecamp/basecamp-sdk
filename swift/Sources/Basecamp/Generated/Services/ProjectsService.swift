@@ -123,193 +123,193 @@ public protocol ProjectsServiceProtocol: Sendable {
 }
 
 extension ProjectsServiceProtocol {
-    public func archive(projectId: Int) async throws {
+    @_alwaysEmitIntoClient public func archive(projectId: Int) async throws {
         try await archive(projectId: projectId, requestOptions: .init())
     }
-    public func create(req: CreateProjectRequest) async throws -> Project {
+    @_alwaysEmitIntoClient public func create(req: CreateProjectRequest) async throws -> Project {
         return try await create(req: req, requestOptions: .init())
     }
-    public func home() async throws -> GetHomeResponseContent {
+    @_alwaysEmitIntoClient public func home() async throws -> GetHomeResponseContent {
         return try await home(requestOptions: .init())
     }
-    public func get(projectId: Int) async throws -> Project {
+    @_alwaysEmitIntoClient public func get(projectId: Int) async throws -> Project {
         return try await get(projectId: projectId, requestOptions: .init())
     }
-    public func joinProject(projectId: Int) async throws {
+    @_alwaysEmitIntoClient public func joinProject(projectId: Int) async throws {
         try await joinProject(projectId: projectId, requestOptions: .init())
     }
-    public func list() async throws -> ListResult<Project> {
+    @_alwaysEmitIntoClient public func list() async throws -> ListResult<Project> {
         return try await list(options: nil, requestOptions: .init())
     }
-    public func list(options: ListProjectOptions?) async throws -> ListResult<Project> {
+    @_alwaysEmitIntoClient public func list(options: ListProjectOptions?) async throws -> ListResult<Project> {
         return try await list(options: options, requestOptions: .init())
     }
-    public func list(requestOptions: RequestOptions) async throws -> ListResult<Project> {
+    @_alwaysEmitIntoClient public func list(requestOptions: RequestOptions) async throws -> ListResult<Project> {
         return try await list(options: nil, requestOptions: requestOptions)
     }
-    public func listPage() async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage() async throws -> Page<Project> {
         return try await listPage(options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(options: ListPageProjectOptions?) async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageProjectOptions?) async throws -> Page<Project> {
         return try await listPage(options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(continuation: String?) async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage(continuation: String?) async throws -> Page<Project> {
         return try await listPage(options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(options: ListPageProjectOptions?, continuation: String?) async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageProjectOptions?, continuation: String?) async throws -> Page<Project> {
         return try await listPage(options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(requestOptions: RequestOptions) async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage(requestOptions: RequestOptions) async throws -> Page<Project> {
         return try await listPage(options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(options: ListPageProjectOptions?, requestOptions: RequestOptions) async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageProjectOptions?, requestOptions: RequestOptions) async throws -> Page<Project> {
         return try await listPage(options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project> {
         return try await listPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func listProjectsDirectory() async throws -> ListResult<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectory() async throws -> ListResult<ProjectDirectoryEntry> {
         return try await listProjectsDirectory(options: nil, requestOptions: .init())
     }
-    public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?) async throws -> ListResult<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?) async throws -> ListResult<ProjectDirectoryEntry> {
         return try await listProjectsDirectory(options: options, requestOptions: .init())
     }
-    public func listProjectsDirectory(requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectory(requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry> {
         return try await listProjectsDirectory(options: nil, requestOptions: requestOptions)
     }
-    public func listProjectsDirectoryPage() async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage() async throws -> Page<ProjectDirectoryEntry> {
         return try await listProjectsDirectoryPage(options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?) async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?) async throws -> Page<ProjectDirectoryEntry> {
         return try await listProjectsDirectoryPage(options: options, continuation: nil, requestOptions: .init())
     }
-    public func listProjectsDirectoryPage(continuation: String?) async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage(continuation: String?) async throws -> Page<ProjectDirectoryEntry> {
         return try await listProjectsDirectoryPage(options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, continuation: String?) async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, continuation: String?) async throws -> Page<ProjectDirectoryEntry> {
         return try await listProjectsDirectoryPage(options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listProjectsDirectoryPage(requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage(requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
         return try await listProjectsDirectoryPage(options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
         return try await listProjectsDirectoryPage(options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listProjectsDirectoryPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
         return try await listProjectsDirectoryPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func listRecentProjects() async throws -> [Project] {
+    @_alwaysEmitIntoClient public func listRecentProjects() async throws -> [Project] {
         return try await listRecentProjects(requestOptions: .init())
     }
-    public func recordProjectVisit(projectId: Int) async throws {
+    @_alwaysEmitIntoClient public func recordProjectVisit(projectId: Int) async throws {
         try await recordProjectVisit(projectId: projectId, requestOptions: .init())
     }
-    public func removeProjectLogo(projectId: Int) async throws {
+    @_alwaysEmitIntoClient public func removeProjectLogo(projectId: Int) async throws {
         try await removeProjectLogo(projectId: projectId, requestOptions: .init())
     }
-    public func removeProjectWallpaper(projectId: Int) async throws {
+    @_alwaysEmitIntoClient public func removeProjectWallpaper(projectId: Int) async throws {
         try await removeProjectWallpaper(projectId: projectId, requestOptions: .init())
     }
-    public func starBucket(bucketId: Int) async throws {
+    @_alwaysEmitIntoClient public func starBucket(bucketId: Int) async throws {
         try await starBucket(bucketId: bucketId, requestOptions: .init())
     }
-    public func starBucketByLink(_ link: StarLink) async throws {
+    @_alwaysEmitIntoClient public func starBucketByLink(_ link: StarLink) async throws {
         try await starBucketByLink(link, requestOptions: .init())
     }
-    public func trash(projectId: Int) async throws {
+    @_alwaysEmitIntoClient public func trash(projectId: Int) async throws {
         try await trash(projectId: projectId, requestOptions: .init())
     }
-    public func unarchive(projectId: Int) async throws {
+    @_alwaysEmitIntoClient public func unarchive(projectId: Int) async throws {
         try await unarchive(projectId: projectId, requestOptions: .init())
     }
-    public func unstarBucket(bucketId: Int) async throws {
+    @_alwaysEmitIntoClient public func unstarBucket(bucketId: Int) async throws {
         try await unstarBucket(bucketId: bucketId, requestOptions: .init())
     }
-    public func unstarBucketByLink(_ link: StarLink) async throws {
+    @_alwaysEmitIntoClient public func unstarBucketByLink(_ link: StarLink) async throws {
         try await unstarBucketByLink(link, requestOptions: .init())
     }
-    public func update(projectId: Int, req: UpdateProjectRequest) async throws -> Project {
+    @_alwaysEmitIntoClient public func update(projectId: Int, req: UpdateProjectRequest) async throws -> Project {
         return try await update(projectId: projectId, req: req, requestOptions: .init())
     }
-    public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String) async throws {
+    @_alwaysEmitIntoClient public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String) async throws {
         try await updateProjectLogo(projectId: projectId, data: data, filename: filename, contentType: contentType, requestOptions: .init())
     }
-    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String) async throws {
+    @_alwaysEmitIntoClient public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String) async throws {
         try await updateProjectWallpaper(projectId: projectId, data: data, filename: filename, contentType: contentType, options: nil, requestOptions: .init())
     }
-    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions?) async throws {
+    @_alwaysEmitIntoClient public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions?) async throws {
         try await updateProjectWallpaper(projectId: projectId, data: data, filename: filename, contentType: contentType, options: options, requestOptions: .init())
     }
-    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
         try await updateProjectWallpaper(projectId: projectId, data: data, filename: filename, contentType: contentType, options: nil, requestOptions: requestOptions)
     }
 }
 
 extension ProjectsServiceProtocol where Self: BasecampFake {
-    public func archive(projectId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func archive(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "archive", requirement: "archive(projectId:requestOptions:)")
     }
-    public func create(req: CreateProjectRequest, requestOptions: RequestOptions) async throws -> Project {
+    @_alwaysEmitIntoClient public func create(req: CreateProjectRequest, requestOptions: RequestOptions) async throws -> Project {
         throw NotFakedError(service: "ProjectsService", method: "create", requirement: "create(req:requestOptions:)")
     }
-    public func home(requestOptions: RequestOptions) async throws -> GetHomeResponseContent {
+    @_alwaysEmitIntoClient public func home(requestOptions: RequestOptions) async throws -> GetHomeResponseContent {
         throw NotFakedError(service: "ProjectsService", method: "home", requirement: "home(requestOptions:)")
     }
-    public func get(projectId: Int, requestOptions: RequestOptions) async throws -> Project {
+    @_alwaysEmitIntoClient public func get(projectId: Int, requestOptions: RequestOptions) async throws -> Project {
         throw NotFakedError(service: "ProjectsService", method: "get", requirement: "get(projectId:requestOptions:)")
     }
-    public func joinProject(projectId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func joinProject(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "joinProject", requirement: "joinProject(projectId:requestOptions:)")
     }
-    public func list(options: ListProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<Project> {
+    @_alwaysEmitIntoClient public func list(options: ListProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<Project> {
         throw NotFakedError(service: "ProjectsService", method: "list", requirement: "list(options:requestOptions:)")
     }
-    public func listPage(options: ListPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project> {
+    @_alwaysEmitIntoClient public func listPage(options: ListPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project> {
         throw NotFakedError(service: "ProjectsService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
     }
-    public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry> {
         throw NotFakedError(service: "ProjectsService", method: "listProjectsDirectory", requirement: "listProjectsDirectory(options:requestOptions:)")
     }
-    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+    @_alwaysEmitIntoClient public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
         throw NotFakedError(service: "ProjectsService", method: "listProjectsDirectoryPage", requirement: "listProjectsDirectoryPage(options:continuation:requestOptions:)")
     }
-    public func listRecentProjects(requestOptions: RequestOptions) async throws -> [Project] {
+    @_alwaysEmitIntoClient public func listRecentProjects(requestOptions: RequestOptions) async throws -> [Project] {
         throw NotFakedError(service: "ProjectsService", method: "listRecentProjects", requirement: "listRecentProjects(requestOptions:)")
     }
-    public func recordProjectVisit(projectId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func recordProjectVisit(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "recordProjectVisit", requirement: "recordProjectVisit(projectId:requestOptions:)")
     }
-    public func removeProjectLogo(projectId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func removeProjectLogo(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "removeProjectLogo", requirement: "removeProjectLogo(projectId:requestOptions:)")
     }
-    public func removeProjectWallpaper(projectId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func removeProjectWallpaper(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "removeProjectWallpaper", requirement: "removeProjectWallpaper(projectId:requestOptions:)")
     }
-    public func starBucket(bucketId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func starBucket(bucketId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "starBucket", requirement: "starBucket(bucketId:requestOptions:)")
     }
-    public func starBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func starBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "starBucketByLink", requirement: "starBucketByLink(_:requestOptions:)")
     }
-    public func trash(projectId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func trash(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "trash", requirement: "trash(projectId:requestOptions:)")
     }
-    public func unarchive(projectId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func unarchive(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "unarchive", requirement: "unarchive(projectId:requestOptions:)")
     }
-    public func unstarBucket(bucketId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func unstarBucket(bucketId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "unstarBucket", requirement: "unstarBucket(bucketId:requestOptions:)")
     }
-    public func unstarBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func unstarBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "unstarBucketByLink", requirement: "unstarBucketByLink(_:requestOptions:)")
     }
-    public func update(projectId: Int, req: UpdateProjectRequest, requestOptions: RequestOptions) async throws -> Project {
+    @_alwaysEmitIntoClient public func update(projectId: Int, req: UpdateProjectRequest, requestOptions: RequestOptions) async throws -> Project {
         throw NotFakedError(service: "ProjectsService", method: "update", requirement: "update(projectId:req:requestOptions:)")
     }
-    public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "updateProjectLogo", requirement: "updateProjectLogo(projectId:data:filename:contentType:requestOptions:)")
     }
-    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions?, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions?, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "updateProjectWallpaper", requirement: "updateProjectWallpaper(projectId:data:filename:contentType:options:requestOptions:)")
     }
 }

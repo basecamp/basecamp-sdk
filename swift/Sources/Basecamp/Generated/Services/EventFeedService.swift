@@ -83,37 +83,37 @@ public protocol EventFeedServiceProtocol: Sendable {
 }
 
 extension EventFeedServiceProtocol {
-    public func createStreamTicket() async throws -> CreateStreamTicketResponseContent {
+    @_alwaysEmitIntoClient public func createStreamTicket() async throws -> CreateStreamTicketResponseContent {
         return try await createStreamTicket(requestOptions: .init())
     }
-    public func pollEvents() async throws -> PollEventsResponseContent {
+    @_alwaysEmitIntoClient public func pollEvents() async throws -> PollEventsResponseContent {
         return try await pollEvents(options: nil, requestOptions: .init())
     }
-    public func pollEvents(options: PollEventsEventFeedOptions?) async throws -> PollEventsResponseContent {
+    @_alwaysEmitIntoClient public func pollEvents(options: PollEventsEventFeedOptions?) async throws -> PollEventsResponseContent {
         return try await pollEvents(options: options, requestOptions: .init())
     }
-    public func pollEvents(requestOptions: RequestOptions) async throws -> PollEventsResponseContent {
+    @_alwaysEmitIntoClient public func pollEvents(requestOptions: RequestOptions) async throws -> PollEventsResponseContent {
         return try await pollEvents(options: nil, requestOptions: requestOptions)
     }
-    public func pollInbox() async throws -> PollInboxResponseContent {
+    @_alwaysEmitIntoClient public func pollInbox() async throws -> PollInboxResponseContent {
         return try await pollInbox(options: nil, requestOptions: .init())
     }
-    public func pollInbox(options: PollInboxEventFeedOptions?) async throws -> PollInboxResponseContent {
+    @_alwaysEmitIntoClient public func pollInbox(options: PollInboxEventFeedOptions?) async throws -> PollInboxResponseContent {
         return try await pollInbox(options: options, requestOptions: .init())
     }
-    public func pollInbox(requestOptions: RequestOptions) async throws -> PollInboxResponseContent {
+    @_alwaysEmitIntoClient public func pollInbox(requestOptions: RequestOptions) async throws -> PollInboxResponseContent {
         return try await pollInbox(options: nil, requestOptions: requestOptions)
     }
 }
 
 extension EventFeedServiceProtocol where Self: BasecampFake {
-    public func createStreamTicket(requestOptions: RequestOptions) async throws -> CreateStreamTicketResponseContent {
+    @_alwaysEmitIntoClient public func createStreamTicket(requestOptions: RequestOptions) async throws -> CreateStreamTicketResponseContent {
         throw NotFakedError(service: "EventFeedService", method: "createStreamTicket", requirement: "createStreamTicket(requestOptions:)")
     }
-    public func pollEvents(options: PollEventsEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollEventsResponseContent {
+    @_alwaysEmitIntoClient public func pollEvents(options: PollEventsEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollEventsResponseContent {
         throw NotFakedError(service: "EventFeedService", method: "pollEvents", requirement: "pollEvents(options:requestOptions:)")
     }
-    public func pollInbox(options: PollInboxEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollInboxResponseContent {
+    @_alwaysEmitIntoClient public func pollInbox(options: PollInboxEventFeedOptions?, requestOptions: RequestOptions) async throws -> PollInboxResponseContent {
         throw NotFakedError(service: "EventFeedService", method: "pollInbox", requirement: "pollInbox(options:requestOptions:)")
     }
 }

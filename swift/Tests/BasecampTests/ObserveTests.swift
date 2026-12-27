@@ -12,7 +12,7 @@ final class ObserveTests: XCTestCase {
         {"id": \(id), "status": "active", "created_at": "2025-01-01T00:00:00Z", \
         "updated_at": "2025-01-01T00:00:00Z", "name": "\(name)", \
         "url": "https://3.basecampapi.com/999999999/projects/\(id).json", \
-        "app_url": "https://3.basecamp.com/999999999/projects/\(id)"}
+        "app_url": "https://3.basecamp.com/999999999/projects/\(id)", "people": {"team": {"count": 0, "sample": []}}}
         """.utf8)
     }
 

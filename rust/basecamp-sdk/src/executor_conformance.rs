@@ -686,7 +686,7 @@ async fn cache_miss(
 }
 
 /// A project the client decodes: what the revalidation case's server answers.
-const PROJECT: &str = r#"{"id": 6000, "name": "Revalidated", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/6000.json", "app_url": "https://3.basecamp.com/999/projects/6000", "dock": [], "bookmarked": false, "purpose": "topic", "clients_enabled": false, "description": ""}"#;
+const PROJECT: &str = r#"{"id": 6000, "name": "Revalidated", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/6000.json", "app_url": "https://3.basecamp.com/999/projects/6000", "people": {"team": {"count": 0, "sample": []}}, "dock": [], "bookmarked": false, "purpose": "topic", "clients_enabled": false, "description": ""}"#;
 
 /// What the revalidation case's direct probe reads: a second resource, behind its own tag.
 const PROBED: &str = r#"{"id": 6001, "name": "Probed"}"#;
@@ -781,7 +781,7 @@ const STORED_PATH: &str = "/1/projects/9.json";
 const STORED_ID: i64 = 9;
 const STORED_ETAG: &str = "\"v9\"";
 const STORED_NAME: &str = "Stored";
-const STORED: &str = r#"{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Stored", "url": "https://3.basecampapi.com/1/projects/9.json", "app_url": "https://3.basecamp.com/1/projects/9"}"#;
+const STORED: &str = r#"{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Stored", "url": "https://3.basecampapi.com/1/projects/9.json", "app_url": "https://3.basecamp.com/1/projects/9", "people": {"team": {"count": 0, "sample": []}}}"#;
 
 /// The 5xx statuses error-keeps-stored answers its reads with, in order.
 const FAILING_STATUSES: [u16; 2] = [503, 500];
@@ -1550,7 +1550,7 @@ const RYW_PROJECT: i64 = 7000;
 const RYW_PATH: &str = "/999/projects/7000.json";
 /// The token the update earns.
 const RYW_TOKEN: &str = "v1.conformance-ryw";
-const RYW_BODY: &str = r#"{"id": 7000, "name": "Written", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/7000.json", "app_url": "https://3.basecamp.com/999/projects/7000"}"#;
+const RYW_BODY: &str = r#"{"id": 7000, "name": "Written", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/7000.json", "app_url": "https://3.basecamp.com/999/projects/7000", "people": {"team": {"count": 0, "sample": []}}}"#;
 
 /// SPEC §13 "Read-Your-Writes Tokens", through a client of its own so its token reaches no
 /// other case: an update answered with `Fresh-After`, then a read that must reach the

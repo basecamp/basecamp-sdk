@@ -29,7 +29,7 @@ class WireInstantTest {
     private fun projectJson(createdAt: String = "2022-10-28T08:23:58Z", startDate: String = "2024-02-29") = """{
         "id": 1, "status": "active", "created_at": "$createdAt", "updated_at": "2022-10-28T08:23:58Z",
         "name": "P", "url": "https://3.basecampapi.com/1/projects/1.json",
-        "app_url": "https://3.basecamp.com/1/projects/1", "start_date": "$startDate"
+        "app_url": "https://3.basecamp.com/1/projects/1", "people": {"team": {"count": 0, "sample": []}}, "start_date": "$startDate"
     }"""
 
     private val badInstants = listOf("not-a-date", "2022-10-28", "2022-13-28T08:23:58Z", "2022-10-28T08:23:58", "2022-10-28T08:23:58Zjunk", "")

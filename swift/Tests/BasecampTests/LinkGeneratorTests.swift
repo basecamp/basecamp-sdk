@@ -69,18 +69,18 @@ final class LinkGeneratorTests: XCTestCase {
         let fakes = code.components(separatedBy: "extension ThingsServiceProtocol where Self: BasecampFake {")[1]
             .components(separatedBy: "\n}\n")[0]
         XCTAssertTrue(fakes.contains("""
-                public func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing {
+                @_alwaysEmitIntoClient public func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing {
                     throw NotFakedError(service: "ThingsService", method: "getByLink", requirement: "getByLink(_:requestOptions:)")
             """), fakes)
 
         let conveniences = code.components(separatedBy: "extension ThingsServiceProtocol {")[1]
             .components(separatedBy: "\n}\n")[0]
         XCTAssertTrue(conveniences.contains("""
-                public func getByLink(_ link: ThingLink) async throws -> Thing {
+                @_alwaysEmitIntoClient public func getByLink(_ link: ThingLink) async throws -> Thing {
                     return try await getByLink(link, requestOptions: .init())
             """), conveniences)
         XCTAssertTrue(conveniences.contains("""
-                public func pokeByLink(_ link: ThingLink, req: PokeThingRequest) async throws {
+                @_alwaysEmitIntoClient public func pokeByLink(_ link: ThingLink, req: PokeThingRequest) async throws {
                     try await pokeByLink(link, req: req, requestOptions: .init())
             """), conveniences)
 

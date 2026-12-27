@@ -59,7 +59,7 @@ class PageWalkTest {
             }
             if (request.headers["If-None-Match"] == etag) return ExecutorResponse(304, headers)
             val body = """[{"id":$k,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
-                """"updated_at":"2025-01-01T00:00:00Z","name":"$generation$k","url":"https://x/$k.json","app_url":"https://x/$k"}]"""
+                """"updated_at":"2025-01-01T00:00:00Z","name":"$generation$k","url":"https://x/$k.json","app_url":"https://x/$k","people":{"team":{"count":0,"sample":[]}}}]"""
             return ExecutorResponse(200, headers, body.encodeToByteArray())
         }
     }
@@ -458,6 +458,6 @@ class PageWalkTest {
 
     private companion object {
         const val PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
-            """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/7.json","app_url":"https://x/7"}"""
+            """"updated_at":"2025-01-01T00:00:00Z","name":"P","url":"https://x/7.json","app_url":"https://x/7","people":{"team":{"count":0,"sample":[]}}}"""
     }
 }

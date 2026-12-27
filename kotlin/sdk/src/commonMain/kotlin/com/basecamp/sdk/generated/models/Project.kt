@@ -24,6 +24,7 @@ data class Project(
     val name: String,
     val url: String,
     @SerialName("app_url") val appUrl: String,
+    val people: ProjectPeople,
     val description: String? = null,
     val purpose: ProjectPurpose? = null,
     @SerialName("start_date") val startDate: CalendarDate? = null,
@@ -58,7 +59,6 @@ data class Project(
      * the project's own and isn't returned.
      */
     val color: String? = null,
-    val people: ProjectPeople? = null,
     /**
      * True when the project is all-access for the current user: its access policy
      * lets them join without an invitation, whether or not they have. False on an

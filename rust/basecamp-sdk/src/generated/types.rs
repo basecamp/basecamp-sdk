@@ -339,8 +339,10 @@ pub struct Calendar {
     /// `name`.
     pub name: String,
     /// One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
-    /// pink, brown.
-    pub color: String,
+    /// pink, brown. Always sent, and `null` until someone picks a color.
+    /// Required-and-nullable, like Folder.color.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub color: Option<String>,
     /// `created_at`.
     pub created_at: DateTime,
     /// `updated_at`.
@@ -4940,11 +4942,9 @@ pub type GetMyNotificationSettingsResponseContent = NotificationSettings;
 #[non_exhaustive]
 pub struct GetMyNotificationsResponseContent {
     /// `unreads`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unreads: Option<Vec<Notification>>,
+    pub unreads: Vec<Notification>,
     /// `reads`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reads: Option<Vec<Notification>>,
+    pub reads: Vec<Notification>,
     /// Total number of current bubble-ups, for notification UI counts
     /// (independent of the `limit_bubble_ups` cap on the `bubble_ups` array).
     pub bubble_ups_count: i32,
@@ -4959,13 +4959,11 @@ pub struct GetMyNotificationsResponseContent {
     /// recorded in `spec/api-gaps/memories-emptied-regression.md`. New
     /// integrations should use `bubble_ups` / `scheduled_bubble_ups` and must
     /// not rely on `memories` on BC5.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub memories: Option<Vec<Notification>>,
+    pub memories: Vec<Notification>,
     /// Items the user has saved with Bubble Up (BC5 addition). Roughly the
     /// successor to `memories` but with optional scheduling — see
     /// `scheduled_bubble_ups` for the time-deferred subset.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bubble_ups: Option<Vec<Notification>>,
+    pub bubble_ups: Vec<Notification>,
     /// Bubble Ups scheduled to resurface in the future (BC5 addition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_bubble_ups: Option<Vec<Notification>>,
@@ -6369,11 +6367,9 @@ pub struct Notification {
     pub updated_at: DateTime,
     /// The notification category: `inbox`, `chats`, `pings`, `bubbles`,
     /// or `mentions`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub section: Option<String>,
+    pub section: String,
     /// `unread_count`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unread_count: Option<i32>,
+    pub unread_count: i32,
     /// `unread_at`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unread_at: Option<DateTime>,
@@ -6381,43 +6377,32 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at: Option<DateTime>,
     /// `readable_sgid`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub readable_sgid: Option<String>,
+    pub readable_sgid: String,
     /// `readable_identifier`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub readable_identifier: Option<String>,
+    pub readable_identifier: String,
     /// `title`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    pub title: String,
     /// `type`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#type: Option<String>,
+    pub r#type: String,
     /// The icon a client shows for the item, finer-grained than `type`:
     /// `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
     /// card and step events, and otherwise the readable's type in snake case
     /// (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
     /// Open-ended, so match the values you draw and fall back for the rest.
-    /// Absent on BC4.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon_type: Option<String>,
+    pub icon_type: String,
     /// `bucket_name`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bucket_name: Option<String>,
+    pub bucket_name: String,
     /// `creator`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub creator: Option<Person>,
+    pub creator: Person,
     /// `content_excerpt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_excerpt: Option<String>,
     /// `app_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_url: Option<String>,
+    pub app_url: String,
     /// `unread_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unread_url: Option<String>,
+    pub unread_url: String,
     /// `bookmark_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bookmark_url: Option<String>,
+    pub bookmark_url: String,
     /// `memory_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_url: Option<String>,
@@ -6433,8 +6418,7 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscription_url: Option<String>,
     /// `subscribed`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subscribed: Option<bool>,
+    pub subscribed: bool,
     /// `previewable_attachments`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previewable_attachments: Option<Vec<PreviewableAttachment>>,
@@ -6465,17 +6449,13 @@ pub struct Notification {
 
 impl Notification {
     /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
-    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
-        self.unread_url
-            .as_deref()
-            .map(crate::links::UnreadLink::new)
+    pub fn unread_link(&self) -> crate::links::UnreadLink {
+        crate::links::UnreadLink::new(self.unread_url.clone())
     }
 
     /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
-    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
-        self.bookmark_url
-            .as_deref()
-            .map(crate::links::BookmarkLink::new)
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
     }
 
     /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
@@ -7209,8 +7189,7 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// `people`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub people: Option<ProjectPeople>,
+    pub people: ProjectPeople,
     /// True when the project is all-access for the current user: its access policy
     /// lets them join without an invitation, whether or not they have. False on an
     /// invite-only project, and for someone the policy leaves out. Absent on BC4.
@@ -7486,7 +7465,7 @@ pub struct ProjectLogo {
 }
 
 /// The people on a project, by group, for drawing a row of avatars. Only the
-/// team is sent: the project's clients are not in it. Absent on BC4.
+/// team is sent: the project's clients are not in it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ProjectPeople {

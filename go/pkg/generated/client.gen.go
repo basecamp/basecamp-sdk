@@ -682,8 +682,9 @@ type Calendar struct {
 	AppUrl string `json:"app_url"`
 
 	// Color One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
-	// pink, brown.
-	Color     string    `json:"color"`
+	// pink, brown. Always sent, and `null` until someone picks a color.
+	// Required-and-nullable, like Folder.color.
+	Color     *string   `json:"color"`
 	CreatedAt time.Time `json:"created_at"`
 	Id        int64     `json:"id"`
 	Name      string    `json:"name"`
@@ -3359,7 +3360,7 @@ type GetMyNotificationsResponseContent struct {
 	// BubbleUps Items the user has saved with Bubble Up (BC5 addition). Roughly the
 	// successor to `memories` but with optional scheduling — see
 	// `scheduled_bubble_ups` for the time-deferred subset.
-	BubbleUps []Notification `json:"bubble_ups,omitempty"`
+	BubbleUps []Notification `json:"bubble_ups"`
 
 	// BubbleUpsCount Total number of current bubble-ups, for notification UI counts
 	// (independent of the `limit_bubble_ups` cap on the `bubble_ups` array).
@@ -3372,8 +3373,8 @@ type GetMyNotificationsResponseContent struct {
 	// recorded in `spec/api-gaps/memories-emptied-regression.md`. New
 	// integrations should use `bubble_ups` / `scheduled_bubble_ups` and must
 	// not rely on `memories` on BC5.
-	Memories []Notification `json:"memories,omitempty"`
-	Reads    []Notification `json:"reads,omitempty"`
+	Memories []Notification `json:"memories"`
+	Reads    []Notification `json:"reads"`
 
 	// ScheduledBubbleUps Bubble Ups scheduled to resurface in the future (BC5 addition).
 	ScheduledBubbleUps []Notification `json:"scheduled_bubble_ups,omitempty"`
@@ -3382,7 +3383,7 @@ type GetMyNotificationsResponseContent struct {
 	// (present even when `limit_bubble_ups` omits the `scheduled_bubble_ups`
 	// array).
 	ScheduledBubbleUpsCount int32          `json:"scheduled_bubble_ups_count"`
-	Unreads                 []Notification `json:"unreads,omitempty"`
+	Unreads                 []Notification `json:"unreads"`
 }
 
 // GetMyPreferencesResponseContent defines model for GetMyPreferencesResponseContent.
@@ -4292,14 +4293,14 @@ type NotFoundErrorResponseContent struct {
 
 // Notification defines model for Notification.
 type Notification struct {
-	AppUrl *string `json:"app_url,omitempty"`
+	AppUrl string `json:"app_url"`
 
 	// AvatarUrl The one image that stands for the ping (pings only): its custom image
 	// when one is set, the other person's avatar in a one-on-one, and
 	// otherwise the first four other people tiled into a circle, with a count
 	// of everyone when there are more. Absent on BC4.
 	AvatarUrl   *string `json:"avatar_url,omitempty"`
-	BookmarkUrl *string `json:"bookmark_url,omitempty"`
+	BookmarkUrl string  `json:"bookmark_url"`
 
 	// BubbleUpAt Scheduled resurfacing time when this item is queued as a scheduled
 	// Bubble Up (BC5 addition). Absent when there is no scheduled time.
@@ -4308,10 +4309,10 @@ type Notification struct {
 	// BubbleUpUrl URL for the Bubble Up record covering this notification (BC5 addition).
 	// Eligibility-gated — only present on items the current user can bubble up.
 	BubbleUpUrl    *string   `json:"bubble_up_url,omitempty"`
-	BucketName     *string   `json:"bucket_name,omitempty"`
+	BucketName     string    `json:"bucket_name"`
 	ContentExcerpt *string   `json:"content_excerpt,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
-	Creator        *Person   `json:"creator,omitempty"`
+	Creator        Person    `json:"creator"`
 
 	// ExternalUrl The web address a link announcement points to, usually outside Basecamp;
 	// present only when the item is a link announcement.
@@ -4322,9 +4323,8 @@ type Notification struct {
 	// card and step events, and otherwise the readable's type in snake case
 	// (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
 	// Open-ended, so match the values you draw and fall back for the rest.
-	// Absent on BC4.
-	IconType *string `json:"icon_type,omitempty"`
-	Id       int64   `json:"id"`
+	IconType string `json:"icon_type"`
+	Id       int64  `json:"id"`
 
 	// ImageUrl Custom image URL (pings only)
 	ImageUrl  *string `json:"image_url,omitempty"`
@@ -4337,19 +4337,19 @@ type Notification struct {
 	Participants           []Person                `json:"participants,omitempty"`
 	PreviewableAttachments []PreviewableAttachment `json:"previewable_attachments,omitempty"`
 	ReadAt                 *time.Time              `json:"read_at,omitempty"`
-	ReadableIdentifier     *string                 `json:"readable_identifier,omitempty"`
-	ReadableSgid           *string                 `json:"readable_sgid,omitempty"`
+	ReadableIdentifier     string                  `json:"readable_identifier"`
+	ReadableSgid           string                  `json:"readable_sgid"`
 
 	// Section The notification category: `inbox`, `chats`, `pings`, `bubbles`,
 	// or `mentions`.
-	Section         *string    `json:"section,omitempty"`
-	Subscribed      *bool      `json:"subscribed,omitempty"`
+	Section         string     `json:"section"`
+	Subscribed      bool       `json:"subscribed"`
 	SubscriptionUrl *string    `json:"subscription_url,omitempty"`
-	Title           *string    `json:"title,omitempty"`
-	Type            *string    `json:"type,omitempty"`
+	Title           string     `json:"title"`
+	Type            string     `json:"type"`
 	UnreadAt        *time.Time `json:"unread_at,omitempty"`
-	UnreadCount     *int32     `json:"unread_count,omitempty"`
-	UnreadUrl       *string    `json:"unread_url,omitempty"`
+	UnreadCount     int32      `json:"unread_count"`
+	UnreadUrl       string     `json:"unread_url"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
@@ -4811,8 +4811,8 @@ type Project struct {
 	Name string       `json:"name"`
 
 	// People The people on a project, by group, for drawing a row of avatars. Only the
-	// team is sent: the project's clients are not in it. Absent on BC4.
-	People *ProjectPeople `json:"people,omitempty"`
+	// team is sent: the project's clients are not in it.
+	People ProjectPeople `json:"people"`
 
 	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
 	// (`enum_with_change_tracking :purpose`).
@@ -4956,7 +4956,7 @@ type ProjectLogo struct {
 }
 
 // ProjectPeople The people on a project, by group, for drawing a row of avatars. Only the
-// team is sent: the project's clients are not in it. Absent on BC4.
+// team is sent: the project's clients are not in it.
 type ProjectPeople struct {
 	// Team The team on a project: how many there are, and the first few to draw.
 	Team ProjectTeam `json:"team"`

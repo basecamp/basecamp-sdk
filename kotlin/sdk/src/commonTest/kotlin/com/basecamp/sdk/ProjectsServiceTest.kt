@@ -35,7 +35,7 @@ class ProjectsServiceTest {
         "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
         "start_date": "2024-01-01", "end_date": "2024-03-31",
         "url": "https://3.basecampapi.com/12345/projects/$id.json",
-        "app_url": "https://3.basecamp.com/12345/projects/$id",
+        "app_url": "https://3.basecamp.com/12345/projects/$id", "people": {"team": {"count": 0, "sample": []}},
         "star_url": "https://3.basecampapi.com/12345/buckets/$id/stars.json",
         "bookmarked": true, "starred": $starred,
         "dock": []
@@ -195,7 +195,7 @@ class ProjectsServiceTest {
         "id": $id, "status": "active", "name": "$name",
         "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
         "url": "https://3.basecampapi.com/12345/projects/$id.json",
-        "app_url": "https://3.basecamp.com/12345/projects/$id",
+        "app_url": "https://3.basecamp.com/12345/projects/$id", "people": {"team": {"count": 0, "sample": []}},
         "star_url": "https://3.basecampapi.com/12345/buckets/$id/stars.json",
         "bookmarked": $bookmarked,
         "dock": []
@@ -792,7 +792,7 @@ class ProjectsServiceTest {
 
     private fun directoryEntryJson(id: Long, name: String, color: String?, extra: String = "") = """{
         "id": $id, "status": "active", "name": "$name",
-        "app_url": "https://3.basecamp.com/12345/projects/$id",
+        "app_url": "https://3.basecamp.com/12345/projects/$id", "people": {"team": {"count": 0, "sample": []}},
         "bookmark_url": "https://3.basecampapi.com/12345/my/bookmarks/BAh7.json",
         "star_url": "https://3.basecampapi.com/12345/buckets/$id/stars.json",
         "bookmarked": false, "color": ${if (color == null) "null" else "\"$color\""}, "can_join": true

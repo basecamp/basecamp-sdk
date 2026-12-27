@@ -75,14 +75,16 @@ class FormerlyUntypedPersonIdsTest {
     fun anEnvelopeLabelsNestedPeople() = runTest {
         val body = """{"bubble_ups_count": 0, "scheduled_bubble_ups_count": 0,
             "unreads": [{"id": 5, "created_at": "2026-11-30T09:00:00.000Z", "updated_at": "2026-11-30T09:00:00.000Z",
+            "section": "inbox", "unread_count": 0, "readable_sgid": "s", "readable_identifier": "r", "title": "T", "type": "Message", "icon_type": "message",
+            "bucket_name": "B", "app_url": "https://3.basecamp.com/1", "unread_url": "https://3.basecampapi.com/1/my/unreads/s.json", "bookmark_url": "https://3.basecampapi.com/1/my/bookmarks/s.json", "subscribed": true,
             "creator": {"id": "campfire", "name": "Campfire", "personable_type": "LocalPerson"},
-            "participants": [$numericString]}], "reads": [], "memories": []}"""
+            "participants": [$numericString]}], "reads": [], "memories": [], "bubble_ups": []}"""
 
         val readings = client(body).forAccount(accountId).myNotifications.myNotifications()
 
-        val unread = readings.unreads!!.single()
-        assertEquals(0L, unread.creator!!.id)
-        assertEquals("campfire", unread.creator!!.systemLabel)
+        val unread = readings.unreads.single()
+        assertEquals(0L, unread.creator.id)
+        assertEquals("campfire", unread.creator.systemLabel)
         val participant = unread.participants!!.single()
         assertEquals(7L, participant.id)
         assertNull(participant.systemLabel)
