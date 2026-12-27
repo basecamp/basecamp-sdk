@@ -15,7 +15,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 | Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
 |---|---|---|---|---|---|---|
-| the compiler tells you | nothing to do | the compiler tells you | read this | read this | the compiler tells you | read this |
+| read this | read this | the compiler tells you | read this | read this | the compiler tells you | read this |
 
 ### Assignments have the fields Basecamp always sends (all SDKs)
 
