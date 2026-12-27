@@ -5667,6 +5667,15 @@ export interface components {
              *     (BC3 #14759).
              */
             uuid?: string | null;
+            /** @description The language of a code line, such as `ruby`. Absent on every other line. */
+            language?: string;
+            /** @description The sound a `/play` line plays. Absent on every other line. */
+            sound_url?: string;
+            /**
+             * @description The picture of a `/play` line whose sound has one, sent in place of
+             *     `content`. Absent on every other line.
+             */
+            image_url?: string;
         };
         /**
          * @description A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is
@@ -5739,6 +5748,15 @@ export interface components {
              *     characters, with no highlighting.
              */
             plain_text_content?: string;
+            /** @description The language of a code line, such as `ruby`. Absent on every other line. */
+            language?: string;
+            /** @description The sound a `/play` line plays. Absent on every other line. */
+            sound_url?: string;
+            /**
+             * @description The picture of a `/play` line whose sound has one, sent in place of
+             *     `content`. Absent on every other line.
+             */
+            image_url?: string;
         };
         Card: {
             /** Format: int64 */
@@ -5937,6 +5955,13 @@ export interface components {
              * @description Columns archived in the card table (BC3 #14599).
              */
             archived_columns_count?: number;
+            /**
+             * @description Names the card table's live update stream, for Basecamp's own apps: they
+             *     subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+             *     on each change. No other client may subscribe; use webhooks instead.
+             *     Only `GetCardTable` answers it.
+             */
+            signed_stream_name?: string;
         };
         Chatbot: {
             /** Format: int64 */
@@ -8791,6 +8816,17 @@ export interface components {
              */
             tombstoned_at?: string;
             out_of_office?: components["schemas"]["PersonOutOfOffice"];
+            boss?: components["schemas"]["PersonBoss"];
+        };
+        /**
+         * @description The person a personal agent works for. Basecamp shows their face on the
+         *     agent's avatar.
+         */
+        PersonBoss: {
+            /** Format: int64 */
+            id: number;
+            /** Format: password */
+            name: string;
         };
         PersonCompany: {
             /** Format: int64 */
@@ -10347,6 +10383,7 @@ export interface components {
              *     type of result.
              */
             name?: string;
+            category?: components["schemas"]["RecordingCategory"];
         };
         /**
          * @description A file attached to a search result, in either of two wire shapes.

@@ -4382,6 +4382,9 @@
       "$.location",
       "$.avatar_url"
     ],
+    "PersonBoss": [
+      "$.name"
+    ],
     "PersonCompany": [
       "$.name"
     ],

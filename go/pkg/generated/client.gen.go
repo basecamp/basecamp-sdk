@@ -746,11 +746,18 @@ type CampfireLine struct {
 	// a code snippet it is the code itself, not HTML. Absent on an uploaded
 	// file, which is in `attachments`, and on a `/play` sound that shows only a
 	// picture. `title` is the same as plain text, cut to 100 characters.
-	Content        *string   `json:"content,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	Creator        Person    `json:"creator"`
-	Id             int64     `json:"id"`
-	InheritsStatus bool      `json:"inherits_status"`
+	Content   *string   `json:"content,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	Creator   Person    `json:"creator"`
+	Id        int64     `json:"id"`
+
+	// ImageUrl The picture of a `/play` line whose sound has one, sent in place of
+	// `content`. Absent on every other line.
+	ImageUrl       *string `json:"image_url,omitempty"`
+	InheritsStatus bool    `json:"inherits_status"`
+
+	// Language The language of a code line, such as `ruby`. Absent on every other line.
+	Language *string `json:"language,omitempty"`
 
 	// Original The line a reply quotes, as carried in a reply's `original`
 	// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
@@ -761,6 +768,9 @@ type CampfireLine struct {
 	// is not a reply; kept after the quoted line is deleted.
 	OriginalId *int64          `json:"original_id,omitempty"`
 	Parent     RecordingParent `json:"parent"`
+
+	// SoundUrl The sound a `/play` line plays. Absent on every other line.
+	SoundUrl *string `json:"sound_url,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -836,9 +846,19 @@ type CampfireLineOriginal struct {
 	Excerpt *string `json:"excerpt,omitempty"`
 	Id      int64   `json:"id"`
 
+	// ImageUrl The picture of a `/play` line whose sound has one, sent in place of
+	// `content`. Absent on every other line.
+	ImageUrl *string `json:"image_url,omitempty"`
+
+	// Language The language of a code line, such as `ruby`. Absent on every other line.
+	Language *string `json:"language,omitempty"`
+
 	// PlainTextContent Search results only: the quoted line as plain text, up to 300
 	// characters, with no highlighting.
 	PlainTextContent *string `json:"plain_text_content,omitempty"`
+
+	// SoundUrl The sound a `/play` line plays. Absent on every other line.
+	SoundUrl *string `json:"sound_url,omitempty"`
 
 	// Status The quoted line's recording status (`app/models/recording/status.rb`).
 	Status RecordingStatus `json:"status"`
@@ -1023,6 +1043,12 @@ type CardTable struct {
 	// PublicLinkUrl Public sharing URL. Absent for callers who may not share publicly, so the
 	// same card table can carry it for one person and not another.
 	PublicLinkUrl *string `json:"public_link_url,omitempty"`
+
+	// SignedStreamName Names the card table's live update stream, for Basecamp's own apps: they
+	// subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+	// on each change. No other client may subscribe; use webhooks instead.
+	// Only `GetCardTable` answers it.
+	SignedStreamName *string `json:"signed_stream_name,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -4460,14 +4486,18 @@ type PeopleConfirmationRequiredErrorResponseContent struct {
 
 // Person defines model for Person.
 type Person struct {
-	Admin               *bool   `json:"admin,omitempty"`
-	AttachableSgid      *string `json:"attachable_sgid,omitempty"`
-	AvatarUrl           *string `json:"avatar_url,omitempty"`
-	Bio                 *string `json:"bio"`
-	CanAccessHillCharts *bool   `json:"can_access_hill_charts,omitempty"`
-	CanAccessTimesheet  *bool   `json:"can_access_timesheet,omitempty"`
-	CanManagePeople     *bool   `json:"can_manage_people,omitempty"`
-	CanManageProjects   *bool   `json:"can_manage_projects,omitempty"`
+	Admin          *bool   `json:"admin,omitempty"`
+	AttachableSgid *string `json:"attachable_sgid,omitempty"`
+	AvatarUrl      *string `json:"avatar_url,omitempty"`
+	Bio            *string `json:"bio"`
+
+	// Boss The person a personal agent works for. Basecamp shows their face on the
+	// agent's avatar.
+	Boss                *PersonBoss `json:"boss,omitempty"`
+	CanAccessHillCharts *bool       `json:"can_access_hill_charts,omitempty"`
+	CanAccessTimesheet  *bool       `json:"can_access_timesheet,omitempty"`
+	CanManagePeople     *bool       `json:"can_manage_people,omitempty"`
+	CanManageProjects   *bool       `json:"can_manage_projects,omitempty"`
 
 	// CanPing Whether this person's company has Pings turned on. It doesn't say whether
 	// you may ping them: `ListPingablePeople` lists the people you can.
@@ -4502,6 +4532,13 @@ type Person struct {
 	// hasn't been.
 	TombstonedAt *time.Time `json:"tombstoned_at,omitempty"`
 	UpdatedAt    *time.Time `json:"updated_at,omitempty"`
+}
+
+// PersonBoss The person a personal agent works for. Basecamp shows their face on the
+// agent's avatar.
+type PersonBoss struct {
+	Id   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // PersonCompany defines model for PersonCompany.
@@ -5869,6 +5906,11 @@ type SearchResult struct {
 
 	// CardsUrl API URL of the kanban list's cards.
 	CardsUrl *string `json:"cards_url,omitempty"`
+
+	// Category A message category (type) as rendered by the shared recordings/_category
+	// partial: id, display name, and icon. Present on categorized Message
+	// recordings.
+	Category *RecordingCategory `json:"category,omitempty"`
 
 	// Color Color of a kanban list, gauge needle, to-do list or Docs & Files item.
 	// Emitted unconditionally by those partials with a null value when unset, so

@@ -25,9 +25,16 @@ public struct CampfireLineOriginal: Codable, Sendable {
     /// The part of the quoted line the reply picked out, as plain text. Present
     /// only when the reply was created with an `excerpt`.
     public var excerpt: String?
+    /// The picture of a `/play` line whose sound has one, sent in place of
+    /// `content`. Absent on every other line.
+    public var imageUrl: String?
+    /// The language of a code line, such as `ruby`. Absent on every other line.
+    public var language: String?
     /// Search results only: the quoted line as plain text, up to 300
     /// characters, with no highlighting.
     public var plainTextContent: String?
+    /// The sound a `/play` line plays. Absent on every other line.
+    public var soundUrl: String?
 
     public init(
         appUrl: String,
@@ -41,7 +48,10 @@ public struct CampfireLineOriginal: Codable, Sendable {
         attachments: [CampfireLineAttachment]? = nil,
         content: String? = nil,
         excerpt: String? = nil,
-        plainTextContent: String? = nil
+        imageUrl: String? = nil,
+        language: String? = nil,
+        plainTextContent: String? = nil,
+        soundUrl: String? = nil
     ) {
         self.appUrl = appUrl
         self.createdAt = createdAt
@@ -54,7 +64,10 @@ public struct CampfireLineOriginal: Codable, Sendable {
         self.attachments = attachments
         self.content = content
         self.excerpt = excerpt
+        self.imageUrl = imageUrl
+        self.language = language
         self.plainTextContent = plainTextContent
+        self.soundUrl = soundUrl
     }
 
     public init(from decoder: any Decoder) throws {
@@ -70,7 +83,10 @@ public struct CampfireLineOriginal: Codable, Sendable {
         self.attachments = try container.decodeIfPresent([CampfireLineAttachment].self, forKey: "attachments")
         self.content = try container.decodeIfPresent(String.self, forKey: "content")
         self.excerpt = try container.decodeIfPresent(String.self, forKey: "excerpt")
+        self.imageUrl = try container.decodeIfPresent(String.self, forKey: "imageUrl")
+        self.language = try container.decodeIfPresent(String.self, forKey: "language")
         self.plainTextContent = try container.decodeIfPresent(String.self, forKey: "plainTextContent")
+        self.soundUrl = try container.decodeIfPresent(String.self, forKey: "soundUrl")
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -86,6 +102,9 @@ public struct CampfireLineOriginal: Codable, Sendable {
         try container.encodeIfPresent(self.attachments, forKey: "attachments")
         try container.encodeIfPresent(self.content, forKey: "content")
         try container.encodeIfPresent(self.excerpt, forKey: "excerpt")
+        try container.encodeIfPresent(self.imageUrl, forKey: "imageUrl")
+        try container.encodeIfPresent(self.language, forKey: "language")
         try container.encodeIfPresent(self.plainTextContent, forKey: "plainTextContent")
+        try container.encodeIfPresent(self.soundUrl, forKey: "soundUrl")
     }
 }

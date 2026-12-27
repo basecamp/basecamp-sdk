@@ -12,6 +12,7 @@ public struct Person: Codable, Sendable {
     public var attachableSgid: String?
     public var avatarUrl: String?
     public var bio: String?
+    public var boss: PersonBoss?
     public var canAccessHillCharts: Bool?
     public var canAccessTimesheet: Bool?
     public var canManagePeople: Bool?
@@ -46,6 +47,7 @@ public struct Person: Codable, Sendable {
         attachableSgid: String? = nil,
         avatarUrl: String? = nil,
         bio: String? = nil,
+        boss: PersonBoss? = nil,
         canAccessHillCharts: Bool? = nil,
         canAccessTimesheet: Bool? = nil,
         canManagePeople: Bool? = nil,
@@ -72,6 +74,7 @@ public struct Person: Codable, Sendable {
         self.attachableSgid = attachableSgid
         self.avatarUrl = avatarUrl
         self.bio = bio
+        self.boss = boss
         self.canAccessHillCharts = canAccessHillCharts
         self.canAccessTimesheet = canAccessTimesheet
         self.canManagePeople = canManagePeople
@@ -103,6 +106,7 @@ public struct Person: Codable, Sendable {
         self.attachableSgid = try container.decodeIfPresent(String.self, forKey: "attachableSgid")
         self.avatarUrl = try container.decodeIfPresent(String.self, forKey: "avatarUrl")
         self.bio = try container.decodeIfPresent(String.self, forKey: "bio")
+        self.boss = try container.decodeIfPresent(PersonBoss.self, forKey: "boss")
         self.canAccessHillCharts = try container.decodeIfPresent(Bool.self, forKey: "canAccessHillCharts")
         self.canAccessTimesheet = try container.decodeIfPresent(Bool.self, forKey: "canAccessTimesheet")
         self.canManagePeople = try container.decodeIfPresent(Bool.self, forKey: "canManagePeople")
@@ -133,6 +137,7 @@ public struct Person: Codable, Sendable {
         try container.encodeIfPresent(self.attachableSgid, forKey: "attachableSgid")
         try container.encodeIfPresent(self.avatarUrl, forKey: "avatarUrl")
         try container.encodeIfPresent(self.bio, forKey: "bio")
+        try container.encodeIfPresent(self.boss, forKey: "boss")
         try container.encodeIfPresent(self.canAccessHillCharts, forKey: "canAccessHillCharts")
         try container.encodeIfPresent(self.canAccessTimesheet, forKey: "canAccessTimesheet")
         try container.encodeIfPresent(self.canManagePeople, forKey: "canManagePeople")

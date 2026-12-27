@@ -261,5 +261,6 @@
   ],
   "archived_columns_count": 1,
   "can_move": true,
-  "can_share_publicly": true
+  "can_share_publicly": true,
+  "signed_stream_name": "InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature"
 }

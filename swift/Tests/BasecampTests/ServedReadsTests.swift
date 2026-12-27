@@ -134,4 +134,37 @@ final class ServedReadsTests: XCTestCase {
         let files = try await account(serving: fixture("everything/files.json")).everything.everythingFiles()
         XCTAssertEqual(files.map(\.color), ["orange", nil, nil])
     }
+
+    func testChatLinesCarrySoundPictureAndLanguage() async throws {
+        let lines = Array(
+            try await account(serving: fixture("campfires/play_and_code_lines.json"))
+                .campfires.listLines(campfireId: 1))
+        let (play, code) = (lines[0], lines[1])
+        XCTAssertEqual(play.soundUrl, "https://3.basecamp.com/sounds/nyan.mp3")
+        XCTAssertEqual(play.imageUrl, "https://3.basecamp.com/images/nyan.gif")
+        XCTAssertNil(play.content)
+        XCTAssertNil(play.language)
+        let original = try XCTUnwrap(play.original)
+        XCTAssertEqual([original.language, original.soundUrl, original.imageUrl], ["ruby", nil, nil])
+        XCTAssertEqual([code.language, code.soundUrl, code.imageUrl], ["ruby", nil, nil])
+        XCTAssertEqual(code.original?.soundUrl, "https://3.basecamp.com/sounds/trombone.mp3")
+        XCTAssertEqual(code.original?.imageUrl, "https://3.basecamp.com/images/trombone.gif")
+    }
+
+    func testAPersonalAgentCarriesItsBoss() async throws {
+        let agent = try await account(serving: fixture("people/get-personal-agent.json")).people.get(personId: 1)
+        XCTAssertEqual(agent.boss?.id, 1_049_715_915)
+        XCTAssertEqual(agent.boss?.name, "Victor Cooper")
+    }
+
+    func testAMessageFoundBySearchCarriesItsCategory() async throws {
+        let results = Array(try await account(serving: fixture("search/results.json")).search.search(q: "leto"))
+        XCTAssertEqual(results[0].category?.name, "Announcement")
+        XCTAssertNil(results[1].category)
+    }
+
+    func testACardTableCarriesItsStreamName() async throws {
+        let table = try await account(serving: fixture("cards/card_table.json")).cardTables.get(cardTableId: 1)
+        XCTAssertEqual(table.signedStreamName, "InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature")
+    }
 }

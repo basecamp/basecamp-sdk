@@ -411,10 +411,13 @@ class CampfireLine(TypedDict):
     created_at: DateTimeString
     creator: Person
     id: int
+    image_url: NotRequired[str]
     inherits_status: bool
+    language: NotRequired[str]
     original: NotRequired[CampfireLineOriginal]
     original_id: NotRequired[int]
     parent: RecordingParent
+    sound_url: NotRequired[str]
     status: RecordingStatus | str
     title: str
     type: str
@@ -448,7 +451,10 @@ class CampfireLineOriginal(TypedDict):
     creator: Person
     excerpt: NotRequired[str]
     id: int
+    image_url: NotRequired[str]
+    language: NotRequired[str]
     plain_text_content: NotRequired[str]
+    sound_url: NotRequired[str]
     status: RecordingStatus | str
     title: str
     type: RecordingType | str
@@ -552,6 +558,7 @@ class CardTable(TypedDict):
     parent: NotRequired[RecordingParent]
     position: NotRequired[int]
     public_link_url: NotRequired[str]
+    signed_stream_name: NotRequired[str]
     status: RecordingStatus | str
     subscribers: NotRequired[list[Person]]
     subscription_url: NotRequired[SubscriptionLink]
@@ -1959,6 +1966,7 @@ class Person(TypedDict):
     attachable_sgid: NotRequired[Optional[str]]
     avatar_url: NotRequired[str]
     bio: NotRequired[str | None]
+    boss: NotRequired[PersonBoss]
     can_access_hill_charts: NotRequired[bool]
     can_access_timesheet: NotRequired[bool]
     can_manage_people: NotRequired[bool]
@@ -1981,6 +1989,11 @@ class Person(TypedDict):
     title: NotRequired[str | None]
     tombstoned_at: NotRequired[DateTimeString]
     updated_at: NotRequired[DateTimeString]
+
+
+class PersonBoss(TypedDict):
+    id: int
+    name: str
 
 
 class PersonCompany(TypedDict):
@@ -2574,6 +2587,7 @@ class SearchResult(TypedDict):
     byte_size: NotRequired[int]
     cards_count: NotRequired[int]
     cards_url: NotRequired[str]
+    category: NotRequired[RecordingCategory]
     color: NotRequired[Optional[str]]
     comment_count: NotRequired[int]
     comments_count: NotRequired[int]

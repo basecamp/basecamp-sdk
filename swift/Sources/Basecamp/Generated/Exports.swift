@@ -12,8 +12,8 @@
 @_exported import BasecampSharedRichTextAttachment
 @_exported import BasecampSharedTodoBucket
 @_exported import BasecampSharedSubtask
-@_exported import BasecampSharedDoorService
 @_exported import BasecampSharedRecordingCategory
+@_exported import BasecampSharedDoorService
 @_exported import BasecampSharedRecurrenceSchedule
 @_exported import BasecampSharedRecording
 @_exported import BasecampSharedTodo

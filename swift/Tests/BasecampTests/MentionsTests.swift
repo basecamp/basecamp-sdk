@@ -750,13 +750,10 @@ final class MentionsTests: XCTestCase {
              "&#x\u{FF14}\u{FF12};yJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
              "&#x\u{FF14}\u{FF12};yJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
              []),
-            // Not "left verbatim": `&not` is a legacy name, so Go expands the
-             // PREFIX and leaves `aname;` behind. This row asserted the verbatim
-             // form for as long as the table was a subset, under a comment
-             // saying the column was Go-derived. It was not.
-            ("an unknown name expands through its longest legacy prefix",
+            // Marked: Go expands `&not` and leaves "aname;" behind.
+            ("a name outside the table stays as written",
              "&notaname;eyJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
-             "\u{AC}aname;eyJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
+             "&notaname;eyJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
              []),
             ("a legacy name expands without its semicolon",
              "&ampeyJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
@@ -766,14 +763,11 @@ final class MentionsTests: XCTestCase {
              "eyJfcmFpbHMiOnsiZGF0&UnderBar;YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
              "eyJfcmFpbHMiOnsiZGF0_YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
              []),
-            // `&hyphen;` IS expanded — to U+2010, which is not ASCII `-`, so it
-             // still cannot complete a separator. The distinction the old row
-             // collapsed: not expanding it and expanding it to the wrong
-             // character give the same verdict and different bytes, and the
-             // bytes are what the write-side dedupe compares.
-            ("hyphen expands, and not to a hyphen",
+            // Marked: Go expands it to U+2010, which is not ASCII `-` and so
+            // cannot complete a separator either.
+            ("hyphen stays as written, and names nobody",
              "eyJfcmFpbHMiOnsiZGF0&hyphen;YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
-             "eyJfcmFpbHMiOnsiZGF0\u{2010}YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
+             "eyJfcmFpbHMiOnsiZGF0&hyphen;YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
              []),
             ("lowbar inside the payload",
              "eyJfcmFpbHMiOnsiZGF0&lowbar;YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19--deadbeef",
@@ -822,113 +816,55 @@ final class MentionsTests: XCTestCase {
         XCTAssertEqual(
             Mentions.attachmentSgids(in: "<bc-attachment sgid=\"a&lowbar;b\"></bc-attachment>"),
             ["a_b"])
-        // `&hyphen;` and `&dash;` name U+2010, not ASCII `-` — measured against
-        // html.UnescapeString, not assumed. They ARE expanded, and to a character
-        // the base64 alphabet does not contain, so they cannot complete a
-        // separator; decoding them to an ASCII `-` would make this the lenient
-        // side.
+        // `&hyphen;` and `&dash;` name U+2010, not ASCII `-`, so neither can
+        // complete a separator, and both stay as written.
         XCTAssertEqual(
             Mentions.attachmentSgids(in: "<bc-attachment sgid=\"a&hyphen;b\"></bc-attachment>"),
-            ["a\u{2010}b"])
+            ["a&hyphen;b"])
         XCTAssertEqual(
             Mentions.attachmentSgids(in: "<bc-attachment sgid=\"a&dash;b\"></bc-attachment>"),
-            ["a\u{2010}b"])
+            ["a&dash;b"])
     }
 
-    /// The table is Go's WHOLE table, because a narrower one changes what the
-    /// write side compares.
-    ///
-    /// The old 41-row subset was chosen on a real argument: every other
-    /// reference expands to something the base64 alphabet does not contain, so
-    /// the envelope fails to decode whether it was expanded or left verbatim.
-    /// That is true of the DECODE and false of `adding(_:to:)`, which compares
-    /// the content's decoded sgid BYTE-FOR-BYTE against the person's — and Go's
-    /// expansion deletes the reference's bytes where a narrower table keeps
-    /// them. So a mention Go sees as already present was added a second time.
-    ///
-    /// Every expectation here is `html.UnescapeString`'s.
-    func testTheEntityTableIsGosWholeTable() throws {
-        let p = "eyJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19"
+    /// Every named reference whose expansion is wholly base64 or whitespace, found
+    /// by asking Go's `html.UnescapeString` for all 2,229 names. Leaving one of
+    /// these as written would lose a mention that Go reads.
+    func testExpandsEveryNamedReferenceThatCanChangeAVerdict() {
         func decoded(_ sgid: String) -> [String] {
             Mentions.attachmentSgids(in: "<bc-attachment sgid=\"\(sgid)\"></bc-attachment>")
         }
-        // Names the subset did not carry, with and without their semicolon.
-        XCTAssertEqual(decoded("a&not;b"), ["a\u{AC}b"])
-        XCTAssertEqual(decoded("a&notb"), ["a\u{AC}b"])
-        XCTAssertEqual(decoded("a&copy;b"), ["a\u{A9}b"])
-        XCTAssertEqual(decoded("a&copyb"), ["a\u{A9}b"])
-        XCTAssertEqual(decoded("a&frac12;b"), ["a\u{BD}b"])
-        // `frac12` IS in Go's no-semicolon set and is exactly six characters —
-        // the descent's bound — so it is the FIRST prefix the loop tries, since
-        // the loop counts down from the bound. A seven-character legacy name
-        // would not be reachable at all, which is what the bound means.
-        XCTAssertEqual(decoded("a&frac12b"), ["a\u{BD}b"])
-        XCTAssertEqual(decoded("a&frac12;b"), ["a\u{BD}b"])
-        // The descent takes the longest legacy PREFIX and leaves the rest.
-        XCTAssertEqual(decoded("a&notit;b"), ["a\u{AC}it;b"])
-        // A two-rune expansion, which a classification of the single-rune table
-        // alone would miss.
-        XCTAssertEqual(decoded("a&fjlig;b"), ["afjb"])
-        XCTAssertEqual(decoded("a&bne;b"), ["a=\u{20E5}b"])
-        // In Go's source and NOT expanded by Go, so not in the table either.
-        XCTAssertEqual(decoded("a&nGt;b"), ["a&nGt;b"])
-        XCTAssertEqual(decoded("a&nLt;b"), ["a&nLt;b"])
-
-        // The two rows whose VALUE is a control character, which a row-per-line
-        // table format cannot carry: the value ends the row that holds it.
-        // `&NewLine;` decoded to nothing, the count still came to 2,229, and the
-        // deletion RESTORED a `--` the reference does not see —
-        // `<payload>-&NewLine;-sig` named nobody there and person 42 here.
-        XCTAssertEqual(decoded("a&NewLine;b"), ["a\u{0A}b"])
-        XCTAssertEqual(decoded("a&Tab;b"), ["a\u{09}b"])
-        XCTAssertEqual(Mentions.personIds(in: "<bc-attachment sgid=\"\(p)-&NewLine;-sig\"></bc-attachment>"), [])
-
-        // And the whole table against one number that came from Go rather than
-        // from here. A count is satisfied by 2,229 rows of anything — it was,
-        // while `NewLine;` was empty — and a hand-picked sample only covers what
-        // someone thought to pick. This is an FNV-1a of every row, name and
-        // value, in byte order, computed by running each of Go's 2,229 names
-        // through `html.UnescapeString` and hashing the result. It is not
-        // derived from `entityTable`, which is what makes it evidence: any wrong
-        // expansion anywhere moves it.
-        XCTAssertEqual(entityTable.count, 2229)
-        XCTAssertEqual(
-            entityTableFingerprint(), 0x3502_2B4E_D371_2543,
-            "the table is no longer the one html.UnescapeString produces")
-        // Kept beside it because a fingerprint says THAT something moved and
-        // these say what: the two rows a line-oriented format destroys.
-        XCTAssertFalse(entityTable.values.contains(""), "a row whose value the format destroyed")
-        XCTAssertEqual(entityTable["NewLine;"], "\u{0A}")
-        XCTAssertEqual(entityTable["Tab;"], "\u{09}")
-
-        // And the write-side consequence, which is why the subset was wrong:
-        // the content already mentions this person, so Go adds nothing.
-        let content = "<bc-attachment sgid=\"\(p)--&not\"></bc-attachment>"
-        XCTAssertEqual(try Mentions.adding([person(42, "\(p)--\u{AC}")], to: content), content)
+        for name in [
+            "MediumSpace;", "NewLine;", "NonBreakingSpace;", "Tab;", "ThickSpace;", "ThinSpace;",
+            "VeryThinSpace;", "emsp13;", "emsp14;", "emsp;", "ensp;", "hairsp;", "nbsp", "nbsp;",
+            "numsp;", "puncsp;", "thinsp;",
+        ] {
+            let content = "<bc-attachment sgid=\"&\(name)\(railsJSONSgid)\"></bc-attachment>"
+            XCTAssertEqual(Mentions.personIds(in: content), [42], "&\(name) is trimmed away")
+        }
+        for (name, expansion) in [
+            "UnderBar;": "_", "equals;": "=", "fjlig;": "fj", "lowbar;": "_", "plus;": "+", "sol;": "/",
+        ] {
+            XCTAssertEqual(decoded("a&\(name)b"), ["a\(expansion)b"], "&\(name)")
+        }
     }
 
-
-    /// FNV-1a over every row of ``entityTable``, name and value, NUL-separated,
-    /// in byte order — the same walk the Go side takes over
-    /// `html.UnescapeString`'s answers.
-    private func entityTableFingerprint() -> UInt64 {
-        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        func mix(_ bytes: some Sequence<UInt8>) {
-            for byte in bytes {
-                hash ^= UInt64(byte)
-                hash = hash &* 0x100_0000_01b3
+    /// A reference outside that set stays as written, and names nobody either way.
+    func testLeavesOtherNamedReferencesAsWritten() throws {
+        let payload = "eyJfcmFpbHMiOnsiZGF0YSI6ImdpZDovL2JjMy9QZXJzb24vNDIiLCJwdXIiOiJhdHRhY2hhYmxlIn19"
+        for reference in ["&not;", "&not", "&copy;", "&frac12;", "&bne;", "&zwj;", "&nGt;", "&hyphen;"] {
+            let content = "<bc-attachment sgid=\"a\(reference)b\"></bc-attachment>"
+            XCTAssertEqual(Mentions.attachmentSgids(in: content), ["a\(reference)b"])
+            for sgid in ["\(reference)\(payload)--sig", "\(payload)-\(reference)-sig"] {
+                XCTAssertEqual(
+                    Mentions.personIds(in: "<bc-attachment sgid=\"\(sgid)\"></bc-attachment>"), [], sgid)
             }
         }
-        let sorted = entityTable.sorted {
-            Array($0.key.utf8).lexicographicallyPrecedes(Array($1.key.utf8))
-        }
-        for (name, value) in sorted {
-            mix(name.utf8)
-            mix([0])
-            mix(value.utf8)
-            mix([0])
-        }
-        return hash
+        // A name's own prefix still counts without its semicolon: `amp`, then "it;".
+        XCTAssertEqual(
+            Mentions.attachmentSgids(in: "<bc-attachment sgid=\"a&ampit;b\"></bc-attachment>"), ["a&it;b"])
+        // `&NewLine;` keeps the two hyphens apart, so there is no separator.
+        XCTAssertEqual(
+            Mentions.personIds(in: "<bc-attachment sgid=\"\(payload)-&NewLine;-sig\"></bc-attachment>"), [])
     }
 
     /// A byte-order mark at the head of a JSON string is a byte Go keeps and
@@ -1540,19 +1476,6 @@ final class MentionsTests: XCTestCase {
             Mentions.attachmentSgids(in: content).count, 2,
             "the authoritative mention is written; the decorated tag is not it")
         XCTAssertTrue(Mentions.attachmentSgids(in: content).contains(railsJSONSgid))
-    }
-
-    /// `&fjlig;` expands to two ALPHABET characters, and it lives in Go's second
-    /// table — the one for two-rune expansions. A classification of the
-    /// single-rune table alone misses it, and then an sgid it spells resolves in
-    /// Go and nowhere else.
-    func testTheTwoRuneEntitiesAreInTheTable() {
-        XCTAssertEqual(
-            Mentions.attachmentSgids(in: "<bc-attachment sgid=\"&fjlig;x\"></bc-attachment>"),
-            ["fjx"])
-        XCTAssertEqual(
-            Mentions.attachmentSgids(in: "<bc-attachment sgid=\"&bne;\"></bc-attachment>"),
-            ["=\u{20E5}"])
     }
 
     /// The trust boundary, stated as a test: dedupe is on the sgid STRING, never

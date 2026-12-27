@@ -64,7 +64,8 @@ data class Person(
      * hasn't been.
      */
     @SerialName("tombstoned_at") val tombstonedAt: Instant? = null,
-    @SerialName("out_of_office") val outOfOffice: PersonOutOfOffice? = null
+    @SerialName("out_of_office") val outOfOffice: PersonOutOfOffice? = null,
+    val boss: PersonBoss? = null
 )
 
 /** [Person]'s serializer: the generated one, labelling a system actor in the same pass. */
