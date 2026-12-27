@@ -1,3 +1,5 @@
+// Runs the compiler, so on the Mac only: an iOS simulator can't start one.
+#if os(macOS)
 import Foundation
 import XCTest
 
@@ -94,3 +96,4 @@ final class ReadmeSamplesTests: XCTestCase {
         return (swiftc.terminationStatus, try String(contentsOf: log, encoding: .utf8))
     }
 }
+#endif

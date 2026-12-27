@@ -1096,11 +1096,14 @@ class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStor
         response.use {
             // OkHttp answers FORCE_CACHE with nothing stored as a synthetic 504.
             if (policy == CachePolicy.CacheOnly && it.code == 504) throw ExecutorException.CacheMiss()
-            // These two describe the answer that was stored, not this one.
-            val stale = if (it.cacheResponse != null) setOf("freshness", "fresh-after") else emptySet()
+            // These two hold for one answer only: take what the origin just sent, never the stored ones.
+            val live = setOf("freshness", "fresh-after")
             return ExecutorResponse(
                 status = it.code,
-                headers = Headers.build { it.headers.forEach { (n, v) -> if (n.lowercase() !in stale) append(n, v) } },
+                headers = Headers.build {
+                    it.headers.forEach { (n, v) -> if (n.lowercase() !in live) append(n, v) }
+                    live.forEach { n -> it.networkResponse?.headers(n)?.forEach { v -> append(n, v) } }
+                },
                 body = it.body?.bytes() ?: ByteArray(0),
                 url = it.request.url.toString(),
                 // OkHttp's cache sent its validators and the origin answered 304.
