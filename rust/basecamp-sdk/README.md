@@ -7,6 +7,8 @@ response shape, and every operation's retry, idempotency and pagination behaviou
 authentication, retries, pagination, the two-hop download, OAuth — and the SPEC §18
 composites.
 
+**Upgrading?** [MIGRATING.md](https://github.com/basecamp/basecamp-sdk/blob/main/MIGRATING.md) says what an upgrade may do to your app, and each release's table there says whether you have anything to do.
+
 Basecamp keeps every field an update leaves out (bc3#15113). The `update` methods on to-dos,
 to-do lists, documents, schedule entries and cards are one PUT of exactly the fields you
 set; a field you leave unset is unchanged. `update_entry` reads the entry first, only to

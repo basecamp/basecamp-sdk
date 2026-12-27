@@ -3037,7 +3037,9 @@ never go through an executor: they are not API operations.
 app runs against its own executor, without this repository: a public, test-framework-free
 entry point that starts a loopback HTTP server, runs the cases below through the given
 executor (and through a client built on it, for the mapping cases), and returns a report
-of each case's pass or failure. The default executor passes it in the SDK's own tests.
+of each case's pass or failure. The default executor passes it in the SDK's own tests. Until
+the next major version, a new or stricter case must not fail an executor that passed the last
+release's suite: MIGRATING.md promises apps no new duties in between.
 
 | Case | Proves |
 |---|---|

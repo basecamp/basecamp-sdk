@@ -4,6 +4,31 @@ Upgrade notes for consumers of the Basecamp SDKs. One section per release that
 breaks something, newest first. Read the section for your version range before
 you upgrade, not after.
 
+## What an upgrade may do to your app
+
+- **A release with no section here needs nothing from you.** A patch release
+  (0.64.1) never has one.
+- **A change you must react to waits for a minor release** (0.65.0), or once we
+  reach 1.0, a major one. It is written up here.
+- **Code of yours that sends the SDK's requests gets no new duties between major
+  versions**, and before 1.0 that means none until 1.0. That code is a request
+  executor, an HTTP engine or transport, or a store of saved responses. Anything
+  new we want from it is optional until then, so an executor that passes the
+  conformance suite today still passes after you upgrade.
+
+Each release's section opens with a table, one answer per language. When a
+release does several things to one language, the answer is the last of these
+that applies:
+
+- **nothing to do**: code that works today keeps working.
+- **the compiler tells you**: some code may stop compiling, or stop passing a
+  type checker. Once it passes, you're done.
+- **read this**: something may behave differently and no compiler will say so.
+  Read the section before you upgrade.
+
+If you cross several releases, read each one's table. Sections before v0.62.0
+have none: read those through.
+
 This file exists because the repo generates its release notes from PR labels
 (see [CONTRIBUTING.md](CONTRIBUTING.md)). That produces an accurate list of what
 merged; it cannot tell you which of those changes your code has to react to, or
@@ -12,6 +37,10 @@ what wrong behaviour you get if you ignore one. This file is that half.
 ---
 
 # v0.64.0
+
+| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
+|---|---|---|---|---|---|---|
+| the compiler tells you | nothing to do | the compiler tells you | read this | read this | the compiler tells you | read this |
 
 ### Fields Basecamp always sends are required (all SDKs)
 
@@ -56,6 +85,10 @@ read `""`. It is now always present and nullable.
 ---
 
 # v0.63.0
+
+| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
+|---|---|---|---|---|---|---|
+| read this | read this | the compiler tells you | read this | read this | the compiler tells you | read this |
 
 ### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)
 
@@ -168,6 +201,10 @@ still there, and its docs now say this.
 ---
 
 # v0.62.0
+
+| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
+|---|---|---|---|---|---|---|
+| read this | read this | read this | read this | read this | read this | read this |
 
 ### Read-your-writes tokens and idempotency keys (breaking)
 

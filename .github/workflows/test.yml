@@ -2184,9 +2184,14 @@ jobs:
             echo ""
             if breaking_acknowledged; then
               echo "Incompatible changes are present and the PR carries the \`breaking\` label — not failing."
-              echo "Document them in the changelog. This run passed on the label as it stood when this step read it; removing the label later does not re-run this gate, so re-run it if the acknowledgement changes."
+              # MIGRATING.md promises every release's breaks are written up there.
+              if git diff --quiet "$BASE_SHA" "$ORIG_SHA" -- ':(top)MIGRATING.md'; then
+                echo "::error::This break is not in MIGRATING.md. Add it to the '# Unreleased' section, and its answer for Go to the table there."
+                exit 1
+              fi
+              echo "This run passed on the label as it stood when this step read it; removing the label later does not re-run this gate, so re-run it if the acknowledgement changes."
             else
-              echo "::error::Incompatible public API changes. If they are intentional, label this PR \`breaking\` and re-run this job, and document them in the changelog."
+              echo "::error::Incompatible public API changes. If they are intentional, label this PR \`breaking\` and re-run this job, and add them to MIGRATING.md."
               exit 1
             fi
           fi

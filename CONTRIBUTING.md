@@ -362,6 +362,23 @@ All SDKs are generated from a single Smithy specification. When adding support f
      time; what does have to happen is that the section exists before the tag
      is pushed.
 
+     The section opens with a table giving each language one of three answers:
+     `nothing to do`, `the compiler tells you` or `read this`. The guide's
+     "What an upgrade may do to your app" says what each means and what we
+     promise. The release's notes carry the same table. Adding to an
+     `# Unreleased` section that already has one, raise the answer for each
+     language your change touches.
+
+     `make test-promote-migrating` fails if the newest section has no table,
+     promotion refuses a patch version for a release that asks for anything, and
+     the API Compatibility check fails a `breaking` Go change that leaves
+     `MIGRATING.md` alone.
+
+   - Don't give an app's own request executor, HTTP engine or response store a
+     new duty before the next major version. Make it optional: a new conformance
+     case must not fail an executor that passed the last release's suite. Both
+     mobile apps' executors run the suite before each release.
+
 ## Spec-shape lints
 
 The repo enforces a small set of structural invariants on the OpenAPI spec

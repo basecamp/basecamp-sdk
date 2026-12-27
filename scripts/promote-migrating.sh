@@ -2,6 +2,11 @@
 # Promotes MIGRATING.md's "# Unreleased" heading to "# v<version>", or verifies
 # the promoted state (--check, used by `make release`).
 #
+# --table prints the per-language table a section opens with ("Unreleased" or a
+# version), or one that says "nothing to do" for a version with no section. It
+# fails when the section's table is missing or malformed. The GitHub Release
+# body embeds it.
+#
 # The current release's heading is always the FIRST release heading in the
 # file — the guide is newest-first, and its top stays prose (code blocks that
 # quote old headings all sit below the newest section). Matching "# vX"
@@ -17,6 +22,7 @@ RELEASED_SET=
 while :; do
   case "${1:-}" in
     --check) MODE=check; shift ;;
+    --table) MODE=table; shift ;;
     # The self-test's seam, an explicit argument by design: an ENVIRONMENT
     # override would ride along into any `make release` that inherited a
     # stale list from the caller's shell and silently displace the remote as
@@ -26,7 +32,7 @@ while :; do
     *) break ;;
   esac
 done
-VERSION="${1:?usage: $0 [--check] [--released "<versions>"] <version> [file]}"
+VERSION="${1:?usage: $0 [--check|--table] [--released "<versions>"] <version> [file]}"
 FILE="${2:-MIGRATING.md}"
 
 # Heading judgments read the guide's PROSE only: the guide legitimately
@@ -58,6 +64,37 @@ FENCE_FN='function fenceline(   run, ch, len, rest) {
   return fenced
 }'
 PROSE=$(awk "$FENCE_FN"'{ if (fenceline()) next } { print }' "$FILE")
+
+# table_of HEADING: the table a section opens with; nothing if it opens otherwise.
+table_of() {
+  awk -v heading="$1" '
+    $0 == heading { inside = 1; next }
+    inside && /^\|/ { print; rows = 1; next }
+    inside && (rows || NF) { exit }' <<< "$PROSE"
+}
+
+if [ "$MODE" = table ]; then
+  HEADING="# v$VERSION"
+  [ "$VERSION" != Unreleased ] || HEADING="# Unreleased"
+  COLUMNS_ROW='| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |'
+  RULE_ROW='|---|---|---|---|---|---|---|'
+  if grep -qxF "$HEADING" <<< "$PROSE"; then
+    TABLE=$(table_of "$HEADING")
+  else
+    TABLE=$(printf '%s\n%s\n|' "$COLUMNS_ROW" "$RULE_ROW"; printf ' nothing to do |%.0s' 1 2 3 4 5 6 7)
+  fi
+  if [ "$(sed -n 1,2p <<< "$TABLE")" != "$COLUMNS_ROW"$'\n'"$RULE_ROW" ] \
+    || [ "$(wc -l <<< "$TABLE" | tr -d ' ')" != 3 ] \
+    || ! sed -n 3p <<< "$TABLE" | grep -qE '^\|( (nothing to do|the compiler tells you|read this) \|){7}$'; then
+    {
+      echo "ERROR: '$HEADING' in $FILE must open with this table, each answer 'nothing to do', 'the compiler tells you' or 'read this':"
+      printf '%s\n%s\n' "$COLUMNS_ROW" "$RULE_ROW"
+    } >&2
+    exit 1
+  fi
+  printf '%s\n' "$TABLE"
+  exit 0
+fi
 
 FIRST=$(grep -m1 -E '^# (Unreleased|v[0-9]+\.[0-9]+\.[0-9]+)$' <<< "$PROSE" || true)
 
@@ -160,6 +197,16 @@ if ! newer "$VERSION" "$MAX_SHIPPED"; then
   exit 1
 fi
 
+# refuse_small_step HEADING: a release that asks something of an app is a minor
+# before 1.0 and a major after, as the guide promises.
+refuse_small_step() {
+  case "$VERSION" in 0.*.0 | *.0.0) return ;; esac
+  if grep -qE 'the compiler tells you|read this' <<< "$(table_of "$1")"; then
+    echo "ERROR: '$1' in $FILE asks something of an app, so $VERSION is too small a step: release a minor version (a major one from 1.0)." >&2
+    exit 1
+  fi
+}
+
 case "$FIRST" in
   "# Unreleased")
     if [ "$(grep -cxF "# Unreleased" <<< "$PROSE" || true)" -gt 1 ]; then
@@ -171,6 +218,7 @@ case "$FIRST" in
       exit 1
     fi
     refuse_abandoned ""
+    refuse_small_step "$FIRST"
     if [ "$MODE" = check ]; then
       echo "ERROR: $FILE still has an '# Unreleased' section — its notes would miss the release. Run 'make bump VERSION=$VERSION' first." >&2
       exit 1
@@ -187,6 +235,7 @@ case "$FIRST" in
       exit 1
     fi
     refuse_abandoned "$VERSION"
+    refuse_small_step "$FIRST"
     echo "$FILE: '# v$VERSION' is the newest section — promoted."
     ;;
   *)
@@ -211,6 +260,7 @@ case "$FIRST" in
         echo "ERROR: $FILE's newest section '# v$TOP' is promoted but unreleased — run 'make bump VERSION=$VERSION' to carry its notes forward." >&2
         exit 1
       fi
+      refuse_small_step "$FIRST"
       awk "$FENCE_FN"'BEGIN { done = 0 }
         { if (fenceline()) { print; next } }
         !done && $0 == old { print v; done = 1; next }
