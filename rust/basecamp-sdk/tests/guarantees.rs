@@ -139,8 +139,8 @@ fn configuration_is_validated() {
 #[test]
 fn the_route_table_is_complete_and_consistent() {
     use basecamp_sdk::routes::{ROUTES, Route};
-    assert_eq!(ROUTES.len(), 339);
-    assert_eq!(basecamp_sdk::metadata::OPERATIONS.len(), 339);
+    assert_eq!(ROUTES.len(), 341);
+    assert_eq!(basecamp_sdk::metadata::OPERATIONS.len(), 341);
     let mut ids: Vec<&str> = ROUTES.iter().map(|route| route.id).collect();
     ids.dedup();
     assert_eq!(ids.len(), 339, "operation ids are unique");
@@ -237,7 +237,7 @@ fn the_route_table_is_complete_and_consistent() {
         basecamp_sdk::routes::UPDATE_MY_AVATAR.body,
         basecamp_sdk::routes::BodyKind::Multipart { field: "avatar" }
     );
-    assert_eq!(basecamp_sdk::OPERATION_COUNT, 339);
+    assert_eq!(basecamp_sdk::OPERATION_COUNT, 341);
 }
 
 #[test]
