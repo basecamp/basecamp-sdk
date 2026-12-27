@@ -144,10 +144,10 @@ public enum PublicAPIConsumer {
     ///
     /// Listing all of them rather than a sample is deliberate: each line is an
     /// independent compile-time assertion, so reverting the generator fix
-    /// produces 34 errors here instead of one that could be argued away. A
+    /// produces an error for each line here instead of one that could be argued away. A
     /// model that disappears or is renamed also breaks this list, which is the
     /// intended signal — the roster is meant to be re-read, not auto-followed.
-    /// It was 35 until `GetPersonProgressResponseContent`'s two members were
+    /// `GetPersonProgressResponseContent` was on it until its two members were
     /// modeled `@required` (#728), which moved it to the required-member
     /// function below — a model leaving this roster because it gained a
     /// required member is the roster working, not shrinking.
@@ -168,7 +168,6 @@ public enum PublicAPIConsumer {
         _ = EventDetails()
         _ = EverythingFile()
         _ = GetAssignedTodosResponseContent()
-        _ = GetMyAssignmentsResponseContent()
         _ = GetOverdueTodosResponseContent()
         _ = OutOfOffice()
         _ = PauseQuestionResponseContent()
@@ -204,10 +203,11 @@ public enum PublicAPIConsumer {
         // Arrived here from the all-optional roster above when both its members
         // were modeled @required (#728). A response model rather than a payload,
         // which is the point of keeping it: the generator widens the init for
-        // all-optional models in either direction, and this is the one model in
-        // the package that has crossed the line.
+        // all-optional models in either direction. My Assignments' two lists
+        // followed it across the line.
         _ = GetPersonProgressResponseContent(
             events: [], person: Person(id: 1, name: "Victor Cooper"))
+        _ = GetMyAssignmentsResponseContent(nonPriorities: [], priorities: [])
     }
 
     // MARK: - Per-call request options (SPEC §13)
