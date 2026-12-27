@@ -132,7 +132,7 @@ internal open class RetryingExecutor(
         private fun policyOf(request: ExecutorRequest): RetryPolicy {
             val policy = request.retryPolicy
             if (policy !== RetryPolicy.OPERATION_DEFAULT) return policy
-            if (request.operation.operation == BasecampHttpClient.DOWNLOAD_OPERATION) {
+            if (request.operation.operation in BasecampHttpClient.DOWNLOAD_OPERATIONS) {
                 return RetryPolicy(
                     BasecampConfig.DEFAULT_MAX_RETRIES, DOWNLOAD_RETRY_ON, policy.baseDelayMs,
                     RetryPolicy.Backoff.Exponential,

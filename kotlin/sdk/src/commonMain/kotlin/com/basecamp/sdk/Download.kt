@@ -53,7 +53,7 @@ internal fun downloadRetryPolicy(config: BasecampConfig): RetryPolicy = RetryPol
 )
 
 /** The redirects hop 1 dispatches on (SPEC §14 step 3d) and hop 2 refuses. */
-private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+internal val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 
 /**
  * Result of downloading file content from a URL.
@@ -85,6 +85,23 @@ data class DownloadResult(
         result = 31 * result + filename.hashCode()
         return result
     }
+}
+
+/**
+ * Where a file can be fetched from, for a while: what [resolveDownloadURL]
+ * returns.
+ *
+ * @property url The temporary storage address. It is a credential: anyone who
+ *   has it can download the file until it expires, so never log or save it.
+ *   [toString] renders it as `[REDACTED]`.
+ * @property filename Filename extracted from the URL.
+ */
+data class DownloadLocation(
+    val url: String,
+    val filename: String,
+) {
+    /** Renders [url] as `[REDACTED]` (SPEC.md §9). */
+    override fun toString(): String = "DownloadLocation(url=[REDACTED], filename=$filename)"
 }
 
 /**
@@ -125,13 +142,115 @@ fun filenameFromURL(rawURL: String): String {
  * least one; `enableRetry = false` collapses it to exactly one attempt. The
  * second hop is exempt: no retry, no auth.
  *
+ * The whole file is returned in memory. For a large one, call
+ * [resolveDownloadURL] and stream it to disk with your own HTTP client.
+ *
  * @param rawURL Absolute download URL (e.g., from bc-attachment elements).
  * @return [DownloadResult] with body, contentType, contentLength, and filename.
  * @throws BasecampException.Usage if rawURL is blank or not absolute.
  * @throws BasecampException.Network on transport failure.
  * @throws BasecampException on API errors.
  */
-suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
+suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult =
+    withDownloadHop1(BasecampHttpClient.DOWNLOAD_OPERATION, rawURL) { response, rewrittenURL ->
+        if (parent.executor != null) {
+            // Hop 2 (if the executor hands back the redirect) runs on the SDK's
+            // own bare client, never the executor. The client is built only
+            // when hop 2 runs (SPEC §13): a hop 1 that answers 200 builds no
+            // engine. It lives as long as the BasecampClient, which closes it.
+            completeDownload({ parent.downloadClient }, closeHop2Client = false, response, rawURL, rewrittenURL)
+        } else {
+            // Hop 2 runs on the API client's engine alone, so no plugin of the
+            // caller's reaches the storage host, and refuses a further redirect
+            // (SPEC §14 "Hop-2 Redirect Policy").
+            completeDownload({ httpClient.downloadHop2Client() }, closeHop2Client = true, response, rawURL, rewrittenURL)
+        }
+    }
+
+/**
+ * Resolves an API-routable download URL to the temporary storage address
+ * Basecamp redirects to, without fetching the file. Your own HTTP client or
+ * download manager can then stream a file of any size to disk.
+ *
+ * ```kotlin
+ * val location = account.resolveDownloadURL(upload.downloadUrl!!)
+ * // GET location.url with a plain client: it needs no Basecamp credential.
+ * ```
+ *
+ * Shares [downloadURL]'s authenticated first hop (origin rewriting, retries,
+ * hooks, the app's executor) and stops at its redirect. Never contacts storage.
+ * Fetch the address promptly: Basecamp decides when it expires, and it is not a
+ * permalink. Send it no Basecamp credential, and follow no redirect from it
+ * (SPEC §14 "Temporary Download URL Handoff").
+ *
+ * A server that answers with the file itself (a local Basecamp storing files on
+ * disk) has no such address, and throws [BasecampException.Usage]: read that
+ * file with [downloadURL]. An app's [RequestExecutor] must return the 3xx for
+ * the operation `ResolveDownloadURL`; following it fetches the whole file, and
+ * throws the same.
+ *
+ * @param rawURL Absolute download URL (e.g., from bc-attachment elements).
+ * @throws BasecampException.Usage if rawURL is blank or not absolute, or the
+ *   answer was the file itself.
+ * @throws BasecampException.Network on transport failure.
+ * @throws BasecampException on API errors.
+ */
+suspend fun AccountClient.resolveDownloadURL(rawURL: String): DownloadLocation =
+    withDownloadHop1(BasecampHttpClient.RESOLVE_DOWNLOAD_OPERATION, rawURL) { response, rewrittenURL ->
+        when (val status = response.status.value) {
+            in REDIRECT_STATUSES -> DownloadLocation(
+                url = storageAddress(rewrittenURL, response.headers[HttpHeaders.Location], status),
+                filename = filenameFromURL(rawURL),
+            )
+
+            in 200..299 -> throw BasecampException.Usage(
+                "the answer was the file itself; no temporary download URL is available",
+                hint = "Use downloadURL to read the file instead. A RequestExecutor must return the redirect of ResolveDownloadURL, not follow it",
+            )
+
+            else -> throw downloadError(response)
+        }
+    }
+
+/**
+ * [location] resolved against hop 1's URL, as an address safe to hand out
+ * (SPEC §14 "Temporary Download URL Handoff"): HTTP(S) without userinfo, never
+ * plain HTTP from an HTTPS API, and plain HTTP only on a development host. No
+ * failure renders any of it: a storage URL can carry a credential in its path
+ * as well as its query.
+ */
+private fun AccountClient.storageAddress(rewrittenURL: String, location: String?, status: Int): String {
+    val address = location?.takeIf { it.isNotEmpty() }?.let { resolveReference(rewrittenURL, it) }
+    val target = address?.let(::parseAbsoluteUrl)
+    if (address == null || target == null || !namesAHost(address, target)) {
+        throw BasecampException.Api("download redirect has no usable storage URL", status)
+    }
+    val secure = when (target.protocol.name) {
+        "https" -> true
+        "http" -> parseAbsoluteUrl(rewrittenURL)?.protocol?.name == "http" &&
+            permitsCleartext(address, parent.config.normalizedDevelopmentHttpHosts)
+        else -> false
+    }
+    if (!secure || target.encodedUser != null) {
+        throw BasecampException.Api("download redirect has no secure storage URL", status)
+    }
+    return address
+}
+
+/** Whether [url] names a host itself: Ktor's parser, which read it as [parsed], takes `https:///key`'s from its path. */
+private fun namesAHost(url: String, parsed: Url): Boolean =
+    parsed.host.isNotEmpty() && url.substringAfter("://").firstOrNull() !in setOf(null, '/', '?', '#')
+
+/**
+ * Runs hop 1, the authenticated API request every download starts with, as
+ * [operation], and [finish] on its answer and the URL it was sent to, between
+ * one pair of operation hooks.
+ */
+private suspend fun <T> AccountClient.withDownloadHop1(
+    operation: String,
+    rawURL: String,
+    finish: suspend (response: HttpResponse, rewrittenURL: String) -> T,
+): T {
     // Validation
     if (rawURL.isBlank()) {
         throw BasecampException.Usage("download URL is required")
@@ -139,16 +258,14 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
     if (!rawURL.startsWith("http://") && !rawURL.startsWith("https://")) {
         throw BasecampException.Usage("download URL must be an absolute URL")
     }
-    try {
-        Url(rawURL)
-    } catch (_: Exception) {
+    if (parseAbsoluteUrl(rawURL)?.let { namesAHost(rawURL, it) } != true) {
         throw BasecampException.Usage("download URL must be an absolute URL")
     }
 
     // Operation hooks
     val op = OperationInfo(
         service = "Account",
-        operation = BasecampHttpClient.DOWNLOAD_OPERATION,
+        operation = operation,
         resourceType = "download",
         isMutation = false,
     )
@@ -160,13 +277,11 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
         // URL rewriting: replace origin with config.baseUrl, preserve path+query+fragment
         val rewrittenURL = rewriteOrigin(rawURL, parent.config.baseUrl)
 
-        val executor = parent.executor
-        if (executor != null) {
+        if (parent.executor != null) {
             // SPEC §13 "Downloads": hop 1 is an API request, so it goes through
             // the app's executor, once, unauthenticated by the SDK and never
-            // retried; hop 2 (if the executor hands back the redirect) runs on
-            // the SDK's own bare client, never the executor.
-            val hop1 = httpClient.executeOnce(
+            // retried.
+            val response = httpClient.executeOnce(
                 httpClient.buildExecutorRequest(
                     op, op.operation, HttpMethod.Get, rewrittenURL, null, RequestOptions.Default,
                     descriptiveHeaders = false,
@@ -175,25 +290,18 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
                 hookUrl = displayUrl(rewrittenURL),
                 opaqueNetworkError = true,
             )
-            // The bare client is built only when hop 2 runs (SPEC §13): a hop 1
-            // that answers 200 builds no engine. It lives as long as the
-            // BasecampClient, which closes it.
-            return completeDownload({ parent.downloadClient }, closeHop2Client = false, hop1, rawURL, rewrittenURL)
-        }
-
-        // SPEC §14 "Hop Transports": hop 1 is an API request, sent on the
-        // client every other API request uses (a caller's HttpClient with its
-        // plugins), less redirect following, so the SDK reads the redirect
-        // itself; hop 2 runs on that client's engine alone, so no plugin of the
-        // caller's reaches the storage host, and refuses a further redirect
-        // (SPEC §14 "Hop-2 Redirect Policy").
-        httpClient.withDownloadHop1Client { client ->
-            // Hop 1: Authenticated API request (capture redirect) under the
-            // SPEC §14 hop-1 retry policy.
-            val policy = downloadRetryPolicy(parent.config)
-            val response = downloadHop1(client, rewrittenURL, policy.maxAttempts, policy.baseDelayMs)
-
-            completeDownload({ httpClient.downloadHop2Client() }, closeHop2Client = true, response, rawURL, rewrittenURL)
+            finish(response, rewrittenURL)
+        } else {
+            // SPEC §14 "Hop Transports": hop 1 is an API request, sent on the
+            // client every other API request uses (a caller's HttpClient with its
+            // plugins), less redirect following, so the SDK reads the redirect
+            // itself.
+            httpClient.withDownloadHop1Client { client ->
+                // Hop 1: Authenticated API request (capture redirect) under the
+                // SPEC §14 hop-1 retry policy.
+                val policy = downloadRetryPolicy(parent.config)
+                finish(downloadHop1(client, operation, rewrittenURL, policy.maxAttempts, policy.baseDelayMs), rewrittenURL)
+            }
         }
     } catch (e: CancellationException) {
         throw e
@@ -263,26 +371,30 @@ private suspend fun AccountClient.completeDownload(
             )
         }
 
-        else -> {
-            // Error response — the shared SPEC §6 parser used by the
-            // service layer, so download failures carry the same
-            // message fallback and field-keyed validation data.
-            val bodyText = try {
-                response.bodyAsText()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            throw exceptionFromErrorBody(
-                status = status,
-                bodyText = bodyText,
-                requestId = response.headers["X-Request-Id"],
-                retryAfter = parseRetryAfter(response.headers["Retry-After"]),
-                json = parent.json,
-            )
-        }
+        else -> throw downloadError(response)
     }
+}
+
+/**
+ * Hop 1's error status, by the shared SPEC §6 parser the service layer uses, so
+ * a download's failure carries the same message fallback and field-keyed
+ * validation data.
+ */
+private suspend fun AccountClient.downloadError(response: HttpResponse): BasecampException {
+    val bodyText = try {
+        response.bodyAsText()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    return exceptionFromErrorBody(
+        status = response.status.value,
+        bodyText = bodyText,
+        requestId = response.headers["X-Request-Id"],
+        retryAfter = parseRetryAfter(response.headers["Retry-After"]),
+        json = parent.json,
+    )
 }
 
 /**
@@ -508,6 +620,7 @@ private suspend fun readIdleBounded(channel: ByteReadChannel, idleTimeoutMs: Lon
  */
 private suspend fun AccountClient.downloadHop1(
     client: HttpClient,
+    operation: String,
     url: String,
     maxAttempts: Int,
     baseDelayMs: Long,
@@ -527,7 +640,7 @@ private suspend fun AccountClient.downloadHop1(
         // SPEC §13 "Read-Your-Writes Tokens": hop 1 is an API read, so it
         // carries the client's live tokens and its response is read for one.
         try {
-            attemptResponse = client.request(url) {
+            attemptResponse = client.prepareRequest(url) {
                 method = HttpMethod.Get
                 try {
                     parent.authStrategy.authenticate(this)
@@ -538,7 +651,7 @@ private suspend fun AccountClient.downloadHop1(
                 }
                 header(HttpHeaders.UserAgent, parent.config.userAgent)
                 httpClient.attachFreshAfter(HttpMethod.Get, RequestOptions.Default) { name, value -> headers[name] = value }
-            }
+            }.execute { httpClient.readUnlessResolving(operation, it) }
         } catch (e: CancellationException) {
             // A cancelled attempt still ends: start and end pair once per attempt.
             parent.hooks.safeOnRequestEnd(requestInfo, RequestResult(

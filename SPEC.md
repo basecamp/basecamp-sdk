@@ -3950,10 +3950,13 @@ API request and keeps its own bounds.
 | Kotlin | executor, else the caller's configuration replayed without redirects | the engine alone | under an app executor, hop 2 uses the classpath's engine, not a wrapped `DefaultExecutor`'s |
 | Rust | executor, else `ClientBuilder::http_client` | `signed_download_client`, else a client built beside the shipped one with no total timeout; without the `reqwest` feature and a named client, `usage` | a named client's own total `timeout` still caps every download it carries |
 
-### Temporary Download URL Handoff (Go)
+### Temporary Download URL Handoff (Go, Kotlin, Swift)
 
 Go additionally offers `AccountClient.ResolveDownloadURL(rawURL) → DownloadLocation`,
-where `DownloadLocation` carries `URL` and `Filename`. This is download infrastructure,
+and Kotlin and Swift the same as `resolveDownloadURL`,
+where `DownloadLocation` carries `URL` and `Filename`. It hands a file to another service,
+and in Kotlin and Swift, whose `downloadURL` returns the whole file in memory, it is how an
+app streams a large one to disk with its own HTTP client. This is download infrastructure,
 not a new API operation: it shares `DownloadURL`'s authenticated hop, including origin
 rewriting, retries, request hooks, gating and the executor, but stops at its redirect.
 It closes that response without reading the file, never requests storage, and has no
@@ -3967,7 +3970,11 @@ is permitted only after an HTTP API hop and for localhost or a configured develo
 host (§9). Failures render none of the location, including its path. A direct 2xx
 response means no independent storage URL exists (local disk storage, for example):
 close it unread and return `usage`, directing callers to stream with `DownloadURL`.
-API errors retain their own status and hop-1 retry policy. Go's default executor
+Two reads of that file remain. Swift's `Transport` answers with a whole body, so on such a
+server Swift reads the file before refusing it. And an app's executor must return the 3xx of
+the operation `ResolveDownloadURL` as it is: one that follows it fetches the whole file, and
+the call returns the same `usage`.
+API errors retain their own status and hop-1 retry policy. Each default executor
 recognizes resolution as a download hop even when a wrapper reconstructs its request
 from exported fields and changes context. Download hops bypass the API ETag cache:
 a direct JSON file with an ETag must remain unread, not buffered or cached before
@@ -3978,7 +3985,8 @@ log it, and fetch promptly. Basecamp determines the expiry; do not invent a life
 from an opaque URL, cache it as a permalink, or save it for a future scheduled fetch.
 Returning the credential to the caller who requested it is intentional, as for token
 lifecycle callbacks; it remains forbidden in hooks, logs, errors and cause chains.
-Other SDKs do not yet expose this optional resolution-only entry point.
+`DownloadLocation` itself prints its URL as `[REDACTED]`, as a bearer member does (§9).
+TypeScript, Python, Ruby and Rust do not yet expose this optional resolution-only entry point.
 
 ### DownloadResult RECORD
 

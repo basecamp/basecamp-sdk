@@ -4691,6 +4691,12 @@ A BC5 authorization server was selected and its metadata bound.
 
 `config: OAuthConfig`, `issuer: String`, `constructor(config: OAuthConfig, issuer: String)`
 
+#### `DownloadLocation`
+
+Where a file can be fetched from, for a while: what `resolveDownloadURL` returns.
+
+`url: String`, `filename: String`, `constructor(url: String, filename: String)`
+
 #### `DownloadResult`
 
 Result of downloading file content from a URL.
@@ -5274,6 +5280,7 @@ The serializer every `format: date-time` member uses (SPEC.md §10, Date/Time Fi
 - `suspend fun pollDeviceToken(tokenEndpoint: String, clientId: String, deviceCode: String, interval: Long, expiresIn: Long, timeSource: TimeSource = TimeSource.Monotonic, client: HttpClient? = null, deadline: TimeMark = timeSource.markNow() + expiresIn.seconds): OAuthToken`: Polls the token endpoint until the user approves, denies, or the codes expire (RFC 8628 §3.4–3.5).
 - `suspend fun refreshToken(tokenEndpoint: String, refreshToken: String, clientId: String, clientSecret: String? = null, useLegacyFormat: Boolean = false, client: HttpClient? = null, resource: String? = null): OAuthToken`: Refreshes an access token using a refresh token.
 - `suspend fun requestDeviceAuthorization(deviceAuthorizationEndpoint: String, clientId: String, scope: String? = null, client: HttpClient? = null): DeviceAuthorization`: Requests a device/user code pair (RFC 8628 §3.1–3.2).
+- `suspend fun AccountClient.resolveDownloadURL(rawURL: String): DownloadLocation`: Resolves an API-routable download URL to the temporary storage address Basecamp redirects to, without fetching the file. Your own HTTP client or download manager can then stream a file of any size to disk.
 - `fun RequestExecutor.retrying(isRetryable: (Throwable) -> Boolean = ExecutorRetry::isNetworkFailure): RequestExecutor`: This executor, resending each request as its own `ExecutorRequest.retryPolicy` says (SPEC.md §13 "Retrying an App Executor").
 - `fun summarizableEventTypes(): List<String>`: The account event feed subjects `RecordingsService.summarize` routes by `RecordingRef.eventType` — an event type is `<subject>.<action>`, and any action on a listed subject routes to that subject's read — sorted. `boost` is absent on purpose: `no_recording_type`.
 - `fun summarizableRecordingTypes(): List<String>`: The recording types `RecordingsService.summarize` routes by `RecordingRef.recordingType`, sorted, with the `Chat::Lines` subtypes represented by their shared prefix (`Chat::Lines::*`). The set is deliberate rather than exhaustive — see `RECORDING_TYPES` — and any other type is `unknown_recording_type` by design.

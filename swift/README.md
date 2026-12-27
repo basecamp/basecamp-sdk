@@ -466,6 +466,32 @@ in hand), use `AccountClient.downloadURL(_:)`:
 let result = try await account.downloadURL(url)
 ```
 
+Both return the whole file in memory. For a file that may be large, ask for its
+temporary storage address instead and stream it to disk yourself:
+
+```swift
+/// The storage address is final: follow no redirect from it.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? { nil }
+}
+
+let storage = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+let location = try await account.resolveDownloadURL(url)
+let (file, response) = try await storage.download(from: location.url)
+guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+// Move `file` into place; `location.filename` is its name.
+```
+
+The address needs no Basecamp credential, so send none, and never log or save it: anyone who
+has it can fetch the file until it expires. Fetch it promptly; when it has expired, resolve
+again. A local Basecamp that stores files on disk has no such address, and
+`resolveDownloadURL` throws a usage error there: use `downloadURL`. With your own
+[executor](#bring-your-own-executor), return the redirect of the operation
+`ResolveDownloadURL` rather than following it.
+
 A download is two requests. The first is an API request and goes where every
 API request goes: your `Transport` (or executor), authenticated by the SDK,
 never following the redirect. The second fetches the signed storage URL it
