@@ -4801,16 +4801,37 @@ FUNCTION cacheMiddleware(request, cache) → Response
        b. Store {etag, body, Link, X-Total-Count, final URL} in cache at key,
           as one entry.
        c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES (in-memory stores;
-          Go's disk store has no cap).
+          Go's disk store has no cap, and drops unused entries instead: see
+          "Unused Entries on Disk" below).
     4. If status is 401, 403, 404 or 410 → remove the entry at key.
     5. → response.
 END
 ```
 
+### Unused Entries on Disk
+
+Go's store outlives the process, and its key covers the credential, so nothing ever reads
+an entry made under a replaced token again. The store deletes an entry that has gone unused
+for `CACHE_UNUSED_DAYS` whole days. Any read that finds an entry is a use of it, so one that
+304s keep revalidating, or that answers cache-only reads, stays.
+
+- Entries are kept in one directory per UTC day, `responses/days/<YYYY-MM-DD>/`. A read moves
+  the entry it finds into today's, and a write goes there, so a directory older than that
+  holds only unused entries.
+- The deleting is done by the store's own reads, at most once an hour per client: for about
+  `CACHE_SWEEP_BUDGET`, and the read waits for it no longer than twice that. What is left goes
+  in later runs, in any process. Once one finds nothing to do, there are no more that day.
+- What earlier versions wrote into `responses/` itself goes by the file's age: `<key>.entry2`,
+  `<key>.entry` and temporary files left by a crash. `<key>.body` and `etags.json` stay: they
+  are two halves of one response, and an older version sharing the directory still reads them.
+- A failure to delete or move a file is ignored: the call goes on as if nothing were due.
+
 ### Constants
 
 - `MAX_CACHE_ENTRIES` = 1000 (evict oldest-inserted entry when full; FIFO via insertion-order map, not true LRU)
 - `MAX_TOKEN_HASH_ENTRIES` = 100 (for token hash map)
+- `CACHE_UNUSED_DAYS` = 7 (Go's disk store)
+- `CACHE_SWEEP_BUDGET` = 100 ms (Go's disk store)
 
 ---
 
@@ -8009,7 +8030,7 @@ emitted table against `spec/resource-routes.json`.
 
 All magic numbers in one place, derived from shipping SDK code (not `rubric-audit.json`).
 
-Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 19 pre-§23 rows are hand-maintained (the four `FRESH_AFTER_*` rows are contract-first, from §13 "Read-Your-Writes Tokens", and join this discipline as the SDKs that implement them are read against it): 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
+Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 21 pre-§23 rows are hand-maintained (the four `FRESH_AFTER_*` rows are contract-first, from §13 "Read-Your-Writes Tokens", and join this discipline as the SDKs that implement them are read against it; the two `CACHE_*` rows came with the code they cite): 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
 
 | Constant | Value | Unit | Source |
 |----------|-------|------|--------|
@@ -8027,6 +8048,8 @@ Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-const
 | `DEFAULT_MAX_PAGES` | 10,000 | — | All seven SDKs |
 | `MAX_CACHE_ENTRIES` | 1000 | entries | `typescript/src/client.ts` |
 | `MAX_TOKEN_HASH_ENTRIES` | 100 | entries | `typescript/src/client.ts` |
+| `CACHE_UNUSED_DAYS` | 7 | days | `go/pkg/basecamp/cache.go` |
+| `CACHE_SWEEP_BUDGET` | 100 | milliseconds | `go/pkg/basecamp/cache.go` |
 | `API_VERSION` | `2026-11-29` | — | `openapi.json` `info.version` <!-- @api-version --> |
 | `TOKEN_REFRESH_BUFFER` | 300 | seconds | Go OAuth token refresh threshold (5-minute buffer); Ruby refreshes only on expiry (no buffer); TS/Kotlin/Swift delegate expiry to caller |
 | `FRESH_AFTER_TTL` | 15 | seconds | §13 Read-Your-Writes Tokens — how long a captured token stays live in the jar (the server allows the same, from the token's issue time) |
