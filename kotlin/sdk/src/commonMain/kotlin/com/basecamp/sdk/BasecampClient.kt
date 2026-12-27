@@ -68,9 +68,9 @@ class BasecampClientBuilder {
     var maxPages: Int = BasecampConfig.DEFAULT_MAX_PAGES
 
     /**
-     * Request timeout; a download's second hop takes it as an idle bound, not
-     * a whole-request cap ([BasecampConfig.timeout]). Use [Duration.INFINITE]
-     * to disable.
+     * Request timeout; a file or stream upload and a download's second hop
+     * take it as an idle bound, not a whole-request cap
+     * ([BasecampConfig.timeout]). Use [Duration.INFINITE] to disable.
      */
     var timeout: Duration = BasecampConfig.DEFAULT_TIMEOUT
 

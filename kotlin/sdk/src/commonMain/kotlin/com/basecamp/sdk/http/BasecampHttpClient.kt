@@ -4,6 +4,7 @@ import com.basecamp.sdk.*
 import com.basecamp.sdk.generated.Metadata
 import io.ktor.client.*
 import io.ktor.client.call.save
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -11,21 +12,32 @@ import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
+import io.ktor.client.plugins.timeout
 import io.ktor.client.utils.EmptyContent
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.copyTo
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 
 /**
@@ -959,8 +971,12 @@ internal class BasecampHttpClient(
      */
     private suspend fun sendOnStack(request: ExecutorRequest, client: HttpClient, sentKey: String? = null): HttpResponse {
         requireSameOrigin(request.url)
+        // A file on a slow link outlasts any whole-request budget while its
+        // bytes still move, so on the client the SDK built only a silence ends it.
+        val streams = request.body != null && request.body.source !is RequestBody.Source.Bytes
+        var silence = requestTimeoutMillis?.takeIf { streams }?.let(::UploadSilence)
         return try {
-            client.prepareRequest(request.url) {
+            val statement = client.prepareRequest(request.url) {
                 this.method = request.method
                 sentKey?.let { attributes.put(SENT_IDEMPOTENCY_KEY, it) }
                 authenticateClassified(this)
@@ -977,12 +993,26 @@ internal class BasecampHttpClient(
                         headers.appendAll(name, values)
                     }
                 }
-                request.body?.let { setRequestBody(this, it) }
+                request.body?.let { setRequestBody(this, it) { sent -> silence?.sent(sent) } }
                 // The caller's headers already sit in request.headers, as the
                 // executor (or a wrapper of it) left them: applying them again
                 // would undo a wrapper's replacement. Values and configure only.
                 applyRequestOptionsClassified(this, request.requestOptions, applyHeaders = false)
-            }.execute { observedThenRead(it, request.operation.operation) }
+                // A `timeout { }` in the caller's configure stands alone.
+                if (getCapabilityOrNull(HttpTimeoutCapability) != null) silence = null
+                silence?.let {
+                    timeout {
+                        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                        // Only for an engine that a cancelled call can't interrupt.
+                        // CIO's counts the wait for an answer from the first byte
+                        // sent, so it would end an upload that is still moving.
+                        socketTimeoutMillis =
+                            if (client.engineIsCio()) HttpTimeoutConfig.INFINITE_TIMEOUT_MS else it.longestWaitMillis
+                    }
+                }
+            }
+            val send = suspend { statement.execute { observedThenRead(it, request.operation.operation) } }
+            silence?.enforce(send) ?: send()
         } catch (e: ResponseException) {
             e.response
         }
@@ -1030,9 +1060,10 @@ internal class BasecampHttpClient(
     /**
      * Sets [body] on [builder]: bytes as they are, a file or stream as a
      * streaming body opened when the engine writes it (so once per attempt),
-     * with Ktor's upload progress forwarded to [RequestBody.onProgress].
+     * with Ktor's upload progress forwarded to [RequestBody.onProgress] and
+     * [onSent] given the size of each chunk of a streaming body as it is written.
      */
-    private fun setRequestBody(builder: HttpRequestBuilder, body: RequestBody) {
+    private fun setRequestBody(builder: HttpRequestBuilder, body: RequestBody, onSent: (Int) -> Unit) {
         // A content type that does not parse is the caller's, refused as usage:
         // raised inside the attempt it would read as a retryable network error.
         val contentType = try {
@@ -1048,7 +1079,17 @@ internal class BasecampHttpClient(
                 override val contentType: ContentType = contentType
                 override val contentLength: Long? = body.length
                 override suspend fun writeTo(channel: ByteWriteChannel) {
-                    body.open().copyTo(channel)
+                    val source = body.open()
+                    val chunk = ByteArray(8 * 1024)
+                    while (true) {
+                        val read = source.readAvailable(chunk, 0, chunk.size)
+                        if (read < 0) break
+                        channel.writeFully(chunk, 0, read)
+                        channel.flush()
+                        onSent(read)
+                    }
+                    // A source that failed reads as its end too.
+                    source.closedCause?.let { throw it }
                 }
             })
         }
@@ -1612,4 +1653,55 @@ internal inline fun Long.millisToDuration(): kotlin.time.Duration {
  */
 internal fun HttpClient.releaseSharingEngine() {
     (coroutineContext[Job] as? CompletableJob)?.complete()
+}
+
+/** Named by Ktor's own coroutine name for the engine: the SDK doesn't depend on CIO. */
+private fun HttpClient.engineIsCio(): Boolean =
+    engine.coroutineContext[CoroutineName]?.name?.startsWith("ktor-cio") == true
+
+/**
+ * Ends a file or stream upload once none of it has moved for [millis], the wait
+ * for the answer included, and never for how long the whole takes.
+ *
+ * The SDK sees a chunk leave for Ktor's buffers and the system's, not for the
+ * network. They can hold [BUFFERED] bytes, so a slow link looks silent while
+ * they drain: each [BUFFERED_PER_WAIT] that may still be in them earns another
+ * [millis].
+ */
+private class UploadSilence(private val millis: Long) {
+    private val moves = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile
+    private var sent = 0L
+
+    /** Within what an engine's own socket timeout takes: OkHttp refuses more than an Int. */
+    val longestWaitMillis: Long get() = waitMillis(BUFFERED).coerceAtMost(Int.MAX_VALUE.toLong())
+
+    private fun waitMillis(sent: Long) = millis + millis * minOf(sent, BUFFERED) / BUFFERED_PER_WAIT
+
+    fun sent(bytes: Int) {
+        sent += bytes
+        moves.trySend(Unit)
+    }
+
+    /** Runs [send], failing it as the engine's own socket timeout would. */
+    suspend fun <T> enforce(send: suspend () -> T): T = coroutineScope {
+        // Not on the caller's dispatcher: a test's virtual clock would run it out at once.
+        val timer = launch(Dispatchers.Default) {
+            do {
+                val moved = withTimeoutOrNull(waitMillis(sent)) { moves.receive() }
+            } while (moved != null)
+            throw SocketTimeoutException("The upload stopped moving")
+        }
+        try {
+            send()
+        } finally {
+            timer.cancel()
+        }
+    }
+
+    private companion object {
+        const val BUFFERED = 2L * 1024 * 1024
+        const val BUFFERED_PER_WAIT = 512L * 1024
+    }
 }
