@@ -251,6 +251,7 @@ func TestWebhookPersonFromGenerated_AllFields(t *testing.T) {
 		OutOfOffice: &generated.PersonOutOfOffice{
 			StartDate: ptr("Sep 01"), EndDate: ptr("Oct 10"), BackOnDate: ptr("Oct 11"),
 		},
+		Boss: &generated.PersonBoss{Id: 1049715915, Name: "Victor Cooper"},
 	}
 
 	p := webhookPersonFromGenerated(gp)
@@ -260,6 +261,9 @@ func TestWebhookPersonFromGenerated_AllFields(t *testing.T) {
 	}
 	if want := (PersonOutOfOffice{StartDate: "Sep 01", EndDate: "Oct 10", BackOnDate: "Oct 11"}); p.OutOfOffice == nil || *p.OutOfOffice != want {
 		t.Errorf("OutOfOffice = %+v, want %+v", p.OutOfOffice, want)
+	}
+	if want := (PersonBoss{ID: 1049715915, Name: "Victor Cooper"}); p.Boss == nil || *p.Boss != want {
+		t.Errorf("Boss = %+v, want %+v", p.Boss, want)
 	}
 
 	if p.ID != 1049715914 {

@@ -28,6 +28,11 @@
             "description": null,
             "plain_text_content": "Hello everyone! We got the <mark class=\"circled-text\"><span></span>Leto</mark> Laptop project! Time to get started.",
             "subject": "We won Leto!",
+            "category": {
+              "id": 1069479340,
+              "name": "Announcement",
+              "icon": "📢"
+            },
             "parent": {
               "id": 1069479338,
               "title": "Message Board",

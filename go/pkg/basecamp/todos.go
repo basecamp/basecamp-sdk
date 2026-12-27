@@ -143,6 +143,15 @@ type Person struct {
 	// of office. Nil doesn't mean the person is in: some responses carry an
 	// abbreviated person, which never has it.
 	OutOfOffice *PersonOutOfOffice `json:"out_of_office,omitempty"`
+	// Boss is the person a personal agent works for. Nil for everyone else.
+	Boss *PersonBoss `json:"boss,omitempty"`
+}
+
+// PersonBoss is the person a personal agent works for. Basecamp shows their face
+// on the agent's avatar.
+type PersonBoss struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // PersonOutOfOffice is the days a person is away, as short display strings

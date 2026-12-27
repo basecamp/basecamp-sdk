@@ -39,5 +39,14 @@ data class CampfireLineOriginal(
      * Search results only: the quoted line as plain text, up to 300
      * characters, with no highlighting.
      */
-    @SerialName("plain_text_content") val plainTextContent: String? = null
+    @SerialName("plain_text_content") val plainTextContent: String? = null,
+    /** The language of a code line, such as `ruby`. Absent on every other line. */
+    val language: String? = null,
+    /** The sound a `/play` line plays. Absent on every other line. */
+    @SerialName("sound_url") val soundUrl: String? = null,
+    /**
+     * The picture of a `/play` line whose sound has one, sent in place of
+     * `content`. Absent on every other line.
+     */
+    @SerialName("image_url") val imageUrl: String? = null
 )
