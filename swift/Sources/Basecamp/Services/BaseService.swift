@@ -7,6 +7,9 @@ import Foundation
 ///
 /// Generated services inherit from this class. The `request()`, `requestVoid()`,
 /// and `requestPaginated()` methods handle the full operation lifecycle.
+///
+/// Subclass it to call an endpoint the SDK has no method for yet: see
+/// "Endpoints without a method" in swift/README.md.
 open class BaseService: @unchecked Sendable {
     /// The account client this service is bound to.
     public let accountClient: AccountClient
@@ -31,7 +34,8 @@ open class BaseService: @unchecked Sendable {
     ///   - retryConfig: Optional per-operation retry configuration.
     ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
     ///     on every request the call makes.
-    /// - Returns: The decoded response.
+    /// - Returns: The decoded response. An empty one (a 204) is `nil` when `T`
+    ///   is optional, and an error when it isn't.
     public func request<T: Decodable & Sendable>(
         _ info: OperationInfo,
         method: String,
@@ -89,8 +93,10 @@ open class BaseService: @unchecked Sendable {
                 throw Self.failure(data, response, sent)
             }
 
+            // An empty answer (a 204) is nil to a caller whose T can say so.
+            let isNil = data.isEmpty && T.self is any ExpressibleByNilLiteral.Type
             let decoded = try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: data)
+                try Self.decoder.decode(T.self, from: isNil ? Data("null".utf8) : data)
             }
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
             return decoded

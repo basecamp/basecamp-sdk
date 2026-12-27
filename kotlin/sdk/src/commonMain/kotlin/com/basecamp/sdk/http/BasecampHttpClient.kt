@@ -594,8 +594,7 @@ internal class BasecampHttpClient(
         // Gate 2, decided once, when the call's request is built (SPEC §7, §13):
         // a keyed create is idempotent while its origin honours keys.
         val idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true ||
-            (method == HttpMethod.Post && opConfig?.idempotent == false && headers[IdempotencyKeys.HEADER] != null &&
-                idempotency.honoured)
+            (isCreate(method, info.operation) && headers[IdempotencyKeys.HEADER] != null && idempotency.honoured)
         val executorOptions = requestOptions.forMethod(method)
         return ExecutorRequest(
             operation = info,
@@ -918,10 +917,7 @@ internal class BasecampHttpClient(
             // An app executor wrapping this stack sees the error before the
             // client above it does: a create's says there that it may not be
             // resent blind (SPEC §13 "The key on an ambiguous failure").
-            handedKey = request.headers[IdempotencyKeys.HEADER].takeIf {
-                request.method == HttpMethod.Post &&
-                    Metadata.operations[request.operation.operation]?.idempotent == false
-            },
+            handedKey = request.headers[IdempotencyKeys.HEADER].takeIf { isCreate(request.method, request.operation.operation) },
         ) { sendOnStack(request, client) }
 
     /** The operation's declared policy for [request], under this client's settings (SPEC §13 item 2). */
@@ -1064,13 +1060,22 @@ internal class BasecampHttpClient(
         operation?.operation?.takeIf { it.isNotEmpty() } ?: operationName
 
     /**
-     * The call's keyed state (SPEC §13 "Idempotency Keys"): for a POST of a
-     * generated operation that is not idempotent, the key the SDK mints now,
-     * once per call, unless the caller passed their own (theirs, validated up
-     * front, is sent as given). Null for every other request.
+     * A POST that sent twice can create twice (SPEC §13 "Which requests carry
+     * a key"): one of a named operation not known to be idempotent. A name the
+     * SDK has no metadata for, from an app's own [com.basecamp.sdk.services.BaseService],
+     * is one.
+     */
+    private fun isCreate(method: HttpMethod, operation: String?): Boolean =
+        method == HttpMethod.Post && !operation.isNullOrEmpty() && Metadata.operations[operation]?.idempotent != true
+
+    /**
+     * The call's keyed state (SPEC §13 "Idempotency Keys"): for a create, the
+     * key the SDK mints now, once per call, unless the caller passed their own
+     * (theirs, validated up front, is sent as given). Null for every other
+     * request.
      */
     private fun keyedCallFor(method: HttpMethod, operation: String?, requestOptions: RequestOptions): KeyedCall? {
-        if (method != HttpMethod.Post || operation?.let { Metadata.operations[it] }?.idempotent != false) return null
+        if (!isCreate(method, operation)) return null
         val callerKey = IdempotencyKeys.callerKey(requestOptions.headers)
         return KeyedCall(mintedKey = if (callerKey == null) IdempotencyKeys.mint() else null, callerKey = callerKey)
     }

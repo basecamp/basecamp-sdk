@@ -23,10 +23,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * Provides shared functionality for making API requests, handling errors,
  * and integrating with the hooks system. Generated service classes extend this.
  *
- * The example below shows the shape the GENERATOR emits. Wire methods are never
- * written by hand (see AGENTS.md — paths and verbs come from the generator; the
- * only sanctioned hand-written methods are SPEC §18 composites over generated
- * wire methods):
+ * An app extends it too, to call an endpoint the SDK has no method for yet: see
+ * "Endpoints without a method" in kotlin/README.md. The SDK's own services are
+ * generated, never written by hand (see AGENTS.md), in this shape:
  *
  * ```kotlin
  * // Generator output (illustrative):
