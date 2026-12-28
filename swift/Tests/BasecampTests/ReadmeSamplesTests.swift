@@ -69,7 +69,7 @@ final class ReadmeSamplesTests: XCTestCase {
             // An import's own line stays, blank, so the lines after it keep their numbers.
             let code = body.map { $0.hasPrefix("import ") ? "" : $0 }
             let source = (imports.isEmpty ? ["import Foundation", "import Basecamp"] : imports) + [
-                "func readmeLine\(fence + 1)() async throws {",
+                "func \(path.replacingOccurrences(of: "\\W", with: "_", options: .regularExpression))_\(fence + 1)() async throws {",
                 "#sourceLocation(file: \"\(path)\", line: \(fence + 2))",
             ] + code + ["}"]
             return Sample(

@@ -1162,8 +1162,8 @@ What the SDK does and doesn't do on this path:
   and `late-304` cases check them.
 - **A URLCache hides the 304.** A session with a `URLCache` (`URLSession.shared`
   has one) revalidates on its own and hands you its stored 200 in place of the
-  origin's 304, so the response alone can't tell you. Either take SDK traffic out
-  of the URLCache and keep your own cache, as the sketch above does over
+  origin's 304, so the response alone can't tell you. Take SDK traffic out of
+  the URLCache and keep your own cache, as the sketch above does over
   `uncached`:
 
   ```swift
@@ -1175,39 +1175,9 @@ What the SDK does and doesn't do on this path:
   }()
   ```
 
-  or let the URLCache be your cache and read its revalidations from the task's
-  metrics: the load was revalidated when its last transaction went to the
-  network and the origin answered it 304.
-
-  ```swift
-  final class RevalidationProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-      private let lock = NSLock()
-      private var _revalidated = false
-      var revalidated: Bool { lock.withLock { _revalidated } }
-
-      func urlSession(_ session: URLSession, task: URLSessionTask,
-                      didFinishCollecting metrics: URLSessionTaskMetrics) {
-          let last = metrics.transactionMetrics.last
-          let revalidated = last?.resourceFetchType == .networkLoad
-              && (last?.response as? HTTPURLResponse)?.statusCode == 304
-          lock.withLock { _revalidated = revalidated }
-      }
-  }
-
-  // What execute(_:) sends a GET with. A write keeps the delegate that refuses redirects.
-  func get(_ urlRequest: URLRequest, on session: URLSession) async throws -> ExecutorResponse {
-      let probe = RevalidationProbe()
-      let (data, response) = try await session.data(for: urlRequest, delegate: probe)
-      let http = response as! HTTPURLResponse
-      return ExecutorResponse(
-          status: http.statusCode, headers: http.allHeaderFields as? [String: String] ?? [:],
-          body: data, url: http.url, notModified: http.statusCode == 200 && probe.revalidated)
-  }
-  ```
-
-  An answer the URLCache served without asking the origin has no network
-  transaction, and a fresh 200 has no 304, so neither is flagged. Missing a
-  revalidation costs only a redraw.
+  Don't let the URLCache be your cache. It doesn't store the answer to a
+  request carrying `no-cache`, which the SDK sends on a read after a write, so
+  its copy stays the one from before the write.
 
 `DefaultExecutor` is the SDK's own stack (auth, retry, ETag cache) as an
 executor, for wrapping: an executor that adds metrics and forwards to a

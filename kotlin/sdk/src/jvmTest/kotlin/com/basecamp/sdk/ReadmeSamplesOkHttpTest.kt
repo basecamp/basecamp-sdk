@@ -80,7 +80,7 @@ class ReadmeSamplesOkHttpTest {
             .filterNot { it > 0 && lines[it - 1].trim().startsWith("<!-- not compiled:") }
             .map { fence ->
                 val body = lines.drop(fence + 1).takeWhile { it.trim() != "```" }
-                Sample(path, fence + 1, source("readme.line${fence + 1}", fence, body))
+                Sample(path, fence + 1, source("readme.${path.replace(Regex("\\W"), "_")}.line${fence + 1}", fence, body))
             }
     }
 

@@ -1,7 +1,6 @@
 import XCTest
 @testable import Basecamp
 @testable import BasecampSDKCore
-@testable import BasecampExecutorConformance
 
 #if canImport(Network)
 /// The SDK's ETag cache must see the origin's 304 (SPEC §13 "Revalidated
@@ -144,81 +143,6 @@ final class URLCacheTests: XCTestCase {
             uses,   // the caller's own conditional GET
             uses,   // no store: a URLCache may answer, as SPEC §13 "No SDK store" says
         ])
-    }
-
-    // MARK: - An app executor over a URLCache (the README's sketch)
-
-    /// Sends over a session with a URLCache and reads the task's metrics to
-    /// tell a revalidation from a fresh 200 or a cache-only answer.
-    private final class URLCacheExecutor: RequestExecutor, @unchecked Sendable {
-        let session = URLCacheTests.cachingSession()
-        private let lock = NSLock()
-        private var recorded: [(path: String, notModified: Bool)] = []
-
-        func flags(path: String) -> [Bool] { lock.withLock { recorded.filter { $0.path == path }.map(\.notModified) } }
-
-        func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
-            var urlRequest = URLRequest(url: request.url)
-            urlRequest.httpMethod = request.method
-            for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
-            if request.header("Cache-Control") == "only-if-cached" {
-                urlRequest.cachePolicy = .returnCacheDataDontLoad
-            }
-            let probe = RevalidationProbe()
-            let (data, response) = try await session.data(for: urlRequest, delegate: probe)
-            let http = response as! HTTPURLResponse
-            if request.header("Cache-Control") == "only-if-cached", data.isEmpty, http.statusCode == 200 {
-                throw ExecutorError.cacheMiss
-            }
-            let result = ExecutorResponse(
-                status: http.statusCode, headers: http.allHeaderFields as? [String: String] ?? [:],
-                body: data, url: http.url, notModified: http.statusCode == 200 && probe.revalidated)
-            lock.withLock { recorded.append((request.url.path, result.notModified)) }
-            return result
-        }
-    }
-
-    func testAURLCacheExecutorThatReadsItsMetricsPassesRevalidationAndFlagsTheSecondProbe() async throws {
-        let executor = URLCacheExecutor()
-        let report = await ExecutorConformance.run(executor)
-        XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
-        XCTAssertEqual(
-            executor.flags(path: "/1/projects/\(ExecutorConformance.probeProjectId).json"), [false, true],
-            "URLCache revalidated the second probe, and the metrics said so")
-    }
-
-    func testTheMetricsSayNothingForAFresh200OrAnAnswerFromTheCacheAlone() async throws {
-        let server = try await Self.origin()
-        defer { server.stop() }
-        let session = Self.cachingSession()
-        let request = URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/999999999/projects/1.json")!)
-
-        let fresh = RevalidationProbe()
-        _ = try await session.data(for: request, delegate: fresh)
-        var cacheOnly = request
-        cacheOnly.cachePolicy = .returnCacheDataDontLoad
-        let local = RevalidationProbe()
-        _ = try await session.data(for: cacheOnly, delegate: local)
-        let revalidation = RevalidationProbe()
-        _ = try await session.data(for: request, delegate: revalidation)
-
-        XCTAssertEqual([fresh.revalidated, local.revalidated, revalidation.revalidated], [false, false, true])
-        XCTAssertEqual(server.requests.map { $0["if-none-match"] ?? "none" }, ["none", Self.etag])
-    }
-}
-
-/// The README's revalidation check: URLCache revalidated the load when the
-/// last transaction went to the network and the origin answered it 304.
-private final class RevalidationProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var _revalidated = false
-    var revalidated: Bool { lock.withLock { _revalidated } }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
-        let last = metrics.transactionMetrics.last
-        let revalidated = last?.resourceFetchType == .networkLoad
-            && (last?.response as? HTTPURLResponse)?.statusCode == 304
-        lock.withLock { _revalidated = revalidated }
     }
 }
 #endif
