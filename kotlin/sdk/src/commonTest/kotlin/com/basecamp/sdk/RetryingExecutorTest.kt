@@ -21,6 +21,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** SPEC.md §13 "Retrying an App Executor". */
 class RetryingExecutorTest {
@@ -100,6 +102,70 @@ class RetryingExecutorTest {
         client(inner.retrying()).forAccount("1").projects.get(1L)
 
         assertEquals(7000L, times[1] - times[0])
+    }
+
+    // -- maxDelay --
+
+    @Test
+    fun aRetryAfterOverMaxDelayReturnsTheResponseAtOnce() = runTest {
+        val inner = scripted(429, headers = headersOf("Retry-After", "11"))
+        val e = assertFailsWith<BasecampException.RateLimit> {
+            client(inner.retrying(maxDelay = 10.seconds)).forAccount("1").projects.get(1L)
+        }
+
+        assertEquals(11, e.retryAfterSeconds, "the caller can still read the wait")
+        assertEquals(1, inner.requests.size)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun aRetryAfterOfMaxDelayIsWaitedInFull() = runTest {
+        val inner = scripted(429, headers = headersOf("Retry-After", "10"))
+        client(inner.retrying(maxDelay = 10.seconds)).forAccount("1").projects.get(1L)
+
+        assertEquals(2, inner.requests.size)
+        assertEquals(10_000L, currentTime)
+    }
+
+    @Test
+    fun withoutMaxDelayAnyRetryAfterIsWaited() = runTest {
+        val inner = scripted(429, headers = headersOf("Retry-After", "86401"))
+        client(inner.retrying()).forAccount("1").projects.get(1L)
+
+        assertEquals(86_401_000L, currentTime)
+    }
+
+    /** GetProject backs off about 1 s, then about 2 s. */
+    @Test
+    fun maxDelayBoundsTheBackoffToo() = runTest {
+        val refused = Recording { _, _ -> status(503) }
+        val e = assertFailsWith<BasecampException> {
+            client(refused.retrying(maxDelay = 1500.milliseconds)).forAccount("1").projects.get(1L)
+        }
+        assertEquals(503, e.httpStatus)
+        assertEquals(2, refused.requests.size)
+
+        val before = currentTime
+        val reset = IOException("reset")
+        val offline = Recording { _, _ -> throw reset }
+        val caught = assertFailsWith<IOException> {
+            offline.retrying(maxDelay = 500.milliseconds).execute(handBuilt(idempotent = true))
+        }
+        assertSame(reset, caught)
+        assertEquals(1, offline.requests.size)
+        assertEquals(before, currentTime)
+    }
+
+    @Test
+    fun cancellingAWaitWithinMaxDelayEndsTheCall() = runTest {
+        val inner = scripted(503, headers = headersOf("Retry-After", "30"))
+        val job = launch { client(inner.retrying(maxDelay = 30.seconds)).forAccount("1").projects.get(1L) }
+        testScheduler.advanceTimeBy(1000)
+        job.cancel()
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertEquals(1, inner.requests.size)
     }
 
     @Test
@@ -248,7 +314,7 @@ class RetryingExecutorTest {
     fun itForwardsPageWalkStagingOnlyWhenTheExecutorStages() = runTest {
         val calls = mutableListOf<String>()
         val staging = object : RequestExecutor, PageWalkStaging {
-            override suspend fun execute(request: ExecutorRequest) = ok()
+            override suspend fun execute(request: ExecutorRequest) = status(429, headersOf("Retry-After", "60"))
             override suspend fun beginWalk(id: String) { calls.add("begin:$id") }
             override suspend fun finishWalk(id: String, commit: Boolean) { calls.add("finish:$id:$commit") }
         }
@@ -256,6 +322,11 @@ class RetryingExecutorTest {
         wrapped.beginWalk("w")
         wrapped.finishWalk("w", true)
         assertEquals(listOf("begin:w", "finish:w:true"), calls)
+
+        val limited = staging.retrying(maxDelay = 10.seconds) { true }
+        assertTrue(limited is PageWalkStaging)
+        assertEquals(429, limited.execute(handBuilt(idempotent = true)).status)
+        assertEquals(0L, currentTime)
 
         assertNull(Recording { _, _ -> ok() }.retrying() as? PageWalkStaging)
     }

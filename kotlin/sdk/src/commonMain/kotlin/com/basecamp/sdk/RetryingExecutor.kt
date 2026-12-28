@@ -5,6 +5,8 @@ import com.basecamp.sdk.http.BasecampHttpClient
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.HttpMethod
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.io.IOException
 
@@ -45,11 +47,24 @@ import kotlinx.io.IOException
  */
 fun RequestExecutor.retrying(
     isRetryable: (Throwable) -> Boolean = ExecutorRetry::isNetworkFailure,
+): RequestExecutor = retrying(Duration.INFINITE, isRetryable)
+
+/**
+ * [retrying] with a limit on each wait, for an app with a person waiting.
+ *
+ * When the next wait would be longer than [maxDelay], whether `Retry-After` or
+ * the backoff (jitter included) sets it, the response is returned, or the
+ * exception thrown, at once: a wait is never cut short to resend early. It
+ * bounds each wait, not the call.
+ */
+fun RequestExecutor.retrying(
+    maxDelay: Duration,
+    isRetryable: (Throwable) -> Boolean = ExecutorRetry::isNetworkFailure,
 ): RequestExecutor =
     if (this is PageWalkStaging) {
-        StagingRetryingExecutor(this, this, isRetryable)
+        StagingRetryingExecutor(this, this, maxDelay, isRetryable)
     } else {
-        RetryingExecutor(this, isRetryable)
+        RetryingExecutor(this, maxDelay, isRetryable)
     }
 
 /** What [retrying] resends by default. */
@@ -72,6 +87,7 @@ object ExecutorRetry {
 
 internal open class RetryingExecutor(
     private val inner: RequestExecutor,
+    private val maxDelay: Duration,
     private val isRetryable: (Throwable) -> Boolean,
 ) : RequestExecutor {
     override val supportsUploadProgress: Boolean get() = inner.supportsUploadProgress
@@ -102,8 +118,10 @@ internal open class RetryingExecutor(
             val delayMs: Long = try {
                 val response = inner.execute(single)
                 if (attempt >= maxAttempts || (response.status !in policy.retryOn && !inFlight(response))) return response
-                parseRetryAfter(response.headers["Retry-After"])?.let { it.toLong() * 1000 }
+                val wait = parseRetryAfter(response.headers["Retry-After"])?.let { it.toLong() * 1000 }
                     ?: BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)
+                if (wait.milliseconds > maxDelay) return response
+                wait
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ExecutorException) {
@@ -116,7 +134,9 @@ internal open class RetryingExecutor(
             } catch (e: Exception) {
                 // A cancellation stays one when an executor wraps it, as Swift's check does.
                 if (attempt >= maxAttempts || e.cause is CancellationException || !isRetryable(e)) throw e
-                BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)
+                val wait = BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)
+                if (wait.milliseconds > maxDelay) throw e
+                wait
             }
             delay(delayMs)
             attempt += 1
@@ -150,8 +170,9 @@ internal open class RetryingExecutor(
 internal class StagingRetryingExecutor(
     inner: RequestExecutor,
     private val staging: PageWalkStaging,
+    maxDelay: Duration,
     isRetryable: (Throwable) -> Boolean,
-) : RetryingExecutor(inner, isRetryable), PageWalkStaging {
+) : RetryingExecutor(inner, maxDelay, isRetryable), PageWalkStaging {
     override suspend fun beginWalk(id: String) = staging.beginWalk(id)
 
     override suspend fun finishWalk(id: String, commit: Boolean) = staging.finishWalk(id, commit)
