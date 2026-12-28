@@ -714,7 +714,7 @@ Type: `TodosService`
 - `create(todolistId: Int, req: CreateTodoRequest) -> Todo`: Create a new todo in a todolist
 - `createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) -> Todo`: Create a to-do directly under a project's to-do set, outside any to-do list.
 - `edit(todoId: Int, requestOptions: RequestOptions = .init(), isolation: isolated (any Actor)? = #isolation, _ mutate: (inout TodoFields) throws -> Void) -> Todo`: GETs the todo, hands the closure its writable state (`TodoFields`), and PUTs only the fields the closure assigned.
-- `get(todoId: Int) -> Todo`: Get a single todo by id
+- `get(todoId: Int) -> Todo`: Get a single todo by id, even one in the trash: its `status` is then `trashed`.
 - `list(todolistId: Int, options: ListTodoOptions? = nil) -> ListResult<Todo>`: List todos in a todolist
 - `listPage(todolistId: Int, options: ListPageTodoOptions? = nil, continuation: String? = nil) -> Page<Todo>`: Reads one page of `list` in exactly one request (SPEC section 8, Single-Page Reads).
 - `listTodosetTodos(bucketId: Int, todosetId: Int, options: ListTodosetTodosTodoOptions? = nil) -> ListResult<Todo>`: List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos).
@@ -928,8 +928,11 @@ The writable calendar payload — the wire body is the nested {calendar: {color}
 
 #### `CampfireLine`
 
-`appUrl: String`, `bucket: TodoBucket`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `parent: RecordingParent`, `status: RecordingStatus`, `title: String`, `type: String`, `updatedAt: Date`, `url: String`, `visibleToClients: Bool`, `attachments: [CampfireLineAttachment]?`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `content: String?`, `original: CampfireLineOriginal?`
+`bucket: TodoBucket`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `parent: RecordingParent`, `status: RecordingStatus`, `title: String`, `type: String`, `updatedAt: Date`, `visibleToClients: Bool`, `attachments: [CampfireLineAttachment]?`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `original: CampfireLineOriginal?`
 
+- `appUrl: String`: The record's web address, to open in Basecamp or a browser.
+- `url: String`: The record's address in the API: JSON, for the SDK. To open the record in Basecamp or a browser, use `app_url`.
+- `content: String?`: What was said, as HTML: a line typed as plain text comes back escaped. On a code snippet it is the code itself, not HTML. Absent on an uploaded file, which is in `attachments`, and on a `/play` sound that shows only a picture. `title` is the same as plain text, cut to 100 characters.
 - `imageUrl: String?`: The picture of a `/play` line whose sound has one, sent in place of `content`. Absent on every other line.
 - `language: String?`: The language of a code line, such as `ruby`. Absent on every other line.
 - `originalId: Int?`: The ID of the line this one replies to (BC3 #14407). Absent when the line is not a reply; kept after the quoted line is deleted.
@@ -2512,8 +2515,12 @@ The upcoming schedule with its two entry arrays merged into one list, as `Report
 
 #### `Message`
 
-`appUrl: String`, `bucket: TodoBucket`, `content: String`, `contentAttachments: [RichTextAttachment]`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `parent: RecordingParent`, `status: RecordingStatus`, `subject: String`, `title: String`, `type: String`, `updatedAt: Date`, `url: String`, `visibleToClients: Bool`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `category: RecordingCategory?`, `commentsCount: Int32?`, `commentsUrl: String?`, `subscriptionUrl: String?`
+`bucket: TodoBucket`, `contentAttachments: [RichTextAttachment]`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `parent: RecordingParent`, `status: RecordingStatus`, `subject: String`, `type: String`, `updatedAt: Date`, `visibleToClients: Bool`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `category: RecordingCategory?`, `commentsCount: Int32?`, `commentsUrl: String?`, `subscriptionUrl: String?`
 
+- `appUrl: String`: The record's web address, to open in Basecamp or a browser.
+- `content: String`: The body of the message, as HTML.
+- `title: String`: Same as `subject`.
+- `url: String`: The record's address in the API: JSON, for the SDK. To open the record in Basecamp or a browser, use `app_url`.
 - `contentVersion: String?`: Identifies the message's current subject and content: it changes when either is edited, and not for a comment, boost, pin, or a change of subscribers, status or category. Send it back with an update to have Basecamp refuse the update if someone edited the message in between (BC3 #15108). Opaque: compare for equality only.
 - `bookmarkLink: BookmarkLink?`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
 - `subscriptionLink: SubscriptionLink?`: `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
@@ -2552,8 +2559,12 @@ The upcoming schedule with its two entry arrays merged into one list, as `Report
 
 #### `MyAssignment`
 
-`appUrl: String`, `assignees: [MyAssignmentAssignee]`, `bucket: MyAssignmentBucket`, `children: [MyAssignment]`, `commentsCount: Int32`, `completed: Bool`, `content: String`, `hasDescription: Bool`, `id: Int`, `parent: MyAssignmentParent`, `type: String`, `dueOn: CalendarDate?`, `startsOn: CalendarDate?`
+`assignees: [MyAssignmentAssignee]`, `bucket: MyAssignmentBucket`, `commentsCount: Int32`, `completed: Bool`, `hasDescription: Bool`, `id: Int`, `parent: MyAssignmentParent`, `dueOn: CalendarDate?`, `startsOn: CalendarDate?`
 
+- `appUrl: String`: The assignment's web address, to open in Basecamp or a browser.
+- `children: [MyAssignment]`: The steps on this to-do or card that are part of the same list, such as the ones assigned to you. Not every step it has. A card can be listed only because a step on it is yours, so check `assignees` before calling the card itself yours.
+- `content: String`: The assignment's title, as plain text. A to-do's is cut to 100 characters.
+- `type: String`: `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has, such as `Todo` or `Kanban::Card`.
 - `priorityRecordingId: Int?`: Present on priority items
 
 #### `MyAssignmentAssignee`
@@ -2689,10 +2700,12 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `Person`
 
-`id: FlexibleInt`, `name: String`, `admin: Bool?`, `attachableSgid: String?`, `avatarUrl: String?`, `bio: String?`, `boss: PersonBoss?`, `canAccessHillCharts: Bool?`, `canAccessTimesheet: Bool?`, `canManagePeople: Bool?`, `canManageProjects: Bool?`, `canPing: Bool?`, `client: Bool?`, `company: PersonCompany?`, `createdAt: Date?`, `emailAddress: String?`, `employee: Bool?`, `location: String?`, `outOfOffice: PersonOutOfOffice?`, `owner: Bool?`, `personableType: String?`, `timeZone: String?`, `title: String?`, `updatedAt: Date?`
+`id: FlexibleInt`, `name: String`, `admin: Bool?`, `attachableSgid: String?`, `avatarUrl: String?`, `bio: String?`, `boss: PersonBoss?`, `canAccessHillCharts: Bool?`, `canAccessTimesheet: Bool?`, `canManagePeople: Bool?`, `canManageProjects: Bool?`, `client: Bool?`, `company: PersonCompany?`, `createdAt: Date?`, `emailAddress: String?`, `employee: Bool?`, `location: String?`, `outOfOffice: PersonOutOfOffice?`, `owner: Bool?`, `personableType: String?`, `title: String?`, `updatedAt: Date?`
 
 - `systemLabel: String?`: When the id arrives as a word (`"basecamp"`, `"campfire"`), `id` is 0 and this holds the word. Nil when the id is a number.
+- `canPing: Bool?`: Whether this person's company has Pings turned on. It doesn't say whether you may ping them: `ListPingablePeople` lists the people you can.
 - `tagline: String?`: Alias of `bio` introduced in BC5. BC3 emits both keys with identical content; older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
+- `timeZone: String?`: The person's time zone, as an IANA name such as `America/Chicago`.
 - `tombstonedAt: Date?`: When the person was removed from the account. Absent for anyone who hasn't been.
 
 #### `PersonBoss`
@@ -3053,9 +3066,10 @@ The schedule a question is created or updated with. BC3 reads the time of day as
 
 #### `Recording`
 
-`appUrl: String`, `bucket: RecordingBucket`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `status: RecordingStatus`, `title: String`, `type: RecordingType`, `updatedAt: Date`, `visibleToClients: Bool`, `bookmarkUrl: String?`, `boostsUrl: String?`, `category: RecordingCategory?`, `commentsCount: Int32?`, `commentsUrl: String?`, `content: String?`, `parent: RecordingParent?`, `repliesUrl: String?`, `service: DoorService?`, `subscriptionUrl: String?`, `subtasksCompletedCount: Int32?`, `subtasksUrl: String?`
+`bucket: RecordingBucket`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `status: RecordingStatus`, `title: String`, `type: RecordingType`, `updatedAt: Date`, `visibleToClients: Bool`, `bookmarkUrl: String?`, `boostsUrl: String?`, `category: RecordingCategory?`, `commentsCount: Int32?`, `commentsUrl: String?`, `content: String?`, `parent: RecordingParent?`, `repliesUrl: String?`, `service: DoorService?`, `subscriptionUrl: String?`, `subtasksCompletedCount: Int32?`, `subtasksUrl: String?`
 
-- `url: String`: API URL of the recording. Exception: in the `type=Door` (external-link) projection, `url` is the door's **external destination address** (e.g. the Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the door-specific `service`/`description` fields below.
+- `appUrl: String`: The record's web address, to open in Basecamp or a browser.
+- `url: String`: The record's address in the API: JSON, for the SDK. To open the record in Basecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link) projection, `url` is the door's **external destination address** (e.g. the Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the door-specific `service`/`description` fields below.
 - `boostsCount: Int32?`: Boost count/URL. Carried on boostable recordings — notably the account-wide aggregate feeds (`/messages.json`, `/comments.json`), whose type-specific partials render with `boostable: true`. Optional (absent on non-boostable recordings and on the base/webhook partial).
 - `bubbleUpUrl: String?`: URL of the Bubble Up record for this recording (BC5 addition). Optional here because this is a polymorphic projection: `recordings/_recording.json.jbuilder` emits the key only when the caller passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the only partial that does. So a Todolist-shaped instance carries it and the other recording types do not.
 - `contentAttachments: [RichTextAttachment]?`: Rich-text companion arrays carried through the generic recording projection (`to_recordable_partial_path` renders the full type-specific partial). A given recording is one type, so it carries only the array matching its rich-text attribute (`content_attachments` for a Comment/Message, `description_attachments` for a Todo/Card); a webhook-sourced recording (base partial) carries neither. Optional (no `@required`), non-nullable.
@@ -3580,8 +3594,12 @@ Schedule-entry timing carried on schedule_entry_* timeline events. starts_at and
 
 #### `Todo`
 
-`appUrl: String`, `bucket: TodoBucket`, `content: String`, `createdAt: Date`, `creator: Person`, `descriptionAttachments: [RichTextAttachment]`, `id: Int`, `inheritsStatus: Bool`, `parent: TodoParent`, `status: RecordingStatus`, `title: String`, `type: String`, `updatedAt: Date`, `url: String`, `visibleToClients: Bool`, `assignees: [Person]?`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `commentsCount: Int32?`, `commentsUrl: String?`, `completed: Bool?`, `completion: RecordingCompletion?`, `completionSubscribers: [Person]?`, `completionUrl: String?`, `description: String?`, `dueOn: CalendarDate?`, `position: Int32?`, `repetitionSchedule: RecurrenceSchedule?`, `startsOn: CalendarDate?`, `subscriptionUrl: String?`, `subtasksCompletedCount: Int32?`, `subtasksUrl: String?`
+`bucket: TodoBucket`, `createdAt: Date`, `creator: Person`, `descriptionAttachments: [RichTextAttachment]`, `id: Int`, `inheritsStatus: Bool`, `parent: TodoParent`, `status: RecordingStatus`, `type: String`, `updatedAt: Date`, `visibleToClients: Bool`, `assignees: [Person]?`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `commentsCount: Int32?`, `commentsUrl: String?`, `completed: Bool?`, `completion: RecordingCompletion?`, `completionSubscribers: [Person]?`, `completionUrl: String?`, `description: String?`, `dueOn: CalendarDate?`, `position: Int32?`, `repetitionSchedule: RecurrenceSchedule?`, `startsOn: CalendarDate?`, `subscriptionUrl: String?`, `subtasksCompletedCount: Int32?`, `subtasksUrl: String?`
 
+- `appUrl: String`: The record's web address, to open in Basecamp or a browser.
+- `content: String`: The to-do's text, plain and in full. The notes under it are `description`, which is HTML.
+- `title: String`: The to-do's text cut to 100 characters. `content` is all of it.
+- `url: String`: The record's address in the API: JSON, for the SDK. To open the record in Basecamp or a browser, use `app_url`.
 - `canArchiveOrTrash: Bool?`: See `can_move`.
 - `canMove: Bool?`: What the current user can do from this recording's menu in Basecamp (BC3 #14599). Emitted only by the endpoints whose view asks for it (`permissions: true`), such as this resource's own read. Absent elsewhere, so absence means "not reported", not "no". These answer for the user only, not for the recording's `status`.
 - `canSharePublicly: Bool?`: See `can_move`.

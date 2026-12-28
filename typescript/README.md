@@ -963,7 +963,7 @@ console.log(pageThree.meta.truncated); // true when a further page existed
 Omit `page` (or pass `0`) to auto-paginate the whole collection. `maxItems`
 still trims a pinned page.
 
-All six SDKs share these semantics — one request, that page only, no
+All the SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
 ### Reading one page at a time

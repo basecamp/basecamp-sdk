@@ -4,16 +4,24 @@ import BasecampSDKCore
 import BasecampSharedRecordingType
 
 public struct MyAssignment: Codable, Sendable {
+    /// The assignment's web address, to open in Basecamp or a browser.
     public let appUrl: String
     public let assignees: [MyAssignmentAssignee]
     public let bucket: MyAssignmentBucket
+    /// The steps on this to-do or card that are part of the same list, such as the
+    /// ones assigned to you. Not every step it has. A card can be listed only
+    /// because a step on it is yours, so check `assignees` before calling the card
+    /// itself yours.
     public let children: [MyAssignment]
     public let commentsCount: Int32
     public let completed: Bool
+    /// The assignment's title, as plain text. A to-do's is cut to 100 characters.
     public let content: String
     public let hasDescription: Bool
     public let id: Int
     public let parent: MyAssignmentParent
+    /// `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
+    /// such as `Todo` or `Kanban::Card`.
     public let type: String
     public var dueOn: CalendarDate?
     /// Present on priority items

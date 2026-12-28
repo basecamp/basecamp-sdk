@@ -34075,7 +34075,7 @@
     },
     "/{accountId}/todos/{todoId}.json": {
       "get": {
-        "description": "Get a single todo by id",
+        "description": "Get a single todo by id, even one in the trash: its `status` is then `trashed`.",
         "operationId": "GetTodo",
         "parameters": [
           {
@@ -37861,10 +37861,12 @@
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -37873,7 +37875,8 @@
             }
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "What was said, as HTML: a line typed as plain text comes back escaped. On\na code snippet it is the code itself, not HTML. Absent on an uploaded\nfile, which is in `attachments`, and on a `/play` sound that shows only a\npicture. `title` is the same as plain text, cut to 100 characters."
           },
           "attachments": {
             "type": "array",
@@ -44320,7 +44323,8 @@
             }
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Same as `subject`."
           },
           "inherits_status": {
             "type": "boolean"
@@ -44329,10 +44333,12 @@
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -44366,7 +44372,8 @@
             "type": "string"
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The body of the message, as HTML."
           },
           "content_attachments": {
             "type": "array",
@@ -44623,10 +44630,12 @@
             "format": "int64"
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The assignment's web address, to open in Basecamp or a browser."
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The assignment's title, as plain text. A to-do's is cut to 100 characters."
           },
           "starts_on": {
             "type": "string",
@@ -44653,7 +44662,8 @@
             "type": "boolean"
           },
           "type": {
-            "type": "string"
+            "type": "string",
+            "description": "`todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,\nsuch as `Todo` or `Kanban::Card`."
           },
           "assignees": {
             "type": "array",
@@ -44680,7 +44690,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            }
+            },
+            "description": "The steps on this to-do or card that are part of the same list, such as the\nones assigned to you. Not every step it has. A card can be listed only\nbecause a step on it is yours, so check `assignees` before calling the card\nitself yours."
           }
         },
         "required": [
@@ -45596,7 +45607,8 @@
             "type": "boolean"
           },
           "time_zone": {
-            "type": "string"
+            "type": "string",
+            "description": "The person's time zone, as an IANA name such as `America/Chicago`."
           },
           "avatar_url": {
             "type": "string",
@@ -45616,7 +45628,8 @@
             "type": "boolean"
           },
           "can_ping": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether this person's company has Pings turned on. It doesn't say whether\nyou may ping them: `ListPingablePeople` lists the people you can."
           },
           "can_access_timesheet": {
             "type": "boolean"
@@ -47177,10 +47190,11 @@
           },
           "url": {
             "type": "string",
-            "description": "API URL of the recording. Exception: in the `type=Door` (external-link)\nprojection, `url` is the door's **external destination address** (e.g. the\nFigma/Dropbox URL) and `app_url` is the Basecamp redirector — see the\ndoor-specific `service`/`description` fields below."
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)\nprojection, `url` is the door's **external destination address** (e.g. the\nFigma/Dropbox URL) and `app_url` is the Basecamp redirector — see the\ndoor-specific `service`/`description` fields below."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -49645,7 +49659,8 @@
             }
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The to-do's text cut to 100 characters. `content` is all of it."
           },
           "inherits_status": {
             "type": "boolean"
@@ -49654,10 +49669,12 @@
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -49701,7 +49718,8 @@
             "$ref": "#/components/schemas/RecordingCompletion"
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The to-do's text, plain and in full. The notes under it are `description`,\nwhich is HTML."
           },
           "description_attachments": {
             "type": "array",

@@ -40,7 +40,10 @@ data class BasecampConfig(
      * the call's own [RequestOptions.configure] replaces both bounds.
      */
     val timeout: Duration = DEFAULT_TIMEOUT,
-    /** Maximum retry attempts for GET requests. */
+    /**
+     * The most times a request is sent, the first included. It can lower an
+     * operation's own limit, never raise it.
+     */
     val maxRetries: Int = DEFAULT_MAX_RETRIES,
     /** Maximum pages to follow for pagination (safety cap). */
     val maxPages: Int = DEFAULT_MAX_PAGES,

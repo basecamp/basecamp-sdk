@@ -734,16 +734,22 @@ type Campfire struct {
 
 // CampfireLine defines model for CampfireLine.
 type CampfireLine struct {
+	// AppUrl The record's web address, to open in Basecamp or a browser.
 	AppUrl      string                   `json:"app_url"`
 	Attachments []CampfireLineAttachment `json:"attachments,omitempty"`
 	BookmarkUrl *string                  `json:"bookmark_url,omitempty"`
 	BoostsCount *int32                   `json:"boosts_count,omitempty"`
 	BoostsUrl   *string                  `json:"boosts_url,omitempty"`
 	Bucket      TodoBucket               `json:"bucket"`
-	Content     *string                  `json:"content,omitempty"`
-	CreatedAt   time.Time                `json:"created_at"`
-	Creator     Person                   `json:"creator"`
-	Id          int64                    `json:"id"`
+
+	// Content What was said, as HTML: a line typed as plain text comes back escaped. On
+	// a code snippet it is the code itself, not HTML. Absent on an uploaded
+	// file, which is in `attachments`, and on a `/play` sound that shows only a
+	// picture. `title` is the same as plain text, cut to 100 characters.
+	Content   *string   `json:"content,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	Creator   Person    `json:"creator"`
+	Id        int64     `json:"id"`
 
 	// ImageUrl The picture of a `/play` line whose sound has one, sent in place of
 	// `content`. Absent on every other line.
@@ -775,7 +781,10 @@ type CampfireLine struct {
 	Title     string          `json:"title"`
 	Type      string          `json:"type"`
 	UpdatedAt time.Time       `json:"updated_at"`
-	Url       string          `json:"url"`
+
+	// Url The record's address in the API: JSON, for the SDK. To open the record in
+	// Basecamp or a browser, use `app_url`.
+	Url string `json:"url"`
 
 	// Uuid The string the line's sender gave when creating it, so a client can match
 	// a line it sent to its own pending copy. Null when there was none
@@ -4072,6 +4081,7 @@ type MarkAsReadRequestContent struct {
 
 // Message defines model for Message.
 type Message struct {
+	// AppUrl The record's web address, to open in Basecamp or a browser.
 	AppUrl      string     `json:"app_url"`
 	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
 	BoostsCount *int32     `json:"boosts_count,omitempty"`
@@ -4081,9 +4091,11 @@ type Message struct {
 	// Category A message category (type) as rendered by the shared recordings/_category
 	// partial: id, display name, and icon. Present on categorized Message
 	// recordings.
-	Category           *RecordingCategory   `json:"category,omitempty"`
-	CommentsCount      *int32               `json:"comments_count,omitempty"`
-	CommentsUrl        *string              `json:"comments_url,omitempty"`
+	Category      *RecordingCategory `json:"category,omitempty"`
+	CommentsCount *int32             `json:"comments_count,omitempty"`
+	CommentsUrl   *string            `json:"comments_url,omitempty"`
+
+	// Content The body of the message, as HTML.
 	Content            string               `json:"content"`
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
 
@@ -4104,14 +4116,19 @@ type Message struct {
 	// list filters take a narrower set.
 	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 	// keeps its exact string, and is sent back unchanged.
-	Status           RecordingStatus `json:"status"`
-	Subject          string          `json:"subject"`
-	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
-	Title            string          `json:"title"`
-	Type             string          `json:"type"`
-	UpdatedAt        time.Time       `json:"updated_at"`
-	Url              string          `json:"url"`
-	VisibleToClients bool            `json:"visible_to_clients"`
+	Status          RecordingStatus `json:"status"`
+	Subject         string          `json:"subject"`
+	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
+
+	// Title Same as `subject`.
+	Title     string    `json:"title"`
+	Type      string    `json:"type"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Url The record's address in the API: JSON, for the SDK. To open the record in
+	// Basecamp or a browser, use `app_url`.
+	Url              string `json:"url"`
+	VisibleToClients bool   `json:"visible_to_clients"`
 }
 
 // MessageBoard defines model for MessageBoard.
@@ -4211,22 +4228,33 @@ type MoveRecordingToVaultRequestContent struct {
 
 // MyAssignment defines model for MyAssignment.
 type MyAssignment struct {
-	AppUrl         string                 `json:"app_url"`
-	Assignees      []MyAssignmentAssignee `json:"assignees"`
-	Bucket         MyAssignmentBucket     `json:"bucket"`
-	Children       []MyAssignment         `json:"children"`
-	CommentsCount  int32                  `json:"comments_count"`
-	Completed      bool                   `json:"completed"`
-	Content        string                 `json:"content"`
-	DueOn          *types.Date            `json:"due_on,omitempty"`
-	HasDescription bool                   `json:"has_description"`
-	Id             int64                  `json:"id"`
-	Parent         MyAssignmentParent     `json:"parent"`
+	// AppUrl The assignment's web address, to open in Basecamp or a browser.
+	AppUrl    string                 `json:"app_url"`
+	Assignees []MyAssignmentAssignee `json:"assignees"`
+	Bucket    MyAssignmentBucket     `json:"bucket"`
+
+	// Children The steps on this to-do or card that are part of the same list, such as the
+	// ones assigned to you. Not every step it has. A card can be listed only
+	// because a step on it is yours, so check `assignees` before calling the card
+	// itself yours.
+	Children      []MyAssignment `json:"children"`
+	CommentsCount int32          `json:"comments_count"`
+	Completed     bool           `json:"completed"`
+
+	// Content The assignment's title, as plain text. A to-do's is cut to 100 characters.
+	Content        string             `json:"content"`
+	DueOn          *types.Date        `json:"due_on,omitempty"`
+	HasDescription bool               `json:"has_description"`
+	Id             int64              `json:"id"`
+	Parent         MyAssignmentParent `json:"parent"`
 
 	// PriorityRecordingId Present on priority items
 	PriorityRecordingId *int64      `json:"priority_recording_id,omitempty"`
 	StartsOn            *types.Date `json:"starts_on,omitempty"`
-	Type                string      `json:"type"`
+
+	// Type `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
+	// such as `Todo` or `Kanban::Card`.
+	Type string `json:"type"`
 }
 
 // MyAssignmentAssignee A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -4537,20 +4565,23 @@ type Person struct {
 
 	// Boss The person a personal agent works for. Basecamp shows their face on the
 	// agent's avatar.
-	Boss                *PersonBoss         `json:"boss,omitempty"`
-	CanAccessHillCharts *bool               `json:"can_access_hill_charts,omitempty"`
-	CanAccessTimesheet  *bool               `json:"can_access_timesheet,omitempty"`
-	CanManagePeople     *bool               `json:"can_manage_people,omitempty"`
-	CanManageProjects   *bool               `json:"can_manage_projects,omitempty"`
-	CanPing             *bool               `json:"can_ping,omitempty"`
-	Client              *bool               `json:"client,omitempty"`
-	Company             *PersonCompany      `json:"company,omitempty"`
-	CreatedAt           *time.Time          `json:"created_at,omitempty"`
-	EmailAddress        *string             `json:"email_address"`
-	Employee            *bool               `json:"employee,omitempty"`
-	Id                  types.FlexibleInt64 `json:"id"`
-	Location            *string             `json:"location"`
-	Name                string              `json:"name"`
+	Boss                *PersonBoss `json:"boss,omitempty"`
+	CanAccessHillCharts *bool       `json:"can_access_hill_charts,omitempty"`
+	CanAccessTimesheet  *bool       `json:"can_access_timesheet,omitempty"`
+	CanManagePeople     *bool       `json:"can_manage_people,omitempty"`
+	CanManageProjects   *bool       `json:"can_manage_projects,omitempty"`
+
+	// CanPing Whether this person's company has Pings turned on. It doesn't say whether
+	// you may ping them: `ListPingablePeople` lists the people you can.
+	CanPing      *bool               `json:"can_ping,omitempty"`
+	Client       *bool               `json:"client,omitempty"`
+	Company      *PersonCompany      `json:"company,omitempty"`
+	CreatedAt    *time.Time          `json:"created_at,omitempty"`
+	EmailAddress *string             `json:"email_address"`
+	Employee     *bool               `json:"employee,omitempty"`
+	Id           types.FlexibleInt64 `json:"id"`
+	Location     *string             `json:"location"`
+	Name         string              `json:"name"`
 
 	// OutOfOffice The days a person is away, as short display strings (`"Sep 01"`), with no
 	// year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
@@ -4563,7 +4594,9 @@ type Person struct {
 
 	// Tagline Alias of `bio` introduced in BC5. BC3 emits both keys with identical content;
 	// older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
-	Tagline  *string `json:"tagline"`
+	Tagline *string `json:"tagline"`
+
+	// TimeZone The person's time zone, as an IANA name such as `America/Chicago`.
 	TimeZone *string `json:"time_zone,omitempty"`
 	Title    *string `json:"title"`
 
@@ -5251,6 +5284,7 @@ type RateLimitErrorResponseContent struct {
 
 // Recording defines model for Recording.
 type Recording struct {
+	// AppUrl The record's web address, to open in Basecamp or a browser.
 	AppUrl      string  `json:"app_url"`
 	BookmarkUrl *string `json:"bookmark_url,omitempty"`
 
@@ -5377,7 +5411,8 @@ type Recording struct {
 	Type      RecordingType `json:"type"`
 	UpdatedAt time.Time     `json:"updated_at"`
 
-	// Url API URL of the recording. Exception: in the `type=Door` (external-link)
+	// Url The record's address in the API: JSON, for the SDK. To open the record in
+	// Basecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)
 	// projection, `url` is the door's **external destination address** (e.g. the
 	// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
 	// door-specific `service`/`description` fields below.
@@ -6700,6 +6735,7 @@ type TimesheetEntry struct {
 
 // Todo defines model for Todo.
 type Todo struct {
+	// AppUrl The record's web address, to open in Basecamp or a browser.
 	AppUrl      string     `json:"app_url"`
 	Assignees   []Person   `json:"assignees,omitempty"`
 	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
@@ -6724,9 +6760,12 @@ type Todo struct {
 	Completed        *bool   `json:"completed,omitempty"`
 
 	// Completion Who completed a to-do, card or subtask, and when.
-	Completion             *RecordingCompletion `json:"completion,omitempty"`
-	CompletionSubscribers  []Person             `json:"completion_subscribers,omitempty"`
-	CompletionUrl          *string              `json:"completion_url,omitempty"`
+	Completion            *RecordingCompletion `json:"completion,omitempty"`
+	CompletionSubscribers []Person             `json:"completion_subscribers,omitempty"`
+	CompletionUrl         *string              `json:"completion_url,omitempty"`
+
+	// Content The to-do's text, plain and in full. The notes under it are `description`,
+	// which is HTML.
 	Content                string               `json:"content"`
 	CreatedAt              time.Time            `json:"created_at"`
 	Creator                Person               `json:"creator"`
@@ -6769,13 +6808,18 @@ type Todo struct {
 	// SubtasksCount Subtask accounting (BC3 #12659). `subtasks_count` is the real total,
 	// `subtasks_completed_count` how many are done, and `subtasks_url` the
 	// paginated listing of all of them (`ListSubtasks`).
-	SubtasksCount    *int32    `json:"subtasks_count,omitempty"`
-	SubtasksUrl      *string   `json:"subtasks_url,omitempty"`
-	Title            string    `json:"title"`
-	Type             string    `json:"type"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Url              string    `json:"url"`
-	VisibleToClients bool      `json:"visible_to_clients"`
+	SubtasksCount *int32  `json:"subtasks_count,omitempty"`
+	SubtasksUrl   *string `json:"subtasks_url,omitempty"`
+
+	// Title The to-do's text cut to 100 characters. `content` is all of it.
+	Title     string    `json:"title"`
+	Type      string    `json:"type"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Url The record's address in the API: JSON, for the SDK. To open the record in
+	// Basecamp or a browser, use `app_url`.
+	Url              string `json:"url"`
+	VisibleToClients bool   `json:"visible_to_clients"`
 }
 
 // TodoBucket defines model for TodoBucket.

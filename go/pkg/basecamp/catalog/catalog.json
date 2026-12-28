@@ -9368,7 +9368,7 @@
       "tag": "Todos",
       "method": "GET",
       "path": "/{accountId}/todos/{todoId}.json",
-      "doc": "Get a single todo by id",
+      "doc": "Get a single todo by id, even one in the trash: its `status` is then `trashed`.",
       "readonly": true,
       "idempotent": false,
       "retry": {

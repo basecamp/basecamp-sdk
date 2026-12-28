@@ -3,26 +3,18 @@ package com.basecamp.sdk
 import kotlinx.serialization.SerializationException
 
 /**
- * Sealed class hierarchy for Basecamp API errors.
- *
- * Enables exhaustive `when` matching for error handling:
+ * An error from the SDK. Match the ones your app does something about, and end
+ * the `when` with `else`: a later version can add a type.
  * ```kotlin
  * try {
  *     account.todos.get(todoId)
  * } catch (e: BasecampException) {
  *     when (e) {
- *         is BasecampException.Auth -> println("Token expired")
- *         is BasecampException.NotFound -> println("Not found")
- *         is BasecampException.RateLimit -> println("Retry in ${e.retryAfterSeconds}s")
- *         is BasecampException.Forbidden -> println("Access denied")
- *         is BasecampException.Validation -> println("Invalid input: ${e.message}")
- *         is BasecampException.Network -> println("Network error")
- *         is BasecampException.Api -> println("Server error: ${e.httpStatus}")
- *         is BasecampException.Usage -> println("Bad arguments: ${e.message}")
- *         is BasecampException.Ambiguous -> println("Ambiguous: ${e.message}")
- *         is BasecampException.DiscoverySelection -> println("OAuth discovery: ${e.reason}")
- *         is BasecampException.DeviceFlow -> println("Device flow: ${e.reason}")
- *         is BasecampException.CacheMiss -> println("Nothing cached")
+ *         is BasecampException.Auth -> println("Sign in again")
+ *         is BasecampException.NotFound -> println("Gone, or not shared with you")
+ *         is BasecampException.RateLimit -> println("Try again in ${e.retryAfterSeconds}s")
+ *         is BasecampException.Network -> println("Offline, or no answer in time")
+ *         else -> println(e.message)
  *     }
  * }
  * ```

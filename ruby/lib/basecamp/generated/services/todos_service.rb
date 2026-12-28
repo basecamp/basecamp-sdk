@@ -130,7 +130,7 @@ module Basecamp
         end
       end
 
-      # Get a single todo by id
+      # Get a single todo by id, even one in the trash: its `status` is then `trashed`.
       # @param todo_id [Integer] todo id ID
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data

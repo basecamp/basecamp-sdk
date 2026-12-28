@@ -2883,9 +2883,10 @@ standard turns off the HTTP cache for a request carrying a conditional header. A
 the store steps aside for (the caller's own conditional GET, a caller header,
 `configure`), or any request when there is no store, leaves a transport's cache in charge ("No SDK store" below). An app executor over such a cache
 does one of two things: takes SDK traffic out of it and keeps its own cache, or reads the
-cache's own record of the exchange and sets `notModified` from it (URLSession's task
-metrics, where the last transaction is a network load answered 304; OkHttp's
-`networkResponse`, a 304). The Swift README shows both. An executor over a Ktor client on
+cache's own record of the exchange and sets `notModified` from it (OkHttp's
+`networkResponse`, a 304). Over URLSession only the first is right: a `URLCache` doesn't
+store the answer to a request carrying `no-cache`, so after a write it keeps the copy from
+before it (`fresh-after-store` fails). An executor over a Ktor client on
 OkHttp's engine can't read `networkResponse`: the engine hands Ktor only the status and
 headers. There an OkHttp application interceptor (`addInterceptor`, which sees the response
 above the cache, never a network interceptor) marks a response whose `networkResponse` is a

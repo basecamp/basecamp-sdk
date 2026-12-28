@@ -11,6 +11,7 @@ import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 public struct Recording: Codable, Sendable {
+    /// The record's web address, to open in Basecamp or a browser.
     public let appUrl: String
     public let bucket: RecordingBucket
     public let createdAt: Date
@@ -21,7 +22,8 @@ public struct Recording: Codable, Sendable {
     public let title: String
     public let type: RecordingType
     public let updatedAt: Date
-    /// API URL of the recording. Exception: in the `type=Door` (external-link)
+    /// The record's address in the API: JSON, for the SDK. To open the record in
+    /// Basecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)
     /// projection, `url` is the door's **external destination address** (e.g. the
     /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
     /// door-specific `service`/`description` fields below.

@@ -21,14 +21,24 @@ data class Todo(
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant,
+    /** The to-do's text cut to 100 characters. `content` is all of it. */
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
+    /**
+     * The record's address in the API: JSON, for the SDK. To open the record in
+     * Basecamp or a browser, use `app_url`.
+     */
     val url: String,
+    /** The record's web address, to open in Basecamp or a browser. */
     @SerialName("app_url") val appUrl: String,
     val parent: TodoParent,
     val bucket: TodoBucket,
     val creator: Person,
+    /**
+     * The to-do's text, plain and in full. The notes under it are `description`,
+     * which is HTML.
+     */
     val content: String,
     @SerialName("description_attachments") val descriptionAttachments: List<RichTextAttachment>,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,

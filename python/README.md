@@ -884,7 +884,7 @@ print(page_3.meta.truncated)  # True when a further page existed
 Omit `page` (or pass `0`) to auto-paginate the whole collection. `max_items`
 still trims a pinned page.
 
-All six SDKs share these semantics — one request, that page only, no
+All the SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
 ### Single-page reads

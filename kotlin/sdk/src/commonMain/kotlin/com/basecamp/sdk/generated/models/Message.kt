@@ -20,15 +20,22 @@ data class Message(
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("updated_at") val updatedAt: Instant,
+    /** Same as `subject`. */
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
+    /**
+     * The record's address in the API: JSON, for the SDK. To open the record in
+     * Basecamp or a browser, use `app_url`.
+     */
     val url: String,
+    /** The record's web address, to open in Basecamp or a browser. */
     @SerialName("app_url") val appUrl: String,
     val parent: RecordingParent,
     val bucket: TodoBucket,
     val creator: Person,
     val subject: String,
+    /** The body of the message, as HTML. */
     val content: String,
     @SerialName("content_attachments") val contentAttachments: List<RichTextAttachment>,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,

@@ -5074,7 +5074,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get a single todo by id */
+        /** @description Get a single todo by id, even one in the trash: its `status` is then `trashed`. */
         get: operations["GetTodo"];
         /**
          * @description Replace a todo with a new complete representation.
@@ -5722,9 +5722,20 @@ export interface components {
             title: string;
             inherits_status: boolean;
             type: string;
+            /**
+             * @description The record's address in the API: JSON, for the SDK. To open the record in
+             *     Basecamp or a browser, use `app_url`.
+             */
             url: string;
+            /** @description The record's web address, to open in Basecamp or a browser. */
             app_url: string;
             bookmark_url?: import("./links.js").BookmarkLink;
+            /**
+             * @description What was said, as HTML: a line typed as plain text comes back escaped. On
+             *     a code snippet it is the code itself, not HTML. Absent on an uploaded
+             *     file, which is in `attachments`, and on a `/play` sound that shows only a
+             *     picture. `title` is the same as plain text, cut to 100 characters.
+             */
             content?: string;
             attachments?: components["schemas"]["CampfireLineAttachment"][];
             parent: components["schemas"]["RecordingParent"];
@@ -8404,10 +8415,16 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description Same as `subject`. */
             title: string;
             inherits_status: boolean;
             type: string;
+            /**
+             * @description The record's address in the API: JSON, for the SDK. To open the record in
+             *     Basecamp or a browser, use `app_url`.
+             */
             url: string;
+            /** @description The record's web address, to open in Basecamp or a browser. */
             app_url: string;
             bookmark_url?: import("./links.js").BookmarkLink;
             subscription_url?: import("./links.js").SubscriptionLink;
@@ -8418,6 +8435,7 @@ export interface components {
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
             subject: string;
+            /** @description The body of the message, as HTML. */
             content: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
             category?: components["schemas"]["RecordingCategory"];
@@ -8542,7 +8560,9 @@ export interface components {
         MyAssignment: {
             /** Format: int64 */
             id: number;
+            /** @description The assignment's web address, to open in Basecamp or a browser. */
             app_url: string;
+            /** @description The assignment's title, as plain text. A to-do's is cut to 100 characters. */
             content: string;
             /** Format: date */
             starts_on?: string | null;
@@ -8550,6 +8570,10 @@ export interface components {
             due_on?: string | null;
             bucket: components["schemas"]["MyAssignmentBucket"];
             completed: boolean;
+            /**
+             * @description `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
+             *     such as `Todo` or `Kanban::Card`.
+             */
             type: string;
             assignees: components["schemas"]["MyAssignmentAssignee"][];
             /** Format: int32 */
@@ -8561,6 +8585,12 @@ export interface components {
              */
             priority_recording_id?: number;
             parent: components["schemas"]["MyAssignmentParent"];
+            /**
+             * @description The steps on this to-do or card that are part of the same list, such as the
+             *     ones assigned to you. Not every step it has. A card can be listed only
+             *     because a step on it is yours, so check `assignees` before calling the card
+             *     itself yours.
+             */
             children: components["schemas"]["MyAssignment"][];
         };
         /**
@@ -8923,12 +8953,17 @@ export interface components {
             owner?: boolean;
             client?: boolean;
             employee?: boolean;
+            /** @description The person's time zone, as an IANA name such as `America/Chicago`. */
             time_zone?: string;
             /** Format: password */
             avatar_url?: string;
             company?: components["schemas"]["PersonCompany"];
             can_manage_projects?: boolean;
             can_manage_people?: boolean;
+            /**
+             * @description Whether this person's company has Pings turned on. It doesn't say whether
+             *     you may ping them: `ListPingablePeople` lists the people you can.
+             */
             can_ping?: boolean;
             can_access_timesheet?: boolean;
             can_access_hill_charts?: boolean;
@@ -9635,12 +9670,14 @@ export interface components {
             inherits_status: boolean;
             type: components["schemas"]["RecordingType"];
             /**
-             * @description API URL of the recording. Exception: in the `type=Door` (external-link)
+             * @description The record's address in the API: JSON, for the SDK. To open the record in
+             *     Basecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)
              *     projection, `url` is the door's **external destination address** (e.g. the
              *     Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
              *     door-specific `service`/`description` fields below.
              */
             url: string;
+            /** @description The record's web address, to open in Basecamp or a browser. */
             app_url: string;
             bookmark_url?: import("./links.js").BookmarkLink;
             /**
@@ -11004,10 +11041,16 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description The to-do's text cut to 100 characters. `content` is all of it. */
             title: string;
             inherits_status: boolean;
             type: string;
+            /**
+             * @description The record's address in the API: JSON, for the SDK. To open the record in
+             *     Basecamp or a browser, use `app_url`.
+             */
             url: string;
+            /** @description The record's web address, to open in Basecamp or a browser. */
             app_url: string;
             bookmark_url?: import("./links.js").BookmarkLink;
             subscription_url?: import("./links.js").SubscriptionLink;
@@ -11022,6 +11065,10 @@ export interface components {
             description?: string;
             completed?: boolean;
             completion?: components["schemas"]["RecordingCompletion"];
+            /**
+             * @description The to-do's text, plain and in full. The notes under it are `description`,
+             *     which is HTML.
+             */
             content: string;
             description_attachments: components["schemas"]["RichTextAttachment"][];
             /** Format: date */

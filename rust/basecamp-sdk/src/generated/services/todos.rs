@@ -107,7 +107,7 @@ impl<'a> TodosService<'a> {
         self.client.send(operation).await
     }
 
-    /// Get a single todo by id
+    /// Get a single todo by id, even one in the trash: its `status` is then `trashed`.
     ///
     /// `GET /todos/{todoId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, todo_id: i64) -> Result<GetTodoResponseContent, Error> {

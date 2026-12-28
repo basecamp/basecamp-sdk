@@ -1764,6 +1764,8 @@ object ExecutorConformance {
                 when {
                     onlyIfCached -> reply(exchange, 504, "nothing cached")
                     answer != null -> {
+                        // Not to be stored: a cache may keep a 404, and cache-miss reads this URL with nothing cached.
+                        exchange.responseHeaders.add("Cache-Control", "no-store")
                         if (answer == 429) exchange.responseHeaders.add("Retry-After", "1")
                         reply(exchange, answer, if (answer == 304) "" else """{"error":"status $answer"}""")
                     }

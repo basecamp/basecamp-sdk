@@ -1655,7 +1655,7 @@ structure ListTodosOutput {
   todos: TodoItems
 }
 
-/// Get a single todo by id
+/// Get a single todo by id, even one in the trash: its `status` is then `trashed`.
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/todos/{todoId}")
@@ -2743,14 +2743,18 @@ structure Todo {
   created_at: ISO8601Timestamp
   @required
   updated_at: ISO8601Timestamp
+  /// The to-do's text cut to 100 characters. `content` is all of it.
   @required
   title: String
   @required
   inherits_status: Boolean
   @required
   type: String
+  /// The record's address in the API: JSON, for the SDK. To open the record in
+  /// Basecamp or a browser, use `app_url`.
   @required
   url: String
+  /// The record's web address, to open in Basecamp or a browser.
   @required
   app_url: String
   @basecampLink(kind: "Bookmark")
@@ -2771,6 +2775,8 @@ structure Todo {
   /// Who completed the recording and when. Present only on a completed
   /// recording; absent, not null, otherwise.
   completion: RecordingCompletion
+  /// The to-do's text, plain and in full. The notes under it are `description`,
+  /// which is HTML.
   @required
   content: TodoContent
   @required
@@ -2936,6 +2942,8 @@ structure Person {
   owner: Boolean
   client: Boolean
   employee: Boolean
+
+  /// The person's time zone, as an IANA name such as `America/Chicago`.
   time_zone: String
 
   @basecampSensitive(category: "pii", redact: true)
@@ -2944,6 +2952,9 @@ structure Person {
   company: PersonCompany
   can_manage_projects: Boolean
   can_manage_people: Boolean
+
+  /// Whether this person's company has Pings turned on. It doesn't say whether
+  /// you may ping them: `ListPingablePeople` lists the people you can.
   can_ping: Boolean
   can_access_timesheet: Boolean
   can_access_hill_charts: Boolean
@@ -5622,14 +5633,18 @@ structure Message {
   created_at: ISO8601Timestamp
   @required
   updated_at: ISO8601Timestamp
+  /// Same as `subject`.
   @required
   title: String
   @required
   inherits_status: Boolean
   @required
   type: String
+  /// The record's address in the API: JSON, for the SDK. To open the record in
+  /// Basecamp or a browser, use `app_url`.
   @required
   url: String
+  /// The record's web address, to open in Basecamp or a browser.
   @required
   app_url: String
   @basecampLink(kind: "Bookmark")
@@ -5646,6 +5661,7 @@ structure Message {
   creator: Person
   @required
   subject: MessageSubject
+  /// The body of the message, as HTML.
   @required
   content: MessageContent
   @required
@@ -7070,12 +7086,20 @@ structure CampfireLine {
   inherits_status: Boolean
   @required
   type: String
+  /// The record's address in the API: JSON, for the SDK. To open the record in
+  /// Basecamp or a browser, use `app_url`.
   @required
   url: String
+  /// The record's web address, to open in Basecamp or a browser.
   @required
   app_url: String
   @basecampLink(kind: "Bookmark")
   bookmark_url: String
+
+  /// What was said, as HTML: a line typed as plain text comes back escaped. On
+  /// a code snippet it is the code itself, not HTML. Absent on an uploaded
+  /// file, which is in `attachments`, and on a `/play` sound that shows only a
+  /// picture. `title` is the same as plain text, cut to 100 characters.
   content: String
   attachments: CampfireLineAttachmentList
   @required
@@ -10840,12 +10864,14 @@ structure Recording {
   inherits_status: Boolean
   @required
   type: RecordingType
-  /// API URL of the recording. Exception: in the `type=Door` (external-link)
+  /// The record's address in the API: JSON, for the SDK. To open the record in
+  /// Basecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)
   /// projection, `url` is the door's **external destination address** (e.g. the
   /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
   /// door-specific `service`/`description` fields below.
   @required
   url: String
+  /// The record's web address, to open in Basecamp or a browser.
   @required
   app_url: String
   @basecampLink(kind: "Bookmark")
@@ -15701,8 +15727,10 @@ list MyAssignmentList {
 structure MyAssignment {
   @required
   id: Long
+  /// The assignment's web address, to open in Basecamp or a browser.
   @required
   app_url: String
+  /// The assignment's title, as plain text. A to-do's is cut to 100 characters.
   @required
   content: String
   starts_on: ISO8601Date
@@ -15711,6 +15739,8 @@ structure MyAssignment {
   bucket: MyAssignmentBucket
   @required
   completed: Boolean
+  /// `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
+  /// such as `Todo` or `Kanban::Card`.
   @required
   type: String
   @required
@@ -15723,6 +15753,10 @@ structure MyAssignment {
   priority_recording_id: Long
   @required
   parent: MyAssignmentParent
+  /// The steps on this to-do or card that are part of the same list, such as the
+  /// ones assigned to you. Not every step it has. A card can be listed only
+  /// because a step on it is yours, so check `assignees` before calling the card
+  /// itself yours.
   @required
   children: MyAssignmentList
 }
