@@ -407,6 +407,36 @@ out, status = run_gate(mode: "--write", openapi_paths: {})
 expect_fail(failures, "writer refuses an openapi with no operations", out, status,
             "declares no operations at all")
 
+# --- @idempotent-count: the same claim over the operations openapi.json marks
+IDEMPOTENT_PATHS = {
+  "/todos" => { "get" => {}, "post" => { "x-basecamp-idempotent" => { "natural" => true } } },
+  "/todos/{id}" => { "get" => {} },
+}.freeze
+idempotent_claim = lambda do |count|
+  lambda do |f|
+    f["SPEC.md"] += "\nIdempotent: `#{count}` <!-- @idempotent-count -->\n"
+    config = JSON.parse(f["spec/doc-constants.json"])
+    config["markerCounts"]["idempotent-count"] = { "SPEC.md" => 1 }
+    f["spec/doc-constants.json"] = JSON.pretty_generate(config)
+  end
+end
+
+out, status = gate(idempotent_claim.call(1), openapi_paths: IDEMPOTENT_PATHS)
+expect_pass(failures, "idempotent count matches", out, status)
+
+out, status = gate(idempotent_claim.call(2), openapi_paths: IDEMPOTENT_PATHS)
+expect_fail(failures, "idempotent count drifted", out, status, "@idempotent-count says `2`")
+
+writer(idempotent_claim.call(2), openapi_paths: IDEMPOTENT_PATHS) do |out, status, dir|
+  expect_pass(failures, "writer rewrites a drifted idempotent count", out, status)
+  written = read_in(dir, "SPEC.md")
+  failures << "writer: expected the idempotent count restored to 1" unless written.include?("Idempotent: `1`")
+end
+
+out, status = run_gate(mutate: idempotent_claim.call(2), mode: "--write")
+expect_fail(failures, "writer refuses an openapi that marks nothing idempotent", out, status,
+            "marks no operation x-basecamp-idempotent")
+
 # The decoy proves the count is read from --openapi, not the checkout: the
 # in-repo openapi.json declares five operations, so a gate reading it would
 # report 5 against a span that says 3.
