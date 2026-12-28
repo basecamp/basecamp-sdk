@@ -480,6 +480,20 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal 1_721_000_000_123, key.delete('"-')[0, 12].to_i(16), "the first 48 bits are the mint time in ms"
   end
 
+  def test_a_create_the_app_names_itself_is_keyed_and_an_unnamed_post_is_not
+    client = honoured_client(max_retries: 3)
+    stub_replies(:post, "#{BASE_URL}/#{ACCOUNT_ID}/widgets.json",
+      { status: 503, body: {} }, { status: 201, body: {}, headers: HONOURED })
+    account = client.for_account(ACCOUNT_ID)
+    account.post("/widgets.json", body: {}, operation: "CreateWidget")
+    account.post("/widgets.json", body: {})
+
+    assert_equal 3, @sent.size, "the first was retried, as the origin honours keys"
+    assert_match KEY_FORM, sent_header(0, "Idempotency-Key")
+    assert_equal sent_header(0, "Idempotency-Key"), sent_header(1, "Idempotency-Key")
+    assert_nil sent_header(2, "Idempotency-Key")
+  end
+
   def test_the_key_is_minted_once_across_a_401_replay
     client = create_client(config: fast_config(max_retries: 1), token_provider: RefreshingProvider.new)
     stub_replies(:post, todos_url, { status: 401, body: {} }, { status: 201, body: TODO })

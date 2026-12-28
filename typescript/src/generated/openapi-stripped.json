@@ -9284,6 +9284,16 @@
               }
             }
           },
+          "409": {
+            "description": "ContentVersionConflictError 409 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentVersionConflictErrorResponseContent"
+                }
+              }
+            }
+          },
           "422": {
             "description": "ValidationError 422 response",
             "content": {
@@ -35382,6 +35392,10 @@
           },
           "original": {
             "$ref": "#/components/schemas/CommentOriginal"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Identifies the comment's current content: it changes when that is edited,\nand not for a boost. Send it back with an update to have Basecamp refuse\nthe update if someone edited the comment in between (BC3 #15264). Opaque:\ncompare for equality only."
           }
         },
         "required": [
@@ -35461,7 +35475,7 @@
       },
       "ContentVersionConflictErrorResponseContent": {
         "type": "object",
-        "description": "409 from UpdateMessage and ReplaceDocument: the message or document was\nedited after the read whose `content_version` the update carried, and nothing\nwas saved (BC3 #15108). Read it again, reapply the change to what is there\nnow, and send that read's version. Resending the same body with the version\nbelow overwrites the edit the conflict protected.",
+        "description": "409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,\ndocument or comment was edited after the read whose `content_version` the\nupdate carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there\nnow, and send that read's version. Resending the same body with the version\nbelow overwrites the edit the conflict protected.",
         "properties": {
           "error": {
             "type": "string"
@@ -43254,7 +43268,7 @@
           },
           "content_version": {
             "type": "string",
-            "description": "Present on a message or document (BC3 #15108): see `Message.content_version`\nand `Document.content_version`."
+            "description": "Present on a message, document or comment (BC3 #15108, #15264): see\n`Message.content_version`, `Document.content_version` and\n`Comment.content_version`."
           },
           "referenced_at": {
             "type": "string",
@@ -46861,6 +46875,10 @@
         "properties": {
           "content": {
             "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The `content_version` of the read this update is based on. When the\ncomment has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked."
           }
         },
         "required": [

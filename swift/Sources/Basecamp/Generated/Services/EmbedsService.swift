@@ -54,7 +54,7 @@ public final class EmbedsService: BaseService, @unchecked Sendable {
 
     /// Get a web page's title, description and picture, or nothing if it has none.
     public func createLinkPreview(req: CreateLinkPreviewRequest, requestOptions: RequestOptions = .init()) async throws -> LinkPreview? {
-        return try await requestIfAny(
+        return try await request(
             OperationInfo(service: "Embeds", operation: "CreateLinkPreview", resourceType: "link_preview", isMutation: true),
             method: "POST",
             path: "/unfurl_link.json",

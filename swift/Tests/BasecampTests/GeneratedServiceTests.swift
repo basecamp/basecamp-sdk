@@ -481,6 +481,25 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(sentReq.httpMethod, "PUT")
     }
 
+    func testUpdateCommentSendsTheVersionAndThrowsTheConflictOnce() async throws {
+        let transport = MockTransport(
+            statusCode: 409, data: Data(#"{"error":"It changed.","content_version":"1069479412"}"#.utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.comments.update(
+                commentId: 10, req: UpdateCommentRequest(content: "new", contentVersion: "1"))
+            XCTFail("Expected a conflict")
+        } catch BasecampError.contentVersionConflict(_, let version, _, _, _) {
+            XCTAssertEqual(version, "1069479412")
+        }
+
+        let sent = try XCTUnwrap(transport.lastRequest?.request.httpBody)
+        XCTAssertEqual(
+            try JSONSerialization.jsonObject(with: sent) as? [String: String],
+            ["content": "new", "content_version": "1"])
+    }
+
     // MARK: - Decode Error (Malformed JSON)
 
     func testDecodeErrorFromMalformedJSON() async throws {

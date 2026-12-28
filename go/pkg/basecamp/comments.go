@@ -37,9 +37,14 @@ type Comment struct {
 	BookmarkURL        string               `json:"bookmark_url,omitempty"`
 	BoostsCount        int                  `json:"boosts_count,omitempty"`
 	BoostsURL          string               `json:"boosts_url,omitempty"`
-	Parent             *Parent              `json:"parent,omitempty"`
-	Bucket             *Bucket              `json:"bucket,omitempty"`
-	Creator            *Person              `json:"creator,omitempty"`
+	// ContentVersion identifies the current content: it changes when that is
+	// edited, and not for a boost. Send it back in UpdateCommentRequest to have
+	// Basecamp refuse the update if someone edited the comment in between.
+	// Opaque: compare for equality only.
+	ContentVersion string  `json:"content_version,omitempty"`
+	Parent         *Parent `json:"parent,omitempty"`
+	Bucket         *Bucket `json:"bucket,omitempty"`
+	Creator        *Person `json:"creator,omitempty"`
 	// Boosts is every boost on the comment, oldest first. Only List sends it:
 	// empty there when the comment has none, nil on every other read, which has
 	// BoostsCount and BoostsURL alone.
@@ -86,6 +91,13 @@ type CreateCommentRequest struct {
 type UpdateCommentRequest struct {
 	// Content is the comment text in HTML (required).
 	Content string `json:"content"`
+	// ContentVersion is the ContentVersion of the read this update is based on.
+	// If the comment has been edited since, the update fails with a
+	// *ContentVersionConflictError and nothing is saved. Send the version you
+	// read, never one fetched just to send: a fresh version always matches, and
+	// the update then erases the edit it should have stopped at. Empty sends
+	// none, and the update goes through unchecked.
+	ContentVersion string `json:"content_version,omitempty"`
 }
 
 // CommentListOptions specifies options for listing comments.
@@ -329,6 +341,11 @@ func (s *CommentsService) Create(ctx context.Context, recordingID int64, req *Cr
 }
 
 // Update updates an existing comment.
+//
+// Update reads nothing first, so without ContentVersion it overwrites an edit
+// someone saved after your read. Set ContentVersion from that read to have the
+// update refused instead, with a *ContentVersionConflictError.
+//
 // Returns the updated comment.
 func (s *CommentsService) Update(ctx context.Context, commentID int64, req *UpdateCommentRequest) (result *Comment, err error) {
 	op := OperationInfo{
@@ -351,7 +368,8 @@ func (s *CommentsService) Update(ctx context.Context, commentID int64, req *Upda
 	}
 
 	body := generated.UpdateCommentJSONRequestBody{
-		Content: req.Content,
+		Content:        req.Content,
+		ContentVersion: optionalString(req.ContentVersion),
 	}
 
 	resp, err := s.client.parent.gen.UpdateCommentWithResponse(ctx, s.client.accountID, commentID, body)
@@ -411,6 +429,7 @@ func commentFromGenerated(gc generated.Comment) Comment {
 		BookmarkURL:      deref(gc.BookmarkUrl),
 		BoostsCount:      int(deref(gc.BoostsCount)),
 		BoostsURL:        deref(gc.BoostsUrl),
+		ContentVersion:   deref(gc.ContentVersion),
 		CreatedAt:        gc.CreatedAt,
 		UpdatedAt:        gc.UpdatedAt,
 	}
