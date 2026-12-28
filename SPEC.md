@@ -720,7 +720,7 @@ so unrelated validation bodies retain the shared error taxonomy.
 
 ### Content Version Conflicts `[conformance]`
 
-An update to a message or document may carry the `content_version` of the read it is based on. When the subject or title, or the content, has been edited since, Basecamp answers `409` with `{ error, content_version }` and saves nothing (basecamp/bc3#15108). It exists so that an API update can't silently erase an edit someone saved in the browser after the client read.
+An update to a message, document or comment may carry the `content_version` of the read it is based on. When the subject or title, or the content, has been edited since, Basecamp answers `409` with `{ error, content_version }` and saves nothing (basecamp/bc3#15108, basecamp/bc3#15264). It exists so that an API update can't silently erase an edit someone saved in the browser after the client read.
 
 For `status == 409` only: when the body is an object whose `"content_version"` is a non-empty string, the error is the public content-version-conflict error carrying that version. It keeps the canonical `api_error` code, status 409, `retryable: false`, message, hint, request ID and `Retry-After`. TypeScript, Python and Ruby raise `ContentVersionConflictError`, Go returns `*ContentVersionConflictError` (which unwraps to `*Error`), Kotlin throws `BasecampException.ContentVersionConflict`, Swift throws `BasecampError.contentVersionConflict`, and Rust's `Error` answers `conflicting_content_version()`. Any other 409, the event feed's included, stays a plain `api_error`.
 
@@ -3548,9 +3548,11 @@ and the server answers a resend under that name with what the first attempt crea
 a second one. A resend to a server that ignores the key is the duplicate the key exists to
 prevent, so the SDK resends a create only to an origin that has said it honours keys.
 
-**Which requests carry a key.** Every POST of a generated operation that §7 Gate 2 does not
-already make retryable (the operation is not `idempotent`). Not an idempotent POST, any
-other method, OAuth traffic (§16), or download hop 2.
+**Which requests carry a key.** Every POST of a named operation that §7 Gate 2 does not
+already make retryable (the operation is not `idempotent`). An operation the app names
+itself, to call an endpoint the SDK doesn't model yet, is one of these: the SDK knows
+nothing that would make it safe to send twice. Not an idempotent POST, a raw POST sent with
+no operation name, any other method, OAuth traffic (§16), or download hop 2.
 
 **The key.** A caller's `Idempotency-Key` header (§13 caller headers, matched
 case-insensitively) is sent exactly as given, on every attempt: that is how an app that
