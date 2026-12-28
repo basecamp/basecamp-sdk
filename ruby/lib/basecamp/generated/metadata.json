@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-27T22:42:53Z",
+  "generated": "2026-12-28T00:19:04Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -2226,6 +2226,17 @@
         ]
       }
     },
+    "GetMyUnreads": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "MarkAsRead": {
       "retry": {
         "maxAttempts": 2,
@@ -2883,6 +2894,17 @@
       }
     },
     "GetRecording": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListBacklinks": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,
@@ -5343,6 +5365,9 @@
     ],
     "ListAssignablePeople": [
       "[]"
+    ],
+    "ListBacklinks": [
+      "[].creator"
     ],
     "ListCampfireLines": [
       "[].creator",

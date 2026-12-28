@@ -10,6 +10,7 @@ import type { BasecampClient } from "../../src/client.js";
 import notificationsFixture from "../../../spec/fixtures/my_notifications/get.json" with { type: "json" };
 import settingsFixture from "../../../spec/fixtures/my_notifications/settings.json" with { type: "json" };
 import snoozedFixture from "../../../spec/fixtures/my_notifications/settings_snoozed.json" with { type: "json" };
+import unreadsFixture from "../../../spec/fixtures/my_notifications/unreads.json" with { type: "json" };
 import offFixture from "../../../spec/fixtures/my_notifications/settings_off.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
@@ -470,5 +471,22 @@ describe("MyNotificationsService reading and ping fields", () => {
       expect(link?.external_url).toBe("https://37signals.com/");
       expect(message?.external_url).toBeUndefined();
     }
+  });
+
+  it("lists what is unread", async () => {
+    const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+    server.use(http.get(`${BASE_URL}/my/unreads.json`, () => HttpResponse.json(unreadsFixture)));
+
+    const unreads = await client.myNotifications.myUnreads();
+
+    expect(unreads.map((unread) => unread.section)).toEqual(["inbox", "pings"]);
+    expect(unreads[0]).toEqual(unreadsFixture[0]);
+  });
+
+  it("maps a refused unread list to forbidden", async () => {
+    const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+    server.use(http.get(`${BASE_URL}/my/unreads.json`, () => new HttpResponse(null, { status: 403 })));
+
+    await expect(client.myNotifications.myUnreads()).rejects.toMatchObject({ code: "forbidden" });
   });
 });

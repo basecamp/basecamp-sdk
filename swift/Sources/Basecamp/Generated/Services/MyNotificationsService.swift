@@ -50,6 +50,7 @@ public protocol MyNotificationsServiceProtocol: Sendable {
     func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification>
     func myNotificationSettings(requestOptions: RequestOptions) async throws -> NotificationSettings
     func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent
+    func myUnreads(requestOptions: RequestOptions) async throws -> [Unread]
     func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws
     func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws
     func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
@@ -108,6 +109,9 @@ extension MyNotificationsServiceProtocol {
     @_alwaysEmitIntoClient public func myNotifications(requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
         return try await myNotifications(options: nil, requestOptions: requestOptions)
     }
+    @_alwaysEmitIntoClient public func myUnreads() async throws -> [Unread] {
+        return try await myUnreads(requestOptions: .init())
+    }
     @_alwaysEmitIntoClient public func markAsRead(req: MarkAsReadRequest) async throws {
         try await markAsRead(req: req, requestOptions: .init())
     }
@@ -149,6 +153,9 @@ extension MyNotificationsServiceProtocol where Self: BasecampFake {
     }
     @_alwaysEmitIntoClient public func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
         throw NotFakedError(service: "MyNotificationsService", method: "myNotifications", requirement: "myNotifications(options:requestOptions:)")
+    }
+    @_alwaysEmitIntoClient public func myUnreads(requestOptions: RequestOptions) async throws -> [Unread] {
+        throw NotFakedError(service: "MyNotificationsService", method: "myUnreads", requirement: "myUnreads(requestOptions:)")
     }
     @_alwaysEmitIntoClient public func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markAsRead", requirement: "markAsRead(req:requestOptions:)")
@@ -259,6 +266,17 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/my/readings.json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetMyNotifications"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows.
+    public func myUnreads(requestOptions: RequestOptions = .init()) async throws -> [Unread] {
+        return try await request(
+            OperationInfo(service: "MyNotifications", operation: "GetMyUnreads", resourceType: "my_unread", isMutation: false),
+            method: "GET",
+            path: "/my/unreads.json",
+            retryConfig: Metadata.retryConfig(for: "GetMyUnreads"),
             requestOptions: requestOptions
         )
     }

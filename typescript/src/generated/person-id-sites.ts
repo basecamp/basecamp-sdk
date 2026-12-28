@@ -902,6 +902,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
   "ListAssignablePeople": [
     "[]"
   ],
+  "ListBacklinks": [
+    "[].creator"
+  ],
   "ListCampfireLines": [
     "[].creator",
     "[].original.creator"

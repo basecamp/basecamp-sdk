@@ -65,6 +65,13 @@ public struct Recording: Codable, Sendable {
     public var description: String?
     /// See `content_attachments` — the description-attribute companion array.
     public var descriptionAttachments: [RichTextAttachment]?
+    /// Backlinks only: plain text around the link, up to ten words on each side,
+    /// with `…` where it was cut. Null when the link's text isn't in the
+    /// recording's text.
+    public var excerpt: String?
+    /// Backlinks only: the link's text, to highlight in `excerpt`. Match it
+    /// without regard to case. Null when `excerpt` is.
+    public var excerptHighlight: String?
     /// Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably
     /// the `/forwards.json` aggregate feed, whose forward partial renders `from`.
     public var from: String?
@@ -73,9 +80,14 @@ public struct Recording: Codable, Sendable {
     /// feed, whose answer partial renders `group_on`.
     public var groupOn: CalendarDate?
     public var parent: RecordingParent?
+    /// Backlinks only: the Ping's name, when this recording is in a Ping. An
+    /// unnamed Ping is named for the other people in it.
+    public var pingTitle: String?
     /// Ordinal position within the project's External links section. Present on
     /// `Door` (external-link) recordings.
     public var position: Int32?
+    /// Backlinks only: when this recording was last saved with the link in it.
+    public var referencedAt: Date?
     /// Reply count/URL for an inbox forward. Present on `Inbox::Forward`
     /// recordings — notably the `/forwards.json` aggregate feed.
     public var repliesCount: Int32?
@@ -118,10 +130,14 @@ public struct Recording: Codable, Sendable {
         contentVersion: String? = nil,
         description: String? = nil,
         descriptionAttachments: [RichTextAttachment]? = nil,
+        excerpt: String? = nil,
+        excerptHighlight: String? = nil,
         from: String? = nil,
         groupOn: CalendarDate? = nil,
         parent: RecordingParent? = nil,
+        pingTitle: String? = nil,
         position: Int32? = nil,
+        referencedAt: Date? = nil,
         repliesCount: Int32? = nil,
         repliesUrl: String? = nil,
         service: DoorService? = nil,
@@ -155,10 +171,14 @@ public struct Recording: Codable, Sendable {
         self.contentVersion = contentVersion
         self.description = description
         self.descriptionAttachments = descriptionAttachments
+        self.excerpt = excerpt
+        self.excerptHighlight = excerptHighlight
         self.from = from
         self.groupOn = groupOn
         self.parent = parent
+        self.pingTitle = pingTitle
         self.position = position
+        self.referencedAt = referencedAt
         self.repliesCount = repliesCount
         self.repliesUrl = repliesUrl
         self.service = service
@@ -195,10 +215,14 @@ public struct Recording: Codable, Sendable {
         self.contentVersion = try container.decodeIfPresent(String.self, forKey: "contentVersion")
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
         self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "descriptionAttachments")
+        self.excerpt = try container.decodeIfPresent(String.self, forKey: "excerpt")
+        self.excerptHighlight = try container.decodeIfPresent(String.self, forKey: "excerptHighlight")
         self.from = try container.decodeIfPresent(String.self, forKey: "from")
         self.groupOn = try container.decodeIfPresent(CalendarDate.self, forKey: "groupOn")
         self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: "parent")
+        self.pingTitle = try container.decodeIfPresent(String.self, forKey: "pingTitle")
         self.position = try container.decodeIfPresent(Int32.self, forKey: "position")
+        self.referencedAt = try container.decodeWireInstantIfPresent(forKey: "referencedAt")
         self.repliesCount = try container.decodeIfPresent(Int32.self, forKey: "repliesCount")
         self.repliesUrl = try container.decodeIfPresent(String.self, forKey: "repliesUrl")
         self.service = try container.decodeIfPresent(DoorService.self, forKey: "service")
@@ -235,10 +259,14 @@ public struct Recording: Codable, Sendable {
         try container.encodeIfPresent(self.contentVersion, forKey: "contentVersion")
         try container.encodeIfPresent(self.description, forKey: "description")
         try container.encodeIfPresent(self.descriptionAttachments, forKey: "descriptionAttachments")
+        try container.encodeIfPresent(self.excerpt, forKey: "excerpt")
+        try container.encodeIfPresent(self.excerptHighlight, forKey: "excerptHighlight")
         try container.encodeIfPresent(self.from, forKey: "from")
         try container.encodeIfPresent(self.groupOn, forKey: "groupOn")
         try container.encodeIfPresent(self.parent, forKey: "parent")
+        try container.encodeIfPresent(self.pingTitle, forKey: "pingTitle")
         try container.encodeIfPresent(self.position, forKey: "position")
+        try container.encodeWireInstantIfPresent(self.referencedAt, forKey: "referencedAt")
         try container.encodeIfPresent(self.repliesCount, forKey: "repliesCount")
         try container.encodeIfPresent(self.repliesUrl, forKey: "repliesUrl")
         try container.encodeIfPresent(self.service, forKey: "service")

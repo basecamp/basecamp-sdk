@@ -94,7 +94,7 @@ making the absorption journey publicly auditable.
 | [recording-bubble-up-write](recording-bubble-up-write.md) | absorbed-in-sdk | master | medium |
 | [project-client-users](project-client-users.md) | absorbed-in-sdk | master | high |
 | [recording-show-unscoped](recording-show-unscoped.md) | absorbed-in-sdk | master | medium |
-| [recording-backlinks](recording-backlinks.md) | addressed-in-bc3-pr-13121 | master | medium |
+| [recording-backlinks](recording-backlinks.md) | absorbed-in-sdk | master | medium |
 | [account-people-enrollment](account-people-enrollment.md) | addressed-in-bc3-pr-9962 | master | medium |
 | [pings](pings.md) | absorbed-in-sdk | master | high |
 | [hill-chart-progress-updates](hill-chart-progress-updates.md) | absorbed-in-sdk | master | medium |
@@ -106,6 +106,7 @@ making the absorption journey publicly auditable.
 | [campfire-line-update-response](campfire-line-update-response.md) | absorbed-in-sdk | master | low |
 | [recording-menu-permissions](recording-menu-permissions.md) | absorbed-in-sdk | master | low |
 | [search-custom-date-range](search-custom-date-range.md) | absorbed-in-sdk | master | low |
+| [chat-composer-lookups](chat-composer-lookups.md) | ambiguous | n/a | medium |
 | [first-party-endpoints](first-party-endpoints.md) | absorbed-in-sdk | n/a | medium |
 | [my-tasks-by-project](my-tasks-by-project.md) | absorbed-in-sdk | master | high |
 | [todo-repetition-schedule](todo-repetition-schedule.md) | absorbed-in-sdk | n/a | high |

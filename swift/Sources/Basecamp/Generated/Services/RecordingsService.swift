@@ -80,6 +80,7 @@ public protocol RecordingsServiceProtocol: Sendable {
     func copy(recordingId: Int, req: CopyRecordingRequest, requestOptions: RequestOptions) async throws -> Filing
     func getFiling(filingId: Int, requestOptions: RequestOptions) async throws -> Filing
     func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Recording
+    func listBacklinks(recordingId: Int, requestOptions: RequestOptions) async throws -> [Recording]
     func list(type: String, options: ListRecordingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording>
     func listPage(type: String?, options: ListPageRecordingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording>
     func move(recordingId: Int, req: MoveRecordingRequest, requestOptions: RequestOptions) async throws -> Filing
@@ -102,6 +103,9 @@ extension RecordingsServiceProtocol {
     }
     @_alwaysEmitIntoClient public func get(recordingId: Int) async throws -> Recording {
         return try await get(recordingId: recordingId, requestOptions: .init())
+    }
+    @_alwaysEmitIntoClient public func listBacklinks(recordingId: Int) async throws -> [Recording] {
+        return try await listBacklinks(recordingId: recordingId, requestOptions: .init())
     }
     @_alwaysEmitIntoClient public func list(type: String) async throws -> ListResult<Recording> {
         return try await list(type: type, options: nil, requestOptions: .init())
@@ -190,6 +194,9 @@ extension RecordingsServiceProtocol where Self: BasecampFake {
     @_alwaysEmitIntoClient public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Recording {
         throw NotFakedError(service: "RecordingsService", method: "get", requirement: "get(recordingId:requestOptions:)")
     }
+    @_alwaysEmitIntoClient public func listBacklinks(recordingId: Int, requestOptions: RequestOptions) async throws -> [Recording] {
+        throw NotFakedError(service: "RecordingsService", method: "listBacklinks", requirement: "listBacklinks(recordingId:requestOptions:)")
+    }
     @_alwaysEmitIntoClient public func list(type: String, options: ListRecordingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
         throw NotFakedError(service: "RecordingsService", method: "list", requirement: "list(type:options:requestOptions:)")
     }
@@ -258,6 +265,17 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/recordings/\(recordingId).json",
             retryConfig: Metadata.retryConfig(for: "GetRecording"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// List the recordings that link to a recording, newest first, up to 20.
+    public func listBacklinks(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> [Recording] {
+        return try await request(
+            OperationInfo(service: "Recordings", operation: "ListBacklinks", resourceType: "backlink", isMutation: false, resourceId: recordingId),
+            method: "GET",
+            path: "/recordings/\(recordingId)/backlinks.json",
+            retryConfig: Metadata.retryConfig(for: "ListBacklinks"),
             requestOptions: requestOptions
         )
     }

@@ -225,6 +225,17 @@ impl<'a> MyNotificationsService<'a> {
         self.client.send(operation).await
     }
 
+    /// Get what is unread for the current user, one short entry each: enough to
+    /// badge or clear items an app already shows, where GetMyNotifications carries
+    /// everything a notifications menu shows. All of it is answered at once; this
+    /// endpoint is not paginated.
+    ///
+    /// `GET /my/unreads.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn my_unreads(&self) -> Result<GetMyUnreadsResponseContent, Error> {
+        let operation = self.client.operation(&routes::GET_MY_UNREADS, &[]);
+        self.client.send(operation).await
+    }
+
     /// Snooze the current user's notifications for `duration` seconds.
     /// Replaces an earlier snooze or a choice to turn them off. Returns the
     /// settings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A

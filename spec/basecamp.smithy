@@ -252,6 +252,7 @@ service Basecamp {
     UpdateWebhook,
     DeleteWebhook,
     ListEvents,
+    ListBacklinks,
     ListRecordings,
     GetRecording,
     SpotlightRecording,
@@ -395,6 +396,7 @@ service Basecamp {
 
     // Batch 16 - My Notifications
     GetMyNotifications,
+    GetMyUnreads,
     GetBubbleUps,
     MarkAsRead,
     GetCalendar,
@@ -9603,6 +9605,37 @@ structure ListEventsOutput {
   events: EventList
 }
 
+// ===== Backlink Operations =====
+
+/// List the recordings that link to a recording, newest first, up to 20.
+///
+/// Each is the recording holding the link, with `referenced_at`, `excerpt` and
+/// `excerpt_highlight` about the link itself, and `ping_title` when it is in a
+/// Ping. Only recordings the current user can see are listed. This endpoint is
+/// not paginated.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/backlinks.json")
+operation ListBacklinks {
+  input: ListBacklinksInput
+  output: ListBacklinksOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListBacklinksInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  recordingId: RecordingId
+}
+
+structure ListBacklinksOutput {
+  recordings: RecordingList
+}
+
 // ===== Event Feed Operations =====
 //
 // The account-wide event feed (bc3 doc/api/sections/event_feed.md): a resumable
@@ -10844,6 +10877,22 @@ structure Recording {
   /// `Message.content_version`, `Document.content_version` and
   /// `Comment.content_version`.
   content_version: String
+
+  /// Backlinks only: when this recording was last saved with the link in it.
+  referenced_at: ISO8601Timestamp
+
+  /// Backlinks only: plain text around the link, up to ten words on each side,
+  /// with `…` where it was cut. Null when the link's text isn't in the
+  /// recording's text.
+  excerpt: String
+
+  /// Backlinks only: the link's text, to highlight in `excerpt`. Match it
+  /// without regard to case. Null when `excerpt` is.
+  excerpt_highlight: String
+
+  /// Backlinks only: the Ping's name, when this recording is in a Ping. An
+  /// unnamed Ping is named for the other people in it.
+  ping_title: String
 }
 
 /// A message category (type) as rendered by the shared recordings/_category
@@ -16221,6 +16270,49 @@ structure GetMyNotificationsOutput {
 
   /// Bubble Ups scheduled to resurface in the future (BC5 addition).
   scheduled_bubble_ups: NotificationList
+}
+
+/// Get what is unread for the current user, one short entry each: enough to
+/// badge or clear items an app already shows, where GetMyNotifications carries
+/// everything a notifications menu shows. All of it is answered at once; this
+/// endpoint is not paginated.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/my/unreads.json")
+operation GetMyUnreads {
+  input: GetMyUnreadsInput
+  output: GetMyUnreadsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetMyUnreadsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure GetMyUnreadsOutput {
+  unreads: UnreadList
+}
+
+list UnreadList {
+  member: Unread
+}
+
+/// One thing that is unread for the current user.
+structure Unread {
+  /// The part of the notifications menu it belongs to, as `Notification.section`.
+  @required
+  section: String
+
+  /// Its signed global id, the same value as `Notification.readable_sgid`. Pass
+  /// it to MarkAsRead or MarkReadableRead.
+  @required
+  readable: String
+
+  /// Names what is unread, the same value as `Notification.readable_identifier`.
+  @required
+  identifier: String
 }
 
 /// Mark specified items as read

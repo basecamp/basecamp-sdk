@@ -13,6 +13,7 @@ import { ListResult } from "../../src/pagination.js";
 import { createBasecampClient } from "../../src/client.js";
 import recordingFixture from "../../../spec/fixtures/recordings/get.json" with { type: "json" };
 import toolFixture from "../../../spec/fixtures/recordings/get_tool.json" with { type: "json" };
+import backlinksFixture from "../../../spec/fixtures/recordings/backlinks.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -424,6 +425,25 @@ describe("RecordingsService", () => {
       );
 
       await expect(service.unarchive(9999)).rejects.toThrow(BasecampError);
+    });
+  });
+
+  describe("listBacklinks", () => {
+    it("lists the recordings that link to this one, with the text around the link", async () => {
+      server.use(http.get(`${BASE_URL}/recordings/3001/backlinks.json`, () => HttpResponse.json(backlinksFixture)));
+
+      const [todo, line] = await service.listBacklinks(3001);
+
+      expect(todo).toMatchObject({ type: "Todo", referenced_at: "2026-07-19T14:22:11.000Z", excerpt_highlight: "Research findings" });
+      expect(todo.excerpt).toContain(todo.excerpt_highlight);
+      expect(todo.ping_title).toBeUndefined();
+      expect(line).toMatchObject({ excerpt: null, excerpt_highlight: null, ping_title: "Annie B." });
+    });
+
+    it("should throw for a recording the caller can't see", async () => {
+      server.use(http.get(`${BASE_URL}/recordings/9999/backlinks.json`, () => new HttpResponse(null, { status: 404 })));
+
+      await expect(service.listBacklinks(9999)).rejects.toMatchObject({ code: "not_found" });
     });
   });
 

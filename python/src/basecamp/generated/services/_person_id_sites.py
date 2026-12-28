@@ -831,6 +831,7 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "ListAnswers": (("[]", "creator"),),
     "ListAssignablePeople": (("[]",),),
+    "ListBacklinks": (("[]", "creator"),),
     "ListCampfireLines": (
         ("[]", "creator"),
         ("[]", "original", "creator"),

@@ -3037,6 +3037,23 @@ pub static GET_MY_PROFILE: Route = Route {
     metadata: &metadata::GET_MY_PROFILE,
 };
 
+/// `GET /my/unreads.json`.
+pub static GET_MY_UNREADS: Route = Route {
+    id: "GetMyUnreads",
+    service: "MyNotifications",
+    method: Method::GET,
+    path: "/my/unreads.json",
+    pattern: "/my/unreads",
+    resource_type: "my_unread",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_MY_UNREADS,
+};
+
 /// `GET /my/schedules/upcoming.json`.
 pub static GET_MY_UPCOMING_SCHEDULE: Route = Route {
     id: "GetMyUpcomingSchedule",
@@ -3882,6 +3899,26 @@ pub static LIST_ASSIGNABLE_PEOPLE: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::LIST_ASSIGNABLE_PEOPLE,
+};
+
+/// `GET /recordings/{recordingId}/backlinks.json`.
+pub static LIST_BACKLINKS: Route = Route {
+    id: "ListBacklinks",
+    service: "Recordings",
+    method: Method::GET,
+    path: "/recordings/{recordingId}/backlinks.json",
+    pattern: "/recordings/{recordingId}/backlinks",
+    resource_type: "backlink",
+    params: &[RouteParam {
+        name: "recordingId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_BACKLINKS,
 };
 
 /// `GET /chats/{campfireId}/lines.json`.
@@ -7123,6 +7160,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
+    &GET_MY_UNREADS,
     &GET_MY_UPCOMING_SCHEDULE,
     &GET_NAVIGATION_ASSIGNMENTS,
     &GET_NAVIGATION_PINGS,
@@ -7165,6 +7203,7 @@ pub static ROUTES: &[&Route] = &[
     &JOIN_PROJECT,
     &LIST_ANSWERS,
     &LIST_ASSIGNABLE_PEOPLE,
+    &LIST_BACKLINKS,
     &LIST_CAMPFIRE_LINES,
     &LIST_CAMPFIRE_UPLOADS,
     &LIST_CAMPFIRES,

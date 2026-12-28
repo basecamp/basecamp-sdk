@@ -167,4 +167,20 @@ final class ServedReadsTests: XCTestCase {
         let table = try await account(serving: fixture("cards/card_table.json")).cardTables.get(cardTableId: 1)
         XCTAssertEqual(table.signedStreamName, "InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature")
     }
+
+    func testBacklinksCarryTheTextAroundTheLink() async throws {
+        let backlinks = try await account(serving: fixture("recordings/backlinks.json"))
+            .recordings.listBacklinks(recordingId: 1)
+        let (todo, line) = (backlinks[0], backlinks[1])
+        XCTAssertEqual(todo.type, .todo)
+        XCTAssertEqual(todo.excerptHighlight, "Research findings")
+        XCTAssertNotNil(todo.referencedAt)
+        XCTAssertNil(todo.pingTitle)
+        XCTAssertEqual([line.excerpt, line.excerptHighlight, line.pingTitle], [nil, nil, "Annie B."])
+    }
+
+    func testUnreadsNameWhatIsUnread() async throws {
+        let unreads = try await account(serving: fixture("my_notifications/unreads.json")).myNotifications.myUnreads()
+        XCTAssertEqual(unreads.map(\.section), ["inbox", "pings"])
+    }
 }

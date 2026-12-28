@@ -452,6 +452,9 @@ targets:
   # app/views/api/my/notifications/show.json.jbuilder: refresh_in and refresh_at
   # only while a snooze or off-hours period has an end (off_until), so one
   # fixture without them and one with.
+  - id: my-unreads
+    operation: GetMyUnreads
+    fixture: my_notifications/unreads.json
   - id: my-notification-settings
     operation: GetMyNotificationSettings
     fixture: my_notifications/settings.json
@@ -559,6 +562,12 @@ targets:
     fixture: checkins/answer.json
     pointer: ""
     schema: QuestionAnswer
+  # app/views/api/recordings/backlinks/index.json.jbuilder: the generic recording
+  # and what it says about the link. The second is in a Ping, and its link's text
+  # isn't in the line's text, so both excerpts are null.
+  - id: recording-backlinks
+    operation: ListBacklinks
+    fixture: recordings/backlinks.json
   - id: recording-get
     # Discriminator lies: wire type is "Message"; validate as generic Recording.
     fixture: recordings/get.json

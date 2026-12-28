@@ -513,6 +513,8 @@ walk(
 #     writes what its helpers return, nil for an event kind they do not name or
 #     one with no recording.
 #   Recording.description: the door shape writes doors.description, nullable.
+#   Recording.excerpt/excerpt_highlight: recordings/backlinks/index.json.jbuilder
+#     writes both, nil when the link is not in the text of the recording.
 #   Project.color: projects/_project.json.jbuilder writes bucket_color, nil until
 #     the current user picks a color for the project.
 #   PreviewableAttachment.caption, SearchResultAttachment.caption and
@@ -555,6 +557,10 @@ walk(
 .components.schemas.TimelineEvent.properties.summary_excerpt += { "nullable": true }
 |
 .components.schemas.Recording.properties.description += { "nullable": true }
+|
+.components.schemas.Recording.properties.excerpt += { "nullable": true }
+|
+.components.schemas.Recording.properties.excerpt_highlight += { "nullable": true }
 |
 .components.schemas.Project.properties.color += { "nullable": true }
 |

@@ -193,6 +193,24 @@ impl<'a> RecordingsService<'a> {
             .await
     }
 
+    /// List the recordings that link to a recording, newest first, up to 20.
+    ///
+    /// Each is the recording holding the link, with `referenced_at`, `excerpt` and
+    /// `excerpt_highlight` about the link itself, and `ping_title` when it is in a
+    /// Ping. Only recordings the current user can see are listed. This endpoint is
+    /// not paginated.
+    ///
+    /// `GET /recordings/{recordingId}/backlinks.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_backlinks(
+        &self,
+        recording_id: i64,
+    ) -> Result<ListBacklinksResponseContent, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_BACKLINKS, &[&recording_id]);
+        self.client.send(operation).await
+    }
+
     /// Start moving a recording into another project; poll GetFiling for the result.
     ///
     /// The move runs in the background and this answers 201 with a filing. Poll

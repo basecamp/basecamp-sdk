@@ -258,6 +258,7 @@ object Metadata {
             "GetMyNotifications " +
             "GetMyPreferences " +
             "GetMyProfile " +
+            "GetMyUnreads " +
             "GetMyUpcomingSchedule " +
             "GetNavigationAssignments " +
             "GetNavigationPings " +
@@ -300,6 +301,7 @@ object Metadata {
             "JoinProject " +
             "ListAnswers " +
             "ListAssignablePeople " +
+            "ListBacklinks " +
             "ListCampfireLines " +
             "ListCampfireUploads " +
             "ListCampfires " +
