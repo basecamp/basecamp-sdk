@@ -7,7 +7,7 @@ response shape, and every operation's retry, idempotency and pagination behaviou
 authentication, retries, pagination, the two-hop download, OAuth — and the SPEC §18
 composites.
 
-**Upgrading?** [MIGRATING.md](https://github.com/basecamp/basecamp-sdk/blob/main/MIGRATING.md) says what an upgrade may do to your app, and each release's table there says whether you have anything to do.
+**Upgrading?** Read [MIGRATING.md](https://github.com/basecamp/basecamp-sdk/blob/main/MIGRATING.md) first, for every release you cross. It says what each one asks of your app, starting with what no compiler will tell you.
 
 Basecamp keeps every field an update leaves out (bc3#15113). The `update` methods on to-dos,
 to-do lists, documents, schedule entries and cards are one PUT of exactly the fields you

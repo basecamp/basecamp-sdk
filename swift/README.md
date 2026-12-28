@@ -8,7 +8,7 @@ Official Swift SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
 **Looking for a method or a field?** [REFERENCE.md](REFERENCE.md) lists every service method with its signature and every model with its fields.
 
-**Upgrading?** [MIGRATING.md](../MIGRATING.md) says what an upgrade may do to your app, and each release's table there says whether you have anything to do.
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every release you cross. It says what each one asks of your app, starting with what no compiler will tell you.
 
 ## Features
 

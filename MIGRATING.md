@@ -6,28 +6,22 @@ you upgrade, not after.
 
 ## What an upgrade may do to your app
 
-- **A release with no section here needs nothing from you.** A patch release
-  (0.64.1) never asks anything of you.
-- **A change you must react to waits for a minor release** (0.65.0), or once we
-  reach 1.0, a major one. It is written up here.
-- **Code of yours that sends the SDK's requests gets no new duties between major
-  versions**, and before 1.0 that means none until 1.0. That code is a request
-  executor, an HTTP engine or transport, or a store of saved responses. Anything
-  new we want from it is optional until then, so an executor that passes the
-  conformance suite today still passes after you upgrade.
+- **What we know a release asks of you is in its section here.** A release with
+  no section asks nothing that we know of. A patch release (0.64.1) never has
+  one: a change you must react to waits for a minor release (0.65.0).
+- **Code of yours that sends the SDK's requests gets no new duties before 1.0**,
+  with one exception. That code is a request executor, an HTTP engine or
+  transport, or a store of saved responses. The exception is a fix for a
+  security problem, or for lost or wrong data. It comes in a minor release, and
+  its section says what to change.
+- **The executor conformance suite can still get stricter** about rules
+  [SPEC.md](SPEC.md#request-executor-conformance) already has. If your executor
+  fails a new case like that, it has a bug the suite used to miss.
 
-Each release's section opens with a table, one answer per language. When a
-release does several things to one language, the answer is the last of these
-that applies:
-
-- **nothing to do**: code that works today keeps working.
-- **the compiler tells you**: some code may stop compiling, or stop passing a
-  type checker. Once it passes, you're done.
-- **read this**: something may behave differently and no compiler will say so.
-  Read the section before you upgrade.
-
-If you cross several releases, read each one's table. Sections before v0.62.0
-have none: read those through.
+From v0.62.0 on, a section opens with **what no compiler will tell you**, by
+language. That list also covers what changes when plain JavaScript runs, or
+Python that you don't type-check. The rest of the section explains it, and helps
+with the errors a compiler or type checker does give you.
 
 This file exists because the repo generates its release notes from PR labels
 (see [CONTRIBUTING.md](CONTRIBUTING.md)). That produces an accurate list of what
@@ -37,6 +31,14 @@ what wrong behaviour you get if you ignore one. This file is that half.
 ---
 
 # Unreleased
+
+**What no compiler will tell you:**
+
+- **Go**: a 409 or 410 from `MoveAndWait` or `CopyAndWait` is now a
+  `*FilingMayHaveStartedError`, so a check for `*FilingRefusedError` no longer
+  matches it.
+- **Kotlin**: on the client the SDK builds, a file or stream upload now times out
+  when it has stopped moving, not when the whole upload takes too long.
 
 ### Move or copy a recording and wait for it (TypeScript, Python, Ruby, Rust, Kotlin, Swift)
 
@@ -93,9 +95,13 @@ What to change: nothing, unless you build one of these types by hand.
 
 # v0.64.0
 
-| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
-|---|---|---|---|---|---|---|
-| the compiler tells you | nothing to do | the compiler tells you | read this | read this | the compiler tells you | read this |
+**What no compiler will tell you:**
+
+- **Go**: `Calendar.Color` is a pointer now. `a.Color == b.Color` still
+  compiles, and is false for two red calendars. Printing it prints an address.
+- **Kotlin, Swift, Rust**: a notification, notifications answer or project that
+  your app saved, or a test wrote by hand, no longer decodes if it lacks a field
+  that is now required.
 
 ### Fields Basecamp always sends are required (all SDKs)
 
@@ -141,9 +147,15 @@ read `""`. It is now always present and nullable.
 
 # v0.63.0
 
-| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
-|---|---|---|---|---|---|---|
-| read this | read this | read this | read this | read this | read this | read this |
+**What no compiler will tell you:**
+
+- **Go, Kotlin, Rust, Swift**: an upload or attachment with a fractional `width`
+  or `height` now decodes, rounded, where it used to fail.
+- **Ruby**: the classes in `Basecamp::Types` round a fractional number where they
+  used to cut it off. What the services return is unchanged.
+- **Every language, whether you upgrade or not**: the activity feed no longer
+  applies the filters someone saved on the web. Basecamp changed that, not the
+  SDK.
 
 ### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)
 
@@ -257,9 +269,23 @@ still there, and its docs now say this.
 
 # v0.62.0
 
-| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
-|---|---|---|---|---|---|---|
-| read this | read this | read this | read this | read this | read this | read this |
+**What no compiler will tell you:**
+
+- **Every language**: a document `edit` now fails, and saves nothing, when
+  someone else changed the document after `edit` read it.
+- **Every language**: a create sends an `Idempotency-Key` header, and when its
+  response is lost the SDK may send a `GetMyProfile`. A test that expects exact
+  requests may fail.
+- **Every language but Swift**: a create whose response is lost no longer says it
+  can be retried. In Go and TypeScript it is also the SDK's network error now,
+  not the transport's own.
+- **Every language but Go**: a `configure` hook that adds, removes or changes
+  `Idempotency-Key` fails the call. One that sets it only when it is missing now
+  does nothing, and your key isn't sent.
+- **Every language**: an `Idempotency-Key` you pass yourself is refused if it is
+  empty, over 257 characters, or not printable ASCII.
+- **Your own executor**, if it stores responses, can fail three new conformance
+  cases: `read-your-writes`, `fresh-after-store` and `late-304`.
 
 ### Read-your-writes tokens and idempotency keys (breaking)
 

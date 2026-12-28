@@ -275,57 +275,16 @@ check "abandoned section below a pending re-promotion refused" 1 $?
 diff -q "$DIR/z4.md" "$DIR/z4.before" >/dev/null
 check "the pending refusal left the file untouched" 0 $?
 
-# 32. --table prints the table a section opens with, and "nothing to do" for a
-#     version with no section
-COLS='| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |'
-RULE='|---|---|---|---|---|---|---|'
-NONE='| nothing to do | nothing to do | nothing to do | nothing to do | nothing to do | nothing to do | nothing to do |'
-ASKS='| the compiler tells you | nothing to do | nothing to do | read this | read this | nothing to do | nothing to do |'
-section() { # section <file> <heading> <line...>: a one-section guide
-  local f="$DIR/$1" h="$2"; shift 2
-  { echo "# Migrating"; echo; echo "$h"; echo; printf '%s\n' "$@"; echo; echo "body"; echo; echo "| Other | table |"; } > "$f"
-}
-section ta.md "# Unreleased" "$COLS" "$RULE" "$ASKS"
-[ "$(bash "$SCRIPT" --table Unreleased "$DIR/ta.md")" = "$COLS"$'\n'"$RULE"$'\n'"$ASKS" ]
-check "--table prints the section's table and nothing after it" 0 $?
-[ "$(bash "$SCRIPT" --table 0.16.1 "$DIR/ta.md")" = "$COLS"$'\n'"$RULE"$'\n'"$NONE" ]
-check "--table says nothing to do for a version with no section" 0 $?
-
-# 33. a section that opens with anything else is refused
-fresh tb.md "# Unreleased"
-bash "$SCRIPT" --table Unreleased "$DIR/tb.md" >/dev/null 2>&1; check "--table refuses a section with no table" 1 $?
-section tc.md "# Unreleased" "Prose first." "" "$COLS" "$RULE" "$ASKS"
-bash "$SCRIPT" --table Unreleased "$DIR/tc.md" >/dev/null 2>&1; check "--table refuses a table below prose" 1 $?
-section td.md "# Unreleased" "$COLS" "$RULE" "${ASKS/read this/maybe}"
-bash "$SCRIPT" --table Unreleased "$DIR/td.md" >/dev/null 2>&1; check "--table refuses another answer" 1 $?
-section te.md "# Unreleased" "$COLS" "$RULE" "${ASKS% nothing to do |}"
-bash "$SCRIPT" --table Unreleased "$DIR/te.md" >/dev/null 2>&1; check "--table refuses a missing language" 1 $?
-section tf.md "# Unreleased" "$COLS" "$RULE" "$ASKS" "$ASKS"
-bash "$SCRIPT" --table Unreleased "$DIR/tf.md" >/dev/null 2>&1; check "--table refuses a second row of answers" 1 $?
-
-# 34. a release that asks something of an app cannot be a patch, nor a minor
-#     from 1.0: not when promoted, not when a bump is corrected, not at release
-cp "$DIR/ta.md" "$DIR/tg.md"
-bash "$SCRIPT" --released "0.15.0" 0.15.1 "$DIR/tg.md" >/dev/null 2>&1; check "a patch that asks something is refused" 1 $?
-diff -q "$DIR/tg.md" "$DIR/ta.md" >/dev/null; check "the refusal leaves the file untouched" 0 $?
-bash "$SCRIPT" --released "1.2.0" 1.3.0 "$DIR/tg.md" >/dev/null 2>&1; check "from 1.0, a minor that asks something is refused" 1 $?
-bash "$SCRIPT" --released "1.2.0" 2.0.0 "$DIR/tg.md" >/dev/null 2>&1; check "from 1.0, a major may ask something" 0 $?
-cp "$DIR/ta.md" "$DIR/th.md"
-bash "$SCRIPT" --released "0.15.0" 0.16.0 "$DIR/th.md" >/dev/null 2>&1; check "before 1.0, a minor may ask something" 0 $?
-bash "$SCRIPT" --released "0.15.0" 0.15.1 "$DIR/th.md" >/dev/null 2>&1; check "correcting that bump down to a patch is refused" 1 $?
-section ti.md "# v0.15.1" "$COLS" "$RULE" "$ASKS"
-bash "$SCRIPT" --released "0.15.0" --check 0.15.1 "$DIR/ti.md" >/dev/null 2>&1; check "--check refuses a patch that asks something" 1 $?
-section tj.md "# Unreleased" "$COLS" "$RULE" "$NONE"
-bash "$SCRIPT" --released "0.15.0" 0.15.1 "$DIR/tj.md" >/dev/null 2>&1; check "a patch that asks nothing may have notes" 0 $?
-
-# 35. "newest" is the first real section, not a heading quoted in a fence above
-{ echo "# Migrating"; echo; echo '```'; echo "# Unreleased"; echo '```'; echo; echo "# v0.16.0"; echo; echo "body"; } > "$DIR/tk.md"
-bash "$SCRIPT" --table newest "$DIR/tk.md" >/dev/null 2>&1; check "--table newest skips a fenced heading" 1 $?
-bash "$SCRIPT" --table newest "$DIR/ta.md" >/dev/null 2>&1; check "--table newest reads the first section" 0 $?
-
-# 36. this repository's own newest section opens with its table
-bash "$SCRIPT" --table newest "$(dirname "$SCRIPT")/../MIGRATING.md" >/dev/null
-check "MIGRATING.md's newest section opens with its table" 0 $?
+# 32. a patch may not carry notes: not when promoted, not when a bump is
+#     corrected down to one, not at release
+fresh z5.md "# Unreleased" "# v0.15.0"
+cp "$DIR/z5.md" "$DIR/z5.before"
+bash "$SCRIPT" --released "$RELEASED_DEFAULT" 0.15.1 "$DIR/z5.md" >/dev/null 2>&1; check "a patch with notes refused" 1 $?
+diff -q "$DIR/z5.md" "$DIR/z5.before" >/dev/null; check "that refusal left the file untouched" 0 $?
+fresh z6.md "# v0.16.0" "# v0.15.0"
+bash "$SCRIPT" --released "$RELEASED_DEFAULT" 0.15.1 "$DIR/z6.md" >/dev/null 2>&1; check "correcting a bump with notes down to a patch refused" 1 $?
+fresh z7.md "# v0.15.1" "# v0.15.0"
+bash "$SCRIPT" --released "$RELEASED_DEFAULT" --check 0.15.1 "$DIR/z7.md" >/dev/null 2>&1; check "--check refuses a patch with notes" 1 $?
 
 if [ "$FAILS" -gt 0 ]; then
   echo "test-promote-migrating: $FAILS of $CASES assertions failed" >&2
