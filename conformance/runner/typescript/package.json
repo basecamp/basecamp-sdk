@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "vitest": "^5.1.2",
-    "msw": "^3.0.10"
+    "msw": "^3.0.13"
   },
   "dependencies": {
     "@37signals/basecamp": "file:../../../typescript",
