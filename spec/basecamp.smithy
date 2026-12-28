@@ -2872,6 +2872,9 @@ structure RichTextAttachment {
   preview_url: String
   @required
   thumbnail_url: String
+
+  /// The caption written under the file, null when it has none.
+  caption: String
 }
 
 structure TodoParent {
@@ -2894,6 +2897,12 @@ structure TodoBucket {
   name: String
   @required
   type: String
+
+  /// The project's page on the web. Every recording in a current answer has
+  /// it. It is absent from an answer cached before Basecamp sent it (December
+  /// 27, 2026), from an older server, and from a bucket that only heads a list,
+  /// such as a group of to-dos.
+  app_url: String
 }
 
 structure Person {
@@ -9446,6 +9455,12 @@ structure RecordingBucket {
   name: String
   @required
   type: String
+
+  /// The project's page on the web. Every recording in a current answer has
+  /// it. It is absent from an answer cached before Basecamp sent it (December
+  /// 27, 2026), from an older server, and from a bucket that only heads a list,
+  /// such as a group of to-dos.
+  app_url: String
 }
 
 // =============================================================================
@@ -15457,6 +15472,15 @@ structure EverythingFile {
 
   /// Present on a document (BC3 #15108): see `Document.content_version`.
   content_version: String
+
+  /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+  /// uploads and documents omit it.
+  previewable: Boolean
+  /// URL of a full-size preview image of the file (attachment variant only).
+  preview_url: String
+  /// URL of a thumbnail image of the file, sized for a card (attachment variant
+  /// only).
+  thumbnail_url: String
 }
 
 // =============================================================================

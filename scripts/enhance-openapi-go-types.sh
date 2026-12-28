@@ -517,8 +517,8 @@ walk(
 #     writes both, nil when the link is not in the text of the recording.
 #   Project.color: projects/_project.json.jbuilder writes bucket_color, nil until
 #     the current user picks a color for the project.
-#   PreviewableAttachment.caption, SearchResultAttachment.caption and
-#   CreateAttachmentResponseContent.caption:
+#   RichTextAttachment.caption, PreviewableAttachment.caption,
+#   SearchResultAttachment.caption and CreateAttachmentResponseContent.caption:
 #     attachments/_attachment.json.jbuilder writes attachment.try(:caption), nil
 #     for a file without one.
 #   Folder.gauges_app_url and FolderWithProjects.gauges_app_url:
@@ -563,6 +563,8 @@ walk(
 .components.schemas.Recording.properties.excerpt_highlight += { "nullable": true }
 |
 .components.schemas.Project.properties.color += { "nullable": true }
+|
+.components.schemas.RichTextAttachment.properties.caption += { "nullable": true }
 |
 .components.schemas.PreviewableAttachment.properties.caption += { "nullable": true }
 |

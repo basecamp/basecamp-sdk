@@ -11,6 +11,7 @@
 #   @assertion-types      conformance/schema.json
 #                           .properties.assertions.items.properties.type.enum
 #   @operation-count      openapi.json  count of path × HTTP-method pairs
+#   @idempotent-count     openapi.json  those carrying x-basecamp-idempotent
 #   @fixture-categories   git ls-files conformance/tests/*.json
 #   @fixture-section-map  git ls-files conformance/tests/*.json
 #   @zero-skip-roster     spec/zero-skip-roster.yml, RENDERED — see below
@@ -154,7 +155,7 @@ UTF8 = "UTF-8"
 $stdout.set_encoding(UTF8)
 $stderr.set_encoding(UTF8)
 
-LINE_KINDS  = %w[api-version bc3-pin operation-count service-count].freeze
+LINE_KINDS  = %w[api-version bc3-pin operation-count idempotent-count service-count].freeze
 
 # The OpenAPI verbs an operation can be keyed under. Anything else in a path
 # item (parameters, servers, summary) is not an operation and must not count.
@@ -710,6 +711,18 @@ def operation_count(doc, source)
   count
 end
 
+# The count restated by @idempotent-count spans. None at all is refused for
+# operation_count's reason: the extension was renamed or dropped, and the writer
+# would put `0` in the prose.
+def idempotent_count(doc, source)
+  count = dig!(doc, source, "paths").sum do |_path, ops|
+    ops.count { |method, op| HTTP_METHODS.include?(method) && op.key?("x-basecamp-idempotent") }
+  end
+  raise Failure, "#{source} marks no operation x-basecamp-idempotent." if count.zero?
+
+  count
+end
+
 # A code span whose ENTIRE content is digits. Bare prose integers are not
 # candidates, because the marked lines are full of them — SECURITY.md's states
 # 125 GETs and 85 mutations in the same sentence as the total — and a checker
@@ -737,7 +750,7 @@ end
 # sources — @operation-count counts (path, method) pairs in openapi.json,
 # @service-count counts the generated account-scoped accessors. A second copy of
 # this would be a second place for the sole-ticked-int rule to be got wrong.
-TICKED_INT_KINDS = %w[operation-count service-count].freeze
+TICKED_INT_KINDS = %w[operation-count idempotent-count service-count].freeze
 
 def check_ticked_count(span, count, source_says)
   ints = span.text.scan(TICKED_INT_RE).flatten
@@ -1525,6 +1538,7 @@ def run(mode, openapi)
   op_count = lambda do
     op_count_memo ||= operation_count(openapi_doc, openapi)
   end
+  idempotent = -> { idempotent_count(openapi_doc, openapi) }
 
   # Lazy and memoised for the same reason once more, and this one is needed in
   # BOTH modes: --write renders the roster block, --check compares against it.
@@ -1569,6 +1583,7 @@ def run(mode, openapi)
   # its preflight, which is what keeps rewrite_line unable to compute anything.
   ticked_count_sources = {
     "operation-count" => op_count,
+    "idempotent-count" => idempotent,
     "service-count"   => -> { services.call.length }
   }
 
@@ -1597,8 +1612,8 @@ def run(mode, openapi)
   # of the three that a human types — every sync edits api-provenance.json by
   # hand — and a typo there is a plain accident, not an adversary.
   #
-  # Bounded on purpose: LINE_KINDS is a closed set of four, and this completes
-  # it. @operation-count and @service-count refuse a zero count at their own
+  # Bounded on purpose: LINE_KINDS is a closed set, and this completes
+  # it. The counts refuse a zero count at their own
   # sources; these two refuse a value that is not a date. There is no fifth
   # substituted value waiting to need a fifth rule.
   { "openapi #{openapi} .info.version" => api_version,
@@ -1822,6 +1837,8 @@ def run(mode, openapi)
       when "assertion-types"     then check_assertion_types(span, schema_types)
       when "operation-count"
         check_ticked_count(span, op_count.call, "#{openapi} has #{op_count.call} operations")
+      when "idempotent-count"
+        check_ticked_count(span, idempotent.call, "#{openapi} marks #{idempotent.call} operations idempotent")
       when "service-count"
         check_ticked_count(span, services.call.length,
                            "the generated accessors expose #{services.call.length} " \

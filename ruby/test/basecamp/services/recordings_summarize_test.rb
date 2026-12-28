@@ -606,7 +606,7 @@ class RecordingsSummarizeTest < Minitest::Test
     can_manage_projects can_ping client employee owner
   ].freeze
   PARENT_STRINGS = %w[title type url app_url].freeze
-  BUCKET_STRINGS = %w[name type].freeze
+  BUCKET_STRINGS = %w[name type app_url].freeze
 
   def test_the_field_tables_are_the_generated_models_fields
     ext = Basecamp::Services::RecordingsExtensions

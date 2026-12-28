@@ -674,11 +674,7 @@ func timesheetEntryFromGenerated(ge generated.TimesheetEntry) TimesheetEntry {
 	}
 
 	if ge.Bucket.Id != 0 || ge.Bucket.Name != "" {
-		e.Bucket = &Bucket{
-			ID:   ge.Bucket.Id,
-			Name: ge.Bucket.Name,
-			Type: ge.Bucket.Type,
-		}
+		e.Bucket = bucketFromGenerated(ge.Bucket)
 	}
 
 	return e

@@ -41,5 +41,7 @@ data class RichTextAttachment(
     val width: Int? = null,
     /** See `width` — same nullable/float-spelled behavior and cross-SDK note. */
     @Serializable(with = FlexibleIntSerializer::class)
-    val height: Int? = null
+    val height: Int? = null,
+    /** The caption written under the file, null when it has none. */
+    val caption: String? = null
 )

@@ -306,7 +306,8 @@ internal fun summaryOf(
  * BC3 serves one shape and the spec models it twice — so the summary carries one
  * of them and the other converts.
  */
-internal fun RecordingBucket.asTodoBucket(): TodoBucket = TodoBucket(id = id, name = name, type = type)
+internal fun RecordingBucket.asTodoBucket(): TodoBucket =
+    TodoBucket(id = id, name = name, type = type, appUrl = appUrl)
 
 /** The parent projections likewise differ only in which generated name they carry. */
 internal fun TodoParent.asRecordingParent(): RecordingParent =

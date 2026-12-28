@@ -1327,11 +1327,7 @@ func campfireFromGenerated(gc generated.Campfire) Campfire {
 	c.ID = gc.Id
 
 	if gc.Bucket.Id != 0 || gc.Bucket.Name != "" {
-		c.Bucket = &Bucket{
-			ID:   gc.Bucket.Id,
-			Name: gc.Bucket.Name,
-			Type: gc.Bucket.Type,
-		}
+		c.Bucket = bucketFromGenerated(gc.Bucket)
 	}
 
 	if gc.Creator.Id != 0 || gc.Creator.Name != "" {
@@ -1375,11 +1371,7 @@ func campfireLineFromGenerated(gl generated.CampfireLine) CampfireLine {
 	}
 
 	if gl.Bucket.Id != 0 || gl.Bucket.Name != "" {
-		l.Bucket = &Bucket{
-			ID:   gl.Bucket.Id,
-			Name: gl.Bucket.Name,
-			Type: gl.Bucket.Type,
-		}
+		l.Bucket = bucketFromGenerated(gl.Bucket)
 	}
 
 	if gl.Creator.Id != 0 || gl.Creator.Name != "" {

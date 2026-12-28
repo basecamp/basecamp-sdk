@@ -1544,11 +1544,7 @@ func scheduleFromGenerated(gs generated.Schedule) Schedule {
 	}
 
 	if gs.Bucket.Id != 0 || gs.Bucket.Name != "" {
-		s.Bucket = &Bucket{
-			ID:   gs.Bucket.Id,
-			Name: gs.Bucket.Name,
-			Type: gs.Bucket.Type,
-		}
+		s.Bucket = bucketFromGenerated(gs.Bucket)
 	}
 
 	if gs.Creator.Id != 0 || gs.Creator.Name != "" {
@@ -1607,11 +1603,7 @@ func scheduleEntryFromGenerated(ge generated.ScheduleEntry) ScheduleEntry {
 	}
 
 	if ge.Bucket.Id != 0 || ge.Bucket.Name != "" {
-		e.Bucket = &Bucket{
-			ID:   ge.Bucket.Id,
-			Name: ge.Bucket.Name,
-			Type: ge.Bucket.Type,
-		}
+		e.Bucket = bucketFromGenerated(ge.Bucket)
 	}
 
 	if ge.Creator.Id != 0 || ge.Creator.Name != "" {

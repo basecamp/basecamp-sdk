@@ -92,6 +92,9 @@ type WebhookEventBucket struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// AppURL is the project's page on the web. Empty on a delivery from a
+	// Basecamp that doesn't send it yet.
+	AppURL string `json:"app_url,omitempty"`
 }
 
 // WebhookCopy contains copy/move reference data.

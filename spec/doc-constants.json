@@ -74,6 +74,9 @@
       "AGENTS.md": 2,
       "SPEC.md": 3,
       "SECURITY.md": 1
+    },
+    "idempotent-count": {
+      "SPEC.md": 1
     }
   },
   "writerExcludes": {

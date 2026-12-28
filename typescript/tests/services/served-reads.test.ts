@@ -19,6 +19,7 @@ import files from "../../../spec/fixtures/everything/files.json" with { type: "j
 import googleDocument from "../../../spec/fixtures/google_documents/get.json" with { type: "json" };
 import personalAgent from "../../../spec/fixtures/people/get-personal-agent.json" with { type: "json" };
 import searchResults from "../../../spec/fixtures/search/results.json" with { type: "json" };
+import todo from "../../../spec/fixtures/todos/get.json" with { type: "json" };
 import upload from "../../../spec/fixtures/uploads/get.json" with { type: "json" };
 import vault from "../../../spec/fixtures/vaults/get.json" with { type: "json" };
 
@@ -124,6 +125,26 @@ describe("served reads", () => {
     serving("/files.json", files);
     const read = await client.everything.everythingFiles();
     expect(read.map((file) => file.color)).toEqual(["orange", null, undefined]);
+  });
+
+  it("lists the previews of an attached file", async () => {
+    serving("/files.json", files);
+    const read = await client.everything.everythingFiles();
+    expect(read.map((file) => [file.previewable, file.preview_url, file.thumbnail_url])).toEqual([
+      [undefined, undefined, undefined],
+      [undefined, undefined, undefined],
+      [
+        true,
+        "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+        "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card",
+      ],
+    ]);
+  });
+
+  it("reads the caption of a file in a to-do's notes", async () => {
+    serving("/todos/1.json", todo);
+    const { description_attachments } = await client.todos.get(1);
+    expect(description_attachments.map((file) => file.caption)).toEqual(["The locator board, front side", null]);
   });
 
   it("lists the sound, picture and language of a chat line", async () => {

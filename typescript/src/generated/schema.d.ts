@@ -7374,6 +7374,18 @@ export interface components {
             color?: string | null;
             /** @description Present on a document (BC3 #15108): see `Document.content_version`. */
             content_version?: string;
+            /**
+             * @description Whether Basecamp can draw a preview of the file. Attachment variant only;
+             *     uploads and documents omit it.
+             */
+            previewable?: boolean;
+            /** @description URL of a full-size preview image of the file (attachment variant only). */
+            preview_url?: string;
+            /**
+             * @description URL of a thumbnail image of the file, sized for a card (attachment variant
+             *     only).
+             */
+            thumbnail_url?: string;
         };
         /**
          * @description One feed row: a thin pointer, not resource state. Refetch the referenced
@@ -9683,6 +9695,13 @@ export interface components {
             id: number;
             name: string;
             type: string;
+            /**
+             * @description The project's page on the web. Every recording in a current answer has
+             *     it. It is absent from an answer cached before Basecamp sent it (December
+             *     27, 2026), from an older server, and from a bucket that only heads a list,
+             *     such as a group of to-dos.
+             */
+            app_url?: string;
         };
         /**
          * @description A message category (type) as rendered by the shared recordings/_category
@@ -9999,6 +10018,8 @@ export interface components {
             previewable: boolean;
             preview_url: string;
             thumbnail_url: string;
+            /** @description The caption written under the file, null when it has none. */
+            caption?: string | null;
         };
         Schedule: {
             /** Format: int64 */
@@ -10968,6 +10989,13 @@ export interface components {
             id: number;
             name: string;
             type: string;
+            /**
+             * @description The project's page on the web. Every recording in a current answer has
+             *     it. It is absent from an answer cached before Basecamp sent it (December
+             *     27, 2026), from an older server, and from a bucket that only heads a list,
+             *     such as a group of to-dos.
+             */
+            app_url?: string;
         };
         TodoParent: {
             /** Format: int64 */

@@ -157,11 +157,7 @@ func todosetFromGenerated(gts generated.Todoset) Todoset {
 
 	// Convert nested types
 	if gts.Bucket.Id != 0 || gts.Bucket.Name != "" {
-		ts.Bucket = &Bucket{
-			ID:   gts.Bucket.Id,
-			Name: gts.Bucket.Name,
-			Type: gts.Bucket.Type,
-		}
+		ts.Bucket = bucketFromGenerated(gts.Bucket)
 	}
 
 	if gts.Creator.Id != 0 || gts.Creator.Name != "" {

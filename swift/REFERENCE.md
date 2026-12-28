@@ -1574,6 +1574,9 @@ A single item in the /files.json feed. An optional-field superset over three wir
 - `description: String?`: Rich-text description (upload/document variants).
 - `height: Int32?`: Pixel height; null for non-image blobs and may be float-spelled (1024.0).
 - `id: Int?`: Recording (Upload/Document) or attachment id.
+- `previewUrl: String?`: URL of a full-size preview image of the file (attachment variant only).
+- `previewable: Bool?`: Whether Basecamp can draw a preview of the file. Attachment variant only; uploads and documents omit it.
+- `thumbnailUrl: String?`: URL of a thumbnail image of the file, sized for a card (attachment variant only).
 - `type: String?`: "Upload", "Document", or "Attachment".
 - `width: Int32?`: Pixel width; null for non-image blobs and may be float-spelled (1024.0).
 - `bookmarkLink: BookmarkLink?`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
@@ -3062,6 +3065,8 @@ The schedule a question is created or updated with. BC3 reads the time of day as
 
 `id: Int`, `name: String`, `type: String`
 
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
+
 #### `RecordingCategory`
 
 A message category (type) as rendered by the shared recordings/_category partial: id, display name, and icon. Present on categorized Message recordings.
@@ -3110,7 +3115,9 @@ The projection `RecordingsService/summarize(_:)` returns. Fields a type does not
 
 The project a summarized recording lives in, for the same reason `RecordingSummaryParent` is its own type.
 
-`id: Int`, `name: String`, `type: String`, `init(id: Int, name: String, type: String)`
+`id: Int`, `name: String`, `type: String`, `init(id: Int, name: String, type: String, appUrl: String? = nil)`
+
+- `appUrl: String?`: The project's page on the web, when Basecamp sent it.
 
 #### `RecordingSummaryError`
 
@@ -3238,6 +3245,7 @@ Structured metadata for a downloadable file attachment embedded in a rich text a
 
 `byteSize: Int`, `contentType: String`, `downloadUrl: String`, `filename: String`, `id: Int`, `previewUrl: String`, `previewable: Bool`, `sgid: String`, `thumbnailUrl: String`
 
+- `caption: String?`: The caption written under the file, null when it has none.
 - `height: Int32?`: See `width` — same nullable/float-spelled behavior and cross-SDK note.
 - `width: Int32?`: Pixel dimensions, present as keys on every attachment but null for non-image blobs, and the BC3 API may serialize them float-spelled (`1024.0`) — hence optional/nullable rather than `@required` (the enhance pass marks them `nullable: true` in the OpenAPI). All SDKs decode both forms faithfully and type the nullable value statically: Go `types.FlexInt` → `*int32`, Kotlin `Int?` via `FlexibleIntSerializer`, Swift `Int32?`, TypeScript `number | null`, Python `Optional[int | float]` (raw JSON keeps the float), Ruby nilable. See SPEC.md §10 Type Fidelity.
 
@@ -3565,6 +3573,8 @@ Schedule-entry timing carried on schedule_entry_* timeline events. starts_at and
 #### `TodoBucket`
 
 `id: Int`, `name: String`, `type: String`
+
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
 
 #### `TodoFields`
 

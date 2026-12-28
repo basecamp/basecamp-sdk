@@ -1292,8 +1292,11 @@ class EverythingFile(TypedDict):
     inherits_status: NotRequired[bool]
     parent: NotRequired[RecordingParent]
     position: NotRequired[int]
+    preview_url: NotRequired[str]
+    previewable: NotRequired[bool]
     status: NotRequired[RecordingStatus | str]
     subscription_url: NotRequired[SubscriptionLink]
+    thumbnail_url: NotRequired[str]
     title: NotRequired[str]
     type: NotRequired[str]
     updated_at: NotRequired[DateTimeString]
@@ -2384,6 +2387,7 @@ Recording = TypedDict(
 
 
 class RecordingBucket(TypedDict):
+    app_url: NotRequired[str]
     id: int
     name: str
     type: str
@@ -2491,6 +2495,7 @@ class ResumeQuestionResponseContent(TypedDict):
 
 class RichTextAttachment(TypedDict):
     byte_size: int
+    caption: NotRequired[Optional[str]]
     content_type: str
     download_url: str
     filename: str
@@ -2902,6 +2907,7 @@ class Todo(TypedDict):
 
 
 class TodoBucket(TypedDict):
+    app_url: NotRequired[str]
     id: int
     name: str
     type: str

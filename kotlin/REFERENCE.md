@@ -1578,6 +1578,9 @@ A single item in the /files.json feed. An optional-field superset over three wir
 - `content: String?`: Rich-text body of the Document variant (uploads/attachments omit it).
 - `color: String?`: Color label in Docs & Files, on the Upload and Document variants: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null and white both mean no label (BC3 #14775). Attachments omit it.
 - `contentVersion: String?`: Present on a document (BC3 #15108): see `Document.content_version`.
+- `previewable: Boolean?`: Whether Basecamp can draw a preview of the file. Attachment variant only; uploads and documents omit it.
+- `previewUrl: String?`: URL of a full-size preview image of the file (attachment variant only).
+- `thumbnailUrl: String?`: URL of a thumbnail image of the file, sized for a card (attachment variant only).
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
 
@@ -3386,6 +3389,8 @@ The project's wallpaper, included only in single-project responses when attached
 
 `id: Long`, `name: String`, `type: String`
 
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
+
 #### `RecordingCategory`
 
 A message category (type) as rendered by the shared recordings/_category partial: id, display name, and icon. Present on categorized Message recordings.
@@ -3531,6 +3536,7 @@ Structured metadata for a downloadable file attachment embedded in a rich text a
 
 - `width: Int?`: Pixel dimensions, present as keys on every attachment but null for non-image blobs, and the BC3 API may serialize them float-spelled (`1024.0`) — hence optional/nullable rather than `@required` (the enhance pass marks them `nullable: true` in the OpenAPI). All SDKs decode both forms faithfully and type the nullable value statically: Go `types.FlexInt` → `*int32`, Kotlin `Int?` via `FlexibleIntSerializer`, Swift `Int32?`, TypeScript `number | null`, Python `Optional[int | float]` (raw JSON keeps the float), Ruby nilable. See SPEC.md §10 Type Fidelity.
 - `height: Int?`: See `width` — same nullable/float-spelled behavior and cross-SDK note.
+- `caption: String?`: The caption written under the file, null when it has none.
 
 #### `Schedule`
 
@@ -3868,6 +3874,8 @@ Schedule-entry timing carried on schedule_entry_* timeline events. starts_at and
 #### `TodoBucket`
 
 `id: Long`, `name: String`, `type: String`
+
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
 
 #### `TodoCompletionLink`
 

@@ -434,12 +434,12 @@ def _decoded_parent(value: Any, what: str, *, has_bucket: bool) -> dict[str, Any
 
 
 def _decoded_bucket(value: Any, what: str) -> dict[str, Any] | None:
-    """A `TodoBucket`: id, name, type."""
+    """A `TodoBucket`: id, name, type, app_url."""
     bucket = decoded_optional_object(value, what)
     if bucket is None:
         return None
     _decoded_int64(bucket.get("id"), f"{what} id")
-    for field in ("name", "type"):
+    for field in ("name", "type", "app_url"):
         decoded_string(bucket.get(field), f"{what} {field}")
     return bucket
 

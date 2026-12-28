@@ -533,7 +533,7 @@ func boostFromGenerated(gb generated.Boost) Boost {
 			AppURL: gb.Recording.AppUrl,
 		}
 		if gb.Recording.Bucket != nil {
-			rec.Bucket = &Bucket{ID: gb.Recording.Bucket.Id, Name: gb.Recording.Bucket.Name, Type: gb.Recording.Bucket.Type}
+			rec.Bucket = bucketFromGenerated(*gb.Recording.Bucket)
 		}
 		b.Recording = &rec
 	}
