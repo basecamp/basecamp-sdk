@@ -24,6 +24,20 @@ class SubscriptionsServiceTest < Minitest::Test
     assert_equal 5, result["count"]
   end
 
+  def test_get_asks_for_a_page_only_when_given_one
+    url = "https://3.basecampapi.com/12345/recordings/2/subscription.json"
+    first = stub_request(:get, url).to_return(status: 200, body: { "count" => 51 }.to_json)
+    second = stub_request(:get, url).with(query: { "page" => "2" }) \
+      .to_return(status: 200, body: { "count" => 51, "subscribers" => [ { "id" => 51 } ] }.to_json)
+
+    @account.subscriptions.get(recording_id: 2)
+    result = @account.subscriptions.get(recording_id: 2, page: 2)
+
+    assert_requested first
+    assert_requested second
+    assert_equal 51, result["subscribers"].first["id"]
+  end
+
   def test_subscribe
     response = { "subscribed" => true }
 

@@ -4161,7 +4161,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get subscription information for a recording */
+        /**
+         * @description Get subscription information for a recording.
+         *     `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+         *     them, and `page` reads the rest.
+         */
         get: operations["GetSubscription"];
         /** @description Update subscriptions by adding or removing specific users */
         put: operations["UpdateSubscription"];
@@ -28514,7 +28518,13 @@ export interface operations {
     };
     GetSubscription: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+                 *     past the last one has none.
+                 */
+                page?: number;
+            };
             header?: never;
             path: {
                 recordingId: number;

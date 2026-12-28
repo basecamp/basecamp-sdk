@@ -10,8 +10,8 @@
 #      closed set;
 #   3. every operation of one kind declares the same pathSuffix, made of
 #      non-empty segments, each literal or "*";
-#   4. an action operation takes no query or header parameter: the link owns
-#      its query.
+#   4. an action operation takes no header parameter and no required query
+#      parameter: the link owns its query.
 #
 # Usage: scripts/check-links.rb [openapi.json]
 
@@ -55,9 +55,9 @@ spec.fetch("paths").each do |route, item|
     end
     params = Array(op["parameters"]) + Array(item["parameters"])
     params.each do |param|
-      next if param["in"] == "path"
+      next if param["in"] == "path" || (param["in"] == "query" && !param["required"])
 
-      errors << "#{id}: link action takes #{param["in"]} parameter #{param["name"].inspect}; the link owns its query"
+      errors << "#{id}: link action takes #{"required " if param["required"]}#{param["in"]} parameter #{param["name"].inspect}; the link owns its query"
     end
   end
 end

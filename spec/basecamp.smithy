@@ -8974,12 +8974,14 @@ structure ProjectClientEnablement {
 
 // ===== Subscription Operations =====
 
-/// Get subscription information for a recording
+/// Get subscription information for a recording.
+/// `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+/// them, and `page` reads the rest.
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
-@basecampResourceRoute(kind: "Subscription", paths: ["buckets/{bucketId}/recordings/{recordingId}/subscription"])
+@basecampResourceRoute(kind: "Subscription", paths: ["buckets/{bucketId}/recordings/{recordingId}/subscription"], queryFilters: true)
 operation GetSubscription {
   input: GetSubscriptionInput
   output: GetSubscriptionOutput
@@ -8994,6 +8996,11 @@ structure GetSubscriptionInput {
   @required
   @httpLabel
   recordingId: RecordingId
+
+  /// Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+  /// past the last one has none.
+  @httpQuery("page")
+  page: Integer
 }
 
 structure GetSubscriptionOutput {

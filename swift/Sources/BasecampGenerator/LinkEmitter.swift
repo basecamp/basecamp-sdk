@@ -114,8 +114,8 @@ func linkProblems(operations: [ParsedOperation], services: [ServiceDefinition], 
     // the sibling emitter renders is the JSON request struct.
     for op in operations.sorted(by: { $0.operationId < $1.operationId }) {
         guard op.linkAction != nil else { continue }
-        if !op.queryParams.isEmpty {
-            problems.append("\(op.operationId): a link action takes no query parameters (the link owns its query)")
+        if op.queryParams.contains(where: \.required) {
+            problems.append("\(op.operationId): a link action takes no required query parameter (the link owns its query)")
         }
         if op.hasPagination {
             problems.append("\(op.operationId): a link action cannot be a paginated operation")

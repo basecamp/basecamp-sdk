@@ -1,5 +1,5 @@
 // @generated from spec/resource-routes.json by BasecampGenerator — do not edit
-// resource-routes.json fingerprint (FNV-1a 64): 82145cfff8e60311
+// resource-routes.json fingerprint (FNV-1a 64): 910dfae650708014
 //
 // The URL resolver's route table (SPEC.md §25) as Swift. The matcher is
 // URLResolution.swift; this file is data.
@@ -699,7 +699,7 @@ let resourceRoutes: [ResourceRoute] = [
         kind: .subscription, operation: "GetSubscription",
         labels: [ResourceLabel(name: "recordingId", isDate: false)],
         paths: ["recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"],
-        queryFilters: false),
+        queryFilters: true),
     ResourceRoute(
         kind: .subtask, operation: "GetSubtask",
         labels: [ResourceLabel(name: "subtaskId", isDate: false)],

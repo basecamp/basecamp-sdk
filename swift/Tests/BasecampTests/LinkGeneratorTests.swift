@@ -37,8 +37,8 @@ final class LinkGeneratorTests: XCTestCase {
         "PokeThingRequestContent": ["type": "object", "properties": ["at": ["type": "string"]]],
     ]
 
-    private var statusParam: QueryParam {
-        QueryParam(name: "status", wireName: "status", swiftType: "String", required: false,
+    private func statusParam(required: Bool) -> QueryParam {
+        QueryParam(name: "status", wireName: "status", swiftType: "String", required: required,
                    description: nil, deprecated: false, deprecationReason: nil)
     }
 
@@ -151,7 +151,7 @@ final class LinkGeneratorTests: XCTestCase {
 
     func testShapesASiblingCannotSendAreRefused() {
         let svc = service([
-            op("Queried", method: "queried", query: [statusParam]),
+            op("Queried", method: "queried", query: [statusParam(required: true)]),
             op("Uploaded", method: "uploaded", bodyType: .octetStream),
             op("Walked", method: "walked", http: "GET", paginated: true),
             otherAction,
@@ -160,6 +160,20 @@ final class LinkGeneratorTests: XCTestCase {
         XCTAssertTrue(problems.contains { $0.hasPrefix("Queried:") && $0.contains("query") }, "\(problems)")
         XCTAssertTrue(problems.contains { $0.hasPrefix("Uploaded:") }, "\(problems)")
         XCTAssertTrue(problems.contains { $0.hasPrefix("Walked:") }, "\(problems)")
+    }
+
+    func testAnOptionalQueryIsLeftOutOfTheSibling() throws {
+        let get = op(
+            "GetThing", method: "get", http: "GET", query: [statusParam(required: false)],
+            response: "Thing", returnsVoid: false)
+        let svc = service([get, otherAction])
+        let problems = linkProblems(operations: svc.operations, services: [svc], schemas: schemas)
+        XCTAssertFalse(problems.contains { $0.hasPrefix("GetThing:") }, "\(problems)")
+
+        let code = emitService(svc, schemas: schemas)
+        let start = try XCTUnwrap(code.range(of: "public func getByLink("), code).upperBound
+        let end = try XCTUnwrap(code.range(of: "\n    }", range: start..<code.endIndex), code).lowerBound
+        XCTAssertFalse(code[start..<end].contains("status"), code)
     }
 
     func testAKindNeedsExactlyOnePathSuffix() {

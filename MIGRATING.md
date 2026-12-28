@@ -151,6 +151,40 @@ What to change:
   `*CreateUploadOptions`; an interface that names them needs the new signature.
   In `generated`, `Content` is a pointer.
 
+### Subscribers past the first 50 (all SDKs)
+
+A recording's subscription lists 50 subscribers at a time, and the SDKs could
+read only the first 50, though `count` was the full number. Reading one takes a
+`page` now. Where your app shows who is subscribed, read pages until one has
+nobody on it. Don't wait to have `count` people: when someone unsubscribes while
+you read, you never will.
+
+Reading one from a link (`getByLink`) takes no `page` and still answers the first
+50. For the rest, call `get` with the recording's id.
+
+What to change:
+
+- **All SDKs, if you resolve URLs**: a subscription's URL that has a query, such
+  as `?page=2`, now resolves with `hasUnappliedQuery` set
+  (`has_unapplied_query` in Python, Ruby and Rust, `HasUnappliedQuery` in Go).
+  As before, the result names the read without the query, so `get` answers the
+  first page unless you pass `page` yourself.
+- **Kotlin**: `subscriptions.get` takes `options` before `requestOptions`: name
+  `requestOptions` if you pass it by position. A hand-written fake of
+  `SubscriptionsApi` must follow the new signature.
+- **Swift**: `get` takes `options:` before `requestOptions:`; calls are
+  unchanged, and a hand-written fake of the protocol must follow the new
+  signature.
+- **Rust**: `subscriptions().get` takes a `&GetSubscriptionParams`; pass
+  `&Default::default()` for the first page.
+- **TypeScript**: `get` takes its options before `requestOptions`: pass
+  `undefined` for them if you pass `requestOptions`. TypeScript stops compiling
+  where you don't. Plain JavaScript gives no warning: the `signal` or `headers`
+  you passed are ignored.
+- **Python, Ruby**: nothing. `page` is a new keyword.
+- **Go**: `Get` takes an optional `*SubscriptionGetOptions`; an interface that
+  names it needs the new signature.
+
 # v0.64.0
 
 ### Fields Basecamp always sends are required (all SDKs)

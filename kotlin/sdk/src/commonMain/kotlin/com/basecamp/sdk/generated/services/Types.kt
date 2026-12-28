@@ -2215,6 +2215,13 @@ data class SearchPageOptions(
 ) {
 }
 
+/** Options for GetSubscription. */
+data class GetSubscriptionOptions(
+    /** Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for UpdateSubscription. */
 data class UpdateSubscriptionBody(
     val subscriptions: List<Long>? = null,

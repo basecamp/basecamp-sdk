@@ -7,17 +7,19 @@ module Basecamp
     # @generated from OpenAPI spec
     class SubscriptionsService < BaseService
 
-      # Get subscription information for a recording
+      # Get subscription information for a recording.
       # @param recording_id [Integer] recording id ID
+      # @param page [Integer, nil] Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+      #   past the last one has none.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(recording_id:, request_options: nil)
+      def get(recording_id:, page: nil, request_options: nil)
         with_operation(service: "subscriptions", operation: "get", is_mutation: false, resource_id: recording_id) do
-          http_get("/recordings/#{recording_id}/subscription.json", operation: "GetSubscription", request_options: request_options).json(operation: "GetSubscription")
+          http_get("/recordings/#{recording_id}/subscription.json", params: compact_query_params(page: page), operation: "GetSubscription", request_options: request_options).json(operation: "GetSubscription")
         end
       end
 
-      # Get subscription information for a recording
+      # Get subscription information for a recording.
       #
       # Sent to a server-provided Subscription link rather than built from ids: the
       # same request, hooks and response as {#get} (SPEC.md section 24).

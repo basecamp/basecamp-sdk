@@ -8920,7 +8920,7 @@
       "tag": "People",
       "method": "GET",
       "path": "/{accountId}/recordings/{recordingId}/subscription.json",
-      "doc": "Get subscription information for a recording",
+      "doc": "Get subscription information for a recording.\n`count` is everyone who is subscribed; `subscribers` holds up to 50 of\nthem, and `page` reads the rest.",
       "readonly": true,
       "idempotent": false,
       "retry": {
@@ -8950,6 +8950,16 @@
           "required": true,
           "schema": {
             "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+          "schema": {
+            "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+            "format": "int32",
             "type": "integer"
           }
         }

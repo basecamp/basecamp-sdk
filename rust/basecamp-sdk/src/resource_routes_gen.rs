@@ -958,7 +958,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "recordings/{recordingId}/subscription",
             "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ],
-        query_filters: false,
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Subtask,

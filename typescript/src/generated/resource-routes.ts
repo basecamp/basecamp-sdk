@@ -311,7 +311,7 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Schedule", operation: "GetSchedule", labels: [{ name: "scheduleId", date: false }], paths: ["schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}"], queryFilters: false },
   { kind: "ScheduleEntry", operation: "GetScheduleEntry", labels: [{ name: "entryId", date: false }], paths: ["schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}"], queryFilters: false },
   { kind: "ScheduleEntryOccurrence", operation: "GetScheduleEntryOccurrence", labels: [{ name: "entryId", date: false }, { name: "date", date: true }], paths: ["schedule_entries/{entryId}/occurrences/{date}", "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"], queryFilters: false },
-  { kind: "Subscription", operation: "GetSubscription", labels: [{ name: "recordingId", date: false }], paths: ["recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"], queryFilters: false },
+  { kind: "Subscription", operation: "GetSubscription", labels: [{ name: "recordingId", date: false }], paths: ["recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"], queryFilters: true },
   { kind: "Subtask", operation: "GetSubtask", labels: [{ name: "subtaskId", date: false }], paths: ["subtasks/{subtaskId}", "buckets/{bucketId}/subtasks/{subtaskId}"], queryFilters: false },
   { kind: "Template", operation: "GetTemplate", labels: [{ name: "templateId", date: false }], paths: ["templates/{templateId}"], queryFilters: false },
   { kind: "TemplateLibraryCopy", operation: "GetTemplateLibraryCopy", labels: [{ name: "copyId", date: false }], paths: ["template_library/copies/{copyId}"], queryFilters: false },

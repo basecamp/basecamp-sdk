@@ -27,7 +27,7 @@ def _op(
     *,
     action: dict | None = None,
     body: dict | None = None,
-    query: bool = False,
+    query: str = "",
     pagination: bool = False,
     returns: bool = False,
 ) -> dict:
@@ -39,7 +39,9 @@ def _op(
         else {"204": {}},
     }
     if query:
-        operation["parameters"].append({"name": "q", "in": "query", "schema": {"type": "string"}})
+        operation["parameters"].append(
+            {"name": "q", "in": "query", "required": query == "required", "schema": {"type": "string"}}
+        )
     if body:
         operation["requestBody"] = {"content": {"application/json": {"schema": body}}}
     if pagination:
@@ -116,13 +118,22 @@ def test_two_actions_with_one_sibling_name_are_refused():
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"query": True}, "query parameters"),
+        ({"query": "required"}, "a required query parameter"),
         ({"pagination": True}, "auto-pagination"),
     ],
 )
 def test_an_action_the_sibling_cannot_send_whole_is_refused(kwargs, message):
     with pytest.raises(ValueError, match=message):
         _op("ListWidgets", "get", "/{accountId}/widgets/{widgetId}/poke.json", "list", action=ACTION, **kwargs)
+
+
+def test_a_sibling_leaves_out_an_optional_query():
+    path = "/{accountId}/widgets/{widgetId}/poke.json"
+    op = _op("GetWidget", "get", path, "get", action=ACTION, query="optional", returns=True)
+    source = generate_service_file(_service(op)).split("class Async", 1)[0]
+    by_id, by_link = source.split("def get_by_link(", 1)
+    assert "q: str | None = None" in by_id and "params=" in by_id
+    assert "q: str" not in by_link and "params=" not in by_link
 
 
 @pytest.mark.parametrize(

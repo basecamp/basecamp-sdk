@@ -931,13 +931,13 @@ fn a_link_sibling_is_emitted_beside_its_id_method() {
 }
 
 #[test]
-fn a_link_action_with_query_parameters_fails_generation() {
+fn a_link_action_with_a_required_query_parameter_fails_generation() {
     let stderr = refusal(|openapi, _| {
         openapi["paths"]["/{accountId}/buckets/{bucketId}/widgets/{widgetId}"]["delete"]
             ["parameters"]
             .as_array_mut()
             .unwrap()
-            .push(serde_json::json!({"name": "force", "in": "query", "schema": {"type": "boolean"}}));
+            .push(serde_json::json!({"name": "force", "in": "query", "required": true, "schema": {"type": "boolean"}}));
     });
     assert!(stderr.contains("the link owns its query"), "{stderr}");
 }
