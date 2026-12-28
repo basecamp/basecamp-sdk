@@ -89,8 +89,9 @@ What to change:
   `priorities`, no longer compiles. Build a new model with the changed value,
   or keep what changes in a type of your own.
 - **Kotlin, Swift, Rust**: an answer without one of these fields now fails to
-  decode. Basecamp's own answers have them; JSON written by hand for a test may
-  not.
+  decode. Basecamp has sent them all since it first answered assignments as
+  JSON, in October 2025, so an answer an app saved itself has them too. JSON
+  written by hand for a test may not.
 - **TypeScript, Python**: types only. Code that builds one of these by hand must
   include the new fields.
 - **Go**: the `basecamp` package keeps its field types. In `generated`, the
@@ -101,11 +102,13 @@ What to change:
 
 Creating a Campfire line can now post one line of several files already
 uploaded (`type` of `upload`, with `name` and `sgid`) and a chatbot's command
-(`type` of `integration_command`, with `service_name` and `command`). Two things
-change for text:
+(`type` of `integration_command`, with `service_name`, `command` and `content`).
+Two things change for text:
 
 - **`content` is optional**, because a line of files has none. Text still needs
-  it; Basecamp refuses a line without it.
+  it, and Basecamp refuses text without it. A chatbot's command needs it too: it
+  is the message as typed, such as `!deploy beta`, where `service_name` is
+  `deploy` and `command` is `beta`.
 - **The method can answer nothing.** When a message goes to a chatbot (a
   command, or any text in a Ping with one), Basecamp takes it and answers `202`
   with no line. Most SDKs raised an error, so a message that was sent looked
@@ -127,17 +130,26 @@ What to change:
 - **Rust**: `create_line` returns `Option<CampfireLine>`. `content` is an
   `Option<String>`, so `CreateCampfireLineRequestContent::new(content)` is gone:
   use `CreateCampfireLineRequestContent { content: Some(…), ..Default::default() }`.
-  `create_upload` takes its `uuid` in `CreateCampfireUploadParams`.
+  `create_upload` and `create_upload_with_body` take a
+  `&CreateCampfireUploadParams`, which holds the `uuid`, after `name`: pass
+  `&Default::default()` for none.
 - **TypeScript**: `createLine` resolves to `CampfireLine | undefined`, and leaves
   it to Basecamp to refuse text without `content` (a validation error either way).
   `createUpload` takes its options before `requestOptions`: pass `undefined` for
-  them if you pass `requestOptions`.
-- **Python**: `create_line` returns `dict | None`, and `content` is optional.
-- **Ruby**: `create_line` returns `nil`, and `content:` is optional.
-- **Go**: `CreateLine` returns a nil line with a nil error, where it returned an
-  error: check the line before you read it. In `generated`, `Content` is a
-  pointer. `CreateUpload` and `CreateUploadFromBody` take an optional
+  them if you pass `requestOptions`. TypeScript stops compiling where you don't.
+  Plain JavaScript gives no warning: the `signal` or `headers` you passed are
+  ignored.
+- **Python**: `create_line` can return `None`, and `content` is optional.
+- **Ruby**: `create_line` can return `nil`, and `content:` is optional.
+- **Go**: code that checks only `err` and then reads the line, as in `line.ID`,
+  now panics when the message goes to a chatbot, and the compiler doesn't warn
+  you. `CreateLine` returns a nil line with a nil error there, where it returned
+  an error: check the line for nil before you read it.
+- **Go**: `CreateLineOptions` has new fields, so a literal without field names
+  stops compiling: name them, as in `basecamp.CreateLineOptions{UUID: id}`.
+  `CreateUpload` and `CreateUploadFromBody` take an optional
   `*CreateUploadOptions`; an interface that names them needs the new signature.
+  In `generated`, `Content` is a pointer.
 
 # v0.64.0
 
