@@ -39,7 +39,6 @@ interface OperationMetadata {
 interface MetadataOutput {
   $schema: string;
   version: string;
-  generated: string;
   operations: Record<string, OperationMetadata>;
 }
 
@@ -82,7 +81,6 @@ function extractMetadata(openapiPath: string): MetadataOutput {
   return {
     $schema: "https://basecamp.com/schemas/sdk-metadata.json",
     version: "1.0.0",
-    generated: new Date().toISOString(),
     operations,
   };
 }
@@ -130,7 +128,6 @@ export interface OperationMetadata {
 export interface MetadataOutput {
   $schema: string;
   version: string;
-  generated: string;
   operations: Record<string, OperationMetadata>;
 }
 
