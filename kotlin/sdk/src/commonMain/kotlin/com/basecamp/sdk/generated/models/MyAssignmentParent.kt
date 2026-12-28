@@ -13,6 +13,6 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class MyAssignmentParent(
     val id: Long,
-    val title: String? = null,
-    @SerialName("app_url") val appUrl: String? = null
+    val title: String,
+    @SerialName("app_url") val appUrl: String
 )

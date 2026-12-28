@@ -3389,8 +3389,8 @@ type GetMessageTypeResponseContent = MessageType
 
 // GetMyAssignmentsResponseContent defines model for GetMyAssignmentsResponseContent.
 type GetMyAssignmentsResponseContent struct {
-	NonPriorities []MyAssignment `json:"non_priorities,omitempty"`
-	Priorities    []MyAssignment `json:"priorities,omitempty"`
+	NonPriorities []MyAssignment `json:"non_priorities"`
+	Priorities    []MyAssignment `json:"priorities"`
 }
 
 // GetMyCompletedAssignmentsResponseContent defines model for GetMyCompletedAssignmentsResponseContent.
@@ -4187,22 +4187,22 @@ type MoveRecordingToVaultRequestContent struct {
 
 // MyAssignment defines model for MyAssignment.
 type MyAssignment struct {
-	AppUrl         *string                `json:"app_url,omitempty"`
-	Assignees      []MyAssignmentAssignee `json:"assignees,omitempty"`
-	Bucket         *MyAssignmentBucket    `json:"bucket,omitempty"`
-	Children       []MyAssignment         `json:"children,omitempty"`
-	CommentsCount  *int32                 `json:"comments_count,omitempty"`
-	Completed      *bool                  `json:"completed,omitempty"`
-	Content        *string                `json:"content,omitempty"`
+	AppUrl         string                 `json:"app_url"`
+	Assignees      []MyAssignmentAssignee `json:"assignees"`
+	Bucket         MyAssignmentBucket     `json:"bucket"`
+	Children       []MyAssignment         `json:"children"`
+	CommentsCount  int32                  `json:"comments_count"`
+	Completed      bool                   `json:"completed"`
+	Content        string                 `json:"content"`
 	DueOn          *types.Date            `json:"due_on,omitempty"`
-	HasDescription *bool                  `json:"has_description,omitempty"`
+	HasDescription bool                   `json:"has_description"`
 	Id             int64                  `json:"id"`
-	Parent         *MyAssignmentParent    `json:"parent,omitempty"`
+	Parent         MyAssignmentParent     `json:"parent"`
 
 	// PriorityRecordingId Present on priority items
 	PriorityRecordingId *int64      `json:"priority_recording_id,omitempty"`
 	StartsOn            *types.Date `json:"starts_on,omitempty"`
-	Type                *string     `json:"type,omitempty"`
+	Type                string      `json:"type"`
 }
 
 // MyAssignmentAssignee A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -4217,16 +4217,16 @@ type MyAssignmentAssignee struct {
 
 // MyAssignmentBucket defines model for MyAssignmentBucket.
 type MyAssignmentBucket struct {
-	AppUrl *string `json:"app_url,omitempty"`
-	Id     int64   `json:"id"`
-	Name   *string `json:"name,omitempty"`
+	AppUrl string `json:"app_url"`
+	Id     int64  `json:"id"`
+	Name   string `json:"name"`
 }
 
 // MyAssignmentParent defines model for MyAssignmentParent.
 type MyAssignmentParent struct {
-	AppUrl *string `json:"app_url,omitempty"`
-	Id     int64   `json:"id"`
-	Title  *string `json:"title,omitempty"`
+	AppUrl string `json:"app_url"`
+	Id     int64  `json:"id"`
+	Title  string `json:"title"`
 }
 
 // MyAssignmentProject One project's slice of a by-project assignment list. The same project can

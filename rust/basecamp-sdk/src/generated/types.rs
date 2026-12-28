@@ -4979,11 +4979,9 @@ pub type GetMessageTypeResponseContent = MessageType;
 #[non_exhaustive]
 pub struct GetMyAssignmentsResponseContent {
     /// `priorities`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub priorities: Option<Vec<MyAssignment>>,
+    pub priorities: Vec<MyAssignment>,
     /// `non_priorities`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub non_priorities: Option<Vec<MyAssignment>>,
+    pub non_priorities: Vec<MyAssignment>,
 }
 
 /// `GetMyCompletedAssignmentsResponseContent`.
@@ -6131,11 +6129,9 @@ pub struct MyAssignment {
     /// `id`.
     pub id: i64,
     /// `app_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_url: Option<String>,
+    pub app_url: String,
     /// `content`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content: Option<String>,
+    pub content: String,
     /// `starts_on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_on: Option<Date>,
@@ -6143,32 +6139,24 @@ pub struct MyAssignment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due_on: Option<Date>,
     /// `bucket`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bucket: Option<MyAssignmentBucket>,
+    pub bucket: MyAssignmentBucket,
     /// `completed`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completed: Option<bool>,
+    pub completed: bool,
     /// `type`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#type: Option<String>,
+    pub r#type: String,
     /// `assignees`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assignees: Option<Vec<MyAssignmentAssignee>>,
+    pub assignees: Vec<MyAssignmentAssignee>,
     /// `comments_count`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub comments_count: Option<i32>,
+    pub comments_count: i32,
     /// `has_description`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub has_description: Option<bool>,
+    pub has_description: bool,
     /// Present on priority items
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority_recording_id: Option<i64>,
     /// `parent`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<MyAssignmentParent>,
+    pub parent: MyAssignmentParent,
     /// `children`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub children: Option<Vec<MyAssignment>>,
+    pub children: Vec<MyAssignment>,
 }
 
 /// A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -6193,11 +6181,9 @@ pub struct MyAssignmentBucket {
     /// `id`.
     pub id: i64,
     /// `name`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub name: String,
     /// `app_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_url: Option<String>,
+    pub app_url: String,
 }
 
 /// The `MyAssignmentParent` shape of the Basecamp API.
@@ -6207,11 +6193,9 @@ pub struct MyAssignmentParent {
     /// `id`.
     pub id: i64,
     /// `title`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    pub title: String,
     /// `app_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_url: Option<String>,
+    pub app_url: String,
 }
 
 /// One project's slice of a by-project assignment list. The same project can

@@ -4015,15 +4015,14 @@ module Basecamp
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       # @!attribute [rw] starts_on
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
-      attr_accessor :id, :app_url, :assignees, :bucket, :children, :comments_count, :completed, :content, :due_on, :has_description, :parent, :priority_recording_id, :starts_on, :type
+      attr_accessor :app_url, :assignees, :bucket, :children, :comments_count, :completed, :content, :has_description, :id, :parent, :type, :due_on, :priority_recording_id, :starts_on
 
       # @return [Array<Symbol>]
       def self.required_fields
-        %i[id].freeze
+        %i[app_url assignees bucket children comments_count completed content has_description id parent type].freeze
       end
 
       def initialize(data = {})
-        @id = parse_integer(data["id"])
         @app_url = data["app_url"]
         @assignees = parse_array(data["assignees"], "MyAssignmentAssignee")
         @bucket = parse_type(data["bucket"], "MyAssignmentBucket")
@@ -4031,17 +4030,17 @@ module Basecamp
         @comments_count = parse_integer(data["comments_count"])
         @completed = parse_boolean(data["completed"])
         @content = data["content"]
-        @due_on = data["due_on"]
         @has_description = parse_boolean(data["has_description"])
+        @id = parse_integer(data["id"])
         @parent = parse_type(data["parent"], "MyAssignmentParent")
+        @type = data["type"]
+        @due_on = data["due_on"]
         @priority_recording_id = parse_integer(data["priority_recording_id"])
         @starts_on = data["starts_on"]
-        @type = data["type"]
       end
 
       def to_h
         {
-          "id" => @id,
           "app_url" => @app_url,
           "assignees" => @assignees,
           "bucket" => @bucket,
@@ -4049,12 +4048,13 @@ module Basecamp
           "comments_count" => @comments_count,
           "completed" => @completed,
           "content" => @content,
-          "due_on" => @due_on,
           "has_description" => @has_description,
+          "id" => @id,
           "parent" => @parent,
+          "type" => @type,
+          "due_on" => @due_on,
           "priority_recording_id" => @priority_recording_id,
           "starts_on" => @starts_on,
-          "type" => @type,
         }.compact
       end
 
@@ -4095,23 +4095,23 @@ module Basecamp
     # MyAssignmentBucket
     class MyAssignmentBucket
       include TypeHelpers
-      attr_accessor :id, :app_url, :name
+      attr_accessor :app_url, :id, :name
 
       # @return [Array<Symbol>]
       def self.required_fields
-        %i[id].freeze
+        %i[app_url id name].freeze
       end
 
       def initialize(data = {})
-        @id = parse_integer(data["id"])
         @app_url = data["app_url"]
+        @id = parse_integer(data["id"])
         @name = data["name"]
       end
 
       def to_h
         {
-          "id" => @id,
           "app_url" => @app_url,
+          "id" => @id,
           "name" => @name,
         }.compact
       end
@@ -4124,23 +4124,23 @@ module Basecamp
     # MyAssignmentParent
     class MyAssignmentParent
       include TypeHelpers
-      attr_accessor :id, :app_url, :title
+      attr_accessor :app_url, :id, :title
 
       # @return [Array<Symbol>]
       def self.required_fields
-        %i[id].freeze
+        %i[app_url id title].freeze
       end
 
       def initialize(data = {})
-        @id = parse_integer(data["id"])
         @app_url = data["app_url"]
+        @id = parse_integer(data["id"])
         @title = data["title"]
       end
 
       def to_h
         {
-          "id" => @id,
           "app_url" => @app_url,
+          "id" => @id,
           "title" => @title,
         }.compact
       end

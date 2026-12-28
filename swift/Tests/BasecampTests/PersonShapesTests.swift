@@ -109,8 +109,16 @@ final class PersonShapesTests: XCTestCase {
         XCTAssertThrowsError(try decode(MyAssignmentAssignee.self, #"{"name": "A", "avatar_url": ""}"#))
         XCTAssertThrowsError(try decode(UpcomingSchedulePerson.self, #"{"name": "A", "avatar_url": ""}"#))
         XCTAssertThrowsError(try decode(OutOfOfficePerson.self, #"{"name": "A", "avatar_url": ""}"#))
-        XCTAssertNoThrow(try decode(MyAssignment.self, #"{"id": 1, "assignees": [{"id": 7, "name": "A", "avatar_url": ""}]}"#))
-        XCTAssertThrowsError(try decode(MyAssignment.self, #"{"id": 1, "assignees": [null]}"#))
+
+        func assignment(assignees: String) -> String {
+            """
+            {"id": 1, "app_url": "", "content": "", "starts_on": null, "due_on": null, "completed": false, "type": "todo",
+             "bucket": {"id": 1, "name": "P", "app_url": ""}, "parent": {"id": 2, "title": "L", "app_url": ""},
+             "comments_count": 0, "has_description": false, "children": [], "assignees": \(assignees)}
+            """
+        }
+        XCTAssertNoThrow(try decode(MyAssignment.self, assignment(assignees: #"[{"id": 7, "name": "A", "avatar_url": ""}]"#)))
+        XCTAssertThrowsError(try decode(MyAssignment.self, assignment(assignees: "[null]")))
 
         func entry(participants: String) -> String {
             """

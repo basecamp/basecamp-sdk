@@ -14847,7 +14847,9 @@ structure GetMyAssignmentsInput {
 }
 
 structure GetMyAssignmentsOutput {
+  @required
   priorities: MyAssignmentList
+  @required
   non_priorities: MyAssignmentList
 }
 
@@ -15653,19 +15655,29 @@ list MyAssignmentList {
 structure MyAssignment {
   @required
   id: Long
+  @required
   app_url: String
+  @required
   content: String
   starts_on: ISO8601Date
   due_on: ISO8601Date
+  @required
   bucket: MyAssignmentBucket
+  @required
   completed: Boolean
+  @required
   type: String
+  @required
   assignees: MyAssignmentAssigneeList
+  @required
   comments_count: Integer
+  @required
   has_description: Boolean
   /// Present on priority items
   priority_recording_id: Long
+  @required
   parent: MyAssignmentParent
+  @required
   children: MyAssignmentList
 }
 
@@ -15719,14 +15731,18 @@ structure MyAssignmentProjectList {
 structure MyAssignmentBucket {
   @required
   id: Long
+  @required
   name: String
+  @required
   app_url: String
 }
 
 structure MyAssignmentParent {
   @required
   id: Long
+  @required
   title: String
+  @required
   app_url: String
 }
 

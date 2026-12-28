@@ -233,11 +233,9 @@ describe("validateResponse — fields bc3 sends as null", () => {
   });
 
   it("GetMyAssignments: an assignment with neither a start nor a due date", () => {
-    const body = {
-      priorities: [],
-      non_priorities: [{ id: 1, content: "Undated", starts_on: null, due_on: null }],
-    };
-    const result = validateResponse("GetMyAssignments", body);
+    const [project] = sharedFixture("my_assignments/by_project.json");
+    const undated = { ...project.lists[0].assignments[0], starts_on: null, due_on: null };
+    const result = validateResponse("GetMyAssignments", { priorities: [], non_priorities: [undated] });
     expect(result.errors).toEqual([]);
   });
 

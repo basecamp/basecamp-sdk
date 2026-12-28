@@ -105,6 +105,13 @@ class FormerlyUntypedPersonIdsTest {
         assertEquals(1049715914L, result.revoked!!.single().id)
     }
 
+    /** One My Assignments row, whole, so only the assignee under test can fail it. */
+    private fun assignment(assigneeId: String) = """{"id": 9007199254741001, "app_url": "", "content": "Draft",
+        "starts_on": null, "due_on": null, "completed": false, "type": "todo",
+        "bucket": {"id": 1, "name": "P", "app_url": ""}, "parent": {"id": 2, "title": "L", "app_url": ""},
+        "comments_count": 0, "has_description": false, "children": [],
+        "assignees": [{"id": $assigneeId, "name": "Victor Cooper", "avatar_url": "https://example.com/a.png"}]}"""
+
     /**
      * An assignee is not a `Person`: bc3's `_assignable` partial renders a
      * plain integer id with no `personable_type`, read as an int64 as in Swift
@@ -114,9 +121,8 @@ class FormerlyUntypedPersonIdsTest {
      */
     @Test
     fun anAssignmentAssigneeIdIsAnInteger() = runTest {
-        fun assignments(assigneeId: String) = """{"priorities": [{"id": 9007199254741001, "type": "Todo", "content": "Draft",
-            "assignees": [{"id": $assigneeId, "name": "Victor Cooper", "avatar_url": "https://example.com/a.png"}]}],
-            "non_priorities": []}"""
+        fun assignments(assigneeId: String) =
+            """{"priorities": [${assignment(assigneeId)}], "non_priorities": []}"""
 
         val read = client(assignments("1049715914")).forAccount(accountId).myAssignments.myAssignments()
         assertEquals(1049715914L, read.priorities!!.single().assignees!!.single().id)
@@ -128,10 +134,7 @@ class FormerlyUntypedPersonIdsTest {
 
     @Test
     fun completedAssignmentsDecodeAsAList() = runTest {
-        val body = """[{"id": 1, "type": "Todo", "content": "Done", "completed": true,
-            "assignees": [{"id": 1049715914, "name": "Victor Cooper", "avatar_url": "https://example.com/a.png"}]}]"""
-
-        val done = client(body).forAccount(accountId).myAssignments.myCompletedAssignments()
+        val done = client("[${assignment("1049715914")}]").forAccount(accountId).myAssignments.myCompletedAssignments()
 
         assertEquals(listOf(1049715914L), done.single().assignees!!.map { it.id })
     }
