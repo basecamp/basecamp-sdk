@@ -3891,17 +3891,6 @@ pub struct EverythingFile {
         skip_serializing_if = "Option::is_none"
     )]
     pub height: Option<i32>,
-    /// Whether Basecamp can draw a preview of the file. Attachment variant only;
-    /// uploads and documents omit it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previewable: Option<bool>,
-    /// URL of a full-size preview image of the file (attachment variant only).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preview_url: Option<String>,
-    /// URL of a thumbnail image of the file, sized for a card (attachment variant
-    /// only).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thumbnail_url: Option<String>,
     /// Rich-text description (upload/document variants).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -3922,6 +3911,17 @@ pub struct EverythingFile {
     /// Present on a document (BC3 #15108): see `Document.content_version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_version: Option<String>,
+    /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+    /// uploads and documents omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// URL of a full-size preview image of the file (attachment variant only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    /// URL of a thumbnail image of the file, sized for a card (attachment variant
+    /// only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_url: Option<String>,
 }
 
 impl EverythingFile {
