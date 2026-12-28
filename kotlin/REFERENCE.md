@@ -280,6 +280,7 @@ Type: `DraftsService`
 Type: `EmbedsService`
 
 - `create(body: CreateEmbedBody): Embed`: Create an embed for a URL, or return the one Basecamp already has for it.
+- `createLinkPreview(body: CreateLinkPreviewBody): LinkPreview?`: Get a web page's title, description and picture, or nothing if it has none.
 - `get(sgid: String): Embed`: Get an embed by its sgid.
 
 ### `account.eventFeed`
@@ -400,6 +401,7 @@ Type: `InternalService`
 - `device(deviceId: Long): Device`: Get one of the current user's registered devices. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationAssignments(): GetNavigationAssignmentsResponseContent`: Get the navigation menu's assignments: the current user's prioritized assignments and up to ten more that are due soon, recently due, or undated. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationPings(options: GetNavigationPingsOptions? = null): GetNavigationPingsResponseContent`: Get the navigation menu's Pings: the current user's unread Pings and, when they have any, their most recently active Pings. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+- `timeZoneSuggestion(deviceTimeZoneName: String): TimeZoneSuggestion?`: Get the time zone to offer a device in another one, or nothing if none is. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `updateDevice(deviceId: Long, body: UpdateDeviceBody)`: Update one of the current user's registered devices: only the members sent change. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 
 ### `account.lineup`
@@ -483,6 +485,7 @@ Type: `MyNotificationsService`
 - `markReadableUnreadByLink(link: UnreadLink)`: Mark one readable unread for the current user, by its `readable_sgid`.
 - `myNotificationSettings(): NotificationSettings`: Get the current user's notification settings: whether notifications are on, and how they are shown.
 - `myNotifications(options: GetMyNotificationsOptions? = null): GetMyNotificationsResponseContent`: Get the current user's notifications (the "Hey!" menu in Basecamp 4).
+- `myUnreads(): List<Unread>`: Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows.
 - `snoozeMyNotifications(body: SnoozeMyNotificationsBody): NotificationSettings`: Snooze the current user's notifications for `duration` seconds.
 - `updateMyNotificationSettings(body: UpdateMyNotificationSettingsBody): NotificationSettings`: Choose whether Pings come first among the current user's notifications.
 
@@ -558,11 +561,14 @@ Type: `RecordingsService`
 
 - `archive(recordingId: Long)`: Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them
 - `copy(recordingId: Long, body: CopyRecordingBody): Filing`: Start copying a recording into another project; poll GetFiling for the result.
+- `copyAndWait(recordingId: Long, body: com.basecamp.sdk.generated.services.CopyRecordingBody, timeout: kotlin.time.Duration? = null): com.basecamp.sdk.generated.models.Filing`: Starts a copy once, as `copy` does, and waits for Basecamp to finish it.
 - `get(recordingId: Long): Recording`: Get any recording by its id, without knowing its type.
 - `getFiling(filingId: Long): Filing`: Get the state of a move or copy started by MoveRecording or CopyRecording.
 - `list(type: String, options: ListRecordingsOptions? = null): ListResult<Recording>`: List recordings of a given type across projects
+- `listBacklinks(recordingId: Long): List<Recording>`: List the recordings that link to a recording, newest first, up to 20.
 - `listPage(type: String? = null, options: ListRecordingsPageOptions? = null, continuation: String? = null): Page<Recording>`: List recordings of a given type across projects — one page.
 - `move(recordingId: Long, body: MoveRecordingBody): Filing`: Start moving a recording into another project; poll GetFiling for the result.
+- `moveAndWait(recordingId: Long, body: com.basecamp.sdk.generated.services.MoveRecordingBody, timeout: kotlin.time.Duration? = null): com.basecamp.sdk.generated.models.Filing`: Starts a move once, as `move` does, and waits for Basecamp to finish it, polling `getFiling` with backoff.
 - `moveToVault(recordingId: Long, body: MoveRecordingToVaultBody)`: Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
 - `spotlight(recordingId: Long): Recording`: Put a recording's card in the spotlight area on its project or template home page.
 - `summarize(ref: RecordingRef): RecordingSummary`: Resolves a recording pointer into a `RecordingSummary` through the typed read its type names.
@@ -901,6 +907,9 @@ A per-account calendar (wire type Calendar), keyed by its own bucket id.
 
 - `originalId: Long?`: The ID of the line this one replies to (BC3 #14407). Absent when the line is not a reply; kept after the quoted line is deleted.
 - `uuid: String?`: The string the line's sender gave when creating it, so a client can match a line it sent to its own pending copy. Null when there was none (BC3 #14759).
+- `language: String?`: The language of a code line, such as `ruby`. Absent on every other line.
+- `soundUrl: String?`: The sound a `/play` line plays. Absent on every other line.
+- `imageUrl: String?`: The picture of a `/play` line whose sound has one, sent in place of `content`. Absent on every other line.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 
 #### `CampfireLineAttachment`
@@ -929,6 +938,9 @@ The line a reply quotes, as carried in a reply's `original` (`chats/lines/_origi
 - `type: RecordingType`: The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
 - `excerpt: String?`: The part of the quoted line the reply picked out, as plain text. Present only when the reply was created with an `excerpt`.
 - `plainTextContent: String?`: Search results only: the quoted line as plain text, up to 300 characters, with no highlighting.
+- `language: String?`: The language of a code line, such as `ruby`. Absent on every other line.
+- `soundUrl: String?`: The sound a `/play` line plays. Absent on every other line.
+- `imageUrl: String?`: The picture of a `/play` line whose sound has one, sent in place of `content`. Absent on every other line.
 
 #### `Card`
 
@@ -967,6 +979,7 @@ The line a reply quotes, as carried in a reply's `original` (`chats/lines/_origi
 - `canMove: Boolean?`: What the current user can do from this recording's menu in Basecamp (BC3 #14599). Emitted only by the endpoints whose view asks for it (`permissions: true`), such as this resource's own read. Absent elsewhere, so absence means "not reported", not "no". These answer for the user only, not for the recording's `status`.
 - `canSharePublicly: Boolean?`: See `can_move`.
 - `archivedColumnsCount: Int?`: Columns archived in the card table (BC3 #14599).
+- `signedStreamName: String?`: Names the card table's live update stream, for Basecamp's own apps: they subscribe to `Turbo::StreamsChannel` with it, and get the card table again on each change. No other client may subscribe; use webhooks instead. Only `GetCardTable` answers it.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
 
@@ -1040,6 +1053,7 @@ The external service a cloud file points at, embedded in every cloud file respon
 - `boosts: List<Boost>?`: Every boost on the comment, oldest first. Sent only by the list of a recording's comments, where it is empty when there are none; everywhere else a comment has `boosts_count` and `boosts_url` alone (BC3 #14769).
 - `originalId: Long?`: The ID of the comment this one replies to (BC3 #14768). Absent when the comment is not a reply; kept after the quoted comment is deleted.
 - `excerpt: String?`: The part of the quoted comment the reply picked out, as plain text. Present only when the reply was created with one; show it instead of the original's `content`.
+- `contentVersion: String?`: Identifies the comment's current content: it changes when that is edited, and not for a boost. Send it back with an update to have Basecamp refuse the update if someone edited the comment in between (BC3 #15264). Opaque: compare for equality only.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 
 #### `CommentOriginal`
@@ -1234,6 +1248,12 @@ Request body for CreateHillChartVersion.
 Request body for CreateLineupMarker.
 
 `name: String`, `date: String`
+
+#### `CreateLinkPreviewBody`
+
+Request body for CreateLinkPreview.
+
+- `url: String`: The address of the page.
 
 #### `CreateMessageBody`
 
@@ -1563,6 +1583,9 @@ A single item in the /files.json feed. An optional-field superset over three wir
 - `content: String?`: Rich-text body of the Document variant (uploads/attachments omit it).
 - `color: String?`: Color label in Docs & Files, on the Upload and Document variants: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null and white both mean no label (BC3 #14775). Attachments omit it.
 - `contentVersion: String?`: Present on a document (BC3 #15108): see `Document.content_version`.
+- `previewable: Boolean?`: Whether Basecamp can draw a preview of the file. Attachment variant only; uploads and documents omit it.
+- `previewUrl: String?`: URL of a full-size preview image of the file (attachment variant only).
+- `thumbnailUrl: String?`: URL of a thumbnail image of the file, sized for a card (attachment variant only).
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
 
@@ -1590,6 +1613,15 @@ A move or copy of a recording into another project, as MoveRecording, CopyRecord
 
 - `type: String`: Move|Copy
 - `url: String`: The filing's own API URL, for polling.
+
+#### `FilingContainer`
+
+The kind of container a move or copy files a recording into (SPEC.md Appendix F, Filing Waits). Every kind but `TODOLIST` is a tool on a project's dock, and `dockName` is its name there: the destination project's container is its enabled dock item of that name. A to-do list is not on the dock; list the destination project's to-do lists under its todoset.
+
+`dockName: String`, `CARD_TABLE`, `MESSAGE_BOARD`, `VAULT`, `SCHEDULE`, `QUESTIONNAIRE`, `INBOX`, `TODOSET`, `TODOLIST`
+
+- `takesFolders: Boolean`: Whether a destination of this kind can take `parentId`, a folder inside it.
+- `fun FilingContainer.of(recordingType: String, parentType: String): FilingContainer?`: The kind of container a move or copy files a recording into, from its recordable type and its parent's type as the recording's own read reports them ("" when it has no parent). A card lands in Triage, or in Done if it is completed. Null for everything else: a recording that moves only with its parent, such as a comment or the columns every card table has, and a dock tool, such as a docked Vault, which is filed by `destinationProjectId`.
 
 #### `FilingDestinationRecording`
 
@@ -2232,6 +2264,15 @@ One addressed delivery. `addressing_id` is the item's own identity — the dedup
 #### `LineupMarker`
 
 `id: Long`, `name: String`, `date: CalendarDate`, `createdAt: Instant`, `updatedAt: Instant`
+
+#### `LinkPreview`
+
+What a web page says about itself.
+
+`title: String`, `description: String`
+
+- `url: String`: The page's own address for itself, or the one asked for when it gives no valid one.
+- `image: String?`: Null when the page names no picture.
 
 #### `ListAnswersOptions`
 
@@ -3025,11 +3066,17 @@ The body of a PauseQuestion response.
 
 #### `Person`
 
-`id: Long`, `name: String`, `attachableSgid: String?`, `emailAddress: String?`, `personableType: String?`, `title: String?`, `bio: String?`, `location: String?`, `createdAt: Instant?`, `updatedAt: Instant?`, `admin: Boolean?`, `owner: Boolean?`, `client: Boolean?`, `employee: Boolean?`, `timeZone: String?`, `avatarUrl: String?`, `company: PersonCompany?`, `canManageProjects: Boolean?`, `canManagePeople: Boolean?`, `canPing: Boolean?`, `canAccessTimesheet: Boolean?`, `canAccessHillCharts: Boolean?`, `outOfOffice: PersonOutOfOffice?`
+`id: Long`, `name: String`, `attachableSgid: String?`, `emailAddress: String?`, `personableType: String?`, `title: String?`, `bio: String?`, `location: String?`, `createdAt: Instant?`, `updatedAt: Instant?`, `admin: Boolean?`, `owner: Boolean?`, `client: Boolean?`, `employee: Boolean?`, `timeZone: String?`, `avatarUrl: String?`, `company: PersonCompany?`, `canManageProjects: Boolean?`, `canManagePeople: Boolean?`, `canPing: Boolean?`, `canAccessTimesheet: Boolean?`, `canAccessHillCharts: Boolean?`, `outOfOffice: PersonOutOfOffice?`, `boss: PersonBoss?`
 
 - `systemLabel: String?`: When the id arrives as a word (`"basecamp"`, `"campfire"`), `id` is 0 and this holds the word. Null when the id is a number.
 - `tagline: String?`: Alias of `bio` introduced in BC5. BC3 emits both keys with identical content; older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
 - `tombstonedAt: Instant?`: When the person was removed from the account. Absent for anyone who hasn't been.
+
+#### `PersonBoss`
+
+The person a personal agent works for. Basecamp shows their face on the agent's avatar.
+
+`id: Long`, `name: String`
 
 #### `PersonCompany`
 
@@ -3332,7 +3379,11 @@ The project's wallpaper, included only in single-project responses when attached
 - `repliesCount: Int?`: Reply count/URL for an inbox forward. Present on `Inbox::Forward` recordings — notably the `/forwards.json` aggregate feed.
 - `position: Int?`: Ordinal position within the project's External links section. Present on `Door` (external-link) recordings.
 - `description: String?`: Rich-text (HTML) description shown beneath an external link. Present only on `Door` recordings returned by the `type=Door` recordings query (the only endpoint that returns the full door shape). The external destination address is `url` (not this field); `app_url` is the Basecamp redirector. See `spec/api-gaps/external-links-doors.md`.
-- `contentVersion: String?`: Present on a message or document (BC3 #15108): see `Message.content_version` and `Document.content_version`.
+- `contentVersion: String?`: Present on a message, document or comment (BC3 #15108, #15264): see `Message.content_version`, `Document.content_version` and `Comment.content_version`.
+- `referencedAt: Instant?`: Backlinks only: when this recording was last saved with the link in it.
+- `excerpt: String?`: Backlinks only: plain text around the link, up to ten words on each side, with `…` where it was cut. Null when the link's text isn't in the recording's text.
+- `excerptHighlight: String?`: Backlinks only: the link's text, to highlight in `excerpt`. Match it without regard to case. Null when `excerpt` is.
+- `pingTitle: String?`: Backlinks only: the Ping's name, when this recording is in a Ping. An unnamed Ping is named for the other people in it.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `bubbleUpLink: BubbleUpLink?`: `bubbleUpUrl` as a typed `BubbleUpLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
@@ -3340,6 +3391,8 @@ The project's wallpaper, included only in single-project responses when attached
 #### `RecordingBucket`
 
 `id: Long`, `name: String`, `type: String`
+
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
 
 #### `RecordingCategory`
 
@@ -3486,6 +3539,7 @@ Structured metadata for a downloadable file attachment embedded in a rich text a
 
 - `width: Int?`: Pixel dimensions, present as keys on every attachment but null for non-image blobs, and the BC3 API may serialize them float-spelled (`1024.0`) — hence optional/nullable rather than `@required` (the enhance pass marks them `nullable: true` in the OpenAPI). All SDKs decode both forms faithfully and type the nullable value statically: Go `types.FlexInt` → `*int32`, Kotlin `Int?` via `FlexibleIntSerializer`, Swift `Int32?`, TypeScript `number | null`, Python `Optional[int | float]` (raw JSON keeps the float), Ruby nilable. See SPEC.md §10 Type Fidelity.
 - `height: Int?`: See `width` — same nullable/float-spelled behavior and cross-SDK note.
+- `caption: String?`: The caption written under the file, null when it has none.
 
 #### `Schedule`
 
@@ -3565,7 +3619,7 @@ Options for the page sibling of Search: its query parameters, with no item cap.
 
 One hit from account-wide search — a polymorphic projection over every searchable recording type.
 
-`status: String?`, `visibleToClients: Boolean?`, `createdAt: Instant?`, `updatedAt: Instant?`, `inheritsStatus: Boolean?`, `bookmarkUrl: String?`, `parent: RecordingParent?`, `bucket: RecordingBucket?`, `creator: Person?`, `subject: String?`, `original: CampfireLineOriginal?`, `onHold: CardColumnOnHold?`
+`status: String?`, `visibleToClients: Boolean?`, `createdAt: Instant?`, `updatedAt: Instant?`, `inheritsStatus: Boolean?`, `bookmarkUrl: String?`, `parent: RecordingParent?`, `bucket: RecordingBucket?`, `creator: Person?`, `subject: String?`, `original: CampfireLineOriginal?`, `onHold: CardColumnOnHold?`, `category: RecordingCategory?`
 
 - `content: String?`: Always present, always null. `api/searches/show.json.jbuilder` renders the recording's own partial and then unconditionally overwrites `content` with `nil` to strip the large HTML body out of the search payload. The key is therefore guaranteed present on every result — required — and its value is guaranteed null. Read `plain_text_content` instead.
 - `description: String?`: Always present, always null — the description-attribute counterpart to `content`. Read `plain_text_description` instead.
@@ -3732,6 +3786,16 @@ The record of templatifying a recording into the library. Carries no destination
 
 `id: Long`, `status: FilingStatus`, `sourceRecordingId: Long`, `url: String`, `destinationTodolist: Todolist?`, `destinationCardTable: CardTable?`
 
+#### `TimeZoneSuggestion`
+
+A time zone to offer the current user in place of the one Basecamp has.
+
+- `timeZoneName: String`: The zone to offer, as UpdateMyPreferences takes it.
+- `timeZoneLabel: String`: The offered zone, to show.
+- `currentTimeZoneLabel: String`: The zone Basecamp uses now, to show.
+- `partsOn: CalendarDate?`: The day the two clocks part, on the device's calendar. Null when they differ already.
+- `difference: Int?`: How many seconds apart the clocks will then be. Null when they differ already.
+
 #### `TimelineAttachment`
 
 A single timeline-event attachment. This is an optional-field superset over two wire variants — a full Upload recording (upload-kind recordings, rendered by BC3's uploads/_upload partial: the complete recording projection + rich- text description + the upload body) and a rich-text attachment/blob partial (all other recordings) — so one element type decodes either. Every field is optional; a given instance populates only the fields of the variant it represents. The upload-recording variant enumerates the full documented projection so no documented field is silently dropped on decode.
@@ -3819,6 +3883,8 @@ Schedule-entry timing carried on schedule_entry_* timeline events. starts_at and
 #### `TodoBucket`
 
 `id: Long`, `name: String`, `type: String`
+
+- `appUrl: String?`: The project's page on the web. Every recording in a current answer has it. It is absent from an answer cached before Basecamp sent it (December 27, 2026), from an older server, and from a bucket that only heads a list, such as a group of to-dos.
 
 #### `TodoCompletionLink`
 
@@ -3927,6 +3993,14 @@ Request body for ToggleGauge.
 Options for UngroupTodolistGroup.
 
 - `parentId: Long?`: Another to-do list, or a group, in the same project to move the to-dos into instead of the list that holds the group. BC3 looks it up among the project's to-do lists, groups included, and answers 404 when it isn't one.
+
+#### `Unread`
+
+One thing that is unread for the current user.
+
+- `section: String`: The part of the notifications menu it belongs to, as `Notification.section`.
+- `readable: String`: Its signed global id, the same value as `Notification.readable_sgid`. Pass it to MarkAsRead or MarkReadableRead.
+- `identifier: String`: Names what is unread, the same value as `Notification.readable_identifier`.
 
 #### `UnreadLink`
 
@@ -4058,6 +4132,8 @@ Request body for UpdateCloudFile.
 Request body for UpdateComment.
 
 `content: String`
+
+- `contentVersion: String?`: The `content_version` of the read this update is based on. When the comment has been edited since, Basecamp answers 409 (ContentVersionConflictError) and saves nothing. Send the version you read, never one fetched just to send: a fresh version always matches, and the update then erases the edit it should have stopped at. Omitted, the update goes through unchecked.
 
 #### `UpdateDeviceBody`
 
@@ -4422,7 +4498,7 @@ Builder DSL for configuring a `BasecampClient`.
 - `enableRetry: Boolean`: Enable automatic retry on 429/503.
 - `maxRetries: Int`: Maximum retry attempts (total, including the initial request). Acts as a caller-side cap: each operation's declared retry max can lower the effective attempt count below this, never raise it above.
 - `maxPages: Int`: Maximum pages to follow during pagination (safety cap).
-- `timeout: Duration`: Request timeout; a download's second hop takes it as an idle bound, not a whole-request cap (`BasecampConfig.timeout`). Use `Duration.INFINITE` to disable.
+- `timeout: Duration`: Request timeout; a file or stream upload and a download's second hop take it as an idle bound, not a whole-request cap (`BasecampConfig.timeout`). Use `Duration.INFINITE` to disable.
 - `hooks: BasecampHooks`: Observability hooks.
 - `developmentHttpHosts: Set<String>`: Hosts allowed to use plain http (see `BasecampConfig.developmentHttpHosts`). Set it only in debug builds: e.g. `developmentHttpHosts = setOf("3.basecamp.10.0.1.1.nip.io")` with `baseUrl = "http://3.basecamp.10.0.1.1.nip.io:3001"`. Exact host match, any port; an HTTPS exemption only, never a same-origin one. A malformed entry fails `build` with an IllegalArgumentException.
 - `webOrigins: Set<String>`: Further web origins whose links are this client's Basecamp's (see `BasecampConfig.webOrigins`): a staging, beta or local Basecamp's web app, each exact, e.g. `webOrigins = setOf("https://app.staging.example.com")`. A malformed entry fails `build` with an IllegalArgumentException.
@@ -4462,7 +4538,7 @@ Why a `developmentHttpHosts` or `webOrigins` entry is refused: the `entry` as gi
 
 Sealed class hierarchy for Basecamp API errors.
 
-`BasecampException.CODE_AUTH`, `BasecampException.CODE_FORBIDDEN`, `BasecampException.CODE_NOT_FOUND`, `BasecampException.CODE_RATE_LIMIT`, `BasecampException.CODE_NETWORK`, `BasecampException.CODE_API`, `BasecampException.CODE_VALIDATION`, `BasecampException.CODE_AMBIGUOUS`, `BasecampException.CODE_USAGE`, `BasecampException.CODE_LIMIT_EXCEEDED`, `BasecampException.CODE_CACHE_MISS`, `BasecampException.RECORDING_UNKNOWN_TYPE`, `BasecampException.RECORDING_UNRESOLVED`, `BasecampException.CAMPFIRE_DISCOVERY_INCOMPLETE`, `BasecampException.RECORDING_BUCKET_MISMATCH`, `BasecampException.DEVICE_ACCESS_DENIED`, `BasecampException.DEVICE_EXPIRED`, `BasecampException.DEVICE_TRANSPORT`, `BasecampException.DEVICE_UNAVAILABLE`, `BasecampException.DEVICE_CANCELLED`
+`BasecampException.CODE_AUTH`, `BasecampException.CODE_FORBIDDEN`, `BasecampException.CODE_NOT_FOUND`, `BasecampException.CODE_RATE_LIMIT`, `BasecampException.CODE_NETWORK`, `BasecampException.CODE_API`, `BasecampException.CODE_VALIDATION`, `BasecampException.CODE_AMBIGUOUS`, `BasecampException.CODE_USAGE`, `BasecampException.CODE_LIMIT_EXCEEDED`, `BasecampException.CODE_CACHE_MISS`, `BasecampException.RECORDING_UNKNOWN_TYPE`, `BasecampException.RECORDING_UNRESOLVED`, `BasecampException.CAMPFIRE_DISCOVERY_INCOMPLETE`, `BasecampException.RECORDING_BUCKET_MISMATCH`, `BasecampException.FILING_REFUSED`, `BasecampException.FILING_MAY_HAVE_STARTED`, `BasecampException.FILING_FAILED`, `BasecampException.FILING_UNSETTLED`, `BasecampException.DEVICE_ACCESS_DENIED`, `BasecampException.DEVICE_EXPIRED`, `BasecampException.DEVICE_TRANSPORT`, `BasecampException.DEVICE_UNAVAILABLE`, `BasecampException.DEVICE_CANCELLED`
 
 - `code: String`: Error category code matching the Go/TS/Ruby SDKs.
 - `hint: String?`: User-friendly hint for resolving the error.
@@ -4510,7 +4586,7 @@ A `CachePolicy.CacheOnly` read found nothing usable stored (SPEC.md §6, §13): 
 
 #### `BasecampException.ContentVersionConflict`
 
-An update carried the `contentVersion` of a read, and the message or document has been edited since (409, BC3 #15108). Nothing was saved.
+An update carried the `contentVersion` of a read, and the message, document or comment has been edited since (409, BC3 #15108, #15264). Nothing was saved.
 
 `constructor(message: String, contentVersion: String, hint: String? = null, requestId: String? = null, retryAfterSeconds: Int? = null)`
 
@@ -4531,6 +4607,14 @@ Hard resource-first OAuth discovery selection/validation failure (SPEC.md §16).
 `constructor(reason: String, message: String, hint: String? = null, cause: Throwable? = null)`
 
 - `reason: String`: Typed selection failure token; see SPEC.md §16 fallback table.
+
+#### `BasecampException.FilingFailure`
+
+A move or copy that `com.basecamp.sdk.services.RecordingsService.moveAndWait` or `copyAndWait` could not complete (SPEC.md Appendix F, Filing Waits). `reason` says how far it got and is the thing to branch on: `FILING_REFUSED` (nothing was filed; safe to try again), `FILING_MAY_HAVE_STARTED` (a 5xx or dropped connection on the start, or a 409 or 410 about its `Idempotency-Key`, whose earlier request may have filed; look before trying again), `FILING_FAILED` or `FILING_UNSETTLED` (still running when the wait ended; poll `filing`'s id).
+
+`reason: String`
+
+- `filing: com.basecamp.sdk.generated.models.Filing?`: The filing's last known state; null when the start never answered with one.
 
 #### `BasecampException.Forbidden`
 
@@ -4671,6 +4755,12 @@ No BC5 AS was committed; the caller should fall back to Launchpad.
 A BC5 authorization server was selected and its metadata bound.
 
 `config: OAuthConfig`, `issuer: String`, `constructor(config: OAuthConfig, issuer: String)`
+
+#### `DownloadLocation`
+
+Where a file can be fetched from, for a while: what `resolveDownloadURL` returns.
+
+`url: String`, `filename: String`, `constructor(url: String, filename: String)`
 
 #### `DownloadResult`
 
@@ -5255,7 +5345,9 @@ The serializer every `format: date-time` member uses (SPEC.md §10, Date/Time Fi
 - `suspend fun pollDeviceToken(tokenEndpoint: String, clientId: String, deviceCode: String, interval: Long, expiresIn: Long, timeSource: TimeSource = TimeSource.Monotonic, client: HttpClient? = null, deadline: TimeMark = timeSource.markNow() + expiresIn.seconds): OAuthToken`: Polls the token endpoint until the user approves, denies, or the codes expire (RFC 8628 §3.4–3.5).
 - `suspend fun refreshToken(tokenEndpoint: String, refreshToken: String, clientId: String, clientSecret: String? = null, useLegacyFormat: Boolean = false, client: HttpClient? = null, resource: String? = null): OAuthToken`: Refreshes an access token using a refresh token.
 - `suspend fun requestDeviceAuthorization(deviceAuthorizationEndpoint: String, clientId: String, scope: String? = null, client: HttpClient? = null): DeviceAuthorization`: Requests a device/user code pair (RFC 8628 §3.1–3.2).
+- `suspend fun AccountClient.resolveDownloadURL(rawURL: String): DownloadLocation`: Resolves an API-routable download URL to the temporary storage address Basecamp redirects to, without fetching the file. Your own HTTP client or download manager can then stream a file of any size to disk.
 - `fun RequestExecutor.retrying(isRetryable: (Throwable) -> Boolean = ExecutorRetry::isNetworkFailure): RequestExecutor`: This executor, resending each request as its own `ExecutorRequest.retryPolicy` says (SPEC.md §13 "Retrying an App Executor").
+- `fun RequestExecutor.retrying(maxDelay: Duration, isRetryable: (Throwable) -> Boolean = ExecutorRetry::isNetworkFailure): RequestExecutor`: `retrying` with a limit on each wait, for an app with a person waiting.
 - `fun summarizableEventTypes(): List<String>`: The account event feed subjects `RecordingsService.summarize` routes by `RecordingRef.eventType` — an event type is `<subject>.<action>`, and any action on a listed subject routes to that subject's read — sorted. `boost` is absent on purpose: `no_recording_type`.
 - `fun summarizableRecordingTypes(): List<String>`: The recording types `RecordingsService.summarize` routes by `RecordingRef.recordingType`, sorted, with the `Chat::Lines` subtypes represented by their shared prefix (`Chat::Lines::*`). The set is deliberate rather than exhaustive — see `RECORDING_TYPES` — and any other type is `unknown_recording_type` by design.
 - `fun java.time.LocalDate.toCalendarDate(): CalendarDate`: The same day as a `CalendarDate`.

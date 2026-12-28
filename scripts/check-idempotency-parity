@@ -214,8 +214,8 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # is neither. None is readonly.
 # Notification snooze (+1 op): SnoozeMyNotifications' PUT sets one snooze, so a
 # repeat leaves one, ending that much later (+1 each).
-expected_idempotent=122
-expected_union=282
+expected_idempotent=123
+expected_union=286
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"
@@ -235,12 +235,12 @@ jq -r '.operations | to_entries[] | select(.value.idempotent.natural == true) | 
     ruby/lib/basecamp/generated/metadata.json | sort > "$WORK/ruby"
 compare "Ruby idempotent set == $expected_idempotent" "$WORK/idempotentSet" "$WORK/ruby"
 
-# ---- Kotlin (Metadata.kt, positional "Op" to OperationConfig(true, …)) -------
+# ---- Kotlin (Metadata.kt, putAll(OperationConfig(true, …), "Op " + "Op") ) -----
 # idempotent is the first positional arg of OperationConfig; match by position,
-# not field name.
-grep -oE '"[[:alnum:]]+" to OperationConfig\(true,' \
+# not field name. The operations are the lines after it, up to the call's ")".
+awk '/^ *OperationConfig\((true|false),/{f=/\(true,/; next} /^ *\)$/{f=0} f' \
     kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/Metadata.kt \
-    | sed -E 's/"([[:alnum:]]+)".*/\1/' | sort > "$WORK/kotlin"
+    | grep -oE '[[:alnum:]]+' | sort > "$WORK/kotlin"
 compare "Kotlin idempotent set == $expected_idempotent" "$WORK/idempotentSet" "$WORK/kotlin"
 
 # ---- Swift (Metadata.swift, string literals in idempotentOperations Set) -----

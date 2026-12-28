@@ -1,9 +1,11 @@
 ---
 gap: recording-backlinks
-status: addressed-in-bc3-pr-13121
+status: absorbed-in-sdk
 detected: 2026-09-15
 sdk_demand: medium
 bc3_pr: 13121
+smithy_refs:
+  - ListBacklinks
 bc3_refs:
   introduced_in: "Serve a recording's backlinks as JSON to API clients (BC3 #13121, b6ab4d76b1b)"
   routes:
@@ -31,7 +33,9 @@ that reference the given one, newest first, each rendered through the shared
 (`with_linking_recordings_visible_to Current.person`), so two people can see
 different lists for the same recording.
 
-The SDK models no operation for it.
+The SDK models it as `ListBacklinks`, on the `Recordings` service. Each entry is
+a `Recording`; `referenced_at`, `excerpt`, `excerpt_highlight` and `ping_title`,
+which bc3 sends only here, are optional on it.
 
 ## Why it matters
 
@@ -59,8 +63,4 @@ bc3 ever paginates it the SDK operation gains the pagination trait then.
 
 ## SDK absorption plan when this lands
 
-A spec PR adds the operation and tag, regenerates, and adds the per-SDK
-happy-path and 404 tests. The response elements are the generic `Recording`
-projection the manifest already covers, so a fixture is optional; Go gains
-`RecordingsService.ListBacklinks` returning `[]Recording` without a
-`ListOptions` since nothing paginates.
+Absorbed; see the note at the top.

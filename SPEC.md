@@ -720,7 +720,7 @@ so unrelated validation bodies retain the shared error taxonomy.
 
 ### Content Version Conflicts `[conformance]`
 
-An update to a message or document may carry the `content_version` of the read it is based on. When the subject or title, or the content, has been edited since, Basecamp answers `409` with `{ error, content_version }` and saves nothing (basecamp/bc3#15108). It exists so that an API update can't silently erase an edit someone saved in the browser after the client read.
+An update to a message, document or comment may carry the `content_version` of the read it is based on. When the subject or title, or the content, has been edited since, Basecamp answers `409` with `{ error, content_version }` and saves nothing (basecamp/bc3#15108, basecamp/bc3#15264). It exists so that an API update can't silently erase an edit someone saved in the browser after the client read.
 
 For `status == 409` only: when the body is an object whose `"content_version"` is a non-empty string, the error is the public content-version-conflict error carrying that version. It keeps the canonical `api_error` code, status 409, `retryable: false`, message, hint, request ID and `Retry-After`. TypeScript, Python and Ruby raise `ContentVersionConflictError`, Go returns `*ContentVersionConflictError` (which unwraps to `*Error`), Kotlin throws `BasecampException.ContentVersionConflict`, Swift throws `BasecampError.contentVersionConflict`, and Rust's `Error` answers `conflicting_content_version()`. Any other 409, the event feed's included, stays a plain `api_error`.
 
@@ -862,7 +862,7 @@ someone noticing it. Every delay-bearing branch in this document, walked back th
 
 | Loop / branch | Repeat is driven by | Verdict |
 |---|---|---|
-| §7 generated-operation retry | declared `retry_on` (`{429, 503}`; `{503}` for `UpdateProjectClientAccess` and `CreateEmbed`), or a network error | **in** |
+| §7 generated-operation retry | declared `retry_on` (`{429, 503}`; `{503}` for `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview`), or a network error | **in** |
 | §14 `DownloadURL` hop 1 | declared `{429, 502, 503, 504}`, or a network error | **in** |
 | §16 poll — `authorization_pending`, `slow_down` | a 4xx protocol answer meaning "not yet" | **out** |
 | §16 poll — `429` + `too_many_requests` | the one pair §16 declares retryable; the origin refused to serve | **in** |
@@ -1067,7 +1067,7 @@ If `behavior-model.json` marks an operation with `idempotent: true`, the POST be
 
 The error must be retryable. Two categories qualify:
 
-- **HTTP status retry:** Response status is in the operation's **declared** retryable set. `behavior-model.json` specifies `retry_on: [429, 503]` for every operation but two, which declare `retry_on: [503]` because their 429 is a verdict (no `Retry-After`; re-asking cannot change the answer), not throttling: `UpdateProjectClientAccess`, whose 429 is the account seat limit, and `CreateEmbed`, whose 429 refuses new embeds for the rest of the hour. The declared set is **exhaustive**: a status outside it — including 500, 502, and 504 — is not retried and is surfaced to the caller on the first attempt. An implementation may still *classify* those statuses as retryable in its error taxonomy (§6); that is a caller-facing hint and must not widen the transport's gate.
+- **HTTP status retry:** Response status is in the operation's **declared** retryable set. `behavior-model.json` specifies `retry_on: [429, 503]` for every operation but three, which declare `retry_on: [503]` because their 429 is a verdict (no `Retry-After`; re-asking cannot change the answer), not throttling: `UpdateProjectClientAccess`, whose 429 is the account seat limit, and `CreateEmbed` and `CreateLinkPreview`, whose 429 refuses new embeds or previews for the rest of the hour. The declared set is **exhaustive**: a status outside it — including 500, 502, and 504 — is not retried and is surfaced to the caller on the first attempt. An implementation may still *classify* those statuses as retryable in its error taxonomy (§6); that is a caller-facing hint and must not widen the transport's gate.
 - **Network error retry:** Connection failures, timeouts, and DNS errors (no HTTP response received) are retryable. These correspond to `BasecampError(code: "network", retryable: true)` in §6. **Divergence:** **Go, Python, Swift, TypeScript, Kotlin, and Rust** retry network errors for retry-eligible operations — including idempotent mutations — with Swift, Go, TypeScript, Kotlin, and Rust gating on operation idempotency, so a non-idempotent POST is attempted once. TypeScript additionally treats caller aborts and request timeouts as terminal, Rust treats a per-attempt transport timeout as terminal (its shipped transport tells one apart from other connection failures), and Kotlin carves out the whole-request time budget (Ktor's `HttpRequestTimeoutException`): once the caller's configured request timeout has elapsed, the failure surfaces without retry. **Ruby** retries network errors too, but only on GET: its transport routes every non-GET to a single-attempt path, so no mutation ever sees a network retry. The spec prescribes network error retry as the target behavior.
 
 **Non-retryable statuses (never retry regardless of method):** 401, 403, 404, 400, 422.
@@ -1284,7 +1284,7 @@ END
 
 ### behavior-model.json Retry Patterns
 
-All `339` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
+All `343` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview` (`[503]` — each one's 429 is a verdict, the seat limit or an hourly limit on new embeds or previews, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
 - `(2, 1000)` — most create operations
 - `(3, 1000)` — most read/update/delete operations
 - `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload`, `CreateDirectUpload`, `UploadDirectUpload` (file uploads)
@@ -2356,6 +2356,8 @@ Enforced for Kotlin arrays and primitive scalars by `make kt-check-optional-arra
 
 Responses with status 204 have no body. The SDK must handle this without attempting JSON parse (`[static]`). Return `void`/`nil`/`undefined`/`Unit` as appropriate. Conformance tests verify the 204 path completes without error (`[conformance]`).
 
+An operation that answers its declared output *or* nothing carries `@basecampEmptyAnswer` (`x-basecamp-empty-answer`, naming the status of the empty one, which `openapi.json` also lists as a response with no content). Its return type is optional (`T | undefined`, `T?`, `Option<T>`, `dict | None`, a nil pointer in Go), and a successful answer with no body returns nothing (`[static]`). On any other operation that declares an output, a success with no body is an error: a body that should be there and is not must not read as an answer. TypeScript doesn't hold that line yet: `BaseService.request` resolves any empty success to `undefined`, whatever the method's declared type.
+
 ---
 
 ## §11. Response Semantics
@@ -3088,12 +3090,12 @@ happen), or passes a larger budget.
 
 #### Retrying an App Executor
 
-Rule 2 hands an app executor the policy and leaves the resend to it. An app whose runtime sends once (a pending-write queue that wants a blip on an idempotent mark-read resent, not rolled back) would otherwise write §7's loop again. Swift and Kotlin ship it as an optional wrapper: `executor.retrying(isRetryable:)` returns an executor that sends each request through `executor` as `retryPolicy` says, the way the default executor does:
+Rule 2 hands an app executor the policy and leaves the resend to it. An app whose runtime sends once (a pending-write queue that wants a blip on an idempotent mark-read resent, not rolled back) would otherwise write §7's loop again. Swift and Kotlin ship it as an optional wrapper: `executor.retrying(maxDelay:isRetryable:)` returns an executor that sends each request through `executor` as `retryPolicy` says, the way the default executor does:
 
 1. **Who is resent.** A request with `idempotent` false is sent once, whatever its policy (in Kotlin a hand-built request carrying `RetryPolicy.OPERATION_DEFAULT` gets its operation's declared policy first, as the default executor resolves it). So is a cache-only read (`only-if-cached`, or the cacheOnly policy): it reaches no origin, so a resend can't change its answer. Anything else gets `retryPolicy.maxAttempts` attempts, at least one.
 2. **Statuses.** A response whose status is in `retryOn` is resent while attempts remain; any other, and the last attempt's, is returned as it came, so the client maps it as §6 says.
 3. **Thrown errors.** Cancellation, the typed outcomes (`CacheMiss`, `Timeout`) and the SDK's `usage` refusal of a request it never sent are thrown at once. Any other error is resent while attempts remain when `isRetryable` says so, and thrown as it came otherwise. The default predicate, public as `ExecutorRetry.isNetworkFailure`, matches what the default executor resends: Swift's any `URLError` (cancellation aside) and the SDK's `network` error; Kotlin's an `IOException` and the SDK's `Network`, but not Ktor's `HttpRequestTimeoutException`, the whole request budget spent. An app error matches neither, so an app that wants its own failures resent passes a predicate that names them, and can call the default for the rest.
-4. **The wait** before each resend is §7 step 3h's: the response's parsed `Retry-After` when it carries one, else the backoff (`baseDelayMs`, the policy's curve, the 30 s ceiling, up to 100 ms of jitter), from the default executor's own functions. A thrown error has no `Retry-After`. The wait ends with the caller's cancellation.
+4. **The wait** before each resend is §7 step 3h's: the response's parsed `Retry-After` when it carries one, else the backoff (`baseDelayMs`, the policy's curve, the 30 s ceiling, up to 100 ms of jitter), from the default executor's own functions. A thrown error has no `Retry-After`. The wait ends with the caller's cancellation. An app with a person waiting can pass `maxDelay` (Swift `TimeInterval`, Kotlin `Duration`; no limit by default): when the next wait, from either source and jitter included, would be longer, the response is returned, or the error thrown, at once. It bounds each wait, not the call. It is not the policy cap §7 "Backoff Ceiling" rules out: that one resends sooner than the server asked, and this one doesn't resend.
 5. **One send beneath.** Each attempt reaches the wrapped executor with a `retryPolicy` of one attempt (the rest of the policy unchanged), so wrapping the default executor doesn't multiply its loop.
 6. **The seam is kept.** The result forwards `supportsUploadProgress`, and implements `PageWalkStaging`, forwarding both calls, exactly when the wrapped executor does. Its attempts are invisible to the client: the request hooks still see one `execute` per call, and `onRetry` still never fires. A stream body is reopened for each attempt by the wrapped executor, as rule "Bodies" already requires.
 
@@ -3550,9 +3552,11 @@ and the server answers a resend under that name with what the first attempt crea
 a second one. A resend to a server that ignores the key is the duplicate the key exists to
 prevent, so the SDK resends a create only to an origin that has said it honours keys.
 
-**Which requests carry a key.** Every POST of a generated operation that §7 Gate 2 does not
-already make retryable (the operation is not `idempotent`). Not an idempotent POST, any
-other method, OAuth traffic (§16), or download hop 2.
+**Which requests carry a key.** Every POST of a named operation that §7 Gate 2 does not
+already make retryable (the operation is not `idempotent`). An operation the app names
+itself, to call an endpoint the SDK doesn't model yet, is one of these: the SDK knows
+nothing that would make it safe to send twice. Not an idempotent POST, a raw POST sent with
+no operation name, any other method, OAuth traffic (§16), or download hop 2.
 
 **The key.** A caller's `Idempotency-Key` header (§13 caller headers, matched
 case-insensitively) is sent exactly as given, on every attempt: that is how an app that
@@ -3768,7 +3772,7 @@ END
 
 ### Hop-1 Retry `[conformance]`
 
-The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `339` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
+The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `343` operations but `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
 
 That last clause changed with §6's "Retry-After Honouring", and the reason it changed is the reason this set is declared here at all: honouring is derived from retry eligibility, so a loop that declares its own eligibility set inherits the honouring rule over that set rather than over §7's. A 502, 503 or 504 on hop 1 carrying `Retry-After` therefore waits what the origin named, exactly as a 429 does — `downloads.json` pins all four statuses. The honoured value is subject to §6's other two clauses on this path as well: nothing is added to it, and it must be awaited through a cancellation handle the caller holds, which not every download path yet gives them (#775).
 
@@ -3952,10 +3956,13 @@ API request and keeps its own bounds.
 | Kotlin | executor, else the caller's configuration replayed without redirects | the engine alone | under an app executor, hop 2 uses the classpath's engine, not a wrapped `DefaultExecutor`'s |
 | Rust | executor, else `ClientBuilder::http_client` | `signed_download_client`, else a client built beside the shipped one with no total timeout; without the `reqwest` feature and a named client, `usage` | a named client's own total `timeout` still caps every download it carries |
 
-### Temporary Download URL Handoff (Go)
+### Temporary Download URL Handoff (Go, Kotlin, Swift)
 
 Go additionally offers `AccountClient.ResolveDownloadURL(rawURL) → DownloadLocation`,
-where `DownloadLocation` carries `URL` and `Filename`. This is download infrastructure,
+and Kotlin and Swift the same as `resolveDownloadURL`,
+where `DownloadLocation` carries `URL` and `Filename`. It hands a file to another service,
+and in Kotlin and Swift, whose `downloadURL` returns the whole file in memory, it is how an
+app streams a large one to disk with its own HTTP client. This is download infrastructure,
 not a new API operation: it shares `DownloadURL`'s authenticated hop, including origin
 rewriting, retries, request hooks, gating and the executor, but stops at its redirect.
 It closes that response without reading the file, never requests storage, and has no
@@ -3969,7 +3976,11 @@ is permitted only after an HTTP API hop and for localhost or a configured develo
 host (§9). Failures render none of the location, including its path. A direct 2xx
 response means no independent storage URL exists (local disk storage, for example):
 close it unread and return `usage`, directing callers to stream with `DownloadURL`.
-API errors retain their own status and hop-1 retry policy. Go's default executor
+Two reads of that file remain. Swift's `Transport` answers with a whole body, so on such a
+server Swift reads the file before refusing it. And an app's executor must return the 3xx of
+the operation `ResolveDownloadURL` as it is: one that follows it fetches the whole file, and
+the call returns the same `usage`.
+API errors retain their own status and hop-1 retry policy. Each default executor
 recognizes resolution as a download hop even when a wrapper reconstructs its request
 from exported fields and changes context. Download hops bypass the API ETag cache:
 a direct JSON file with an ETag must remain unread, not buffered or cached before
@@ -3980,7 +3991,8 @@ log it, and fetch promptly. Basecamp determines the expiry; do not invent a life
 from an opaque URL, cache it as a permalink, or save it for a future scheduled fetch.
 Returning the credential to the caller who requested it is intentional, as for token
 lifecycle callbacks; it remains forbidden in hooks, logs, errors and cause chains.
-Other SDKs do not yet expose this optional resolution-only entry point.
+`DownloadLocation` itself prints its URL as `[REDACTED]`, as a bearer member does (§9).
+TypeScript, Python, Ruby and Rust do not yet expose this optional resolution-only entry point.
 
 ### DownloadResult RECORD
 
@@ -4909,7 +4921,7 @@ Current composites:
 - **Documents** `update` and `edit` — see §5 "Write Surface (Documents)". The raw path is `replace`, and it needs no override: the wire operation is `ReplaceDocument`, so the ordinary naming algorithm produces it.
 - **Schedule entries** `updateEntry` and `editEntry` — see §5 "Write Surface (Schedule Entries)". The raw path is `replaceEntry`. Both read the entry first and refuse a recurring one before any PUT; `updateEntry` reads for nothing else.
 - **Cards** `update` (one PUT of the set fields) — see §5 "Write Surface (Cards)". The raw path is `updateVerbatim`.
-- **Recordings** `MoveAndWait` and `CopyAndWait` (Go only, so far) — start a move or copy once and poll `GetFiling` until it settles; see Appendix F "Filing Waits".
+- **Recordings** move-and-wait and copy-and-wait — start a move or copy once and poll `GetFiling` until it settles; see Appendix F "Filing Waits".
 - **Attachments** `upload` — `createDirectUpload` then `uploadDirectUpload`, the PUT addressed by sgid on the client's origin; see "Attachment Uploads" below.
 - **Reports** `upcomingMerged` and `myUpcomingScheduleMerged` — one generated read of the upcoming schedule, its entries and recurring occurrences merged into one list in bc3's upcoming-first order; see "Merged Upcoming Schedule" below.
 - **Uploads** `download` — composes the generated `get` (GetUpload) with the client-level `downloadURL` primitive (§14), erroring when the upload carries no `download_url`; the result's filename prefers the upload metadata's `filename`.
@@ -5142,7 +5154,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | project-constructions | `project_constructions.json` | §3 Client Architecture (account path construction), §10 Type Fidelity (an optional wire field sent when given and omitted, not nulled, when not), §11 Response Semantics |
 | recording-summary | `recording_summary.json` | §18 Hand-Written Composite Methods, Appendix F (Recording Summaries and Mention Helpers — the composite every runner executes; Go was the reference the ports followed) |
 | recordings-get | `recordings_get.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §10 Type Fidelity (an optional member omitted on a dock tool) |
-| recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — Go only so far; the six other runners skip it by name) |
+| recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — the composite every runner executes; Go was the reference the ports followed) |
 | project-logo | `project_logo.json` | §10 Type Fidelity |
 | read-your-writes | `read_your_writes.json` | §13 HTTP Transport (Read-Your-Writes Tokens), §17 ETag Caching (a stale answer is not stored) |
 | request-options | `request_options.json` | §13 HTTP Transport (Per-Call Request Options) |
@@ -5287,10 +5299,6 @@ manifests rather than being checked on its own.
 - "Bracketed IPv6 loopback origin stays on the mocked origin" — same as above.
 
 **Python** (`conformance/runner/python/runner.py` `SKIPS`) — the `link-header` fixture above runs; only its `requestCount` assertion is suppressed:
-- "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
 **Ruby** (`conformance/runner/ruby/runner.rb` `RUBY_SKIPS`):
@@ -5313,42 +5321,22 @@ manifests rather than being checked on its own.
 - "PrioritizeAssignment POST retries when marked idempotent" — GET-only retry (waiver 2B.3).
 - "DeprioritizeAssignment DELETE retries when marked idempotent" — GET-only retry (waiver 2B.3).
 - "Network error on an idempotent POST is retried then succeeds" — GET-only network retry (waiver 2B.3).
-- "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
 **TypeScript** (`conformance/runner/typescript/runner.test.ts` `TS_SDK_SKIPS`):
 - "Large integer IDs preserved without precision loss" — `Number` is 53-bit (waiver 1B.6).
-- "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 
 **Kotlin** (`kotlin/conformance/.../Main.kt` `KOTLIN_SKIPS`, plus the `link-header` entry below, which comes from the tag branch rather than from the constant):
 - "List operation returns first page with Link header" — architectural: the SDK auto-paginates, and its status model reports the last consumed response, so a one-response queue yields "no response" (see the tag-branch discussion above).
 - "RecordingsSummarize refuses a wrong-typed parent id, which is not a person's flexible one" — accepting-direction: `kotlinx.serialization` reads a quoted number into any numeric primitive regardless of `isLenient`, so a plain int64 is not strict here until the generator emits a serializer that makes it so (card 43).
 - "RecordingsSummarize refuses a wrong-typed id on a parent's bucket" — accepting-direction: the same quoted-number read, one member further in.
-- "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
-**Swift** (`conformance/runner/swift/.../Runner.swift` — `temporarySkips` holds the Go-first filing waits; the `link-header` entry comes from the tag branch):
+**Swift** (`conformance/runner/swift/.../Runner.swift` — `temporarySkips` holds the closed-enum case; the `link-header` entry comes from the tag branch):
 - "List operation returns first page with Link header" — architectural, same as Kotlin: auto-pagination plus a last-consumed-response status model.
-- "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "A lost response's error carries the key it sent" — closed enum: `BasecampError.network` has no member for the key, and adding one breaks every exhaustive switch (SPEC section 13, Idempotency Keys); a Swift caller passes its own key.
 
 **Rust** (`conformance/runner/rust/src/main.rs` `RUST_SKIPS`) — the `link-header` fixture above runs; only its `requestCount` assertion is suppressed:
-- "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
-- "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "A fresh tokened read is stored and revalidated" — no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.
 
 <!-- @zero-skip-roster:end -->
@@ -8266,7 +8254,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `uploads_download.json` | UploadsDownload errors when upload has no download_url | §14, §18 |
 | `recording_summary.json` | RecordingsSummarize: comment.created routes to one typed read and reports mentioned person ids; every other routed event type — every action the feed catalogues plus the planned `card.moved`, not only `.created`; the planned `*.updated` actions route by subject in Go but are not pinned until bc3 emits them — and every routed recording type, the `Chat::Lines::*` path through Campfire discovery included: the full routing matrix, each projecting type, id, status, title, app_url, content, mentions, the nested bucket/creator/parent/assignee identities and updated_at (34 cases); boost.created refused with no request and its own error identity; a chat line found under the second visible Campfire after the dock and the Ping read both 404; a Ping's line found under its Campfire with no listing; "unresolved" as an identity distinct from a candidate's 403; a truncated Campfire listing as `campfire_discovery_incomplete`; a recording type outside the routing table; a read that answered from another bucket — with the canonical CODE pinned alongside the identity on all five; and the depth of the nested decode (card 39) — a wrong-typed string, bool, company member, parent member, bucket member and parent bucket each failing the read, a malformed member of an assignee PAST THE FIRST failing it too, against three cases pinning the other direction so the rule cannot be satisfied by refusing too much: an unknown key dropped, a `bucket` key ignored on a `TodoParent`, and a person id read as the `FlexibleInt64` it is and EMITTED decoded; and the two id readers kept apart — a parent's and a nested bucket's are plain `int64` where a person's is flexible (56 cases in all) | §18, Appendix F |
 | `recording_summary.json` | CommentsCreateWithMentions: people read before the POST, mention written from attachable_sgid inside the first block (1 case) | §18, Appendix F |
-| `recordings_filing_wait.json` | RecordingsMoveAndWait and RecordingsCopyAndWait: the start sent once, then GetFiling polled until the filing completes and names its destination recording; a failed filing, a refused start that polls nothing, and a 503 start never resent, each with its own error identity (4 cases) | §18, Appendix F |
+| `recordings_filing_wait.json` | RecordingsMoveAndWait and RecordingsCopyAndWait: the start sent once, then GetFiling polled until the filing completes and names its destination recording; a failed filing, a refused start that polls nothing, and a 503 start never resent, each with its own error identity; a 409 or 410 about the start's key read as may have started; a start resent under one key where the origin honours keys (8 cases) | §18, Appendix F |
 | `uploads_write.json` | create-version presence states (unaddressed / clear / set) | §5 (Cards, Uploads), §18 |
 | `uploads_write.json` | update presence states (unaddressed / clear) | §5 (Cards, Uploads), §18 |
 | `uploads_write.json` | list-versions decodes the version payload | §10 (One Renderer, One Schema) |
@@ -8316,7 +8304,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
         "max": 3,                   ← total attempts (including first)
         "base_delay_ms": 1000,      ← initial delay before first retry
         "backoff": "exponential",   ← always "exponential" in practice
-        "retry_on": [429, 503]      ← HTTP statuses that trigger retry ([503] for UpdateProjectClientAccess and CreateEmbed)
+        "retry_on": [429, 503]      ← HTTP statuses that trigger retry ([503] for UpdateProjectClientAccess, CreateEmbed and CreateLinkPreview)
       }
     }
   },
@@ -8342,10 +8330,10 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 
 ### Operation Counts
 
-- Total operations: `339` <!-- @operation-count -->
-- Idempotent: 122 (flagged with `idempotent: true`)
-- Non-idempotent: 217 (no `idempotent` field, or not present)
-- All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)
+- Total operations: `343` <!-- @operation-count -->
+- Idempotent: `123` (flagged with `idempotent: true`) <!-- @idempotent-count -->
+- Non-idempotent: all the others (no `idempotent` field)
+- All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview` (`[503]`)
 
 ---
 
@@ -8580,27 +8568,62 @@ written; a port's unescaper must do the same, or compare the raw attribute.
 ### Filing Waits
 
 Moving or copying a recording into another project, and waiting for Basecamp
-to finish it, is implemented in Go only, first: `RecordingsService.MoveAndWait`
-and `CopyAndWait` (`go/pkg/basecamp/filing_wait.go`). Each starts the filing
-once through MoveRecording or CopyRecording, never resending it (each copy
-request makes another copy), then polls GetFiling with backoff until the
-filing completes or fails, or a caller-bounded wait ends. The outcome is
-typed: a completed filing whose `destination_recording` is the new recording,
-or `FilingRefusedError` (a 4xx answer, or a refusal before the request was
-sent: nothing was filed), `FilingMayHaveStartedError` (a 5xx or a dropped
-connection on the start: it may have been filed), `FilingFailedError`
-(Basecamp reported it failed) or `FilingUnsettledError` (still pending or
-processing when the wait ended, carrying the filing so a caller can poll it).
-`FilingContainerFor` maps a recordable type, and its parent's type, to the
-kind of container a filing names as `filing_destination_id`, by dock name.
+to finish it, is implemented in all seven SDKs, Go first as the reference the
+others ported against (`go/pkg/basecamp/filing_wait.go`). Each SDK's move-and-wait
+and copy-and-wait starts the filing with one MoveRecording or CopyRecording
+call, because each new copy makes another. That call is a keyed POST like any
+other (§13 "Idempotency Keys"), so the SDK resends it only under the call's one
+key, to an origin known to honour keys, which can't file it twice; to any other
+origin it is sent once. The wait then polls GetFiling with backoff (250 ms
+doubling to 2 s) until the filing completes or fails, or a caller-bounded wait
+ends (a minute by default). The outcome is one of four, named alike in every SDK
+by the fixture vocabulary:
+`filing_refused` (a 4xx answer other than a 409 or 410, or a refusal before the
+request was sent: nothing was filed, so trying again is safe),
+`filing_may_have_started` (a 5xx or a dropped connection on the start, or a 409
+or 410, which Basecamp answers a move or copy with only about its key (§13
+"Refusals"): it, or an earlier request under its key, may have been filed),
+`filing_failed` (Basecamp reported it failed) and `filing_unsettled` (still
+pending or processing when the wait ended, or a GetFiling that failed,
+carrying the filing so a caller can poll it). Only a refusal lends its cause's
+code and retryability: a 404 from a poll or a 503 on a start that may have
+filed must not read as an invitation to start again. The outcome is read from
+the start's last answer alone, so one gap is open: a start whose first answer was
+lost, resent to an origin that honours keys and then refused with another 4xx
+(a 403, 404 or 429), reads as `filing_refused` though its first send may have
+filed. Each SDK also carries the
+table from a recordable type, and its parent's type, to the kind of container
+a filing names as `filing_destination_id`, by dock name.
+
 They are composites in §18's sense, held to its rules: every request is a
 generated operation under its own hook identity (1, 3), composition only (2),
 fixture coverage (4) in `conformance/tests/recordings_filing_wait.json`,
-executed by the Go runner, and placement in `go/pkg/basecamp/` (5); rule 6
-does not arise. They shipped in Go first because their consumers are the two
-Go MCP servers and the Go CLI, which must agree on when a copy is safe to
-send again. The six other runners skip the fixture's cases by name, rostered
-in §19, and a port deletes its own entries.
+executed by every runner, and placement in each SDK's hand-written layer (5);
+rule 6 does not arise. The caller's request options reach the start and every
+poll (7), unchanged: a poll follows the write rather than preceding one, so the
+revalidating-read override does not apply. The waits are wall-clock bounded and cannot be
+expressed as a static fixture, so the wait-ends case is pinned in each SDK's
+native tests rather than the fixture. In Go the context bounds a GetFiling in
+flight as well; elsewhere the bound is checked between polls, and a poll
+already sent finishes under the client's own request timeout and retry
+policy, so a wait can run past its bound by at most one poll. Cancelling the caller's
+task is cancellation in Python's asyncio and in Kotlin's coroutines, and is
+left as the language delivers it rather than converted into `filing_unsettled`:
+a caller who needs the filing back passes the wait's own timeout, which ends
+in `filing_unsettled` with the filing. Swift's cancellation is an ordinary
+thrown error, Go's is the context the wait already watches and TypeScript's is
+the call's `signal`, which ends a sleep as well as a poll, so all three report it
+as `filing_unsettled`.
+
+| SDK | Filing waits |
+|-----|--------------|
+| Go | `RecordingsService.MoveAndWait` / `CopyAndWait` with `FilingWaitOptions.Timeout` or the context's deadline; errors `*FilingRefusedError` (unwraps), `*FilingMayHaveStartedError`, `*FilingFailedError`, `*FilingUnsettledError` (neither unwraps); `FilingContainerFor` |
+| TypeScript | `client.recordings.moveAndWait` / `copyAndWait` (`typescript/src/services/filing-wait.ts`, wired through `recordings-extensions.ts`), `{ timeoutMs }`; rejects with a `FilingError` subclass carrying `kind` and `cause`, not a `BasecampError`; `filingContainerFor` |
+| Ruby | `recordings.move_and_wait` / `copy_and_wait` (prepended in `recordings_extensions.rb`, loop in `Basecamp::FilingWait`), `timeout:` in seconds; raises a `Basecamp::FilingError` subclass, outside `Basecamp::Error`, with the cause as `cause`; `Basecamp::FilingWait.container_for` |
+| Python | `recordings.move_and_wait` / `copy_and_wait`, sync and async (`python/src/basecamp/services/filing_wait.py`), `timeout=` in seconds; raises a `FilingError` subclass, outside `BasecampError`, with the cause as `__cause__`; `filing_container_for` |
+| Kotlin | `recordings.moveAndWait` / `copyAndWait` (`services/FilingWait.kt`), `timeout: Duration?`; throws `BasecampException.FilingFailure`, whose `reason` is the vocabulary — a subclass because the hierarchy is sealed, as `RecordingSummaryFailure` is; `FilingContainer.of` |
+| Swift | `recordings.moveAndWait` / `copyAndWait` (`swift/Sources/Basecamp/FilingWait.swift`, in the `BasecampRecordings` target), `timeout: TimeInterval?`; throws `FilingError` (`refused`, `mayHaveStarted`, `failed`, `unsettled`), not a `BasecampError`; `FilingContainer.of` |
+| Rust | `RecordingsService::move_and_wait` / `copy_and_wait` (`services/filing_wait.rs`), `FilingWaitOptions`; an `Error` carrying a `FilingError`, matched with `FilingError::of`, whose only exposed source is a refusal; `FilingContainer::of` |
 
 ### Retry Strategy (§7)
 

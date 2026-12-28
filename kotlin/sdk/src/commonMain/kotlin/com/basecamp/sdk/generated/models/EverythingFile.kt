@@ -73,7 +73,19 @@ data class EverythingFile(
      */
     val color: String? = null,
     /** Present on a document (BC3 #15108): see `Document.content_version`. */
-    @SerialName("content_version") val contentVersion: String? = null
+    @SerialName("content_version") val contentVersion: String? = null,
+    /**
+     * Whether Basecamp can draw a preview of the file. Attachment variant only;
+     * uploads and documents omit it.
+     */
+    val previewable: Boolean? = null,
+    /** URL of a full-size preview image of the file (attachment variant only). */
+    @SerialName("preview_url") val previewUrl: String? = null,
+    /**
+     * URL of a thumbnail image of the file, sized for a card (attachment variant
+     * only).
+     */
+    @SerialName("thumbnail_url") val thumbnailUrl: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

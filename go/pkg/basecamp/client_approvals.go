@@ -312,11 +312,7 @@ func clientApprovalFromGenerated(ga generated.ClientApproval) ClientApproval {
 	}
 
 	if ga.Bucket.Id != 0 || ga.Bucket.Name != "" {
-		a.Bucket = &Bucket{
-			ID:   ga.Bucket.Id,
-			Name: ga.Bucket.Name,
-			Type: ga.Bucket.Type,
-		}
+		a.Bucket = bucketFromGenerated(ga.Bucket)
 	}
 
 	if ga.Creator.Id != 0 || ga.Creator.Name != "" {
@@ -359,11 +355,7 @@ func clientApprovalFromGenerated(ga generated.ClientApproval) ClientApproval {
 				}
 			}
 			if gr.Bucket != nil {
-				resp.Bucket = &Bucket{
-					ID:   gr.Bucket.Id,
-					Name: gr.Bucket.Name,
-					Type: gr.Bucket.Type,
-				}
+				resp.Bucket = bucketFromGenerated(*gr.Bucket)
 			}
 			if gr.Creator != nil {
 				respCreator := personFromGenerated(*gr.Creator)

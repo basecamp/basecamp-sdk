@@ -1,7 +1,6 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-24T19:35:36Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -2226,6 +2225,28 @@
         ]
       }
     },
+    "GetTimeZoneSuggestion": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetMyUnreads": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "MarkAsRead": {
       "retry": {
         "maxAttempts": 2,
@@ -2883,6 +2904,17 @@
       }
     },
     "GetRecording": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListBacklinks": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,
@@ -4248,6 +4280,19 @@
         ]
       }
     },
+    "CreateLinkPreview": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
     "GetUpload": {
       "retry": {
         "maxAttempts": 3,
@@ -5343,6 +5388,9 @@
     ],
     "ListAssignablePeople": [
       "[]"
+    ],
+    "ListBacklinks": [
+      "[].creator"
     ],
     "ListCampfireLines": [
       "[].creator",

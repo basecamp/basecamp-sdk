@@ -135,6 +135,56 @@ def test_everything_files_carry_color(account):
     assert [file.get("color") for file in files] == ["orange", None, None]
 
 
+@respx.mock
+def test_an_attached_file_carries_its_previews(account):
+    serve("/files.json", load_fixture("everything/files.json"))
+    upload, _document, attached = account.everything.get_everything_files()
+    assert not {"previewable", "preview_url", "thumbnail_url"} & upload.keys()
+    assert attached["previewable"] is True
+    assert attached["preview_url"] == "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full"
+    assert attached["thumbnail_url"] == "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card"
+
+
+@respx.mock
+def test_a_file_in_a_todos_notes_carries_its_caption(account):
+    serve("/todos/1.json", load_fixture("todos/get.json"))
+    files = account.todos.get(todo_id=1)["description_attachments"]
+    assert [file["caption"] for file in files] == ["The locator board, front side", None]
+
+
+@respx.mock
+def test_chat_lines_carry_sound_picture_and_language(account):
+    serve("/chats/1/lines.json", load_fixture("campfires/play_and_code_lines.json"))
+    play, code = account.campfires.list_lines(campfire_id=1)
+    assert play["sound_url"] == "https://3.basecamp.com/sounds/nyan.mp3"
+    assert play["image_url"] == "https://3.basecamp.com/images/nyan.gif"
+    assert not {"content", "language"} & play.keys()
+    assert (play["original"]["language"], code["language"]) == ("ruby", "ruby")
+    assert code["original"]["sound_url"] == "https://3.basecamp.com/sounds/trombone.mp3"
+    assert code["original"]["image_url"] == "https://3.basecamp.com/images/trombone.gif"
+
+
+@respx.mock
+def test_a_personal_agent_carries_its_boss(account):
+    serve("/people/1.json", load_fixture("people/get-personal-agent.json"))
+    assert account.people.get(person_id=1)["boss"] == {"id": 1049715915, "name": "Victor Cooper"}
+
+
+@respx.mock
+def test_a_message_found_by_search_carries_its_category(account):
+    serve("/search.json", load_fixture("search/results.json"))
+    message, todo = list(account.search.search(q="leto"))[:2]
+    assert (message["category"]["name"], message["category"]["icon"]) == ("Announcement", "📢")
+    assert "category" not in todo
+
+
+@respx.mock
+def test_a_card_table_carries_its_stream_name(account):
+    fixture = load_fixture("cards/card_table.json")
+    serve("/card_tables/1.json", fixture)
+    assert account.card_tables.get(card_table_id=1)["signed_stream_name"] == fixture["signed_stream_name"]
+
+
 def optional_keys(shape) -> set[str]:
     hints = get_type_hints(shape, include_extras=True)
     return {key for key, hint in hints.items() if get_origin(hint) is NotRequired}
@@ -174,3 +224,9 @@ def test_generated_types_declare_the_fields():
     ):
         assert get_type_hints(shape)["color"] == str | None
         assert "color" in optional_keys(shape)
+
+    for shape in (types.CampfireLine, types.CampfireLineOriginal):
+        assert {"language", "sound_url", "image_url"} <= optional_keys(shape)
+    assert get_type_hints(types.Person)["boss"] is types.PersonBoss
+    assert get_type_hints(types.SearchResult)["category"] is types.RecordingCategory
+    assert "signed_stream_name" in optional_keys(types.CardTable)

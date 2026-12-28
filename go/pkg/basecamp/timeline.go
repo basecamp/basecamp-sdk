@@ -859,11 +859,7 @@ func timelineAttachmentFromGenerated(ga generated.TimelineAttachment) TimelineAt
 		}
 	}
 	if ga.Bucket != nil {
-		a.Bucket = &Bucket{
-			ID:   ga.Bucket.Id,
-			Name: ga.Bucket.Name,
-			Type: ga.Bucket.Type,
-		}
+		a.Bucket = bucketFromGenerated(*ga.Bucket)
 	}
 	if ga.Creator != nil {
 		creator := personFromGenerated(*ga.Creator)

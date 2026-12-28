@@ -95,6 +95,9 @@ pub static CREATE_HILL_CHART_VERSION: OperationMetadata = OperationMetadata { op
 /// `CreateLineupMarker`.
 #[rustfmt::skip]
 pub static CREATE_LINEUP_MARKER: OperationMetadata = OperationMetadata { operation: "CreateLineupMarker", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `CreateLinkPreview`.
+#[rustfmt::skip]
+pub static CREATE_LINK_PREVIEW: OperationMetadata = OperationMetadata { operation: "CreateLinkPreview", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[503] } };
 /// `CreateMessage`.
 #[rustfmt::skip]
 pub static CREATE_MESSAGE: OperationMetadata = OperationMetadata { operation: "CreateMessage", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -452,6 +455,9 @@ pub static GET_MY_PREFERENCES: OperationMetadata = OperationMetadata { operation
 /// `GetMyProfile`.
 #[rustfmt::skip]
 pub static GET_MY_PROFILE: OperationMetadata = OperationMetadata { operation: "GetMyProfile", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetMyUnreads`.
+#[rustfmt::skip]
+pub static GET_MY_UNREADS: OperationMetadata = OperationMetadata { operation: "GetMyUnreads", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetMyUpcomingSchedule`.
 #[rustfmt::skip]
 pub static GET_MY_UPCOMING_SCHEDULE: OperationMetadata = OperationMetadata { operation: "GetMyUpcomingSchedule", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -539,6 +545,9 @@ pub static GET_TEMPLATE_LIBRARY_TODOLISTS: OperationMetadata = OperationMetadata
 /// `GetTemplatification`.
 #[rustfmt::skip]
 pub static GET_TEMPLATIFICATION: OperationMetadata = OperationMetadata { operation: "GetTemplatification", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetTimeZoneSuggestion`.
+#[rustfmt::skip]
+pub static GET_TIME_ZONE_SUGGESTION: OperationMetadata = OperationMetadata { operation: "GetTimeZoneSuggestion", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetTimesheetEntry`.
 #[rustfmt::skip]
 pub static GET_TIMESHEET_ENTRY: OperationMetadata = OperationMetadata { operation: "GetTimesheetEntry", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -578,6 +587,9 @@ pub static LIST_ANSWERS: OperationMetadata = OperationMetadata { operation: "Lis
 /// `ListAssignablePeople`.
 #[rustfmt::skip]
 pub static LIST_ASSIGNABLE_PEOPLE: OperationMetadata = OperationMetadata { operation: "ListAssignablePeople", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListBacklinks`.
+#[rustfmt::skip]
+pub static LIST_BACKLINKS: OperationMetadata = OperationMetadata { operation: "ListBacklinks", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListCampfireLines`.
 #[rustfmt::skip]
 pub static LIST_CAMPFIRE_LINES: OperationMetadata = OperationMetadata { operation: "ListCampfireLines", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1055,6 +1067,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &CREATE_GOOGLE_DOCUMENT,
     &CREATE_HILL_CHART_VERSION,
     &CREATE_LINEUP_MARKER,
+    &CREATE_LINK_PREVIEW,
     &CREATE_MESSAGE,
     &CREATE_MESSAGE_TYPE,
     &CREATE_PING,
@@ -1174,6 +1187,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
+    &GET_MY_UNREADS,
     &GET_MY_UPCOMING_SCHEDULE,
     &GET_NAVIGATION_ASSIGNMENTS,
     &GET_NAVIGATION_PINGS,
@@ -1203,6 +1217,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_TEMPLATE_LIBRARY_COPY,
     &GET_TEMPLATE_LIBRARY_TODOLISTS,
     &GET_TEMPLATIFICATION,
+    &GET_TIME_ZONE_SUGGESTION,
     &GET_TIMESHEET_ENTRY,
     &GET_TIMESHEET_REPORT,
     &GET_TODO,
@@ -1216,6 +1231,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &JOIN_PROJECT,
     &LIST_ANSWERS,
     &LIST_ASSIGNABLE_PEOPLE,
+    &LIST_BACKLINKS,
     &LIST_CAMPFIRE_LINES,
     &LIST_CAMPFIRE_UPLOADS,
     &LIST_CAMPFIRES,

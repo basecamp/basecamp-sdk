@@ -1753,6 +1753,49 @@
       "bodyRequired": true
     },
     {
+      "operationId": "CreateLinkPreview",
+      "tag": "Embeds",
+      "method": "POST",
+      "path": "/{accountId}/unfurl_link.json",
+      "doc": "Get a web page's title, description and picture, or nothing if it has none.\n\nTo show a pasted link as a card. A page has no preview when it can't be\nread, or gives no title or no description. For content that plays in place,\nsuch as a video, see CreateEmbed.\n\nPast 50 previews in an hour, asking for another answers `429` with no\nRetry-After. That is a verdict for the rest of the hour, not throttling, so\nthis operation declares `retryOn: [503]` and the 429 surfaces on the first\nattempt.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "url": {
+            "description": "The address of the page.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
       "operationId": "CreateMessage",
       "tag": "Messages",
       "method": "POST",
@@ -7774,6 +7817,37 @@
       ]
     },
     {
+      "operationId": "GetMyUnreads",
+      "tag": "MyNotifications",
+      "method": "GET",
+      "path": "/{accountId}/my/unreads.json",
+      "doc": "Get what is unread for the current user, one short entry each: enough to\nbadge or clear items an app already shows, where GetMyNotifications carries\neverything a notifications menu shows. All of it is answered at once; this\nendpoint is not paginated.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "GetMyUpcomingSchedule",
       "tag": "Reports",
       "method": "GET",
@@ -9093,6 +9167,47 @@
       ]
     },
     {
+      "operationId": "GetTimeZoneSuggestion",
+      "tag": "Internal",
+      "method": "GET",
+      "path": "/{accountId}/my/time_zone_suggestion.json",
+      "doc": "Get the time zone to offer a device in another one, or nothing if none is.\n\nInternal: Basecamp's own apps ask with their own alert, and change the zone\nwith UpdateMyPreferences. There is no zone to offer when the device's clock\nagrees with the current user's for the coming year, or Basecamp doesn't know\nthe device's zone.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "device_time_zone_name",
+          "in": "query",
+          "required": true,
+          "description": "The device's IANA time zone, such as `Asia/Tokyo`.",
+          "schema": {
+            "description": "The device's IANA time zone, such as `Asia/Tokyo`.",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "GetTimesheetEntry",
       "tag": "Schedule",
       "method": "GET",
@@ -9681,6 +9796,46 @@
             "description": "Basecamp account ID (numeric string)",
             "pattern": "^[0-9]+$",
             "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "ListBacklinks",
+      "tag": "Recordings",
+      "method": "GET",
+      "path": "/{accountId}/recordings/{recordingId}/backlinks.json",
+      "doc": "List the recordings that link to a recording, newest first, up to 20.\n\nEach is the recording holding the link, with `referenced_at`, `excerpt` and\n`excerpt_highlight` about the link itself, and `ping_title` when it is in a\nPing. Only recordings the current user can see are listed. This endpoint is\nnot paginated.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "recordingId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
           }
         }
       ]
@@ -15874,6 +16029,10 @@
       "body": {
         "properties": {
           "content": {
+            "type": "string"
+          },
+          "content_version": {
+            "description": "The `content_version` of the read this update is based on. When the\ncomment has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked.",
             "type": "string"
           }
         },

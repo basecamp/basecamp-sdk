@@ -168,6 +168,7 @@ func emptyListCases() []emptyListCase {
 		sweep("boostFromGenerated", boostFromGenerated),
 		sweep("bubbleUpStatusFromGenerated", bubbleUpStatusFromGenerated),
 		sweep("bucketCardsGroupFromGenerated", bucketCardsGroupFromGenerated),
+		sweep("bucketFromGenerated", bucketFromGenerated[generated.RecordingBucket]),
 		sweep("bucketTodosGroupFromGenerated", bucketTodosGroupFromGenerated),
 		sweep("calendarFromGenerated", calendarFromGenerated),
 		sweep("campfireFromGenerated", campfireFromGenerated),
@@ -232,6 +233,9 @@ func emptyListCases() []emptyListCase {
 		sweep("questionnaireFromGenerated", questionnaireFromGenerated),
 		sweep("questionNotificationSettingsFromGenerated", questionNotificationSettingsFromGenerated),
 		sweep("questionReminderFromGenerated", questionReminderFromGenerated),
+		sweep("recordingCategoryFromGenerated", func(g generated.RecordingCategory) *RecordingCategory {
+			return recordingCategoryFromGenerated(&g)
+		}),
 		sweep("recordingFromGenerated", recordingFromGenerated),
 		sweep("recurrenceScheduleFromGenerated", recurrenceScheduleFromGenerated),
 		sweep("richTextAttachmentFromGenerated", richTextAttachmentFromGenerated),
@@ -255,6 +259,7 @@ func emptyListCases() []emptyListCase {
 		sweep("todosetFromGenerated", todosetFromGenerated),
 		sweep("todosetTodolistFromGenerated", todosetTodolistFromGenerated),
 		sweep("toolFromGenerated", toolFromGenerated),
+		sweep("unreadFromGenerated", unreadFromGenerated),
 		sweep("uploadFromGenerated", uploadFromGenerated),
 		sweep("uploadVersionFromGenerated", uploadVersionFromGenerated),
 		sweep("vaultFromGenerated", vaultFromGenerated),

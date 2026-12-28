@@ -246,4 +246,17 @@ class MyNotificationsServiceTest < Minitest::Test
       @account.my_notifications.mark_readable_read(readable_sgid: "x")
     end
   end
+
+  def test_get_my_unreads
+    unreads = load_fixture("my_notifications/unreads.json")
+    stub_get("/12345/my/unreads.json", response_body: unreads)
+
+    assert_equal unreads, @account.my_notifications.get_my_unreads.to_a
+  end
+
+  def test_get_my_unreads_raises_on_403
+    stub_get("/12345/my/unreads.json", response_body: "", status: 403)
+
+    assert_raises(Basecamp::ForbiddenError) { @account.my_notifications.get_my_unreads }
+  end
 end

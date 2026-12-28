@@ -110,6 +110,8 @@ pub(crate) struct Operation {
     pub(crate) query_params: Vec<QueryParam>,
     pub(crate) body: Body,
     pub(crate) response: Response,
+    /// Marked `x-basecamp-empty-answer`: may succeed with no body, and returns `None` then.
+    pub(crate) may_be_empty: bool,
     /// `behavior-model.json`'s `idempotent: true`: the naturally idempotent mutations, the
     /// flag that opens SPEC §7's Gate 2 for a POST.
     pub(crate) idempotent: bool,
@@ -868,6 +870,7 @@ fn build_services(
                 query_params: query_params(operation)?,
                 body: body_of(operation, naming)?,
                 response: response_of(operation, naming)?,
+                may_be_empty: operation.get("x-basecamp-empty-answer").is_some(),
                 idempotent: semantics["idempotent"].as_bool() == Some(true),
                 readonly: semantics["readonly"].as_bool() == Some(true),
                 pagination: pagination(operation, semantics)?,
@@ -1035,9 +1038,13 @@ fn response_of(operation: &Value, naming: &Naming) -> Result<Response, String> {
     let responses = operation["responses"]
         .as_object()
         .ok_or("operation has no responses")?;
+    // The answer with no body is `may_be_empty`'s to say, not a second shape.
+    let empty = operation["x-basecamp-empty-answer"]["status"]
+        .as_u64()
+        .map(|status| status.to_string());
     let successes: Vec<&Value> = responses
         .iter()
-        .filter(|(status, _)| status.starts_with('2'))
+        .filter(|(status, _)| status.starts_with('2') && Some(*status) != empty.as_ref())
         .map(|(_, response)| response)
         .collect();
     let Some(first_success) = successes.first() else {
@@ -1052,28 +1059,23 @@ fn response_of(operation: &Value, naming: &Naming) -> Result<Response, String> {
             operation["operationId"].as_str().unwrap_or("operation")
         ));
     }
-    for (status, response) in responses {
-        if status.starts_with('2') {
-            return match response["content"].as_object() {
-                None => Ok(Response::Empty),
-                Some(content) => match content.get("application/json") {
-                    Some(json) => {
-                        let reference = json["schema"]["$ref"].as_str().ok_or(format!(
-                            "{}: JSON response without a $ref",
-                            operation["operationId"]
-                        ))?;
-                        Ok(Response::Json(naming.type_for(&reference_name(reference))))
-                    }
-                    None => Err(format!(
-                        "{}: unsupported response representation {:?}",
-                        operation["operationId"],
-                        content.keys().collect::<Vec<_>>()
-                    )),
-                },
-            };
-        }
+    match first_success["content"].as_object() {
+        None => Ok(Response::Empty),
+        Some(content) => match content.get("application/json") {
+            Some(json) => {
+                let reference = json["schema"]["$ref"].as_str().ok_or(format!(
+                    "{}: JSON response without a $ref",
+                    operation["operationId"]
+                ))?;
+                Ok(Response::Json(naming.type_for(&reference_name(reference))))
+            }
+            None => Err(format!(
+                "{}: unsupported response representation {:?}",
+                operation["operationId"],
+                content.keys().collect::<Vec<_>>()
+            )),
+        },
     }
-    Err(format!("{} has no 2xx response", operation["operationId"]))
 }
 
 fn pagination(operation: &Value, semantics: &Value) -> Result<PaginationMode, String> {

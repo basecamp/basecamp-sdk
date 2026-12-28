@@ -19,37 +19,37 @@ public protocol FoldersServiceProtocol: Sendable {
 }
 
 extension FoldersServiceProtocol {
-    public func createFolder(req: CreateFolderRequest) async throws -> FolderWithProjects {
+    @_alwaysEmitIntoClient public func createFolder(req: CreateFolderRequest) async throws -> FolderWithProjects {
         return try await createFolder(req: req, requestOptions: .init())
     }
-    public func deleteFolder(folderId: Int) async throws {
+    @_alwaysEmitIntoClient public func deleteFolder(folderId: Int) async throws {
         try await deleteFolder(folderId: folderId, requestOptions: .init())
     }
-    public func getFolder(folderId: Int) async throws -> FolderWithProjects {
+    @_alwaysEmitIntoClient public func getFolder(folderId: Int) async throws -> FolderWithProjects {
         return try await getFolder(folderId: folderId, requestOptions: .init())
     }
-    public func listFolders() async throws -> [Folder] {
+    @_alwaysEmitIntoClient public func listFolders() async throws -> [Folder] {
         return try await listFolders(requestOptions: .init())
     }
-    public func updateFolder(folderId: Int, req: UpdateFolderRequest) async throws -> FolderWithProjects {
+    @_alwaysEmitIntoClient public func updateFolder(folderId: Int, req: UpdateFolderRequest) async throws -> FolderWithProjects {
         return try await updateFolder(folderId: folderId, req: req, requestOptions: .init())
     }
 }
 
 extension FoldersServiceProtocol where Self: BasecampFake {
-    public func createFolder(req: CreateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects {
+    @_alwaysEmitIntoClient public func createFolder(req: CreateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects {
         throw NotFakedError(service: "FoldersService", method: "createFolder", requirement: "createFolder(req:requestOptions:)")
     }
-    public func deleteFolder(folderId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func deleteFolder(folderId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "FoldersService", method: "deleteFolder", requirement: "deleteFolder(folderId:requestOptions:)")
     }
-    public func getFolder(folderId: Int, requestOptions: RequestOptions) async throws -> FolderWithProjects {
+    @_alwaysEmitIntoClient public func getFolder(folderId: Int, requestOptions: RequestOptions) async throws -> FolderWithProjects {
         throw NotFakedError(service: "FoldersService", method: "getFolder", requirement: "getFolder(folderId:requestOptions:)")
     }
-    public func listFolders(requestOptions: RequestOptions) async throws -> [Folder] {
+    @_alwaysEmitIntoClient public func listFolders(requestOptions: RequestOptions) async throws -> [Folder] {
         throw NotFakedError(service: "FoldersService", method: "listFolders", requirement: "listFolders(requestOptions:)")
     }
-    public func updateFolder(folderId: Int, req: UpdateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects {
+    @_alwaysEmitIntoClient public func updateFolder(folderId: Int, req: UpdateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects {
         throw NotFakedError(service: "FoldersService", method: "updateFolder", requirement: "updateFolder(folderId:req:requestOptions:)")
     }
 }

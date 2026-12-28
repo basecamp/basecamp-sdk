@@ -337,6 +337,17 @@
       ]
     }
   },
+  "CreateLinkPreview": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        503
+      ]
+    }
+  },
   "CreateMessage": {
     "retry": {
       "backoff": "exponential",
@@ -1674,6 +1685,17 @@
       ]
     }
   },
+  "GetMyUnreads": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "GetMyUpcomingSchedule": {
     "retry": {
       "backoff": "exponential",
@@ -1993,6 +2015,17 @@
       ]
     }
   },
+  "GetTimeZoneSuggestion": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "GetTimesheetEntry": {
     "retry": {
       "backoff": "exponential",
@@ -2126,6 +2159,17 @@
     }
   },
   "ListAssignablePeople": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "ListBacklinks": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,

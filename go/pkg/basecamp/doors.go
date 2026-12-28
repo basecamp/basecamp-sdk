@@ -327,11 +327,7 @@ func doorFromGenerated(gd generated.Door) Door {
 	}
 
 	if gd.Bucket.Id != 0 || gd.Bucket.Name != "" {
-		d.Bucket = &Bucket{
-			ID:   gd.Bucket.Id,
-			Name: gd.Bucket.Name,
-			Type: gd.Bucket.Type,
-		}
+		d.Bucket = bucketFromGenerated(gd.Bucket)
 	}
 
 	if gd.Creator.Id != 0 || gd.Creator.Name != "" {

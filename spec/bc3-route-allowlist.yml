@@ -120,6 +120,36 @@ sdk_routes_absent_from_bc3_docs:
       spec/api-gaps/notifications-sort-pings-first.md. Read at bc3 master
       950b677d62.
 
+  - method: POST
+    path: /unfurl_link
+    reason: >-
+      CreateLinkPreview. Drawn in bc3 at config/routes.rb:1499 (resource
+      :unfurl_link, only: :create) and served by UnfurlLinksController, which
+      declares serves_api_requests; test/integration/api_host_web_controllers_test.rb
+      ("unfurling a link serves an untrusted client on the API host") holds it
+      for third-party clients. doc/api does not document it. Read at bc3 master
+      14b85bf273; delete this entry once bc3 documents it.
+
+  - method: GET
+    path: /my/time_zone_suggestion
+    reason: >-
+      GetTimeZoneSuggestion (internal). Served by My::TimeZoneSuggestionsController,
+      which declares serves_api_requests and serves_first_party_clients_only on
+      show; test/api/my/time_zone_suggestions_controller_api_test.rb covers the
+      API host and the 404 a third-party client gets. First-party only, so
+      doc/api stays silent on purpose. Read at bc3 master 14b85bf273.
+
+  - method: GET
+    path: /my/unreads
+    reason: >-
+      GetMyUnreads. Drawn in bc3 at config/routes.rb:715 (resources :unreads,
+      only: :index, in the readings module of namespace "my") and served by
+      My::Readings::UnreadsController, which declares serves_api_requests and
+      renders the list inline (Reading#as_json: section, readable, identifier).
+      doc/api documents only marking read on the same path, PUT
+      /my/unreads.json. Read at bc3 master 14b85bf273; delete this entry once
+      bc3 documents the list.
+
   - method: PUT
     path: /my/notifications
     reason: >-
@@ -689,10 +719,6 @@ bc3_routes_not_modeled:
   #
   # Direction 2 collapses bucket scoping, so the one entry per resource covers
   # the documented "Legacy project-scoped routes" alias as well.
-
-  - method: GET
-    path: /recordings/:id/backlinks
-    registry: spec/api-gaps/recording-backlinks.md
 
   - method: POST
     path: /account/enrollments/people

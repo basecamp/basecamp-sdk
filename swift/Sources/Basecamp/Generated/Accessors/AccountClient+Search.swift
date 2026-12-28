@@ -5,6 +5,7 @@ import Foundation
 @_exported import BasecampSharedCardColumnOnHold
 @_exported import BasecampSharedPerson
 @_exported import BasecampSharedRecordingBucket
+@_exported import BasecampSharedRecordingCategory
 @_exported import BasecampSharedRecordingParent
 @_exported import BasecampSharedRecordingStatus
 @_exported import BasecampSharedRecordingType

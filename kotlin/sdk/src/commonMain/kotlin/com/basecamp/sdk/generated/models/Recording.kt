@@ -116,10 +116,29 @@ data class Recording(
     val service: DoorService? = null,
     val parent: RecordingParent? = null,
     /**
-     * Present on a message or document (BC3 #15108): see `Message.content_version`
-     * and `Document.content_version`.
+     * Present on a message, document or comment (BC3 #15108, #15264): see
+     * `Message.content_version`, `Document.content_version` and
+     * `Comment.content_version`.
      */
-    @SerialName("content_version") val contentVersion: String? = null
+    @SerialName("content_version") val contentVersion: String? = null,
+    /** Backlinks only: when this recording was last saved with the link in it. */
+    @SerialName("referenced_at") val referencedAt: Instant? = null,
+    /**
+     * Backlinks only: plain text around the link, up to ten words on each side,
+     * with `…` where it was cut. Null when the link's text isn't in the
+     * recording's text.
+     */
+    val excerpt: String? = null,
+    /**
+     * Backlinks only: the link's text, to highlight in `excerpt`. Match it
+     * without regard to case. Null when `excerpt` is.
+     */
+    @SerialName("excerpt_highlight") val excerptHighlight: String? = null,
+    /**
+     * Backlinks only: the Ping's name, when this recording is in a Ping. An
+     * unnamed Ping is named for the other people in it.
+     */
+    @SerialName("ping_title") val pingTitle: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

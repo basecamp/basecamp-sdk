@@ -8,13 +8,18 @@ import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import { createBasecampClient, type BasecampClient } from "../../src/client.js";
 import galleryLines from "../../../spec/fixtures/campfires/gallery_lines.json" with { type: "json" };
+import playAndCodeLines from "../../../spec/fixtures/campfires/play_and_code_lines.json" with { type: "json" };
 import uploadLine from "../../../spec/fixtures/campfires/upload_line_get.json" with { type: "json" };
+import cardTable from "../../../spec/fixtures/cards/card_table.json" with { type: "json" };
 import cloudFile from "../../../spec/fixtures/cloud_files/get.json" with { type: "json" };
 import comment from "../../../spec/fixtures/comments/get.json" with { type: "json" };
 import replies from "../../../spec/fixtures/comments/replies_list.json" with { type: "json" };
 import document from "../../../spec/fixtures/documents/get.json" with { type: "json" };
 import files from "../../../spec/fixtures/everything/files.json" with { type: "json" };
 import googleDocument from "../../../spec/fixtures/google_documents/get.json" with { type: "json" };
+import personalAgent from "../../../spec/fixtures/people/get-personal-agent.json" with { type: "json" };
+import searchResults from "../../../spec/fixtures/search/results.json" with { type: "json" };
+import todo from "../../../spec/fixtures/todos/get.json" with { type: "json" };
 import upload from "../../../spec/fixtures/uploads/get.json" with { type: "json" };
 import vault from "../../../spec/fixtures/vaults/get.json" with { type: "json" };
 
@@ -120,5 +125,64 @@ describe("served reads", () => {
     serving("/files.json", files);
     const read = await client.everything.everythingFiles();
     expect(read.map((file) => file.color)).toEqual(["orange", null, undefined]);
+  });
+
+  it("lists the previews of an attached file", async () => {
+    serving("/files.json", files);
+    const read = await client.everything.everythingFiles();
+    expect(read.map((file) => [file.previewable, file.preview_url, file.thumbnail_url])).toEqual([
+      [undefined, undefined, undefined],
+      [undefined, undefined, undefined],
+      [
+        true,
+        "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+        "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card",
+      ],
+    ]);
+  });
+
+  it("reads the caption of a file in a to-do's notes", async () => {
+    serving("/todos/1.json", todo);
+    const { description_attachments } = await client.todos.get(1);
+    expect(description_attachments.map((file) => file.caption)).toEqual(["The locator board, front side", null]);
+  });
+
+  it("lists the sound, picture and language of a chat line", async () => {
+    serving("/chats/1/lines.json", playAndCodeLines);
+    const [play, code] = await client.campfires.listLines(1);
+
+    expect([play!.sound_url, play!.image_url, play!.content, play!.language]).toEqual([
+      "https://3.basecamp.com/sounds/nyan.mp3",
+      "https://3.basecamp.com/images/nyan.gif",
+      undefined,
+      undefined,
+    ]);
+    expect([play!.original!.language, play!.original!.sound_url, play!.original!.image_url]).toEqual([
+      "ruby",
+      undefined,
+      undefined,
+    ]);
+    expect([code!.language, code!.sound_url, code!.image_url]).toEqual(["ruby", undefined, undefined]);
+    expect([code!.original!.sound_url, code!.original!.image_url]).toEqual([
+      "https://3.basecamp.com/sounds/trombone.mp3",
+      "https://3.basecamp.com/images/trombone.gif",
+    ]);
+  });
+
+  it("reads who a personal agent works for", async () => {
+    serving("/people/1.json", personalAgent);
+    expect((await client.people.get(1)).boss).toEqual({ id: 1049715915, name: "Victor Cooper" });
+  });
+
+  it("reads a message's category in search results", async () => {
+    serving("/search.json", searchResults);
+    const [message, todo] = await client.search.search("leto");
+    expect(message!.category).toEqual({ id: 1069479340, name: "Announcement", icon: "📢" });
+    expect(todo!.category).toBeUndefined();
+  });
+
+  it("reads a card table's stream name", async () => {
+    serving("/card_tables/1.json", cardTable);
+    expect((await client.cardTables.get(1)).signed_stream_name).toBe(cardTable.signed_stream_name);
   });
 });

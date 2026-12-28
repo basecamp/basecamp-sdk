@@ -296,7 +296,7 @@ val client = BasecampClient {
 | `userAgent` | `BasecampConfig.DEFAULT_USER_AGENT` | User-Agent header |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
 | `enableCache` | `false` | Deprecated: has no effect until the SDK's ETag store lands (#1142); setting it logs a warning |
-| `timeout` | `30s` | Request timeout on the client the SDK builds; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
+| `timeout` | `30s` | Request timeout on the client the SDK builds, except that a file or stream upload is bounded by how long none of it moves, not by how long it takes; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
 | `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `baseRetryDelay` | `1s` | Base delay for exponential backoff (fixed; not settable via the builder) |
@@ -710,6 +710,32 @@ before any request is sent. A wrapped operation's sibling returns its wrapper
 with the paginated member as a `Page` (`personProgressPage` returns
 `PersonProgressPageResult(events: Page<TimelineEvent>, person: Person)`).
 
+## Downloading Files
+
+`account.downloadURL(url)` fetches a file (an upload's `downloadUrl`, or the address in a rich text
+attachment) and returns it whole, in memory. For a file that may be large, ask for its temporary
+storage address instead and stream it to disk with your own HTTP client, here OkHttp:
+
+```kotlin
+val storage = OkHttpClient.Builder()
+    .followRedirects(false)     // the storage address is final
+    .followSslRedirects(false)
+    .build()
+
+val location = account.resolveDownloadURL(url)
+storage.newCall(Request.Builder().url(location.url).build()).execute().use { response ->
+    if (response.code != 200) throw IOException("Storage answered ${response.code}")
+    file.outputStream().use { response.body.byteStream().copyTo(it) }
+}
+```
+
+The address needs no Basecamp credential, so use a client that adds none, and never log or save it:
+anyone who has it can fetch the file until it expires. Fetch it promptly; when it has expired, resolve
+again. A local Basecamp that stores files on disk has no such address, and `resolveDownloadURL` throws
+`BasecampException.Usage` there: use `downloadURL`. With your own
+[executor](#bring-your-own-executor), return the redirect of the operation `ResolveDownloadURL`
+rather than following it.
+
 ## Server-provided links
 
 Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
@@ -918,6 +944,44 @@ The Kotlin SDK has no ETag store yet. `enableCache` is deprecated and has no eff
 lands (#1142); setting it to true logs one warning per client. To cache today, do it in the
 `HttpClient` you pass to the builder, or in a request executor.
 
+## Endpoints without a method
+
+When Basecamp has an endpoint this SDK doesn't have yet, write its service as the SDK writes its own:
+extend `BaseService` and give each call a name. Your calls then get what every other call gets: sign-in,
+retries, errors, hooks, request options and your executor. A POST carries an
+[idempotency key](#idempotency-keys).
+
+```kotlin
+import com.basecamp.sdk.*
+import com.basecamp.sdk.services.BaseService
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class Widget(val id: Long, @SerialName("created_at") val createdAt: String)
+
+class WidgetsService(account: AccountClient) : BaseService(account) {
+    // Null when Basecamp answers 204, which has no body.
+    suspend fun current(options: RequestOptions = RequestOptions.Default): Widget? =
+        request(
+            OperationInfo("Widgets", "GetCurrentWidget", "widget", isMutation = false), options,
+            { httpGet("/my/widget.json") },
+        ) { body -> if (body.isEmpty()) null else json.decodeFromString<Widget>(body) }
+
+    suspend fun create(name: String, options: RequestOptions = RequestOptions.Default): Widget =
+        request(
+            OperationInfo("Widgets", "CreateWidget", "widget", isMutation = true), options,
+            { httpPost("/widgets.json", buildJsonObject { put("name", name) }.toString()) },
+        ) { body -> json.decodeFromString<Widget>(body) }
+}
+
+val widget = WidgetsService(account).create("Lamp")
+```
+
+Paths start after the account id. Use `buildQueryString` for a query and `pathSegment` for text in a path.
+
 ## Per-Call Request Options
 
 Every generated operation takes a trailing `requestOptions: RequestOptions = RequestOptions.Default`.
@@ -995,7 +1059,9 @@ the operation's own retry policy (`request.retryPolicy`: `maxAttempts` — 1 whe
 retry-eligible — `retryOn`, `baseDelayMs`, `backoff`; what the default stack would do, for an executor that
 wants to honour it; a download's first hop carries the download set, 429, 502, 503 and 504; a request you build by hand
 without one carries `RetryPolicy.OPERATION_DEFAULT`, which `DefaultExecutor` resolves to the operation's
-declared policy, never to none, so pass `maxAttempts` 1 to send once), and the call's `RequestOptions`. `request.headers` is the complete set: **set** each
+declared policy, never to none, so pass `maxAttempts` 1 to send once), and the call's `RequestOptions`.
+`myExecutor.retrying()` honours that policy for you, and `myExecutor.retrying(maxDelay = 10.seconds)` returns
+the answer at once when the next wait would be over 10 seconds. `request.headers` is the complete set: **set** each
 one on the outgoing request, replacing what your stack would add under the same name — an interceptor
 that appends its own `User-Agent` or `Accept` doubles the header — and add your own, such as
 `Authorization`. `Accept` and `Content-Type` go out unchanged. `User-Agent` is the one you may replace

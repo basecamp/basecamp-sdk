@@ -112,6 +112,14 @@ type CampfireLine struct {
 	// UUID is the string the line's sender gave when creating it, so a client can
 	// match a line it sent to its own pending copy. Nil when there was none.
 	UUID *string `json:"uuid,omitempty"`
+	// Language is a code line's language, such as "ruby". Empty on every other
+	// line.
+	Language string `json:"language,omitempty"`
+	// SoundURL is the sound a /play line plays. Empty on every other line.
+	SoundURL string `json:"sound_url,omitempty"`
+	// ImageURL is the picture of a /play line whose sound has one, sent in place
+	// of Content. Empty on every other line.
+	ImageURL string `json:"image_url,omitempty"`
 }
 
 // CampfireLineOriginal is the line a reply quotes. It is not a full
@@ -135,6 +143,10 @@ type CampfireLineOriginal struct {
 	// PlainTextContent is set only in search results: the quoted line as
 	// plain text, up to 300 characters.
 	PlainTextContent string `json:"plain_text_content,omitempty"`
+	// Language, SoundURL and ImageURL are as on CampfireLine.
+	Language string `json:"language,omitempty"`
+	SoundURL string `json:"sound_url,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
 }
 
 // CampfireLineAttachment represents a file attached to an upload line. A gallery
@@ -1315,11 +1327,7 @@ func campfireFromGenerated(gc generated.Campfire) Campfire {
 	c.ID = gc.Id
 
 	if gc.Bucket.Id != 0 || gc.Bucket.Name != "" {
-		c.Bucket = &Bucket{
-			ID:   gc.Bucket.Id,
-			Name: gc.Bucket.Name,
-			Type: gc.Bucket.Type,
-		}
+		c.Bucket = bucketFromGenerated(gc.Bucket)
 	}
 
 	if gc.Creator.Id != 0 || gc.Creator.Name != "" {
@@ -1363,11 +1371,7 @@ func campfireLineFromGenerated(gl generated.CampfireLine) CampfireLine {
 	}
 
 	if gl.Bucket.Id != 0 || gl.Bucket.Name != "" {
-		l.Bucket = &Bucket{
-			ID:   gl.Bucket.Id,
-			Name: gl.Bucket.Name,
-			Type: gl.Bucket.Type,
-		}
+		l.Bucket = bucketFromGenerated(gl.Bucket)
 	}
 
 	if gl.Creator.Id != 0 || gl.Creator.Name != "" {
@@ -1378,6 +1382,9 @@ func campfireLineFromGenerated(gl generated.CampfireLine) CampfireLine {
 	l.OriginalID = deref(gl.OriginalId)
 	l.Original = campfireLineOriginalFromGenerated(gl.Original)
 	l.UUID = gl.Uuid
+	l.Language = deref(gl.Language)
+	l.SoundURL = deref(gl.SoundUrl)
+	l.ImageURL = deref(gl.ImageUrl)
 
 	return l
 }
@@ -1399,6 +1406,9 @@ func campfireLineOriginalFromGenerated(gen *generated.CampfireLineOriginal) *Cam
 		Excerpt:          deref(gen.Excerpt),
 		Content:          deref(gen.Content),
 		PlainTextContent: deref(gen.PlainTextContent),
+		Language:         deref(gen.Language),
+		SoundURL:         deref(gen.SoundUrl),
+		ImageURL:         deref(gen.ImageUrl),
 		Attachments:      mapSlice(gen.Attachments, campfireLineAttachmentFromGenerated),
 	}
 	if gen.Creator.Id != 0 || gen.Creator.Name != "" {

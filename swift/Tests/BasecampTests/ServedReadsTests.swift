@@ -134,4 +134,72 @@ final class ServedReadsTests: XCTestCase {
         let files = try await account(serving: fixture("everything/files.json")).everything.everythingFiles()
         XCTAssertEqual(files.map(\.color), ["orange", nil, nil])
     }
+
+    func testAnAttachedFileCarriesItsPreviews() async throws {
+        let files = Array(
+            try await account(serving: fixture("everything/files.json")).everything.everythingFiles())
+        XCTAssertNil(files[0].previewable)
+        XCTAssertEqual([files[0].previewUrl, files[0].thumbnailUrl], [nil, nil])
+        XCTAssertEqual(files[2].previewable, true)
+        XCTAssertEqual(
+            [files[2].previewUrl, files[2].thumbnailUrl],
+            [
+                "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+                "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card",
+            ])
+    }
+
+    func testAFileInATodosNotesCarriesItsCaption() async throws {
+        let todo = try await account(serving: fixture("todos/get.json")).todos.get(todoId: 1)
+        XCTAssertEqual(todo.descriptionAttachments.map(\.caption), ["The locator board, front side", nil])
+    }
+
+    func testChatLinesCarrySoundPictureAndLanguage() async throws {
+        let lines = Array(
+            try await account(serving: fixture("campfires/play_and_code_lines.json"))
+                .campfires.listLines(campfireId: 1))
+        let (play, code) = (lines[0], lines[1])
+        XCTAssertEqual(play.soundUrl, "https://3.basecamp.com/sounds/nyan.mp3")
+        XCTAssertEqual(play.imageUrl, "https://3.basecamp.com/images/nyan.gif")
+        XCTAssertNil(play.content)
+        XCTAssertNil(play.language)
+        let original = try XCTUnwrap(play.original)
+        XCTAssertEqual([original.language, original.soundUrl, original.imageUrl], ["ruby", nil, nil])
+        XCTAssertEqual([code.language, code.soundUrl, code.imageUrl], ["ruby", nil, nil])
+        XCTAssertEqual(code.original?.soundUrl, "https://3.basecamp.com/sounds/trombone.mp3")
+        XCTAssertEqual(code.original?.imageUrl, "https://3.basecamp.com/images/trombone.gif")
+    }
+
+    func testAPersonalAgentCarriesItsBoss() async throws {
+        let agent = try await account(serving: fixture("people/get-personal-agent.json")).people.get(personId: 1)
+        XCTAssertEqual(agent.boss?.id, 1_049_715_915)
+        XCTAssertEqual(agent.boss?.name, "Victor Cooper")
+    }
+
+    func testAMessageFoundBySearchCarriesItsCategory() async throws {
+        let results = Array(try await account(serving: fixture("search/results.json")).search.search(q: "leto"))
+        XCTAssertEqual(results[0].category?.name, "Announcement")
+        XCTAssertNil(results[1].category)
+    }
+
+    func testACardTableCarriesItsStreamName() async throws {
+        let table = try await account(serving: fixture("cards/card_table.json")).cardTables.get(cardTableId: 1)
+        XCTAssertEqual(table.signedStreamName, "InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature")
+    }
+
+    func testBacklinksCarryTheTextAroundTheLink() async throws {
+        let backlinks = try await account(serving: fixture("recordings/backlinks.json"))
+            .recordings.listBacklinks(recordingId: 1)
+        let (todo, line) = (backlinks[0], backlinks[1])
+        XCTAssertEqual(todo.type, .todo)
+        XCTAssertEqual(todo.excerptHighlight, "Research findings")
+        XCTAssertNotNil(todo.referencedAt)
+        XCTAssertNil(todo.pingTitle)
+        XCTAssertEqual([line.excerpt, line.excerptHighlight, line.pingTitle], [nil, nil, "Annie B."])
+    }
+
+    func testUnreadsNameWhatIsUnread() async throws {
+        let unreads = try await account(serving: fixture("my_notifications/unreads.json")).myNotifications.myUnreads()
+        XCTAssertEqual(unreads.map(\.section), ["inbox", "pings"])
+    }
 }

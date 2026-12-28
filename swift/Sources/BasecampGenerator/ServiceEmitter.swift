@@ -202,6 +202,12 @@ private func emitServiceProtocol(
 /// ones, so every call the class accepts by leaving defaults out is also a call
 /// on the protocol type: `get(todoId:)` for `get(todoId:requestOptions:)`,
 /// and `listPage(continuation:)` on `any …Protocol` as on the class.
+///
+/// Conveniences and fake bodies are `@_alwaysEmitIntoClient`: the compiler
+/// copies one into the module that calls it and keeps none in the SDK's. A
+/// plain public one stays in every app that links the service, called or not
+/// (see `coreTargetName`), and few apps call any: the class has its own
+/// defaults, and only a test has a fake.
 private func appendProtocolMembers(
     _ op: ParsedOperation, pageSibling: Bool, requestBody: Bool = false, linkSibling: Bool = false,
     service: ServiceDefinition, resourceName: String, schemas: [String: Any],
@@ -242,7 +248,7 @@ private func appendProtocolMembers(
     // selector and passed positionally.
     func unlabelled(_ param: (label: String, decl: String)) -> Bool { param.decl.hasPrefix("_ ") }
     let selector = "\(methodName)(\(params.map { unlabelled($0) ? "_:" : "\($0.label):" }.joined()))"
-    fakes.append("    public \(signature) {")
+    fakes.append("    @_alwaysEmitIntoClient public \(signature) {")
     fakes.append("        throw NotFakedError(service: \"\(service.className)\", method: \"\(methodName)\", requirement: \"\(selector)\")")
     fakes.append("    }")
 
@@ -257,7 +263,7 @@ private func appendProtocolMembers(
             let value = omitted.contains(i) ? defaults[defaultSuffix(params[i].decl)!]! : params[i].label
             return unlabelled(params[i]) ? value : "\(params[i].label): \(value)"
         }.joined(separator: ", ")
-        conveniences.append("    public func \(methodName)(\(decl)) async throws\(returnClause) {")
+        conveniences.append("    @_alwaysEmitIntoClient public func \(methodName)(\(decl)) async throws\(returnClause) {")
         conveniences.append("        \(returnType == "Void" ? "" : "return ")try await \(methodName)(\(args))")
         conveniences.append("    }")
     }
@@ -855,6 +861,11 @@ func requestTypeNameForSchema(_ schemaRef: String?) -> String {
 
 func buildReturnType(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> String {
     if op.returnsVoid { return "Void" }
+    if op.mayBeEmpty {
+        var answered = op
+        answered.mayBeEmpty = false
+        return buildReturnType(answered, serviceName: serviceName, schemas: schemas) + "?"
+    }
 
     // Wrapped pagination returns a result struct
     if op.hasPagination && op.paginationKey != nil && !op.returnsArray {

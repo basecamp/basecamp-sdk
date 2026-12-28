@@ -50,11 +50,14 @@ drift=0
 diff -rq "$GENERATED_DIR" "$TMP_OUT/Generated" > /dev/null || drift=1
 cmp -s "$ROOT_DIR/Package.swift" "$TMP_OUT/manifests/Package.swift" || drift=1
 cmp -s "$ROOT_DIR/swift/Package.swift" "$TMP_OUT/manifests/swift/Package.swift" || drift=1
+"$ROOT_DIR/scripts/write-swift-size-manifest" "$TMP_OUT/manifests/Package.swift" "$TMP_OUT/manifests/Package@swift-6.2.swift"
+cmp -s "$ROOT_DIR/Package@swift-6.2.swift" "$TMP_OUT/manifests/Package@swift-6.2.swift" || drift=1
 if [ "$drift" -ne 0 ]; then
   echo "ERROR: Generated Swift is out of date. Run 'make swift-generate'"
   diff -rq "$GENERATED_DIR" "$TMP_OUT/Generated" || true
   diff -u "$ROOT_DIR/Package.swift" "$TMP_OUT/manifests/Package.swift" || true
   diff -u "$ROOT_DIR/swift/Package.swift" "$TMP_OUT/manifests/swift/Package.swift" || true
+  diff -u "$ROOT_DIR/Package@swift-6.2.swift" "$TMP_OUT/manifests/Package@swift-6.2.swift" || true
   exit 1
 fi
 

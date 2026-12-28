@@ -341,6 +341,17 @@
         ]
       }
     },
+    "CreateLinkPreview": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          503
+        ]
+      }
+    },
     "CreateMessage": {
       "retry": {
         "max": 2,
@@ -1805,6 +1816,18 @@
         ]
       }
     },
+    "GetMyUnreads": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "GetMyUpcomingSchedule": {
       "readonly": true,
       "retry": {
@@ -2177,6 +2200,18 @@
         ]
       }
     },
+    "GetTimeZoneSuggestion": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "GetTimesheetEntry": {
       "readonly": true,
       "retry": {
@@ -2325,6 +2360,18 @@
       }
     },
     "ListAssignablePeople": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListBacklinks": {
       "readonly": true,
       "retry": {
         "max": 3,
@@ -4381,6 +4428,9 @@
       "$.tagline",
       "$.location",
       "$.avatar_url"
+    ],
+    "PersonBoss": [
+      "$.name"
     ],
     "PersonCompany": [
       "$.name"

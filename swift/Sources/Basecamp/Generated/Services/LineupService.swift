@@ -17,31 +17,31 @@ public protocol LineupServiceProtocol: Sendable {
 }
 
 extension LineupServiceProtocol {
-    public func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker {
+    @_alwaysEmitIntoClient public func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker {
         return try await create(req: req, requestOptions: .init())
     }
-    public func delete(markerId: Int) async throws {
+    @_alwaysEmitIntoClient public func delete(markerId: Int) async throws {
         try await delete(markerId: markerId, requestOptions: .init())
     }
-    public func listLineupMarkers() async throws -> [LineupMarker] {
+    @_alwaysEmitIntoClient public func listLineupMarkers() async throws -> [LineupMarker] {
         return try await listLineupMarkers(requestOptions: .init())
     }
-    public func update(markerId: Int, req: UpdateLineupMarkerRequest) async throws -> LineupMarker {
+    @_alwaysEmitIntoClient public func update(markerId: Int, req: UpdateLineupMarkerRequest) async throws -> LineupMarker {
         return try await update(markerId: markerId, req: req, requestOptions: .init())
     }
 }
 
 extension LineupServiceProtocol where Self: BasecampFake {
-    public func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
+    @_alwaysEmitIntoClient public func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
         throw NotFakedError(service: "LineupService", method: "create", requirement: "create(req:requestOptions:)")
     }
-    public func delete(markerId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func delete(markerId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "LineupService", method: "delete", requirement: "delete(markerId:requestOptions:)")
     }
-    public func listLineupMarkers(requestOptions: RequestOptions) async throws -> [LineupMarker] {
+    @_alwaysEmitIntoClient public func listLineupMarkers(requestOptions: RequestOptions) async throws -> [LineupMarker] {
         throw NotFakedError(service: "LineupService", method: "listLineupMarkers", requirement: "listLineupMarkers(requestOptions:)")
     }
-    public func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
+    @_alwaysEmitIntoClient public func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
         throw NotFakedError(service: "LineupService", method: "update", requirement: "update(markerId:req:requestOptions:)")
     }
 }

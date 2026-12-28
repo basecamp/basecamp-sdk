@@ -830,9 +830,10 @@ anyone other than the person it is given.
 ## Moving and copying recordings
 
 Basecamp moves and copies a recording in the background. `MoveAndWait` and
-`CopyAndWait` start the filing once, never resending it (each copy request
-makes another copy), and poll `GetFiling` until Basecamp finishes it, for up
-to a minute or until the context ends. The destination is a container of the
+`CopyAndWait` start the filing with one call (each new copy makes another), and
+the SDK resends it only under its `Idempotency-Key`, to a server known to honour
+keys. They then poll `GetFiling` until Basecamp finishes it, for up to a minute
+or until the context ends. The destination is a container of the
 recording's own kind: `FilingContainerFor` names it by dock name, such as
 `message_board` for a message.
 

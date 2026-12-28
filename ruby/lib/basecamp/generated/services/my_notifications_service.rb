@@ -101,6 +101,15 @@ module Basecamp
         end
       end
 
+      # Get what is unread for the current user, one short entry each: enough to
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Array<Hash>] response data
+      def get_my_unreads(request_options: nil)
+        with_operation(service: "mynotifications", operation: "get_my_unreads", is_mutation: false) do
+          http_get("/my/unreads.json", operation: "GetMyUnreads", request_options: request_options).json(operation: "GetMyUnreads")
+        end
+      end
+
       # Mark specified items as read
       # @param readables [Array] Array of readable_sgid values identifying the items to mark as read.
       #   At most 500 per request.

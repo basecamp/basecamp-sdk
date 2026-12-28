@@ -137,6 +137,25 @@ func TestRecordingsServiceCopyAndWaitPollFailureIsUnsettled(t *testing.T) {
 	}
 }
 
+func TestRecordingsServiceCopyAndWaitAnotherFilingIsUnsettled(t *testing.T) {
+	t.Parallel()
+	svc := testRecordingsServiceClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"id":4,"status":"pending","type":"Copy","source_recording_id":456,"url":"u"}`))
+			return
+		}
+		w.Write([]byte(`{"id":5,"status":"completed","type":"Copy","source_recording_id":456,"url":"u","destination_recording":{"id":900,"type":"Message","url":"u","app_url":"a"}}`))
+	})
+
+	_, err := svc.CopyAndWait(context.Background(), 456, &CopyRecordingRequest{FilingDestinationID: 789}, nil)
+	unsettled, ok := errors.AsType[*FilingUnsettledError](err)
+	if !ok || unsettled.Filing.ID != 4 || unsettled.Cause == nil {
+		t.Fatalf("expected filing 4 unsettled with a cause, got %v", err)
+	}
+}
+
 func TestRecordingsServiceFilingAndWaitStartRefused(t *testing.T) {
 	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
@@ -182,7 +201,9 @@ func TestRecordingsServiceFilingAndWaitRefusesWithoutADestination(t *testing.T) 
 }
 
 func TestRecordingsServiceFilingAndWaitNeverRetriesTheStart(t *testing.T) {
-	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
+	// A 409 or 410 is about the start's Idempotency-Key, whose earlier request
+	// may have filed (SPEC §13 "Refusals"), so it is no refusal.
+	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusConflict, http.StatusGone} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			requests := 0
 			// Counted: the start alone. A 500 on an origin not known to

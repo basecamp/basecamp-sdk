@@ -278,3 +278,44 @@ func TestEmbedsService_MatchAPIDecodesAnEncodedSGID(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestEmbedsService_CreateLinkPreview(t *testing.T) {
+	svc := testEmbedsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != "POST" || r.URL.Path != "/99999/unfurl_link.json" || string(body) != `{"url":"https://basecamp.com"}` {
+			t.Errorf("unexpected request %s %s %s", r.Method, r.URL.Path, body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(loadEmbedsFixture(t, "link_preview.json"))
+	})
+
+	preview, err := svc.CreateLinkPreview(context.Background(), "https://basecamp.com")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if preview == nil || preview.URL != "https://basecamp.com/" || preview.Title == "" || preview.Description == "" || preview.Image != "" {
+		t.Errorf("unexpected preview: %+v", preview)
+	}
+}
+
+func TestEmbedsService_CreateLinkPreview_NilForAPageWithout(t *testing.T) {
+	svc := testEmbedsServer(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+
+	if preview, err := svc.CreateLinkPreview(context.Background(), "https://example.com"); preview != nil || err != nil {
+		t.Errorf("got %+v, %v; want nil, nil", preview, err)
+	}
+}
+
+func TestEmbedsService_CreateLinkPreview_429SurfacesOnTheFirstAttempt(t *testing.T) {
+	attempts := 0
+	svc := testEmbedsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+
+	_, err := svc.CreateLinkPreview(context.Background(), "https://basecamp.com")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeRateLimit || attempts != 1 {
+		t.Errorf("got %v after %d attempts; want a rate limit after 1", err, attempts)
+	}
+}

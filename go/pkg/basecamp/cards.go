@@ -53,6 +53,10 @@ type CardTable struct {
 	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
 	// ArchivedColumnsCount counts the columns archived in the card table.
 	ArchivedColumnsCount *int32 `json:"archived_columns_count,omitempty"`
+	// SignedStreamName names the card table's live update stream, for Basecamp's
+	// own apps. No other client may subscribe; use webhooks instead. Set only by
+	// Get.
+	SignedStreamName string `json:"signed_stream_name,omitempty"`
 }
 
 // CardColumn represents a column in a card table.
@@ -1577,11 +1581,7 @@ func cardTableFromGenerated(gc generated.CardTable) CardTable {
 	}
 
 	if gc.Bucket.Id != 0 || gc.Bucket.Name != "" {
-		ct.Bucket = &Bucket{
-			ID:   gc.Bucket.Id,
-			Name: gc.Bucket.Name,
-			Type: gc.Bucket.Type,
-		}
+		ct.Bucket = bucketFromGenerated(gc.Bucket)
 	}
 
 	if gc.Creator.Id != 0 || gc.Creator.Name != "" {
@@ -1598,6 +1598,7 @@ func cardTableFromGenerated(gc generated.CardTable) CardTable {
 	ct.CanMove = gc.CanMove
 	ct.CanSharePublicly = gc.CanSharePublicly
 	ct.ArchivedColumnsCount = gc.ArchivedColumnsCount
+	ct.SignedStreamName = deref(gc.SignedStreamName)
 
 	return ct
 }
@@ -1639,11 +1640,7 @@ func cardColumnFromGenerated(gc generated.CardColumn) CardColumn {
 	}
 
 	if gc.Bucket.Id != 0 || gc.Bucket.Name != "" {
-		cc.Bucket = &Bucket{
-			ID:   gc.Bucket.Id,
-			Name: gc.Bucket.Name,
-			Type: gc.Bucket.Type,
-		}
+		cc.Bucket = bucketFromGenerated(gc.Bucket)
 	}
 
 	if gc.Creator.Id != 0 || gc.Creator.Name != "" {
@@ -1725,11 +1722,7 @@ func cardFromGenerated(gc generated.Card) Card {
 	}
 
 	if gc.Bucket.Id != 0 || gc.Bucket.Name != "" {
-		c.Bucket = &Bucket{
-			ID:   gc.Bucket.Id,
-			Name: gc.Bucket.Name,
-			Type: gc.Bucket.Type,
-		}
+		c.Bucket = bucketFromGenerated(gc.Bucket)
 	}
 
 	if gc.Creator.Id != 0 || gc.Creator.Name != "" {
@@ -1788,11 +1781,7 @@ func subtaskFromGenerated(gs generated.Subtask) Subtask {
 	}
 
 	if gs.Bucket.Id != 0 || gs.Bucket.Name != "" {
-		s.Bucket = &Bucket{
-			ID:   gs.Bucket.Id,
-			Name: gs.Bucket.Name,
-			Type: gs.Bucket.Type,
-		}
+		s.Bucket = bucketFromGenerated(gs.Bucket)
 	}
 
 	if gs.Creator.Id != 0 || gs.Creator.Name != "" {

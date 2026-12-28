@@ -68,6 +68,8 @@ type WebhookEventPerson struct {
 	// OutOfOffice is the person's dates away, nil unless they were out of office
 	// when the event was sent.
 	OutOfOffice *PersonOutOfOffice `json:"out_of_office,omitempty"`
+	// Boss is the person a personal agent works for. Nil for everyone else.
+	Boss *PersonBoss `json:"boss,omitempty"`
 }
 
 // WebhookEventCompany is a company embedded in a webhook event person.
@@ -90,6 +92,9 @@ type WebhookEventBucket struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// AppURL is the project's page on the web. Empty on a delivery from a
+	// Basecamp that doesn't send it yet.
+	AppURL string `json:"app_url,omitempty"`
 }
 
 // WebhookCopy contains copy/move reference data.

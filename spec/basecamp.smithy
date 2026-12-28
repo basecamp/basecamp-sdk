@@ -60,6 +60,7 @@ use basecamp.traits#basecampAuthRoutableUrl
 use basecamp.traits#basecampClearable
 use basecamp.traits#basecampVisibility
 use basecamp.traits#basecampLink
+use basecamp.traits#basecampEmptyAnswer
 use basecamp.traits#basecampLinkAction
 use basecamp.traits#basecampResourceRoute
 
@@ -252,6 +253,7 @@ service Basecamp {
     UpdateWebhook,
     DeleteWebhook,
     ListEvents,
+    ListBacklinks,
     ListRecordings,
     GetRecording,
     SpotlightRecording,
@@ -367,6 +369,7 @@ service Basecamp {
     // Internal (first-party clients only)
     GetNavigationPings,
     GetNavigationAssignments,
+    GetTimeZoneSuggestion,
     CreateDevice,
     GetDevice,
     UpdateDevice,
@@ -395,6 +398,7 @@ service Basecamp {
 
     // Batch 16 - My Notifications
     GetMyNotifications,
+    GetMyUnreads,
     GetBubbleUps,
     MarkAsRead,
     GetCalendar,
@@ -459,6 +463,7 @@ service Basecamp {
     GetMatchingPingGroups,
     CreatePing,
     CreateEmbed,
+    CreateLinkPreview,
     GetEmbed
   ]
 }
@@ -611,9 +616,9 @@ structure BadRequestError {
   message: String
 }
 
-/// 409 from UpdateMessage and ReplaceDocument: the message or document was
-/// edited after the read whose `content_version` the update carried, and nothing
-/// was saved (BC3 #15108). Read it again, reapply the change to what is there
+/// 409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,
+/// document or comment was edited after the read whose `content_version` the
+/// update carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there
 /// now, and send that read's version. Resending the same body with the version
 /// below overwrites the edit the conflict protected.
 @error("client")
@@ -2864,6 +2869,9 @@ structure RichTextAttachment {
   preview_url: String
   @required
   thumbnail_url: String
+
+  /// The caption written under the file, null when it has none.
+  caption: String
 }
 
 structure TodoParent {
@@ -2886,6 +2894,12 @@ structure TodoBucket {
   name: String
   @required
   type: String
+
+  /// The project's page on the web. Every recording in a current answer has
+  /// it. It is absent from an answer cached before Basecamp sent it (December
+  /// 27, 2026), from an older server, and from a bucket that only heads a list,
+  /// such as a group of to-dos.
+  app_url: String
 }
 
 structure Person {
@@ -2942,6 +2956,19 @@ structure Person {
   /// Absence doesn't mean the person is in: some responses carry an
   /// abbreviated person, which never has it.
   out_of_office: PersonOutOfOffice
+
+  /// The person a personal agent works for. Absent for everyone else.
+  boss: PersonBoss
+}
+
+/// The person a personal agent works for. Basecamp shows their face on the
+/// agent's avatar.
+structure PersonBoss {
+  @required
+  id: PersonId
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  name: PersonName
 }
 
 /// The days a person is away, as short display strings (`"Sep 01"`), with no
@@ -3376,7 +3403,7 @@ structure CreateCommentOutput {
 operation UpdateComment {
   input: UpdateCommentInput
   output: UpdateCommentOutput
-  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, InternalServerError]
+  errors: [NotFoundError, ValidationError, ContentVersionConflictError, UnauthorizedError, ForbiddenError, InternalServerError]
 }
 
 structure UpdateCommentInput {
@@ -3390,6 +3417,14 @@ structure UpdateCommentInput {
 
   @required
   content: CommentContent
+
+  /// The `content_version` of the read this update is based on. When the
+  /// comment has been edited since, Basecamp answers 409
+  /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+  /// never one fetched just to send: a fresh version always matches, and the
+  /// update then erases the edit it should have stopped at. Omitted, the update
+  /// goes through unchecked.
+  content_version: String
 }
 
 structure UpdateCommentOutput {
@@ -5508,6 +5543,12 @@ structure Comment {
   /// and once the quoted comment is trashed or deleted while `original_id`
   /// stays.
   original: CommentOriginal
+
+  /// Identifies the comment's current content: it changes when that is edited,
+  /// and not for a boost. Send it back with an update to have Basecamp refuse
+  /// the update if someone edited the comment in between (BC3 #15264). Opaque:
+  /// compare for equality only.
+  content_version: String
 }
 
 /// The comment a reply quotes, as carried in a reply's `original`
@@ -7019,6 +7060,16 @@ structure CampfireLine {
   /// a line it sent to its own pending copy. Null when there was none
   /// (BC3 #14759).
   uuid: String
+
+  /// The language of a code line, such as `ruby`. Absent on every other line.
+  language: String
+
+  /// The sound a `/play` line plays. Absent on every other line.
+  sound_url: String
+
+  /// The picture of a `/play` line whose sound has one, sent in place of
+  /// `content`. Absent on every other line.
+  image_url: String
 }
 
 /// The line a reply quotes, as carried in a reply's `original`
@@ -7055,6 +7106,16 @@ structure CampfireLineOriginal {
   /// Search results only: the quoted line as plain text, up to 300
   /// characters, with no highlighting.
   plain_text_content: String
+
+  /// The language of a code line, such as `ruby`. Absent on every other line.
+  language: String
+
+  /// The sound a `/play` line plays. Absent on every other line.
+  sound_url: String
+
+  /// The picture of a `/play` line whose sound has one, sent in place of
+  /// `content`. Absent on every other line.
+  image_url: String
 }
 
 list CampfireLineAttachmentList {
@@ -8073,6 +8134,12 @@ structure CardTable {
 
   /// Columns archived in the card table (BC3 #14599).
   archived_columns_count: Integer
+
+  /// Names the card table's live update stream, for Basecamp's own apps: they
+  /// subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+  /// on each change. No other client may subscribe; use webhooks instead.
+  /// Only `GetCardTable` answers it.
+  signed_stream_name: String
 }
 
 list CardColumnList {
@@ -9367,6 +9434,12 @@ structure RecordingBucket {
   name: String
   @required
   type: String
+
+  /// The project's page on the web. Every recording in a current answer has
+  /// it. It is absent from an answer cached before Basecamp sent it (December
+  /// 27, 2026), from an older server, and from a bucket that only heads a list,
+  /// such as a group of to-dos.
+  app_url: String
 }
 
 // =============================================================================
@@ -9548,6 +9621,37 @@ structure ListEventsInput {
 structure ListEventsOutput {
 
   events: EventList
+}
+
+// ===== Backlink Operations =====
+
+/// List the recordings that link to a recording, newest first, up to 20.
+///
+/// Each is the recording holding the link, with `referenced_at`, `excerpt` and
+/// `excerpt_highlight` about the link itself, and `ping_title` when it is in a
+/// Ping. Only recordings the current user can see are listed. This endpoint is
+/// not paginated.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/backlinks.json")
+operation ListBacklinks {
+  input: ListBacklinksInput
+  output: ListBacklinksOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListBacklinksInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  recordingId: RecordingId
+}
+
+structure ListBacklinksOutput {
+  recordings: RecordingList
 }
 
 // ===== Event Feed Operations =====
@@ -10787,9 +10891,26 @@ structure Recording {
   @required
   creator: Person
 
-  /// Present on a message or document (BC3 #15108): see `Message.content_version`
-  /// and `Document.content_version`.
+  /// Present on a message, document or comment (BC3 #15108, #15264): see
+  /// `Message.content_version`, `Document.content_version` and
+  /// `Comment.content_version`.
   content_version: String
+
+  /// Backlinks only: when this recording was last saved with the link in it.
+  referenced_at: ISO8601Timestamp
+
+  /// Backlinks only: plain text around the link, up to ten words on each side,
+  /// with `…` where it was cut. Null when the link's text isn't in the
+  /// recording's text.
+  excerpt: String
+
+  /// Backlinks only: the link's text, to highlight in `excerpt`. Match it
+  /// without regard to case. Null when `excerpt` is.
+  excerpt_highlight: String
+
+  /// Backlinks only: the Ping's name, when this recording is in a Ping. An
+  /// unnamed Ping is named for the other people in it.
+  ping_title: String
 }
 
 /// A message category (type) as rendered by the shared recordings/_category
@@ -13617,6 +13738,10 @@ structure SearchResult {
   /// A to-do list's name, the same text as its `title`. Absent on every other
   /// type of result.
   name: String
+
+  /// A message's category (type), when the message is filed under one. Absent on
+  /// every other type of result.
+  category: RecordingCategory
 }
 
 list SearchResultAttachmentList {
@@ -15324,6 +15449,15 @@ structure EverythingFile {
 
   /// Present on a document (BC3 #15108): see `Document.content_version`.
   content_version: String
+
+  /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+  /// uploads and documents omit it.
+  previewable: Boolean
+  /// URL of a full-size preview image of the file (attachment variant only).
+  preview_url: String
+  /// URL of a thumbnail image of the file, sized for a card (attachment variant
+  /// only).
+  thumbnail_url: String
 }
 
 // =============================================================================
@@ -15829,6 +15963,61 @@ structure GetNavigationAssignmentsOutput {
   non_priorities: MyAssignmentList
 }
 
+/// Get the time zone to offer a device in another one, or nothing if none is.
+///
+/// Internal: Basecamp's own apps ask with their own alert, and change the zone
+/// with UpdateMyPreferences. There is no zone to offer when the device's clock
+/// agrees with the current user's for the coming year, or Basecamp doesn't know
+/// the device's zone.
+@readonly
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampEmptyAnswer(status: 204)
+@http(method: "GET", uri: "/{accountId}/my/time_zone_suggestion.json")
+operation GetTimeZoneSuggestion {
+  input: GetTimeZoneSuggestionInput
+  output: GetTimeZoneSuggestionOutput
+  errors: [UnauthorizedError, ForbiddenError, NotFoundError, RateLimitError, InternalServerError]
+}
+
+structure GetTimeZoneSuggestionInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The device's IANA time zone, such as `Asia/Tokyo`.
+  @required
+  @httpQuery("device_time_zone_name")
+  device_time_zone_name: String
+}
+
+structure GetTimeZoneSuggestionOutput {
+  time_zone_suggestion: TimeZoneSuggestion
+}
+
+/// A time zone to offer the current user in place of the one Basecamp has.
+structure TimeZoneSuggestion {
+  /// The zone to offer, as UpdateMyPreferences takes it.
+  @required
+  time_zone_name: String
+
+  /// The offered zone, to show.
+  @required
+  time_zone_label: String
+
+  /// The zone Basecamp uses now, to show.
+  @required
+  current_time_zone_label: String
+
+  /// The day the two clocks part, on the device's calendar. Null when they
+  /// differ already.
+  parts_on: ISO8601Date
+
+  /// How many seconds apart the clocks will then be. Null when they differ
+  /// already.
+  difference: Integer
+}
+
 // ----- Device registration (internal) -----
 //
 // bc3's Internal::DevicesController, on the API host. Unlike the operations
@@ -16163,6 +16352,49 @@ structure GetMyNotificationsOutput {
 
   /// Bubble Ups scheduled to resurface in the future (BC5 addition).
   scheduled_bubble_ups: NotificationList
+}
+
+/// Get what is unread for the current user, one short entry each: enough to
+/// badge or clear items an app already shows, where GetMyNotifications carries
+/// everything a notifications menu shows. All of it is answered at once; this
+/// endpoint is not paginated.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/my/unreads.json")
+operation GetMyUnreads {
+  input: GetMyUnreadsInput
+  output: GetMyUnreadsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetMyUnreadsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure GetMyUnreadsOutput {
+  unreads: UnreadList
+}
+
+list UnreadList {
+  member: Unread
+}
+
+/// One thing that is unread for the current user.
+structure Unread {
+  /// The part of the notifications menu it belongs to, as `Notification.section`.
+  @required
+  section: String
+
+  /// Its signed global id, the same value as `Notification.readable_sgid`. Pass
+  /// it to MarkAsRead or MarkReadableRead.
+  @required
+  readable: String
+
+  /// Names what is unread, the same value as `Notification.readable_identifier`.
+  @required
+  identifier: String
 }
 
 /// Mark specified items as read
@@ -18453,6 +18685,57 @@ structure CreateEmbedInput {
 
 structure CreateEmbedOutput {
   embed: Embed
+}
+
+/// Get a web page's title, description and picture, or nothing if it has none.
+///
+/// To show a pasted link as a card. A page has no preview when it can't be
+/// read, or gives no title or no description. For content that plays in place,
+/// such as a video, see CreateEmbed.
+///
+/// Past 50 previews in an hour, asking for another answers `429` with no
+/// Retry-After. That is a verdict for the rest of the hour, not throttling, so
+/// this operation declares `retryOn: [503]` and the 429 surfaces on the first
+/// attempt.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [503])
+@basecampIdempotent(natural: true)
+@basecampEmptyAnswer(status: 204)
+@http(method: "POST", uri: "/{accountId}/unfurl_link.json")
+operation CreateLinkPreview {
+  input: CreateLinkPreviewInput
+  output: CreateLinkPreviewOutput
+  errors: [BadRequestError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure CreateLinkPreviewInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The address of the page.
+  @required
+  url: String
+}
+
+structure CreateLinkPreviewOutput {
+  link_preview: LinkPreview
+}
+
+/// What a web page says about itself.
+structure LinkPreview {
+  @required
+  title: String
+
+  /// The page's own address for itself, or the one asked for when it gives no
+  /// valid one.
+  @required
+  url: String
+
+  @required
+  description: String
+
+  /// Null when the page names no picture.
+  image: String
 }
 
 /// Get an embed by its sgid.

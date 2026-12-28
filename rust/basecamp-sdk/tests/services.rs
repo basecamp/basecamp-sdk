@@ -11,8 +11,8 @@ use basecamp_sdk::models::{
     CopyRecordingRequestContent, CreateDoorPayload, CreateDoorRequestContent,
     CreateHillChartVersionRequestContent, HillChartDotPosition, MoveRecordingRequestContent,
     RecordingType, SetClientVisibilityRequestContent, UpdateCardRequestContent,
-    UpdateCardStepRequestContent, UpdateDoorRequestContent, UpdateMessageRequestContent,
-    UpdateSubtaskRequestContent,
+    UpdateCardStepRequestContent, UpdateCommentRequestContent, UpdateDoorRequestContent,
+    UpdateMessageRequestContent, UpdateSubtaskRequestContent,
 };
 use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
 use basecamp_sdk::{Date, DateChange, IdChange};
@@ -735,6 +735,32 @@ async fn comments_get_reaches_the_wire() {
         .mount(&server)
         .await;
     account(&server).comments().get(100).await.unwrap();
+}
+
+#[tokio::test]
+async fn comments_update_sends_the_version_and_reports_a_conflict_once() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/comments/100.json"))
+        .and(body_json(
+            serde_json::json!({"content": "new", "content_version": "1"}),
+        ))
+        .respond_with(ResponseTemplate::new(409).set_body_json(
+            serde_json::json!({"error": "It changed", "content_version": "1069479412"}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request = UpdateCommentRequestContent {
+        content: "new".to_string(),
+        content_version: Some("1".to_string()),
+    };
+    let error = account(&server)
+        .comments()
+        .update(100, &request)
+        .await
+        .unwrap_err();
+    assert_eq!(error.conflicting_content_version(), Some("1069479412"));
 }
 
 #[tokio::test]
@@ -4116,4 +4142,115 @@ async fn attachments_create_returns_the_attachment() {
 
     assert!(sparse.attachable_sgid.is_some());
     assert!(sparse.sgid.is_none() && sparse.previewable.is_none());
+}
+
+#[tokio::test]
+async fn recordings_list_backlinks_carries_the_text_around_the_link() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/1/backlinks.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            include_str!("../../../spec/fixtures/recordings/backlinks.json"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let backlinks = account(&server)
+        .recordings()
+        .list_backlinks(1)
+        .await
+        .unwrap();
+    assert_eq!(
+        backlinks[0].excerpt_highlight.as_deref(),
+        Some("Research findings")
+    );
+    assert!(backlinks[0].referenced_at.is_some() && backlinks[0].ping_title.is_none());
+    assert_eq!(backlinks[1].excerpt, None);
+    assert_eq!(backlinks[1].ping_title.as_deref(), Some("Annie B."));
+}
+
+#[tokio::test]
+async fn my_notifications_my_unreads_lists_what_is_unread() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/unreads.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            include_str!("../../../spec/fixtures/my_notifications/unreads.json"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let unreads = account(&server)
+        .my_notifications()
+        .my_unreads()
+        .await
+        .unwrap();
+    let sections: Vec<_> = unreads
+        .iter()
+        .map(|unread| unread.section.as_str())
+        .collect();
+    assert_eq!(sections, ["inbox", "pings"]);
+}
+
+#[tokio::test]
+async fn recordings_list_backlinks_not_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/2/backlinks.json"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .recordings()
+        .list_backlinks(2)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn internal_time_zone_suggestion_is_none_when_there_is_none() {
+    let server = MockServer::start().await;
+    let suggestion: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my/time_zone_suggestion.json"
+    ))
+    .unwrap();
+    for (zone, answer) in [
+        (
+            "Europe/London",
+            ResponseTemplate::new(200).set_body_json(&suggestion),
+        ),
+        ("Etc/UTC", ResponseTemplate::new(204)),
+    ] {
+        Mock::given(method("GET"))
+            .and(path("/999/my/time_zone_suggestion.json"))
+            .and(wiremock::matchers::query_param(
+                "device_time_zone_name",
+                zone,
+            ))
+            .respond_with(answer)
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let account = account(&server);
+
+    let some = account
+        .internal()
+        .time_zone_suggestion("Europe/London")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(some.time_zone_name, "London");
+    assert_eq!(some.difference, Some(3600));
+    assert!(
+        account
+            .internal()
+            .time_zone_suggestion("Etc/UTC")
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

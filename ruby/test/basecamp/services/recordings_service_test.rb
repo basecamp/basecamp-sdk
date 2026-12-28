@@ -244,6 +244,23 @@ class RecordingsServiceTest < Minitest::Test
     assert_nil result
   end
 
+  def test_list_backlinks
+    stub_get("/12345/recordings/456/backlinks.json", response_body: load_fixture("recordings/backlinks.json"))
+
+    todo, line = @account.recordings.list_backlinks(recording_id: 456)
+
+    assert_equal [ "Todo", "2026-07-19T14:22:11.000Z", "Research findings" ],
+      todo.values_at("type", "referenced_at", "excerpt_highlight")
+    assert_not_includes todo, "ping_title"
+    assert_equal [ nil, nil, "Annie B." ], line.values_at("excerpt", "excerpt_highlight", "ping_title")
+  end
+
+  def test_list_backlinks_raises_on_404
+    stub_get("/12345/recordings/999/backlinks.json", response_body: "", status: 404)
+
+    assert_raises(Basecamp::NotFoundError) { @account.recordings.list_backlinks(recording_id: 999) }
+  end
+
   # Note: list_events() is on EventsService (spec-conformant)
   # Note: subscribe/unsubscribe/get_subscription() are on SubscriptionsService (spec-conformant)
   # Note: set_client_visibility() is on ClientVisibilityService (spec-conformant)

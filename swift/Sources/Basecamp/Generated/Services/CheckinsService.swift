@@ -128,235 +128,235 @@ public protocol CheckinsServiceProtocol: Sendable {
 }
 
 extension CheckinsServiceProtocol {
-    public func createAnswer(questionId: Int, req: QuestionAnswerPayload) async throws -> Answer {
+    @_alwaysEmitIntoClient public func createAnswer(questionId: Int, req: QuestionAnswerPayload) async throws -> Answer {
         return try await createAnswer(questionId: questionId, req: req, requestOptions: .init())
     }
-    public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest) async throws -> Question {
+    @_alwaysEmitIntoClient public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest) async throws -> Question {
         return try await createQuestion(questionnaireId: questionnaireId, req: req, requestOptions: .init())
     }
-    public func getAnswer(answerId: Int) async throws -> Answer {
+    @_alwaysEmitIntoClient public func getAnswer(answerId: Int) async throws -> Answer {
         return try await getAnswer(answerId: answerId, requestOptions: .init())
     }
-    public func byPerson(questionId: Int, personId: Int) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func byPerson(questionId: Int, personId: Int) async throws -> ListResult<Answer> {
         return try await byPerson(questionId: questionId, personId: personId, options: nil, requestOptions: .init())
     }
-    public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?) async throws -> ListResult<Answer> {
         return try await byPerson(questionId: questionId, personId: personId, options: options, requestOptions: .init())
     }
-    public func byPerson(questionId: Int, personId: Int, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func byPerson(questionId: Int, personId: Int, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
         return try await byPerson(questionId: questionId, personId: personId, options: nil, requestOptions: requestOptions)
     }
-    public func byPersonPage(questionId: Int, personId: Int) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int) async throws -> Page<Answer> {
         return try await byPersonPage(questionId: questionId, personId: personId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?) async throws -> Page<Answer> {
         return try await byPersonPage(questionId: questionId, personId: personId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func byPersonPage(questionId: Int, personId: Int, continuation: String?) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int, continuation: String?) async throws -> Page<Answer> {
         return try await byPersonPage(questionId: questionId, personId: personId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, continuation: String?) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, continuation: String?) async throws -> Page<Answer> {
         return try await byPersonPage(questionId: questionId, personId: personId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func byPersonPage(questionId: Int, personId: Int, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int, requestOptions: RequestOptions) async throws -> Page<Answer> {
         return try await byPersonPage(questionId: questionId, personId: personId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<Answer> {
         return try await byPersonPage(questionId: questionId, personId: personId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func byPersonPage(questionId: Int, personId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
         return try await byPersonPage(questionId: questionId, personId: personId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func getQuestion(questionId: Int) async throws -> Question {
+    @_alwaysEmitIntoClient public func getQuestion(questionId: Int) async throws -> Question {
         return try await getQuestion(questionId: questionId, requestOptions: .init())
     }
-    public func reminders() async throws -> ListResult<QuestionReminder> {
+    @_alwaysEmitIntoClient public func reminders() async throws -> ListResult<QuestionReminder> {
         return try await reminders(options: nil, requestOptions: .init())
     }
-    public func reminders(options: RemindersCheckinOptions?) async throws -> ListResult<QuestionReminder> {
+    @_alwaysEmitIntoClient public func reminders(options: RemindersCheckinOptions?) async throws -> ListResult<QuestionReminder> {
         return try await reminders(options: options, requestOptions: .init())
     }
-    public func reminders(requestOptions: RequestOptions) async throws -> ListResult<QuestionReminder> {
+    @_alwaysEmitIntoClient public func reminders(requestOptions: RequestOptions) async throws -> ListResult<QuestionReminder> {
         return try await reminders(options: nil, requestOptions: requestOptions)
     }
-    public func remindersPage() async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage() async throws -> Page<QuestionReminder> {
         return try await remindersPage(options: nil, continuation: nil, requestOptions: .init())
     }
-    public func remindersPage(options: RemindersPageCheckinOptions?) async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage(options: RemindersPageCheckinOptions?) async throws -> Page<QuestionReminder> {
         return try await remindersPage(options: options, continuation: nil, requestOptions: .init())
     }
-    public func remindersPage(continuation: String?) async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage(continuation: String?) async throws -> Page<QuestionReminder> {
         return try await remindersPage(options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func remindersPage(options: RemindersPageCheckinOptions?, continuation: String?) async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage(options: RemindersPageCheckinOptions?, continuation: String?) async throws -> Page<QuestionReminder> {
         return try await remindersPage(options: options, continuation: continuation, requestOptions: .init())
     }
-    public func remindersPage(requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage(requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
         return try await remindersPage(options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func remindersPage(options: RemindersPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage(options: RemindersPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
         return try await remindersPage(options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func remindersPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
         return try await remindersPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func getQuestionnaire(questionnaireId: Int) async throws -> Questionnaire {
+    @_alwaysEmitIntoClient public func getQuestionnaire(questionnaireId: Int) async throws -> Questionnaire {
         return try await getQuestionnaire(questionnaireId: questionnaireId, requestOptions: .init())
     }
-    public func listAnswers(questionId: Int) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func listAnswers(questionId: Int) async throws -> ListResult<Answer> {
         return try await listAnswers(questionId: questionId, options: nil, requestOptions: .init())
     }
-    public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?) async throws -> ListResult<Answer> {
         return try await listAnswers(questionId: questionId, options: options, requestOptions: .init())
     }
-    public func listAnswers(questionId: Int, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func listAnswers(questionId: Int, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
         return try await listAnswers(questionId: questionId, options: nil, requestOptions: requestOptions)
     }
-    public func listAnswersPage(questionId: Int) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int) async throws -> Page<Answer> {
         return try await listAnswersPage(questionId: questionId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?) async throws -> Page<Answer> {
         return try await listAnswersPage(questionId: questionId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listAnswersPage(questionId: Int, continuation: String?) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int, continuation: String?) async throws -> Page<Answer> {
         return try await listAnswersPage(questionId: questionId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, continuation: String?) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, continuation: String?) async throws -> Page<Answer> {
         return try await listAnswersPage(questionId: questionId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listAnswersPage(questionId: Int, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int, requestOptions: RequestOptions) async throws -> Page<Answer> {
         return try await listAnswersPage(questionId: questionId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<Answer> {
         return try await listAnswersPage(questionId: questionId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listAnswersPage(questionId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
         return try await listAnswersPage(questionId: questionId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func answerers(questionId: Int) async throws -> ListResult<Person> {
+    @_alwaysEmitIntoClient public func answerers(questionId: Int) async throws -> ListResult<Person> {
         return try await answerers(questionId: questionId, options: nil, requestOptions: .init())
     }
-    public func answerers(questionId: Int, options: AnswerersCheckinOptions?) async throws -> ListResult<Person> {
+    @_alwaysEmitIntoClient public func answerers(questionId: Int, options: AnswerersCheckinOptions?) async throws -> ListResult<Person> {
         return try await answerers(questionId: questionId, options: options, requestOptions: .init())
     }
-    public func answerers(questionId: Int, requestOptions: RequestOptions) async throws -> ListResult<Person> {
+    @_alwaysEmitIntoClient public func answerers(questionId: Int, requestOptions: RequestOptions) async throws -> ListResult<Person> {
         return try await answerers(questionId: questionId, options: nil, requestOptions: requestOptions)
     }
-    public func answerersPage(questionId: Int) async throws -> Page<Person> {
+    @_alwaysEmitIntoClient public func answerersPage(questionId: Int) async throws -> Page<Person> {
         return try await answerersPage(questionId: questionId, continuation: nil, requestOptions: .init())
     }
-    public func answerersPage(questionId: Int, continuation: String?) async throws -> Page<Person> {
+    @_alwaysEmitIntoClient public func answerersPage(questionId: Int, continuation: String?) async throws -> Page<Person> {
         return try await answerersPage(questionId: questionId, continuation: continuation, requestOptions: .init())
     }
-    public func answerersPage(questionId: Int, requestOptions: RequestOptions) async throws -> Page<Person> {
+    @_alwaysEmitIntoClient public func answerersPage(questionId: Int, requestOptions: RequestOptions) async throws -> Page<Person> {
         return try await answerersPage(questionId: questionId, continuation: nil, requestOptions: requestOptions)
     }
-    public func listQuestions(questionnaireId: Int) async throws -> ListResult<Question> {
+    @_alwaysEmitIntoClient public func listQuestions(questionnaireId: Int) async throws -> ListResult<Question> {
         return try await listQuestions(questionnaireId: questionnaireId, options: nil, requestOptions: .init())
     }
-    public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?) async throws -> ListResult<Question> {
+    @_alwaysEmitIntoClient public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?) async throws -> ListResult<Question> {
         return try await listQuestions(questionnaireId: questionnaireId, options: options, requestOptions: .init())
     }
-    public func listQuestions(questionnaireId: Int, requestOptions: RequestOptions) async throws -> ListResult<Question> {
+    @_alwaysEmitIntoClient public func listQuestions(questionnaireId: Int, requestOptions: RequestOptions) async throws -> ListResult<Question> {
         return try await listQuestions(questionnaireId: questionnaireId, options: nil, requestOptions: requestOptions)
     }
-    public func listQuestionsPage(questionnaireId: Int) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int) async throws -> Page<Question> {
         return try await listQuestionsPage(questionnaireId: questionnaireId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?) async throws -> Page<Question> {
         return try await listQuestionsPage(questionnaireId: questionnaireId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listQuestionsPage(questionnaireId: Int, continuation: String?) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int, continuation: String?) async throws -> Page<Question> {
         return try await listQuestionsPage(questionnaireId: questionnaireId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, continuation: String?) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, continuation: String?) async throws -> Page<Question> {
         return try await listQuestionsPage(questionnaireId: questionnaireId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listQuestionsPage(questionnaireId: Int, requestOptions: RequestOptions) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int, requestOptions: RequestOptions) async throws -> Page<Question> {
         return try await listQuestionsPage(questionnaireId: questionnaireId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, requestOptions: RequestOptions) async throws -> Page<Question> {
         return try await listQuestionsPage(questionnaireId: questionnaireId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listQuestionsPage(questionnaireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Question> {
         return try await listQuestionsPage(questionnaireId: questionnaireId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func pause(questionId: Int) async throws -> PauseQuestionResponseContent {
+    @_alwaysEmitIntoClient public func pause(questionId: Int) async throws -> PauseQuestionResponseContent {
         return try await pause(questionId: questionId, requestOptions: .init())
     }
-    public func resume(questionId: Int) async throws -> ResumeQuestionResponseContent {
+    @_alwaysEmitIntoClient public func resume(questionId: Int) async throws -> ResumeQuestionResponseContent {
         return try await resume(questionId: questionId, requestOptions: .init())
     }
-    public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload) async throws {
+    @_alwaysEmitIntoClient public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload) async throws {
         try await updateAnswer(answerId: answerId, req: req, requestOptions: .init())
     }
-    public func updateQuestion(questionId: Int, req: UpdateQuestionRequest) async throws -> Question {
+    @_alwaysEmitIntoClient public func updateQuestion(questionId: Int, req: UpdateQuestionRequest) async throws -> Question {
         return try await updateQuestion(questionId: questionId, req: req, requestOptions: .init())
     }
-    public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest) async throws -> UpdateQuestionNotificationSettingsResponseContent {
+    @_alwaysEmitIntoClient public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest) async throws -> UpdateQuestionNotificationSettingsResponseContent {
         return try await updateNotificationSettings(questionId: questionId, req: req, requestOptions: .init())
     }
 }
 
 extension CheckinsServiceProtocol where Self: BasecampFake {
-    public func createAnswer(questionId: Int, req: QuestionAnswerPayload, requestOptions: RequestOptions) async throws -> Answer {
+    @_alwaysEmitIntoClient public func createAnswer(questionId: Int, req: QuestionAnswerPayload, requestOptions: RequestOptions) async throws -> Answer {
         throw NotFakedError(service: "CheckinsService", method: "createAnswer", requirement: "createAnswer(questionId:req:requestOptions:)")
     }
-    public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest, requestOptions: RequestOptions) async throws -> Question {
+    @_alwaysEmitIntoClient public func createQuestion(questionnaireId: Int, req: CreateQuestionRequest, requestOptions: RequestOptions) async throws -> Question {
         throw NotFakedError(service: "CheckinsService", method: "createQuestion", requirement: "createQuestion(questionnaireId:req:requestOptions:)")
     }
-    public func getAnswer(answerId: Int, requestOptions: RequestOptions) async throws -> Answer {
+    @_alwaysEmitIntoClient public func getAnswer(answerId: Int, requestOptions: RequestOptions) async throws -> Answer {
         throw NotFakedError(service: "CheckinsService", method: "getAnswer", requirement: "getAnswer(answerId:requestOptions:)")
     }
-    public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
         throw NotFakedError(service: "CheckinsService", method: "byPerson", requirement: "byPerson(questionId:personId:options:requestOptions:)")
     }
-    public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func byPersonPage(questionId: Int, personId: Int, options: ByPersonPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
         throw NotFakedError(service: "CheckinsService", method: "byPersonPage", requirement: "byPersonPage(questionId:personId:options:continuation:requestOptions:)")
     }
-    public func getQuestion(questionId: Int, requestOptions: RequestOptions) async throws -> Question {
+    @_alwaysEmitIntoClient public func getQuestion(questionId: Int, requestOptions: RequestOptions) async throws -> Question {
         throw NotFakedError(service: "CheckinsService", method: "getQuestion", requirement: "getQuestion(questionId:requestOptions:)")
     }
-    public func reminders(options: RemindersCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<QuestionReminder> {
+    @_alwaysEmitIntoClient public func reminders(options: RemindersCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<QuestionReminder> {
         throw NotFakedError(service: "CheckinsService", method: "reminders", requirement: "reminders(options:requestOptions:)")
     }
-    public func remindersPage(options: RemindersPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
+    @_alwaysEmitIntoClient public func remindersPage(options: RemindersPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<QuestionReminder> {
         throw NotFakedError(service: "CheckinsService", method: "remindersPage", requirement: "remindersPage(options:continuation:requestOptions:)")
     }
-    public func getQuestionnaire(questionnaireId: Int, requestOptions: RequestOptions) async throws -> Questionnaire {
+    @_alwaysEmitIntoClient public func getQuestionnaire(questionnaireId: Int, requestOptions: RequestOptions) async throws -> Questionnaire {
         throw NotFakedError(service: "CheckinsService", method: "getQuestionnaire", requirement: "getQuestionnaire(questionnaireId:requestOptions:)")
     }
-    public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
+    @_alwaysEmitIntoClient public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Answer> {
         throw NotFakedError(service: "CheckinsService", method: "listAnswers", requirement: "listAnswers(questionId:options:requestOptions:)")
     }
-    public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
+    @_alwaysEmitIntoClient public func listAnswersPage(questionId: Int, options: ListAnswersPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Answer> {
         throw NotFakedError(service: "CheckinsService", method: "listAnswersPage", requirement: "listAnswersPage(questionId:options:continuation:requestOptions:)")
     }
-    public func answerers(questionId: Int, options: AnswerersCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person> {
+    @_alwaysEmitIntoClient public func answerers(questionId: Int, options: AnswerersCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person> {
         throw NotFakedError(service: "CheckinsService", method: "answerers", requirement: "answerers(questionId:options:requestOptions:)")
     }
-    public func answerersPage(questionId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
+    @_alwaysEmitIntoClient public func answerersPage(questionId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
         throw NotFakedError(service: "CheckinsService", method: "answerersPage", requirement: "answerersPage(questionId:continuation:requestOptions:)")
     }
-    public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Question> {
+    @_alwaysEmitIntoClient public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions?, requestOptions: RequestOptions) async throws -> ListResult<Question> {
         throw NotFakedError(service: "CheckinsService", method: "listQuestions", requirement: "listQuestions(questionnaireId:options:requestOptions:)")
     }
-    public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Question> {
+    @_alwaysEmitIntoClient public func listQuestionsPage(questionnaireId: Int, options: ListQuestionsPageCheckinOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Question> {
         throw NotFakedError(service: "CheckinsService", method: "listQuestionsPage", requirement: "listQuestionsPage(questionnaireId:options:continuation:requestOptions:)")
     }
-    public func pause(questionId: Int, requestOptions: RequestOptions) async throws -> PauseQuestionResponseContent {
+    @_alwaysEmitIntoClient public func pause(questionId: Int, requestOptions: RequestOptions) async throws -> PauseQuestionResponseContent {
         throw NotFakedError(service: "CheckinsService", method: "pause", requirement: "pause(questionId:requestOptions:)")
     }
-    public func resume(questionId: Int, requestOptions: RequestOptions) async throws -> ResumeQuestionResponseContent {
+    @_alwaysEmitIntoClient public func resume(questionId: Int, requestOptions: RequestOptions) async throws -> ResumeQuestionResponseContent {
         throw NotFakedError(service: "CheckinsService", method: "resume", requirement: "resume(questionId:requestOptions:)")
     }
-    public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func updateAnswer(answerId: Int, req: QuestionAnswerUpdatePayload, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "CheckinsService", method: "updateAnswer", requirement: "updateAnswer(answerId:req:requestOptions:)")
     }
-    public func updateQuestion(questionId: Int, req: UpdateQuestionRequest, requestOptions: RequestOptions) async throws -> Question {
+    @_alwaysEmitIntoClient public func updateQuestion(questionId: Int, req: UpdateQuestionRequest, requestOptions: RequestOptions) async throws -> Question {
         throw NotFakedError(service: "CheckinsService", method: "updateQuestion", requirement: "updateQuestion(questionId:req:requestOptions:)")
     }
-    public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> UpdateQuestionNotificationSettingsResponseContent {
+    @_alwaysEmitIntoClient public func updateNotificationSettings(questionId: Int, req: UpdateQuestionNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> UpdateQuestionNotificationSettingsResponseContent {
         throw NotFakedError(service: "CheckinsService", method: "updateNotificationSettings", requirement: "updateNotificationSettings(questionId:req:requestOptions:)")
     }
 }

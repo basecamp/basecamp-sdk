@@ -279,11 +279,7 @@ func clientCorrespondenceFromGenerated(gc generated.ClientCorrespondence) Client
 	}
 
 	if gc.Bucket.Id != 0 || gc.Bucket.Name != "" {
-		c.Bucket = &Bucket{
-			ID:   gc.Bucket.Id,
-			Name: gc.Bucket.Name,
-			Type: gc.Bucket.Type,
-		}
+		c.Bucket = bucketFromGenerated(gc.Bucket)
 	}
 
 	if gc.Creator.Id != 0 || gc.Creator.Name != "" {

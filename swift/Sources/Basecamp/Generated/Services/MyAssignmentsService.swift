@@ -92,181 +92,181 @@ public protocol MyAssignmentsServiceProtocol: Sendable {
 }
 
 extension MyAssignmentsServiceProtocol {
-    public func deprioritizeAssignment(recordingId: Int) async throws {
+    @_alwaysEmitIntoClient public func deprioritizeAssignment(recordingId: Int) async throws {
         try await deprioritizeAssignment(recordingId: recordingId, requestOptions: .init())
     }
-    public func myAssignments() async throws -> GetMyAssignmentsResponseContent {
+    @_alwaysEmitIntoClient public func myAssignments() async throws -> GetMyAssignmentsResponseContent {
         return try await myAssignments(requestOptions: .init())
     }
-    public func myCompletedAssignments() async throws -> [MyAssignment] {
+    @_alwaysEmitIntoClient public func myCompletedAssignments() async throws -> [MyAssignment] {
         return try await myCompletedAssignments(requestOptions: .init())
     }
-    public func myDueAssignments() async throws -> [MyAssignment] {
+    @_alwaysEmitIntoClient public func myDueAssignments() async throws -> [MyAssignment] {
         return try await myDueAssignments(options: nil, requestOptions: .init())
     }
-    public func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?) async throws -> [MyAssignment] {
+    @_alwaysEmitIntoClient public func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?) async throws -> [MyAssignment] {
         return try await myDueAssignments(options: options, requestOptions: .init())
     }
-    public func myDueAssignments(requestOptions: RequestOptions) async throws -> [MyAssignment] {
+    @_alwaysEmitIntoClient public func myDueAssignments(requestOptions: RequestOptions) async throws -> [MyAssignment] {
         return try await myDueAssignments(options: nil, requestOptions: requestOptions)
     }
-    public func listMyAssigningsByProject() async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProject() async throws -> ListResult<MyAssignmentProject> {
         return try await listMyAssigningsByProject(options: nil, requestOptions: .init())
     }
-    public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions?) async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions?) async throws -> ListResult<MyAssignmentProject> {
         return try await listMyAssigningsByProject(options: options, requestOptions: .init())
     }
-    public func listMyAssigningsByProject(requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProject(requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
         return try await listMyAssigningsByProject(options: nil, requestOptions: requestOptions)
     }
-    public func listMyAssigningsByProjectPage() async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProjectPage() async throws -> Page<MyAssignmentProject> {
         return try await listMyAssigningsByProjectPage(continuation: nil, requestOptions: .init())
     }
-    public func listMyAssigningsByProjectPage(continuation: String?) async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProjectPage(continuation: String?) async throws -> Page<MyAssignmentProject> {
         return try await listMyAssigningsByProjectPage(continuation: continuation, requestOptions: .init())
     }
-    public func listMyAssigningsByProjectPage(requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProjectPage(requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
         return try await listMyAssigningsByProjectPage(continuation: nil, requestOptions: requestOptions)
     }
-    public func listMyAssignmentsByProject() async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProject() async throws -> ListResult<MyAssignmentProject> {
         return try await listMyAssignmentsByProject(options: nil, requestOptions: .init())
     }
-    public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions?) async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions?) async throws -> ListResult<MyAssignmentProject> {
         return try await listMyAssignmentsByProject(options: options, requestOptions: .init())
     }
-    public func listMyAssignmentsByProject(requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProject(requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
         return try await listMyAssignmentsByProject(options: nil, requestOptions: requestOptions)
     }
-    public func listMyAssignmentsByProjectPage() async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProjectPage() async throws -> Page<MyAssignmentProject> {
         return try await listMyAssignmentsByProjectPage(continuation: nil, requestOptions: .init())
     }
-    public func listMyAssignmentsByProjectPage(continuation: String?) async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProjectPage(continuation: String?) async throws -> Page<MyAssignmentProject> {
         return try await listMyAssignmentsByProjectPage(continuation: continuation, requestOptions: .init())
     }
-    public func listMyAssignmentsByProjectPage(requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProjectPage(requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
         return try await listMyAssignmentsByProjectPage(continuation: nil, requestOptions: requestOptions)
     }
-    public func listMyCompletedAssignings() async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignings() async throws -> ListResult<MyAssignment> {
         return try await listMyCompletedAssignings(options: nil, requestOptions: .init())
     }
-    public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
         return try await listMyCompletedAssignings(options: options, requestOptions: .init())
     }
-    public func listMyCompletedAssignings(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignings(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
         return try await listMyCompletedAssignings(options: nil, requestOptions: requestOptions)
     }
-    public func listMyCompletedAssigningsPage() async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage() async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssigningsPage(options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssigningsPage(options: options, continuation: nil, requestOptions: .init())
     }
-    public func listMyCompletedAssigningsPage(continuation: String?) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage(continuation: String?) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssigningsPage(options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, continuation: String?) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, continuation: String?) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssigningsPage(options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listMyCompletedAssigningsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssigningsPage(options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssigningsPage(options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listMyCompletedAssigningsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssigningsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func listMyCompletedAssignments() async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignments() async throws -> ListResult<MyAssignment> {
         return try await listMyCompletedAssignments(options: nil, requestOptions: .init())
     }
-    public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
         return try await listMyCompletedAssignments(options: options, requestOptions: .init())
     }
-    public func listMyCompletedAssignments(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignments(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
         return try await listMyCompletedAssignments(options: nil, requestOptions: requestOptions)
     }
-    public func listMyCompletedAssignmentsPage() async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignmentsPage() async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssignmentsPage(continuation: nil, requestOptions: .init())
     }
-    public func listMyCompletedAssignmentsPage(continuation: String?) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignmentsPage(continuation: String?) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssignmentsPage(continuation: continuation, requestOptions: .init())
     }
-    public func listMyCompletedAssignmentsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignmentsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         return try await listMyCompletedAssignmentsPage(continuation: nil, requestOptions: requestOptions)
     }
-    public func listMyOverdueAssignings() async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssignings() async throws -> ListResult<MyAssignment> {
         return try await listMyOverdueAssignings(options: nil, requestOptions: .init())
     }
-    public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
         return try await listMyOverdueAssignings(options: options, requestOptions: .init())
     }
-    public func listMyOverdueAssignings(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssignings(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
         return try await listMyOverdueAssignings(options: nil, requestOptions: requestOptions)
     }
-    public func listMyOverdueAssigningsPage() async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssigningsPage() async throws -> Page<MyAssignment> {
         return try await listMyOverdueAssigningsPage(continuation: nil, requestOptions: .init())
     }
-    public func listMyOverdueAssigningsPage(continuation: String?) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssigningsPage(continuation: String?) async throws -> Page<MyAssignment> {
         return try await listMyOverdueAssigningsPage(continuation: continuation, requestOptions: .init())
     }
-    public func listMyOverdueAssigningsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssigningsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         return try await listMyOverdueAssigningsPage(continuation: nil, requestOptions: requestOptions)
     }
-    public func prioritizeAssignment(req: PrioritizeAssignmentRequest) async throws {
+    @_alwaysEmitIntoClient public func prioritizeAssignment(req: PrioritizeAssignmentRequest) async throws {
         try await prioritizeAssignment(req: req, requestOptions: .init())
     }
-    public func reorderUpNext(req: ReorderUpNextRequest) async throws {
+    @_alwaysEmitIntoClient public func reorderUpNext(req: ReorderUpNextRequest) async throws {
         try await reorderUpNext(req: req, requestOptions: .init())
     }
 }
 
 extension MyAssignmentsServiceProtocol where Self: BasecampFake {
-    public func deprioritizeAssignment(recordingId: Int, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func deprioritizeAssignment(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyAssignmentsService", method: "deprioritizeAssignment", requirement: "deprioritizeAssignment(recordingId:requestOptions:)")
     }
-    public func myAssignments(requestOptions: RequestOptions) async throws -> GetMyAssignmentsResponseContent {
+    @_alwaysEmitIntoClient public func myAssignments(requestOptions: RequestOptions) async throws -> GetMyAssignmentsResponseContent {
         throw NotFakedError(service: "MyAssignmentsService", method: "myAssignments", requirement: "myAssignments(requestOptions:)")
     }
-    public func myCompletedAssignments(requestOptions: RequestOptions) async throws -> [MyAssignment] {
+    @_alwaysEmitIntoClient public func myCompletedAssignments(requestOptions: RequestOptions) async throws -> [MyAssignment] {
         throw NotFakedError(service: "MyAssignmentsService", method: "myCompletedAssignments", requirement: "myCompletedAssignments(requestOptions:)")
     }
-    public func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> [MyAssignment] {
+    @_alwaysEmitIntoClient public func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> [MyAssignment] {
         throw NotFakedError(service: "MyAssignmentsService", method: "myDueAssignments", requirement: "myDueAssignments(options:requestOptions:)")
     }
-    public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssigningsByProject", requirement: "listMyAssigningsByProject(options:requestOptions:)")
     }
-    public func listMyAssigningsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssigningsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssigningsByProjectPage", requirement: "listMyAssigningsByProjectPage(continuation:requestOptions:)")
     }
-    public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssignmentsByProject", requirement: "listMyAssignmentsByProject(options:requestOptions:)")
     }
-    public func listMyAssignmentsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+    @_alwaysEmitIntoClient public func listMyAssignmentsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssignmentsByProjectPage", requirement: "listMyAssignmentsByProjectPage(continuation:requestOptions:)")
     }
-    public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssignings", requirement: "listMyCompletedAssignings(options:requestOptions:)")
     }
-    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssigningsPage", requirement: "listMyCompletedAssigningsPage(options:continuation:requestOptions:)")
     }
-    public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssignments", requirement: "listMyCompletedAssignments(options:requestOptions:)")
     }
-    public func listMyCompletedAssignmentsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyCompletedAssignmentsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssignmentsPage", requirement: "listMyCompletedAssignmentsPage(continuation:requestOptions:)")
     }
-    public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyOverdueAssignings", requirement: "listMyOverdueAssignings(options:requestOptions:)")
     }
-    public func listMyOverdueAssigningsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+    @_alwaysEmitIntoClient public func listMyOverdueAssigningsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
         throw NotFakedError(service: "MyAssignmentsService", method: "listMyOverdueAssigningsPage", requirement: "listMyOverdueAssigningsPage(continuation:requestOptions:)")
     }
-    public func prioritizeAssignment(req: PrioritizeAssignmentRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func prioritizeAssignment(req: PrioritizeAssignmentRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyAssignmentsService", method: "prioritizeAssignment", requirement: "prioritizeAssignment(req:requestOptions:)")
     }
-    public func reorderUpNext(req: ReorderUpNextRequest, requestOptions: RequestOptions) async throws {
+    @_alwaysEmitIntoClient public func reorderUpNext(req: ReorderUpNextRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyAssignmentsService", method: "reorderUpNext", requirement: "reorderUpNext(req:requestOptions:)")
     }
 }

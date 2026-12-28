@@ -610,11 +610,7 @@ func messageFromGenerated(gm generated.Message) Message {
 	}
 
 	if gm.Bucket.Id != 0 || gm.Bucket.Name != "" {
-		m.Bucket = &Bucket{
-			ID:   gm.Bucket.Id,
-			Name: gm.Bucket.Name,
-			Type: gm.Bucket.Type,
-		}
+		m.Bucket = bucketFromGenerated(gm.Bucket)
 	}
 
 	if gm.Creator.Id != 0 || gm.Creator.Name != "" {

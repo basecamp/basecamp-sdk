@@ -466,6 +466,32 @@ in hand), use `AccountClient.downloadURL(_:)`:
 let result = try await account.downloadURL(url)
 ```
 
+Both return the whole file in memory. For a file that may be large, ask for its
+temporary storage address instead and stream it to disk yourself:
+
+```swift
+/// The storage address is final: follow no redirect from it.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? { nil }
+}
+
+let storage = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+let location = try await account.resolveDownloadURL(url)
+let (file, response) = try await storage.download(from: location.url)
+guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+// Move `file` into place; `location.filename` is its name.
+```
+
+The address needs no Basecamp credential, so send none, and never log or save it: anyone who
+has it can fetch the file until it expires. Fetch it promptly; when it has expired, resolve
+again. A local Basecamp that stores files on disk has no such address, and
+`resolveDownloadURL` throws a usage error there: use `downloadURL`. With your own
+[executor](#bring-your-own-executor), return the redirect of the operation
+`ResolveDownloadURL` rather than following it.
+
 A download is two requests. The first is an API request and goes where every
 API request goes: your `Transport` (or executor), authenticated by the SDK,
 never following the redirect. The second fetches the signed storage URL it
@@ -830,6 +856,40 @@ header on non-idempotent POSTs, which they ignore, and one `GET
 /my/profile.json` after a create's ambiguous failure on a client that has had
 no 2xx yet. No create is resent, and errors are the ones they were.
 
+## Endpoints without a method
+
+When Basecamp has an endpoint this SDK doesn't have yet, write its service as
+the SDK writes its own: subclass `BaseService` and give each call a name. Your
+calls then get what every other call gets: sign-in, retries, errors, hooks,
+request options and your executor. A POST carries an
+[idempotency key](#idempotency-keys).
+
+```swift
+struct Widget: Decodable, Sendable { let id: Int; let createdAt: String }
+struct NewWidget: Encodable, Sendable { let name: String }
+
+final class WidgetsService: BaseService, @unchecked Sendable {
+    // nil when Basecamp answers 204, which has no body.
+    func current(requestOptions: RequestOptions = .init()) async throws -> Widget? {
+        try await request(
+            OperationInfo(service: "Widgets", operation: "GetCurrentWidget", resourceType: "widget", isMutation: false),
+            method: "GET", path: "/my/widget.json", requestOptions: requestOptions)
+    }
+
+    func create(_ widget: NewWidget, requestOptions: RequestOptions = .init()) async throws -> Widget {
+        try await request(
+            OperationInfo(service: "Widgets", operation: "CreateWidget", resourceType: "widget", isMutation: true),
+            method: "POST", path: "/widgets.json", body: widget, requestOptions: requestOptions)
+    }
+}
+
+let widget = try await WidgetsService(accountClient: account).create(NewWidget(name: "Lamp"))
+```
+
+Paths start after the account id. The SDK writes and reads JSON names in
+`snake_case`, so `createdAt` is `created_at`. For an endpoint that never answers
+with a body, use `requestVoid`.
+
 ## Per-Call Request Options
 
 An app that brings its own `Transport` often needs to tell it something about one
@@ -982,7 +1042,9 @@ What the SDK does and doesn't do on this path:
   default stack's attempts, statuses, base delay and backoff; `maxAttempts`
   is 1 when a resend is not safe or the client has `enableRetry` off; a
   download's first hop carries the download set, 429/502/503/504), for an
-  executor that wants to retry the way the SDK would. The SDK never checks
+  executor that wants to retry the way the SDK would. `myExecutor.retrying()`
+  does that for you, and `myExecutor.retrying(maxDelay: 10)` returns the answer
+  at once when the next wait would be over 10 seconds. The SDK never checks
   what you did with it. `DefaultExecutor` honours the whole policy, so a
   wrapper that narrows or caps `retryPolicy` before delegating changes what
   it does.

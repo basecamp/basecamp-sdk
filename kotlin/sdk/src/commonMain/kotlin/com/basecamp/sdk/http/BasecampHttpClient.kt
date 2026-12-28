@@ -4,6 +4,7 @@ import com.basecamp.sdk.*
 import com.basecamp.sdk.generated.Metadata
 import io.ktor.client.*
 import io.ktor.client.call.save
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -11,21 +12,33 @@ import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
+import io.ktor.client.plugins.timeout
 import io.ktor.client.utils.EmptyContent
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.copyTo
+import io.ktor.utils.io.cancel
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 
 /**
@@ -594,8 +607,7 @@ internal class BasecampHttpClient(
         // Gate 2, decided once, when the call's request is built (SPEC §7, §13):
         // a keyed create is idempotent while its origin honours keys.
         val idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true ||
-            (method == HttpMethod.Post && opConfig?.idempotent == false && headers[IdempotencyKeys.HEADER] != null &&
-                idempotency.honoured)
+            (isCreate(method, info.operation) && headers[IdempotencyKeys.HEADER] != null && idempotency.honoured)
         val executorOptions = requestOptions.forMethod(method)
         return ExecutorRequest(
             operation = info,
@@ -803,7 +815,7 @@ internal class BasecampHttpClient(
         // stack knows it by its operation, as the other SDKs do, and sends it
         // on the download's hop-1 client, so the 3xx goes back to the SDK,
         // which fetches hop 2 bare itself.
-        if (request.operation.operation != DOWNLOAD_OPERATION) {
+        if (request.operation.operation !in DOWNLOAD_OPERATIONS) {
             return answerOf(request, sendRetrying(request, httpClient))
         }
         return withDownloadHop1Client { client -> answerOf(request, sendRetrying(request, client)) }
@@ -913,20 +925,17 @@ internal class BasecampHttpClient(
             // hop 1 that is §14's set, which no operation lookup finds. A
             // hand-built request with none gets the operation's declared one.
             if (request.retryPolicy === RetryPolicy.OPERATION_DEFAULT) declaredPolicy(request) else request.retryPolicy,
-            if (request.operation.operation == DOWNLOAD_OPERATION) displayUrl(request.url) else request.url,
+            if (request.operation.operation in DOWNLOAD_OPERATIONS) displayUrl(request.url) else request.url,
             observe = false,
             // An app executor wrapping this stack sees the error before the
             // client above it does: a create's says there that it may not be
             // resent blind (SPEC §13 "The key on an ambiguous failure").
-            handedKey = request.headers[IdempotencyKeys.HEADER].takeIf {
-                request.method == HttpMethod.Post &&
-                    Metadata.operations[request.operation.operation]?.idempotent == false
-            },
+            handedKey = request.headers[IdempotencyKeys.HEADER].takeIf { isCreate(request.method, request.operation.operation) },
         ) { sendOnStack(request, client) }
 
     /** The operation's declared policy for [request], under this client's settings (SPEC §13 item 2). */
     private fun declaredPolicy(request: ExecutorRequest): RetryPolicy =
-        if (request.operation.operation == DOWNLOAD_OPERATION) {
+        if (request.operation.operation in DOWNLOAD_OPERATIONS) {
             downloadRetryPolicy(config)
         } else {
             retryPolicyFor(Metadata.operations[request.operation.operation]?.retry, request.idempotent)
@@ -947,7 +956,7 @@ internal class BasecampHttpClient(
         return ExecutorResponse(
             status = response.status.value,
             headers = response.headers,
-            body = response.readRawBytes(),
+            body = if (leavesBodyUnread(request.operation.operation, response)) ByteArray(0) else response.readRawBytes(),
             url = finalUrl.takeIf { it != request.url },
         )
     }
@@ -959,8 +968,12 @@ internal class BasecampHttpClient(
      */
     private suspend fun sendOnStack(request: ExecutorRequest, client: HttpClient, sentKey: String? = null): HttpResponse {
         requireSameOrigin(request.url)
+        // A file on a slow link outlasts any whole-request budget while its
+        // bytes still move, so on the client the SDK built only a silence ends it.
+        val streams = request.body != null && request.body.source !is RequestBody.Source.Bytes
+        var silence = requestTimeoutMillis?.takeIf { streams }?.let(::UploadSilence)
         return try {
-            client.prepareRequest(request.url) {
+            val statement = client.prepareRequest(request.url) {
                 this.method = request.method
                 sentKey?.let { attributes.put(SENT_IDEMPOTENCY_KEY, it) }
                 authenticateClassified(this)
@@ -977,12 +990,26 @@ internal class BasecampHttpClient(
                         headers.appendAll(name, values)
                     }
                 }
-                request.body?.let { setRequestBody(this, it) }
+                request.body?.let { setRequestBody(this, it) { sent -> silence?.sent(sent) } }
                 // The caller's headers already sit in request.headers, as the
                 // executor (or a wrapper of it) left them: applying them again
                 // would undo a wrapper's replacement. Values and configure only.
                 applyRequestOptionsClassified(this, request.requestOptions, applyHeaders = false)
-            }.execute(::observedThenRead)
+                // A `timeout { }` in the caller's configure stands alone.
+                if (getCapabilityOrNull(HttpTimeoutCapability) != null) silence = null
+                silence?.let {
+                    timeout {
+                        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                        // Only for an engine that a cancelled call can't interrupt.
+                        // CIO's counts the wait for an answer from the first byte
+                        // sent, so it would end an upload that is still moving.
+                        socketTimeoutMillis =
+                            if (client.engineIsCio()) HttpTimeoutConfig.INFINITE_TIMEOUT_MS else it.longestWaitMillis
+                    }
+                }
+            }
+            val send = suspend { statement.execute { observedThenRead(it, request.operation.operation) } }
+            silence?.enforce(send) ?: send()
         } catch (e: ResponseException) {
             e.response
         }
@@ -1030,9 +1057,10 @@ internal class BasecampHttpClient(
     /**
      * Sets [body] on [builder]: bytes as they are, a file or stream as a
      * streaming body opened when the engine writes it (so once per attempt),
-     * with Ktor's upload progress forwarded to [RequestBody.onProgress].
+     * with Ktor's upload progress forwarded to [RequestBody.onProgress] and
+     * [onSent] given the size of each chunk of a streaming body as it is written.
      */
-    private fun setRequestBody(builder: HttpRequestBuilder, body: RequestBody) {
+    private fun setRequestBody(builder: HttpRequestBuilder, body: RequestBody, onSent: (Int) -> Unit) {
         // A content type that does not parse is the caller's, refused as usage:
         // raised inside the attempt it would read as a retryable network error.
         val contentType = try {
@@ -1048,7 +1076,23 @@ internal class BasecampHttpClient(
                 override val contentType: ContentType = contentType
                 override val contentLength: Long? = body.length
                 override suspend fun writeTo(channel: ByteWriteChannel) {
-                    body.open().copyTo(channel)
+                    val source = body.open()
+                    val chunk = ByteArray(8 * 1024)
+                    try {
+                        while (true) {
+                            val read = source.readAvailable(chunk, 0, chunk.size)
+                            if (read < 0) break
+                            channel.writeFully(chunk, 0, read)
+                            channel.flush()
+                            onSent(read)
+                        }
+                    } catch (e: Throwable) {
+                        // Releases the file or producer behind it.
+                        source.cancel(e)
+                        throw e
+                    }
+                    // A source that failed reads as its end too.
+                    source.closedCause?.let { throw it }
                 }
             })
         }
@@ -1064,13 +1108,22 @@ internal class BasecampHttpClient(
         operation?.operation?.takeIf { it.isNotEmpty() } ?: operationName
 
     /**
-     * The call's keyed state (SPEC §13 "Idempotency Keys"): for a POST of a
-     * generated operation that is not idempotent, the key the SDK mints now,
-     * once per call, unless the caller passed their own (theirs, validated up
-     * front, is sent as given). Null for every other request.
+     * A POST that sent twice can create twice (SPEC §13 "Which requests carry
+     * a key"): one of a named operation not known to be idempotent. A name the
+     * SDK has no metadata for, from an app's own [com.basecamp.sdk.services.BaseService],
+     * is one.
+     */
+    private fun isCreate(method: HttpMethod, operation: String?): Boolean =
+        method == HttpMethod.Post && !operation.isNullOrEmpty() && Metadata.operations[operation]?.idempotent != true
+
+    /**
+     * The call's keyed state (SPEC §13 "Idempotency Keys"): for a create, the
+     * key the SDK mints now, once per call, unless the caller passed their own
+     * (theirs, validated up front, is sent as given). Null for every other
+     * request.
      */
     private fun keyedCallFor(method: HttpMethod, operation: String?, requestOptions: RequestOptions): KeyedCall? {
-        if (method != HttpMethod.Post || operation?.let { Metadata.operations[it] }?.idempotent != false) return null
+        if (!isCreate(method, operation)) return null
         val callerKey = IdempotencyKeys.callerKey(requestOptions.headers)
         return KeyedCall(mintedKey = if (callerKey == null) IdempotencyKeys.mint() else null, callerKey = callerKey)
     }
@@ -1253,15 +1306,29 @@ internal class BasecampHttpClient(
     /**
      * A streamed [response], its status and headers in and its body not yet
      * read: observed now, for the attempt [requestRetrying] is running (its
-     * [WireObservation]), then buffered as `HttpClient.request` buffers it.
+     * [WireObservation]), then buffered as `HttpClient.request` buffers it,
+     * unless [operation] [leavesBodyUnread].
      */
-    private suspend fun observedThenRead(response: HttpResponse): HttpResponse {
+    private suspend fun observedThenRead(response: HttpResponse, operation: String? = null): HttpResponse {
         currentCoroutineContext()[WireObservation]?.let { wire ->
             wire.observe?.invoke(response)
             wire.observed = true
         }
-        return response.call.save().response
+        return readUnlessResolving(operation, response)
     }
+
+    /** [response] with its body in memory, or unread and discarded when [operation] [leavesBodyUnread]. */
+    internal suspend fun readUnlessResolving(operation: String?, response: HttpResponse): HttpResponse =
+        if (leavesBodyUnread(operation, response)) response else response.call.save().response
+
+    /**
+     * Whether `ResolveDownloadURL` settles on [response]'s status and headers
+     * alone: a redirect, or the file itself, of any size, from a server without
+     * signed URLs (SPEC §14 "Temporary Download URL Handoff").
+     */
+    private fun leavesBodyUnread(operation: String?, response: HttpResponse): Boolean =
+        operation == RESOLVE_DOWNLOAD_OPERATION &&
+            (response.status.isSuccess() || response.status.value in REDIRECT_STATUSES)
 
     /**
      * [FreshnessMode.Require] (SPEC §13): a GET or HEAD whose response maps to
@@ -1326,6 +1393,12 @@ internal class BasecampHttpClient(
 
         /** The operation a download's hop 1 carries (SPEC §14): the stack never follows its redirect. */
         internal const val DOWNLOAD_OPERATION = "DownloadURL"
+
+        /** The same hop 1, resolved to its redirect's address alone (SPEC §14 "Temporary Download URL Handoff"). */
+        internal const val RESOLVE_DOWNLOAD_OPERATION = "ResolveDownloadURL"
+
+        /** Every operation whose request is a download's hop 1. */
+        internal val DOWNLOAD_OPERATIONS = setOf(DOWNLOAD_OPERATION, RESOLVE_DOWNLOAD_OPERATION)
 
         private val HOP_COUNT: AttributeKey<Int> = AttributeKey("com.basecamp.sdk.RedirectHop")
 
@@ -1592,4 +1665,55 @@ internal inline fun Long.millisToDuration(): kotlin.time.Duration {
  */
 internal fun HttpClient.releaseSharingEngine() {
     (coroutineContext[Job] as? CompletableJob)?.complete()
+}
+
+/** Named by Ktor's own coroutine name for the engine: the SDK doesn't depend on CIO. */
+private fun HttpClient.engineIsCio(): Boolean =
+    engine.coroutineContext[CoroutineName]?.name?.startsWith("ktor-cio") == true
+
+/**
+ * Ends a file or stream upload once none of it has moved for [millis], the wait
+ * for the answer included, and never for how long the whole takes.
+ *
+ * The SDK sees a chunk leave for Ktor's buffers and the system's, not for the
+ * network. They can hold [BUFFERED] bytes, so a slow link looks silent while
+ * they drain: each [BUFFERED_PER_WAIT] that may still be in them earns another
+ * [millis].
+ */
+private class UploadSilence(private val millis: Long) {
+    private val moves = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile
+    private var sent = 0L
+
+    /** Within what an engine's own socket timeout takes: OkHttp refuses more than an Int. */
+    val longestWaitMillis: Long get() = waitMillis(BUFFERED).coerceAtMost(Int.MAX_VALUE.toLong())
+
+    private fun waitMillis(sent: Long) = millis + millis * minOf(sent, BUFFERED) / BUFFERED_PER_WAIT
+
+    fun sent(bytes: Int) {
+        sent += bytes
+        moves.trySend(Unit)
+    }
+
+    /** Runs [send], failing it as the engine's own socket timeout would. */
+    suspend fun <T> enforce(send: suspend () -> T): T = coroutineScope {
+        // Not on the caller's dispatcher: a test's virtual clock would run it out at once.
+        val timer = launch(Dispatchers.Default) {
+            do {
+                val moved = withTimeoutOrNull(waitMillis(sent)) { moves.receive() }
+            } while (moved != null)
+            throw SocketTimeoutException("The upload stopped moving")
+        }
+        try {
+            send()
+        } finally {
+            timer.cancel()
+        }
+    }
+
+    private companion object {
+        const val BUFFERED = 2L * 1024 * 1024
+        const val BUFFERED_PER_WAIT = 512L * 1024
+    }
 }

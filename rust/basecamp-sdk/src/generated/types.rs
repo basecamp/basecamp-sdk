@@ -495,6 +495,16 @@ pub struct CampfireLine {
     /// (BC3 #14759).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
+    /// The language of a code line, such as `ruby`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// The sound a `/play` line plays. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_url: Option<String>,
+    /// The picture of a `/play` line whose sound has one, sent in place of
+    /// `content`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
 }
 
 impl CampfireLine {
@@ -600,6 +610,16 @@ pub struct CampfireLineOriginal {
     /// characters, with no highlighting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plain_text_content: Option<String>,
+    /// The language of a code line, such as `ruby`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// The sound a `/play` line plays. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_url: Option<String>,
+    /// The picture of a `/play` line whose sound has one, sent in place of
+    /// `content`. Absent on every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
 }
 
 /// The `Card` shape of the Basecamp API.
@@ -928,6 +948,12 @@ pub struct CardTable {
     /// Columns archived in the card table (BC3 #14599).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_columns_count: Option<i32>,
+    /// Names the card table's live update stream, for Basecamp's own apps: they
+    /// subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+    /// on each change. No other client may subscribe; use webhooks instead.
+    /// Only `GetCardTable` answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_stream_name: Option<String>,
 }
 
 impl CardTable {
@@ -1449,6 +1475,12 @@ pub struct Comment {
     /// `original`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<CommentOriginal>,
+    /// Identifies the comment's current content: it changes when that is edited,
+    /// and not for a boost. Send it back with an update to have Basecamp refuse
+    /// the update if someone edited the comment in between (BC3 #15264). Opaque:
+    /// compare for equality only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 impl Comment {
@@ -1492,9 +1524,9 @@ pub struct CommentOriginal {
     pub r#type: Option<RecordingType>,
 }
 
-/// 409 from UpdateMessage and ReplaceDocument: the message or document was
-/// edited after the read whose `content_version` the update carried, and nothing
-/// was saved (BC3 #15108). Read it again, reapply the change to what is there
+/// 409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,
+/// document or comment was edited after the read whose `content_version` the
+/// update carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there
 /// now, and send that read's version. Resending the same body with the version
 /// below overwrites the edit the conflict protected.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -2230,6 +2262,24 @@ impl CreateLineupMarkerRequestContent {
 
 /// `CreateLineupMarkerResponseContent`.
 pub type CreateLineupMarkerResponseContent = LineupMarker;
+
+/// The `CreateLinkPreviewRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateLinkPreviewRequestContent {
+    /// The address of the page.
+    pub url: String,
+}
+
+impl CreateLinkPreviewRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>) -> Self {
+        Self { url: url.into() }
+    }
+}
+
+/// `CreateLinkPreviewResponseContent`.
+pub type CreateLinkPreviewResponseContent = LinkPreview;
 
 /// The `CreateMessageRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3879,6 +3929,17 @@ pub struct EverythingFile {
     /// Present on a document (BC3 #15108): see `Document.content_version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_version: Option<String>,
+    /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+    /// uploads and documents omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// URL of a full-size preview image of the file (attachment variant only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    /// URL of a thumbnail image of the file, sized for a card (attachment variant
+    /// only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_url: Option<String>,
 }
 
 impl EverythingFile {
@@ -4975,6 +5036,9 @@ pub type GetMyPreferencesResponseContent = Preferences;
 /// `GetMyProfileResponseContent`.
 pub type GetMyProfileResponseContent = Person;
 
+/// `GetMyUnreadsResponseContent`.
+pub type GetMyUnreadsResponseContent = Vec<Unread>;
+
 /// Identical to GetUpcomingScheduleOutput, member for member.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -5119,6 +5183,9 @@ pub type GetTemplateResponseContent = Template;
 
 /// `GetTemplatificationResponseContent`.
 pub type GetTemplatificationResponseContent = Templatification;
+
+/// `GetTimeZoneSuggestionResponseContent`.
+pub type GetTimeZoneSuggestionResponseContent = TimeZoneSuggestion;
 
 /// `GetTimesheetEntryResponseContent`.
 pub type GetTimesheetEntryResponseContent = TimesheetEntry;
@@ -5610,11 +5677,30 @@ pub struct LineupMarker {
     pub updated_at: DateTime,
 }
 
+/// What a web page says about itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct LinkPreview {
+    /// `title`.
+    pub title: String,
+    /// The page's own address for itself, or the one asked for when it gives no
+    /// valid one.
+    pub url: String,
+    /// `description`.
+    pub description: String,
+    /// Null when the page names no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+}
+
 /// `ListAnswersResponseContent`.
 pub type ListAnswersResponseContent = Vec<QuestionAnswer>;
 
 /// `ListAssignablePeopleResponseContent`.
 pub type ListAssignablePeopleResponseContent = Vec<Person>;
+
+/// `ListBacklinksResponseContent`.
+pub type ListBacklinksResponseContent = Vec<Recording>;
 
 /// `ListCampfireLinesResponseContent`.
 pub type ListCampfireLinesResponseContent = Vec<CampfireLine>;
@@ -6746,6 +6832,20 @@ pub struct Person {
     /// `out_of_office`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub out_of_office: Option<PersonOutOfOffice>,
+    /// `boss`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boss: Option<PersonBoss>,
+}
+
+/// The person a personal agent works for. Basecamp shows their face on the
+/// agent's avatar.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PersonBoss {
+    /// `id`.
+    pub id: i64,
+    /// `name`.
+    pub name: SensitiveString,
 }
 
 /// The `PersonCompany` shape of the Basecamp API.
@@ -8148,10 +8248,27 @@ pub struct Recording {
     pub bucket: RecordingBucket,
     /// `creator`.
     pub creator: Person,
-    /// Present on a message or document (BC3 #15108): see `Message.content_version`
-    /// and `Document.content_version`.
+    /// Present on a message, document or comment (BC3 #15108, #15264): see
+    /// `Message.content_version`, `Document.content_version` and
+    /// `Comment.content_version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_version: Option<String>,
+    /// Backlinks only: when this recording was last saved with the link in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referenced_at: Option<DateTime>,
+    /// Backlinks only: plain text around the link, up to ten words on each side,
+    /// with `…` where it was cut. Null when the link's text isn't in the
+    /// recording's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// Backlinks only: the link's text, to highlight in `excerpt`. Match it
+    /// without regard to case. Null when `excerpt` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt_highlight: Option<String>,
+    /// Backlinks only: the Ping's name, when this recording is in a Ping. An
+    /// unnamed Ping is named for the other people in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ping_title: Option<String>,
 }
 
 impl Recording {
@@ -8187,6 +8304,12 @@ pub struct RecordingBucket {
     pub name: String,
     /// `type`.
     pub r#type: String,
+    /// The project's page on the web. Every recording in a current answer has
+    /// it. It is absent from an answer cached before Basecamp sent it (December
+    /// 27, 2026), from an older server, and from a bucket that only heads a list,
+    /// such as a group of to-dos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 /// A message category (type) as rendered by the shared recordings/_category
@@ -9242,6 +9365,9 @@ pub struct RichTextAttachment {
     pub preview_url: String,
     /// `thumbnail_url`.
     pub thumbnail_url: String,
+    /// The caption written under the file, null when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
 }
 
 /// The `Schedule` shape of the Basecamp API.
@@ -9790,6 +9916,9 @@ pub struct SearchResult {
     /// type of result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// `category`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<RecordingCategory>,
 }
 
 impl SearchResult {
@@ -10210,6 +10339,26 @@ pub struct Templatification {
     /// `destination_card_table`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_card_table: Option<CardTable>,
+}
+
+/// A time zone to offer the current user in place of the one Basecamp has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TimeZoneSuggestion {
+    /// The zone to offer, as UpdateMyPreferences takes it.
+    pub time_zone_name: String,
+    /// The offered zone, to show.
+    pub time_zone_label: String,
+    /// The zone Basecamp uses now, to show.
+    pub current_time_zone_label: String,
+    /// The day the two clocks part, on the device's calendar. Null when they
+    /// differ already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts_on: Option<Date>,
+    /// How many seconds apart the clocks will then be. Null when they differ
+    /// already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<i32>,
 }
 
 /// A single timeline-event attachment. This is an optional-field superset over
@@ -10679,6 +10828,12 @@ pub struct TodoBucket {
     pub name: String,
     /// `type`.
     pub r#type: String,
+    /// The project's page on the web. Every recording in a current answer has
+    /// it. It is absent from an answer cached before Basecamp sent it (December
+    /// 27, 2026), from an older server, and from a bucket that only heads a list,
+    /// such as a group of to-dos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 /// The `TodoParent` shape of the Basecamp API.
@@ -11210,6 +11365,19 @@ pub struct UnauthorizedErrorResponseContent {
     pub message: Option<String>,
 }
 
+/// One thing that is unread for the current user.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Unread {
+    /// The part of the notifications menu it belongs to, as `Notification.section`.
+    pub section: String,
+    /// Its signed global id, the same value as `Notification.readable_sgid`. Pass
+    /// it to MarkAsRead or MarkReadableRead.
+    pub readable: String,
+    /// Names what is unread, the same value as `Notification.readable_identifier`.
+    pub identifier: String,
+}
+
 /// A dated to-do, card or step as the upcoming-schedule report renders it.
 ///
 /// Rendered by `app/views/api/schedules/calendar/_assignable.json.jbuilder`,
@@ -11632,14 +11800,24 @@ pub type UpdateCloudFileResponseContent = CloudFile;
 pub struct UpdateCommentRequestContent {
     /// `content`.
     pub content: String,
+    /// The `content_version` of the read this update is based on. When the
+    /// comment has been edited since, Basecamp answers 409
+    /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+    /// never one fetched just to send: a fresh version always matches, and the
+    /// update then erases the edit it should have stopped at. Omitted, the update
+    /// goes through unchecked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_version: Option<String>,
 }
 
 impl UpdateCommentRequestContent {
     /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
+            content_version: None,
         }
     }
 }

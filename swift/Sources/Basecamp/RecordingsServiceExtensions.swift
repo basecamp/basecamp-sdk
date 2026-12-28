@@ -135,11 +135,14 @@ public struct RecordingSummaryBucket: Codable, Sendable, Equatable {
     public let id: Int
     public let name: String
     public let type: String
+    /// The project's page on the web, when Basecamp sent it.
+    public let appUrl: String?
 
-    public init(id: Int, name: String, type: String) {
+    public init(id: Int, name: String, type: String, appUrl: String? = nil) {
         self.id = id
         self.name = name
         self.type = type
+        self.appUrl = appUrl
     }
 }
 
@@ -1052,11 +1055,11 @@ extension RecordingSummaryParent {
 extension RecordingSummaryBucket {
     init?(_ bucket: TodoBucket) {
         guard bucket.id != 0 || !bucket.name.isEmpty else { return nil }
-        self.init(id: bucket.id, name: bucket.name, type: bucket.type)
+        self.init(id: bucket.id, name: bucket.name, type: bucket.type, appUrl: bucket.appUrl)
     }
 
     init?(_ bucket: RecordingBucket) {
         guard bucket.id != 0 || !bucket.name.isEmpty else { return nil }
-        self.init(id: bucket.id, name: bucket.name, type: bucket.type)
+        self.init(id: bucket.id, name: bucket.name, type: bucket.type, appUrl: bucket.appUrl)
     }
 }

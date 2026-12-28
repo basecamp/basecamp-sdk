@@ -835,11 +835,7 @@ func todolistFromGenerated(gtl generated.Todolist) Todolist {
 	}
 
 	if gtl.Bucket.Id != 0 || gtl.Bucket.Name != "" {
-		tl.Bucket = &Bucket{
-			ID:   gtl.Bucket.Id,
-			Name: gtl.Bucket.Name,
-			Type: gtl.Bucket.Type,
-		}
+		tl.Bucket = bucketFromGenerated(gtl.Bucket)
 	}
 
 	if gtl.Creator.Id != 0 || gtl.Creator.Name != "" {

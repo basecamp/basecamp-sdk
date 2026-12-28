@@ -3,6 +3,7 @@ package basecamp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -276,6 +277,32 @@ func TestEverything_FilesColor(t *testing.T) {
 	}
 }
 
+func TestEverything_AttachedFileCarriesItsPreviews(t *testing.T) {
+	page, err := readsAccount(t, readsFixture(t, "everything/files.json")).Everything().Files(context.Background(), 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload, attached := page.Files[0], page.Files[2]
+	if upload.Previewable != nil || upload.PreviewURL != nil || upload.ThumbnailURL != nil {
+		t.Errorf("upload previews = %v, %v, %v, want nil", upload.Previewable, upload.PreviewURL, upload.ThumbnailURL)
+	}
+	const previews = "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/"
+	if !deref(attached.Previewable) || deref(attached.PreviewURL) != previews+"full" || deref(attached.ThumbnailURL) != previews+"card" {
+		t.Errorf("attached file previews = %v, %q, %q", deref(attached.Previewable), deref(attached.PreviewURL), deref(attached.ThumbnailURL))
+	}
+}
+
+func TestTodo_AttachmentsCarryTheirCaptions(t *testing.T) {
+	todo, err := readsAccount(t, readsFixture(t, "todos/get.json")).Todos().Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := todo.DescriptionAttachments
+	if deref(files[0].Caption) != "The locator board, front side" || files[1].Caption != nil {
+		t.Errorf("captions = %q, %v", deref(files[0].Caption), files[1].Caption)
+	}
+}
+
 func TestCampfireLine_UnmarshalReadsFloatDimensions(t *testing.T) {
 	var lines []CampfireLine
 	if err := json.Unmarshal(readsFixture(t, "campfires/gallery_lines.json"), &lines); err != nil {
@@ -293,5 +320,102 @@ func TestComment_UnmarshalReadsReplies(t *testing.T) {
 	}
 	if len(comments[0].Boosts) != 2 || comments[1].Original == nil || len(comments[1].Original.ContentAttachments) != 1 {
 		t.Errorf("got %+v", comments)
+	}
+}
+
+func TestCampfires_LinesSoundPictureAndLanguage(t *testing.T) {
+	page, err := readsAccount(t, readsFixture(t, "campfires/play_and_code_lines.json")).Campfires().ListLines(context.Background(), 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	play, code := page.Lines[0], page.Lines[1]
+	if play.SoundURL != "https://3.basecamp.com/sounds/nyan.mp3" || play.ImageURL != "https://3.basecamp.com/images/nyan.gif" {
+		t.Errorf("SoundURL, ImageURL = %q, %q", play.SoundURL, play.ImageURL)
+	}
+	if play.Content != "" || play.Language != "" {
+		t.Errorf("a /play line with a picture has no content or language, got %q, %q", play.Content, play.Language)
+	}
+	if o := play.Original; o == nil || o.Language != "ruby" || o.SoundURL != "" || o.ImageURL != "" {
+		t.Errorf("Original = %+v", o)
+	}
+	if code.Language != "ruby" || code.SoundURL != "" || code.ImageURL != "" {
+		t.Errorf("code line = %+v", code)
+	}
+	if o := code.Original; o == nil || o.SoundURL != "https://3.basecamp.com/sounds/trombone.mp3" || o.ImageURL != "https://3.basecamp.com/images/trombone.gif" {
+		t.Errorf("quoted /play line = %+v", o)
+	}
+}
+
+func TestPeople_PersonalAgentBoss(t *testing.T) {
+	agent, err := readsAccount(t, readsFixture(t, "people/get-personal-agent.json")).People().Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if agent.Boss == nil || *agent.Boss != (PersonBoss{ID: 1049715915, Name: "Victor Cooper"}) {
+		t.Errorf("Boss = %+v", agent.Boss)
+	}
+}
+
+func TestSearch_MessageCategory(t *testing.T) {
+	result, err := readsAccount(t, readsFixture(t, "search/results.json")).Search().Search(context.Background(), "leto", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := result.Results[0].Category; c == nil || c.Name != "Announcement" || c.Icon == nil || *c.Icon != "📢" {
+		t.Errorf("Category = %+v", c)
+	}
+	if result.Results[1].Category != nil {
+		t.Errorf("a to-do has no category, got %+v", result.Results[1].Category)
+	}
+}
+
+func TestCardTables_SignedStreamName(t *testing.T) {
+	table, err := readsAccount(t, readsFixture(t, "cards/card_table.json")).CardTables().Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if table.SignedStreamName != "InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature" {
+		t.Errorf("SignedStreamName = %q", table.SignedStreamName)
+	}
+}
+
+func TestRecordings_ListBacklinks(t *testing.T) {
+	backlinks, err := readsAccount(t, readsFixture(t, "recordings/backlinks.json")).Recordings().ListBacklinks(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	todo, line := backlinks[0], backlinks[1]
+	if todo.Type != "Todo" || todo.ReferencedAt == nil || todo.ExcerptHighlight == nil || *todo.ExcerptHighlight != "Research findings" || todo.PingTitle != nil {
+		t.Errorf("to-do = %+v", todo)
+	}
+	if line.Excerpt != nil || line.ExcerptHighlight != nil || line.PingTitle == nil || *line.PingTitle != "Annie B." {
+		t.Errorf("chat line = %+v", line)
+	}
+}
+
+func TestMyNotifications_Unreads(t *testing.T) {
+	unreads, err := readsAccount(t, readsFixture(t, "my_notifications/unreads.json")).MyNotifications().Unreads(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unreads) != 2 || unreads[0].Section != "inbox" || unreads[1].Readable == "" || unreads[1].Identifier == "" {
+		t.Errorf("unreads = %+v", unreads)
+	}
+}
+
+func TestBacklinksAndUnreads_Errors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	account := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}).ForAccount("99999")
+	_, backlinksErr := account.Recordings().ListBacklinks(context.Background(), 1)
+	_, unreadsErr := account.MyNotifications().Unreads(context.Background())
+	for _, err := range []error{backlinksErr, unreadsErr} {
+		if apiErr, ok := errors.AsType[*Error](err); !ok || apiErr.Code != CodeNotFound {
+			t.Errorf("err = %v, want not found", err)
+		}
 	}
 }

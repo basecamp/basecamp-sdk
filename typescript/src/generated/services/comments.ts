@@ -25,6 +25,13 @@ export type Comment = components["schemas"]["Comment"];
 export interface UpdateCommentRequest {
   /** Text content */
   content: string;
+  /** The `content_version` of the read this update is based on. When the
+comment has been edited since, Basecamp answers 409
+(ContentVersionConflictError) and saves nothing. Send the version you read,
+never one fetched just to send: a fresh version always matches, and the
+update then erases the edit it should have stopped at. Omitted, the update
+goes through unchecked. */
+  contentVersion?: string;
 }
 
 /**
@@ -125,6 +132,7 @@ export class CommentsService extends BaseService {
           },
           body: {
             content: req.content,
+            content_version: req.contentVersion,
           },
         })
       , requestOptions

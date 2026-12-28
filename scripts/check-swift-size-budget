@@ -30,8 +30,21 @@ fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/swift-size-budget.XXXXXX")"
 trap 'rm -rf "${WORK:?}"' EXIT
 
+# The package as a release serves it: a repository with a version tag. Named
+# Basecamp, since SwiftPM takes a package's identity from its directory.
+package="$WORK/Basecamp"
+mkdir -p "$package/swift"
+cp "$ROOT_DIR"/Package*.swift "$package/"
+cp -R "$ROOT_DIR/swift/Sources" "$package/swift/"
+(cd "$package" && git init -q && git add -A \
+  && git -c user.name=size -c user.email=size@localhost -c commit.gpgsign=false commit -qm size \
+  && git -c tag.gpgsign=false tag 1.0.0)
+# The app builds from a copy, so its Package.resolved never outlives the package.
+mkdir "$WORK/app"
+cp -R "$HARNESS/Package.swift" "$HARNESS/Sources" "$WORK/app/"
+
 echo "==> Building the one-operation app (Release, generic iOS)..."
-if ! (cd "$HARNESS" && xcodebuild build -scheme OneOperation -configuration Release \
+if ! (cd "$WORK/app" && BASECAMP_PACKAGE="file://$package" xcodebuild build -scheme OneOperation -configuration Release \
       -destination generic/platform=iOS -derivedDataPath "$WORK/dd" \
       -clonedSourcePackagesDirPath "$WORK/spm" CODE_SIGNING_ALLOWED=NO \
       LD_GENERATE_MAP_FILE=YES "LD_MAP_FILE_PATH=$WORK/map-\$(TARGET_NAME).txt") > "$WORK/build.log" 2>&1; then
@@ -47,6 +60,14 @@ if [ ! -f "$binary" ]; then
 fi
 major=$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')
 echo "$(xcodebuild -version | tr '\n' ' ')"
+
+# Xcode 26 and later read Package@swift-6.2.swift, which compiles for size. A
+# toolchain can drop the flag without a word (Xcode 27 does, from a manifest
+# below tools version 6.2), and the budget's margin would hide it.
+if [ "$major" -ge 26 ] && ! grep -q -- ' -Osize' "$WORK/build.log"; then
+  echo "ERROR: Xcode $major built the SDK without -Osize; see scripts/write-swift-size-manifest" >&2
+  exit 1
+fi
 
 # Where the bytes come from, per module and per kind of symbol, read from the
 # linker's map: diagnostic only, so a toolchain whose map it can't read still

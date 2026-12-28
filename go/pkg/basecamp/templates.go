@@ -889,11 +889,7 @@ func projectConstructionFromGenerated(gc generated.ProjectConstruction) ProjectC
 
 func templateLibraryTodolistsFromGenerated(gl generated.TemplateLibraryTodolists) TemplateLibraryTodolists {
 	library := TemplateLibraryTodolists{
-		Bucket: Bucket{
-			ID:   gl.Bucket.Id,
-			Name: gl.Bucket.Name,
-			Type: gl.Bucket.Type,
-		},
+		Bucket: *bucketFromGenerated(gl.Bucket),
 		Todoset: Parent{
 			ID:     gl.Todoset.Id,
 			Title:  gl.Todoset.Title,
@@ -911,11 +907,7 @@ func templateLibraryTodolistsFromGenerated(gl generated.TemplateLibraryTodolists
 
 func templateLibraryCardTablesFromGenerated(gl generated.TemplateLibraryCardTables) TemplateLibraryCardTables {
 	library := TemplateLibraryCardTables{
-		Bucket: Bucket{
-			ID:   gl.Bucket.Id,
-			Name: gl.Bucket.Name,
-			Type: gl.Bucket.Type,
-		},
+		Bucket:     *bucketFromGenerated(gl.Bucket),
 		CardTables: make([]Recording, 0, len(gl.CardTables)),
 	}
 

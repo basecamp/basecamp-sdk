@@ -615,6 +615,23 @@ pub static CREATE_LINEUP_MARKER: Route = Route {
     metadata: &metadata::CREATE_LINEUP_MARKER,
 };
 
+/// `POST /unfurl_link.json`.
+pub static CREATE_LINK_PREVIEW: Route = Route {
+    id: "CreateLinkPreview",
+    service: "Embeds",
+    method: Method::POST,
+    path: "/unfurl_link.json",
+    pattern: "/unfurl_link",
+    resource_type: "link_preview",
+    params: &[],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::CREATE_LINK_PREVIEW,
+};
+
 /// `POST /message_boards/{boardId}/messages.json`.
 pub static CREATE_MESSAGE: Route = Route {
     id: "CreateMessage",
@@ -3037,6 +3054,23 @@ pub static GET_MY_PROFILE: Route = Route {
     metadata: &metadata::GET_MY_PROFILE,
 };
 
+/// `GET /my/unreads.json`.
+pub static GET_MY_UNREADS: Route = Route {
+    id: "GetMyUnreads",
+    service: "MyNotifications",
+    method: Method::GET,
+    path: "/my/unreads.json",
+    pattern: "/my/unreads",
+    resource_type: "my_unread",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_MY_UNREADS,
+};
+
 /// `GET /my/schedules/upcoming.json`.
 pub static GET_MY_UPCOMING_SCHEDULE: Route = Route {
     id: "GetMyUpcomingSchedule",
@@ -3630,6 +3664,23 @@ pub static GET_TEMPLATIFICATION: Route = Route {
     metadata: &metadata::GET_TEMPLATIFICATION,
 };
 
+/// `GET /my/time_zone_suggestion.json`.
+pub static GET_TIME_ZONE_SUGGESTION: Route = Route {
+    id: "GetTimeZoneSuggestion",
+    service: "Internal",
+    method: Method::GET,
+    path: "/my/time_zone_suggestion.json",
+    pattern: "/my/time_zone_suggestion",
+    resource_type: "time_zone_suggestion",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_TIME_ZONE_SUGGESTION,
+};
+
 /// `GET /timesheet_entries/{entryId}.json`.
 pub static GET_TIMESHEET_ENTRY: Route = Route {
     id: "GetTimesheetEntry",
@@ -3882,6 +3933,26 @@ pub static LIST_ASSIGNABLE_PEOPLE: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::LIST_ASSIGNABLE_PEOPLE,
+};
+
+/// `GET /recordings/{recordingId}/backlinks.json`.
+pub static LIST_BACKLINKS: Route = Route {
+    id: "ListBacklinks",
+    service: "Recordings",
+    method: Method::GET,
+    path: "/recordings/{recordingId}/backlinks.json",
+    pattern: "/recordings/{recordingId}/backlinks",
+    resource_type: "backlink",
+    params: &[RouteParam {
+        name: "recordingId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_BACKLINKS,
 };
 
 /// `GET /chats/{campfireId}/lines.json`.
@@ -7004,6 +7075,7 @@ pub static ROUTES: &[&Route] = &[
     &CREATE_GOOGLE_DOCUMENT,
     &CREATE_HILL_CHART_VERSION,
     &CREATE_LINEUP_MARKER,
+    &CREATE_LINK_PREVIEW,
     &CREATE_MESSAGE,
     &CREATE_MESSAGE_TYPE,
     &CREATE_PING,
@@ -7123,6 +7195,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
+    &GET_MY_UNREADS,
     &GET_MY_UPCOMING_SCHEDULE,
     &GET_NAVIGATION_ASSIGNMENTS,
     &GET_NAVIGATION_PINGS,
@@ -7152,6 +7225,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_TEMPLATE_LIBRARY_COPY,
     &GET_TEMPLATE_LIBRARY_TODOLISTS,
     &GET_TEMPLATIFICATION,
+    &GET_TIME_ZONE_SUGGESTION,
     &GET_TIMESHEET_ENTRY,
     &GET_TIMESHEET_REPORT,
     &GET_TODO,
@@ -7165,6 +7239,7 @@ pub static ROUTES: &[&Route] = &[
     &JOIN_PROJECT,
     &LIST_ANSWERS,
     &LIST_ASSIGNABLE_PEOPLE,
+    &LIST_BACKLINKS,
     &LIST_CAMPFIRE_LINES,
     &LIST_CAMPFIRE_UPLOADS,
     &LIST_CAMPFIRES,

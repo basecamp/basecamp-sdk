@@ -72,6 +72,16 @@ module Basecamp
         end
       end
 
+      # List the recordings that link to a recording, newest first, up to 20.
+      # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Array<Hash>] response data
+      def list_backlinks(recording_id:, request_options: nil)
+        with_operation(service: "recordings", operation: "list_backlinks", is_mutation: false, resource_id: recording_id) do
+          http_get("/recordings/#{recording_id}/backlinks.json", operation: "ListBacklinks", request_options: request_options).json(operation: "ListBacklinks")
+        end
+      end
+
       # Start copying a recording into another project; poll GetFiling for the result.
       # @param recording_id [Integer] recording id ID
       # @param filing_destination_id [Integer, nil] The container to copy into, chosen as for MoveRecording's

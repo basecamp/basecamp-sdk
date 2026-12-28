@@ -5,6 +5,7 @@ import BasecampSharedCampfireLineOriginal
 import BasecampSharedCardColumnOnHold
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
@@ -146,73 +147,73 @@ public protocol SearchServiceProtocol: Sendable {
 }
 
 extension SearchServiceProtocol {
-    public func metadata() async throws -> SearchMetadata {
+    @_alwaysEmitIntoClient public func metadata() async throws -> SearchMetadata {
         return try await metadata(requestOptions: .init())
     }
-    public func search(q: String) async throws -> ListResult<SearchResult> {
+    @_alwaysEmitIntoClient public func search(q: String) async throws -> ListResult<SearchResult> {
         return try await search(q: q, options: nil, requestOptions: .init())
     }
-    public func search(q: String, options: SearchSearchOptions?) async throws -> ListResult<SearchResult> {
+    @_alwaysEmitIntoClient public func search(q: String, options: SearchSearchOptions?) async throws -> ListResult<SearchResult> {
         return try await search(q: q, options: options, requestOptions: .init())
     }
-    public func search(q: String, requestOptions: RequestOptions) async throws -> ListResult<SearchResult> {
+    @_alwaysEmitIntoClient public func search(q: String, requestOptions: RequestOptions) async throws -> ListResult<SearchResult> {
         return try await search(q: q, options: nil, requestOptions: requestOptions)
     }
-    public func searchPage() async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage() async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func searchPage(q: String?) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?) async throws -> Page<SearchResult> {
         return try await searchPage(q: q, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func searchPage(options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: options, continuation: nil, requestOptions: .init())
     }
-    public func searchPage(q: String?, options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?, options: SearchPageSearchOptions?) async throws -> Page<SearchResult> {
         return try await searchPage(q: q, options: options, continuation: nil, requestOptions: .init())
     }
-    public func searchPage(continuation: String?) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(continuation: String?) async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func searchPage(q: String?, continuation: String?) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?, continuation: String?) async throws -> Page<SearchResult> {
         return try await searchPage(q: q, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func searchPage(options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?) async throws -> Page<SearchResult> {
         return try await searchPage(q: q, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func searchPage(requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func searchPage(q: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         return try await searchPage(q: q, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func searchPage(options: SearchPageSearchOptions?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(options: SearchPageSearchOptions?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func searchPage(q: String?, options: SearchPageSearchOptions?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?, options: SearchPageSearchOptions?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         return try await searchPage(q: q, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func searchPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func searchPage(q: String?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         return try await searchPage(q: q, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func searchPage(options: SearchPageSearchOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(options: SearchPageSearchOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         return try await searchPage(q: nil, options: options, continuation: continuation, requestOptions: requestOptions)
     }
 }
 
 extension SearchServiceProtocol where Self: BasecampFake {
-    public func metadata(requestOptions: RequestOptions) async throws -> SearchMetadata {
+    @_alwaysEmitIntoClient public func metadata(requestOptions: RequestOptions) async throws -> SearchMetadata {
         throw NotFakedError(service: "SearchService", method: "metadata", requirement: "metadata(requestOptions:)")
     }
-    public func search(q: String, options: SearchSearchOptions?, requestOptions: RequestOptions) async throws -> ListResult<SearchResult> {
+    @_alwaysEmitIntoClient public func search(q: String, options: SearchSearchOptions?, requestOptions: RequestOptions) async throws -> ListResult<SearchResult> {
         throw NotFakedError(service: "SearchService", method: "search", requirement: "search(q:options:requestOptions:)")
     }
-    public func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
+    @_alwaysEmitIntoClient public func searchPage(q: String?, options: SearchPageSearchOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<SearchResult> {
         throw NotFakedError(service: "SearchService", method: "searchPage", requirement: "searchPage(q:options:continuation:requestOptions:)")
     }
 }

@@ -35,6 +35,12 @@ import type { Person } from "../generated/services/people.js";
 import type { CampfireLine } from "../generated/services/campfires.js";
 import type { BasecampClient } from "../client.js";
 import { readMentions } from "./mentions.js";
+import { fileAndWait } from "./filing-wait.js";
+import type { Filing, FilingWaitOptions } from "./filing-wait.js";
+import type {
+  CopyRecordingRequest,
+  MoveRecordingRequest,
+} from "../generated/services/recordings.js";
 
 /**
  * The two mention fields of a summary, from one walk of the rich text.
@@ -1343,6 +1349,60 @@ export class RecordingsService extends GeneratedRecordingsService {
   }
 
   /**
+   * Starts a move once, as `move` does, and waits for Basecamp to finish it,
+   * polling `getFiling` with backoff. Resolves to the completed filing, whose
+   * `destination_recording` is the moved recording; otherwise rejects with a
+   * `FilingError` whose `kind` says how far it got (SPEC Appendix F, Filing
+   * Waits). `requestOptions` reach the move and every poll (SPEC §18 rule 7).
+   */
+  async moveAndWait(
+    recordingId: number,
+    req: MoveRecordingRequest,
+    opts?: FilingWaitOptions,
+    requestOptions?: RequestOptions,
+  ): Promise<Filing> {
+    // The call's one frozen snapshot, used by the start and every poll. Taken
+    // inside the start, so options it refuses are a refused filing.
+    let call: RequestOptions | undefined;
+    return fileAndWait(
+      () => {
+        call = snapshotRequestOptions(requestOptions);
+        return this.move(recordingId, req, call);
+      },
+      (id) => this.getFiling(id, call),
+      opts,
+      requestOptions?.signal,
+    );
+  }
+
+  /**
+   * Starts a copy once, as `copy` does, and waits for Basecamp to finish it.
+   * Resolves to the completed filing, whose `destination_recording` is the
+   * copy. Only a `FilingRefusedError` is safe to copy again after: anything
+   * else may already have made a copy. `requestOptions` reach the copy and
+   * every poll (SPEC §18 rule 7).
+   */
+  async copyAndWait(
+    recordingId: number,
+    req: CopyRecordingRequest,
+    opts?: FilingWaitOptions,
+    requestOptions?: RequestOptions,
+  ): Promise<Filing> {
+    // The call's one frozen snapshot, used by the start and every poll. Taken
+    // inside the start, so options it refuses are a refused filing.
+    let call: RequestOptions | undefined;
+    return fileAndWait(
+      () => {
+        call = snapshotRequestOptions(requestOptions);
+        return this.copy(recordingId, req, call);
+      },
+      (id) => this.getFiling(id, call),
+      opts,
+      requestOptions?.signal,
+    );
+  }
+
+  /**
    * Resolves a recording pointer into a {@link RecordingSummary} through the
    * typed read its type names. See {@link RecordingRef} for the routing inputs.
    *
@@ -2149,7 +2209,7 @@ const OUT_OF_OFFICE_STRING_FIELDS = ["back_on_date", "end_date", "start_date"] a
 
 const PARENT_STRING_FIELDS = ["title", "type", "url", "app_url"] as const;
 
-const BUCKET_STRING_FIELDS = ["name", "type"] as const;
+const BUCKET_STRING_FIELDS = ["name", "type", "app_url"] as const;
 
 type NestedKind = "person" | "parent" | "bucket";
 
@@ -2184,25 +2244,25 @@ function memberBool(member: Record<string, unknown>, field: string, what: string
 }
 
 /**
- * A person's `company`: `PersonCompany{Id int64, Name string}`.
+ * A person's `company` or `boss`: `{Id int64, Name string}`.
  *
  * Its id takes the PLAIN reader, not the flexible one the person's own id
  * takes — `{"company":{"id":"1"}}` fails the read in the reference where
  * `{"id":"1"}` on the person beside it resolves.
  */
-function memberCompany(member: Record<string, unknown>, what: string): void {
-  const company = member["company"];
-  if (company === undefined || company === null) return;
-  if (typeof company !== "object" || Array.isArray(company)) {
+function memberNamed(member: Record<string, unknown>, field: "company" | "boss", what: string): void {
+  const value = member[field];
+  if (value === undefined || value === null) return;
+  if (typeof value !== "object" || Array.isArray(value)) {
     throw Errors.apiError(
-      truncateErrorMessage(`${what} company is ${describeWireValue(company)} rather than an object`),
+      truncateErrorMessage(`${what} ${field} is ${describeWireValue(value)} rather than an object`),
       undefined,
       { retryable: false, hint: "the response is malformed; the recording cannot be summarized from it" },
     );
   }
-  const fields = company as Record<string, unknown>;
-  wireInteger(fields["id"], `${what} company`, RECORDING_HINT);
-  memberString(fields, "name", `${what} company`);
+  const fields = value as Record<string, unknown>;
+  wireInteger(fields["id"], `${what} ${field}`, RECORDING_HINT);
+  memberString(fields, "name", `${what} ${field}`);
 }
 
 /** A person's `out_of_office`: `PersonOutOfOffice`, three display strings. */
@@ -2388,7 +2448,8 @@ function nestedIdentity<T>(value: T, what: string, kind: NestedKind, parentHasBu
     case "person": {
       for (const field of PERSON_STRING_FIELDS) memberString(member, field, what);
       for (const field of PERSON_BOOL_FIELDS) memberBool(member, field, what);
-      memberCompany(member, what);
+      memberNamed(member, "company", what);
+      memberNamed(member, "boss", what);
       memberOutOfOffice(member, what);
       // Absent is the zero value and is NOT invented — the reference emits a
       // whole struct and this tier emits the object it was given, so writing an

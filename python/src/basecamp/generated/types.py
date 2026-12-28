@@ -411,10 +411,13 @@ class CampfireLine(TypedDict):
     created_at: DateTimeString
     creator: Person
     id: int
+    image_url: NotRequired[str]
     inherits_status: bool
+    language: NotRequired[str]
     original: NotRequired[CampfireLineOriginal]
     original_id: NotRequired[int]
     parent: RecordingParent
+    sound_url: NotRequired[str]
     status: RecordingStatus | str
     title: str
     type: str
@@ -448,7 +451,10 @@ class CampfireLineOriginal(TypedDict):
     creator: Person
     excerpt: NotRequired[str]
     id: int
+    image_url: NotRequired[str]
+    language: NotRequired[str]
     plain_text_content: NotRequired[str]
+    sound_url: NotRequired[str]
     status: RecordingStatus | str
     title: str
     type: RecordingType | str
@@ -552,6 +558,7 @@ class CardTable(TypedDict):
     parent: NotRequired[RecordingParent]
     position: NotRequired[int]
     public_link_url: NotRequired[str]
+    signed_stream_name: NotRequired[str]
     status: RecordingStatus | str
     subscribers: NotRequired[list[Person]]
     subscription_url: NotRequired[SubscriptionLink]
@@ -726,6 +733,7 @@ class Comment(TypedDict):
     bucket: TodoBucket
     content: str
     content_attachments: list[RichTextAttachment]
+    content_version: NotRequired[str]
     created_at: DateTimeString
     creator: Person
     excerpt: NotRequired[str]
@@ -922,6 +930,10 @@ class CreateHillChartVersionRequestContent(TypedDict):
 class CreateLineupMarkerRequestContent(TypedDict):
     date: DateString
     name: str
+
+
+class CreateLinkPreviewRequestContent(TypedDict):
+    url: str
 
 
 class CreateMessageRequestContent(TypedDict):
@@ -1284,8 +1296,11 @@ class EverythingFile(TypedDict):
     inherits_status: NotRequired[bool]
     parent: NotRequired[RecordingParent]
     position: NotRequired[int]
+    preview_url: NotRequired[str]
+    previewable: NotRequired[bool]
     status: NotRequired[RecordingStatus | str]
     subscription_url: NotRequired[SubscriptionLink]
+    thumbnail_url: NotRequired[str]
     title: NotRequired[str]
     type: NotRequired[str]
     updated_at: NotRequired[DateTimeString]
@@ -1690,6 +1705,13 @@ class LineupMarker(TypedDict):
     updated_at: DateTimeString
 
 
+class LinkPreview(TypedDict):
+    description: str
+    image: NotRequired[Optional[str]]
+    title: str
+    url: str
+
+
 class MarkAsReadRequestContent(TypedDict):
     readables: list[str]
 
@@ -1959,6 +1981,7 @@ class Person(TypedDict):
     attachable_sgid: NotRequired[Optional[str]]
     avatar_url: NotRequired[str]
     bio: NotRequired[str | None]
+    boss: NotRequired[PersonBoss]
     can_access_hill_charts: NotRequired[bool]
     can_access_timesheet: NotRequired[bool]
     can_manage_people: NotRequired[bool]
@@ -1981,6 +2004,11 @@ class Person(TypedDict):
     title: NotRequired[str | None]
     tombstoned_at: NotRequired[DateTimeString]
     updated_at: NotRequired[DateTimeString]
+
+
+class PersonBoss(TypedDict):
+    id: int
+    name: str
 
 
 class PersonCompany(TypedDict):
@@ -2341,12 +2369,16 @@ Recording = TypedDict(
         "creator": "Person",
         "description": NotRequired[Optional[str]],
         "description_attachments": NotRequired[list["RichTextAttachment"]],
+        "excerpt": NotRequired[Optional[str]],
+        "excerpt_highlight": NotRequired[Optional[str]],
         "from": NotRequired[str],
         "group_on": NotRequired[DateString],
         "id": int,
         "inherits_status": bool,
         "parent": NotRequired["RecordingParent"],
+        "ping_title": NotRequired[str],
         "position": NotRequired[int],
+        "referenced_at": NotRequired[DateTimeString],
         "replies_count": NotRequired[int],
         "replies_url": NotRequired[str],
         "service": NotRequired["DoorService"],
@@ -2366,6 +2398,7 @@ Recording = TypedDict(
 
 
 class RecordingBucket(TypedDict):
+    app_url: NotRequired[str]
     id: int
     name: str
     type: str
@@ -2473,6 +2506,7 @@ class ResumeQuestionResponseContent(TypedDict):
 
 class RichTextAttachment(TypedDict):
     byte_size: int
+    caption: NotRequired[Optional[str]]
     content_type: str
     download_url: str
     filename: str
@@ -2574,6 +2608,7 @@ class SearchResult(TypedDict):
     byte_size: NotRequired[int]
     cards_count: NotRequired[int]
     cards_url: NotRequired[str]
+    category: NotRequired[RecordingCategory]
     color: NotRequired[Optional[str]]
     comment_count: NotRequired[int]
     comments_count: NotRequired[int]
@@ -2749,6 +2784,14 @@ class Templatification(TypedDict):
     url: str
 
 
+class TimeZoneSuggestion(TypedDict):
+    current_time_zone_label: str
+    difference: NotRequired[Optional[int]]
+    parts_on: NotRequired[Optional[DateString]]
+    time_zone_label: str
+    time_zone_name: str
+
+
 class TimelineAttachment(TypedDict):
     app_download_url: NotRequired[str]
     app_url: NotRequired[str]
@@ -2883,6 +2926,7 @@ class Todo(TypedDict):
 
 
 class TodoBucket(TypedDict):
+    app_url: NotRequired[str]
     id: int
     name: str
     type: str
@@ -3028,6 +3072,12 @@ class UnauthorizedErrorResponseContent(TypedDict):
     message: NotRequired[str]
 
 
+class Unread(TypedDict):
+    identifier: str
+    readable: str
+    section: str
+
+
 class UpcomingAssignable(TypedDict):
     app_url: str
     assignees: list[UpcomingSchedulePerson]
@@ -3139,6 +3189,7 @@ class UpdateCloudFileRequestContent(TypedDict):
 
 class UpdateCommentRequestContent(TypedDict):
     content: str
+    content_version: NotRequired[str]
 
 
 class UpdateDeviceRequestContent(TypedDict):

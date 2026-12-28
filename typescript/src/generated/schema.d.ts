@@ -2975,6 +2975,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/time_zone_suggestion.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the time zone to offer a device in another one, or nothing if none is.
+         *
+         *     Internal: Basecamp's own apps ask with their own alert, and change the zone
+         *     with UpdateMyPreferences. There is no zone to offer when the device's clock
+         *     agrees with the current user's for the coming year, or Basecamp doesn't know
+         *     the device's zone.
+         */
+        get: operations["GetTimeZoneSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/unreads.json": {
         parameters: {
             query?: never;
@@ -2982,7 +3006,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description Get what is unread for the current user, one short entry each: enough to
+         *     badge or clear items an app already shows, where GetMyNotifications carries
+         *     everything a notifications menu shows. All of it is answered at once; this
+         *     endpoint is not paginated.
+         */
+        get: operations["GetMyUnreads"];
         /**
          * @description Mark specified items as read
          *
@@ -3700,6 +3730,30 @@ export interface paths {
          *     own. 403 when the caller is not on the project but could ask to join it.
          */
         get: operations["GetRecording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recordings/{recordingId}/backlinks.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the recordings that link to a recording, newest first, up to 20.
+         *
+         *     Each is the recording holding the link, with `referenced_at`, `excerpt` and
+         *     `excerpt_highlight` about the link itself, and `ping_title` when it is in a
+         *     Ping. Only recordings the current user can see are listed. This endpoint is
+         *     not paginated.
+         */
+        get: operations["ListBacklinks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5255,6 +5309,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/unfurl_link.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Get a web page's title, description and picture, or nothing if it has none.
+         *
+         *     To show a pasted link as a card. A page has no preview when it can't be
+         *     read, or gives no title or no description. For content that plays in place,
+         *     such as a video, see CreateEmbed.
+         *
+         *     Past 50 previews in an hour, asking for another answers `429` with no
+         *     Retry-After. That is a verdict for the rest of the hour, not throttling, so
+         *     this operation declares `retryOn: [503]` and the 429 surfaces on the first
+         *     attempt.
+         */
+        post: operations["CreateLinkPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/uploads/{uploadId}.json": {
         parameters: {
             query?: never;
@@ -5656,6 +5738,15 @@ export interface components {
              *     (BC3 #14759).
              */
             uuid?: string | null;
+            /** @description The language of a code line, such as `ruby`. Absent on every other line. */
+            language?: string;
+            /** @description The sound a `/play` line plays. Absent on every other line. */
+            sound_url?: string;
+            /**
+             * @description The picture of a `/play` line whose sound has one, sent in place of
+             *     `content`. Absent on every other line.
+             */
+            image_url?: string;
         };
         /**
          * @description A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is
@@ -5728,6 +5819,15 @@ export interface components {
              *     characters, with no highlighting.
              */
             plain_text_content?: string;
+            /** @description The language of a code line, such as `ruby`. Absent on every other line. */
+            language?: string;
+            /** @description The sound a `/play` line plays. Absent on every other line. */
+            sound_url?: string;
+            /**
+             * @description The picture of a `/play` line whose sound has one, sent in place of
+             *     `content`. Absent on every other line.
+             */
+            image_url?: string;
         };
         Card: {
             /** Format: int64 */
@@ -5926,6 +6026,13 @@ export interface components {
              * @description Columns archived in the card table (BC3 #14599).
              */
             archived_columns_count?: number;
+            /**
+             * @description Names the card table's live update stream, for Basecamp's own apps: they
+             *     subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+             *     on each change. No other client may subscribe; use webhooks instead.
+             *     Only `GetCardTable` answers it.
+             */
+            signed_stream_name?: string;
         };
         Chatbot: {
             /** Format: int64 */
@@ -6184,6 +6291,13 @@ export interface components {
              */
             excerpt?: string;
             original?: components["schemas"]["CommentOriginal"];
+            /**
+             * @description Identifies the comment's current content: it changes when that is edited,
+             *     and not for a boost. Send it back with an update to have Basecamp refuse
+             *     the update if someone edited the comment in between (BC3 #15264). Opaque:
+             *     compare for equality only.
+             */
+            content_version?: string;
         };
         /**
          * @description The comment a reply quotes, as carried in a reply's `original`
@@ -6209,9 +6323,9 @@ export interface components {
             type?: components["schemas"]["RecordingType"];
         };
         /**
-         * @description 409 from UpdateMessage and ReplaceDocument: the message or document was
-         *     edited after the read whose `content_version` the update carried, and nothing
-         *     was saved (BC3 #15108). Read it again, reapply the change to what is there
+         * @description 409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,
+         *     document or comment was edited after the read whose `content_version` the
+         *     update carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there
          *     now, and send that read's version. Resending the same body with the version
          *     below overwrites the edit the conflict protected.
          */
@@ -6559,6 +6673,11 @@ export interface components {
             date: string;
         };
         CreateLineupMarkerResponseContent: components["schemas"]["LineupMarker"];
+        CreateLinkPreviewRequestContent: {
+            /** @description The address of the page. */
+            url: string;
+        };
+        CreateLinkPreviewResponseContent: components["schemas"]["LinkPreview"];
         CreateMessageRequestContent: {
             subject: string;
             content?: string;
@@ -7301,6 +7420,18 @@ export interface components {
             color?: string | null;
             /** @description Present on a document (BC3 #15108): see `Document.content_version`. */
             content_version?: string;
+            /**
+             * @description Whether Basecamp can draw a preview of the file. Attachment variant only;
+             *     uploads and documents omit it.
+             */
+            previewable?: boolean;
+            /** @description URL of a full-size preview image of the file (attachment variant only). */
+            preview_url?: string;
+            /**
+             * @description URL of a thumbnail image of the file, sized for a card (attachment variant
+             *     only).
+             */
+            thumbnail_url?: string;
         };
         /**
          * @description One feed row: a thin pointer, not resource state. Refetch the referenced
@@ -7844,6 +7975,7 @@ export interface components {
         };
         GetMyPreferencesResponseContent: components["schemas"]["Preferences"];
         GetMyProfileResponseContent: components["schemas"]["Person"];
+        GetMyUnreadsResponseContent: components["schemas"]["Unread"][];
         /** @description Identical to GetUpcomingScheduleOutput, member for member. */
         GetMyUpcomingScheduleResponseContent: {
             /**
@@ -7907,6 +8039,7 @@ export interface components {
         GetTemplateLibraryTodolistsResponseContent: components["schemas"]["TemplateLibraryTodolists"];
         GetTemplateResponseContent: components["schemas"]["Template"];
         GetTemplatificationResponseContent: components["schemas"]["Templatification"];
+        GetTimeZoneSuggestionResponseContent: components["schemas"]["TimeZoneSuggestion"];
         GetTimesheetEntryResponseContent: components["schemas"]["TimesheetEntry"];
         GetTimesheetReportResponseContent: components["schemas"]["TimesheetEntry"][];
         GetTodoResponseContent: components["schemas"]["Todo"];
@@ -8150,8 +8283,21 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description What a web page says about itself. */
+        LinkPreview: {
+            title: string;
+            /**
+             * @description The page's own address for itself, or the one asked for when it gives no
+             *     valid one.
+             */
+            url: string;
+            description: string;
+            /** @description Null when the page names no picture. */
+            image?: string | null;
+        };
         ListAnswersResponseContent: components["schemas"]["QuestionAnswer"][];
         ListAssignablePeopleResponseContent: components["schemas"]["Person"][];
+        ListBacklinksResponseContent: components["schemas"]["Recording"][];
         ListCampfireLinesResponseContent: components["schemas"]["CampfireLine"][];
         ListCampfireUploadsResponseContent: components["schemas"]["CampfireLine"][];
         ListCampfiresResponseContent: components["schemas"]["Campfire"][];
@@ -8756,6 +8902,17 @@ export interface components {
              */
             tombstoned_at?: string;
             out_of_office?: components["schemas"]["PersonOutOfOffice"];
+            boss?: components["schemas"]["PersonBoss"];
+        };
+        /**
+         * @description The person a personal agent works for. Basecamp shows their face on the
+         *     agent's avatar.
+         */
+        PersonBoss: {
+            /** Format: int64 */
+            id: number;
+            /** Format: password */
+            name: string;
         };
         PersonCompany: {
             /** Format: int64 */
@@ -9539,16 +9696,45 @@ export interface components {
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
             /**
-             * @description Present on a message or document (BC3 #15108): see `Message.content_version`
-             *     and `Document.content_version`.
+             * @description Present on a message, document or comment (BC3 #15108, #15264): see
+             *     `Message.content_version`, `Document.content_version` and
+             *     `Comment.content_version`.
              */
             content_version?: string;
+            /**
+             * Format: date-time
+             * @description Backlinks only: when this recording was last saved with the link in it.
+             */
+            referenced_at?: string;
+            /**
+             * @description Backlinks only: plain text around the link, up to ten words on each side,
+             *     with `…` where it was cut. Null when the link's text isn't in the
+             *     recording's text.
+             */
+            excerpt?: string | null;
+            /**
+             * @description Backlinks only: the link's text, to highlight in `excerpt`. Match it
+             *     without regard to case. Null when `excerpt` is.
+             */
+            excerpt_highlight?: string | null;
+            /**
+             * @description Backlinks only: the Ping's name, when this recording is in a Ping. An
+             *     unnamed Ping is named for the other people in it.
+             */
+            ping_title?: string;
         };
         RecordingBucket: {
             /** Format: int64 */
             id: number;
             name: string;
             type: string;
+            /**
+             * @description The project's page on the web. Every recording in a current answer has
+             *     it. It is absent from an answer cached before Basecamp sent it (December
+             *     27, 2026), from an older server, and from a bucket that only heads a list,
+             *     such as a group of to-dos.
+             */
+            app_url?: string;
         };
         /**
          * @description A message category (type) as rendered by the shared recordings/_category
@@ -9865,6 +10051,8 @@ export interface components {
             previewable: boolean;
             preview_url: string;
             thumbnail_url: string;
+            /** @description The caption written under the file, null when it has none. */
+            caption?: string | null;
         };
         Schedule: {
             /** Format: int64 */
@@ -10310,6 +10498,7 @@ export interface components {
              *     type of result.
              */
             name?: string;
+            category?: components["schemas"]["RecordingCategory"];
         };
         /**
          * @description A file attached to a search result, in either of two wire shapes.
@@ -10530,6 +10719,27 @@ export interface components {
             url: string;
             destination_todolist?: components["schemas"]["Todolist"];
             destination_card_table?: components["schemas"]["CardTable"];
+        };
+        /** @description A time zone to offer the current user in place of the one Basecamp has. */
+        TimeZoneSuggestion: {
+            /** @description The zone to offer, as UpdateMyPreferences takes it. */
+            time_zone_name: string;
+            /** @description The offered zone, to show. */
+            time_zone_label: string;
+            /** @description The zone Basecamp uses now, to show. */
+            current_time_zone_label: string;
+            /**
+             * Format: date
+             * @description The day the two clocks part, on the device's calendar. Null when they
+             *     differ already.
+             */
+            parts_on?: string | null;
+            /**
+             * Format: int32
+             * @description How many seconds apart the clocks will then be. Null when they differ
+             *     already.
+             */
+            difference?: number | null;
         };
         /**
          * @description A single timeline-event attachment. This is an optional-field superset over
@@ -10823,6 +11033,13 @@ export interface components {
             id: number;
             name: string;
             type: string;
+            /**
+             * @description The project's page on the web. Every recording in a current answer has
+             *     it. It is absent from an answer cached before Basecamp sent it (December
+             *     27, 2026), from an older server, and from a bucket that only heads a list,
+             *     such as a group of to-dos.
+             */
+            app_url?: string;
         };
         TodoParent: {
             /** Format: int64 */
@@ -11218,6 +11435,18 @@ export interface components {
             error: string;
             message?: string;
         };
+        /** @description One thing that is unread for the current user. */
+        Unread: {
+            /** @description The part of the notifications menu it belongs to, as `Notification.section`. */
+            section: string;
+            /**
+             * @description Its signed global id, the same value as `Notification.readable_sgid`. Pass
+             *     it to MarkAsRead or MarkReadableRead.
+             */
+            readable: string;
+            /** @description Names what is unread, the same value as `Notification.readable_identifier`. */
+            identifier: string;
+        };
         /**
          * @description A dated to-do, card or step as the upcoming-schedule report renders it.
          *
@@ -11500,6 +11729,15 @@ export interface components {
         UpdateCloudFileResponseContent: components["schemas"]["CloudFile"];
         UpdateCommentRequestContent: {
             content: string;
+            /**
+             * @description The `content_version` of the read this update is based on. When the
+             *     comment has been edited since, Basecamp answers 409
+             *     (ContentVersionConflictError) and saves nothing. Send the version you read,
+             *     never one fetched just to send: a fresh version always matches, and the
+             *     update then erases the edit it should have stopped at. Omitted, the update
+             *     goes through unchecked.
+             */
+            content_version?: string;
         };
         UpdateCommentResponseContent: components["schemas"]["Comment"];
         UpdateDeviceRequestContent: {
@@ -18298,6 +18536,15 @@ export interface operations {
                     "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
+            /** @description ContentVersionConflictError 409 response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentVersionConflictErrorResponseContent"];
+                };
+            };
             /** @description ValidationError 422 response */
             422: {
                 headers: {
@@ -23256,6 +23503,137 @@ export interface operations {
             };
         };
     };
+    GetTimeZoneSuggestion: {
+        parameters: {
+            query: {
+                /** @description The device's IANA time zone, such as `Asia/Tokyo`. */
+                device_time_zone_name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetTimeZoneSuggestion 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetTimeZoneSuggestionResponseContent"];
+                };
+            };
+            /** @description GetTimeZoneSuggestion 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    GetMyUnreads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetMyUnreads 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMyUnreadsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     MarkAsRead: {
         parameters: {
             query?: never;
@@ -26448,6 +26826,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetRecordingResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListBacklinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recordingId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListBacklinks 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListBacklinksResponseContent"];
                 };
             };
             /** @description UnauthorizedError 401 response */
@@ -33419,6 +33864,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    CreateLinkPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkPreviewRequestContent"];
+            };
+        };
+        responses: {
+            /** @description CreateLinkPreview 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateLinkPreviewResponseContent"];
+                };
+            };
+            /** @description CreateLinkPreview 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

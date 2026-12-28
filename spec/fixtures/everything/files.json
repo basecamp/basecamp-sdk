@@ -185,6 +185,9 @@
     "width": 1024.0,
     "height": 768,
     "filename": "hinge.png",
-    "download_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/download/hinge.png"
+    "download_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/download/hinge.png",
+    "previewable": true,
+    "preview_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+    "thumbnail_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card"
   }
 ]

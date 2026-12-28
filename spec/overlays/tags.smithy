@@ -365,6 +365,7 @@ apply GetProjectTimeline @tags(["Timeline"])
 
 // My Notifications
 apply GetMyNotifications @tags(["MyNotifications"])
+apply GetMyUnreads @tags(["MyNotifications"])
 apply GetBubbleUps @tags(["MyNotifications"])
 apply GetCalendar @tags(["Calendars"])
 apply UpdateCalendar @tags(["Calendars"])
@@ -462,6 +463,7 @@ apply MoveRecording @tags(["Recordings"])
 apply CopyRecording @tags(["Recordings"])
 apply GetFiling @tags(["Recordings"])
 apply ListEvents @tags(["Recordings"])
+apply ListBacklinks @tags(["Recordings"])
 // Subtasks (wire type "Kanban::Step")
 apply ListSubtasks @tags(["Subtasks"])
 apply GetSubtask @tags(["Subtasks"])
@@ -480,12 +482,14 @@ apply GetPing @tags(["Pings"])
 apply CreatePing @tags(["Pings"])
 
 apply CreateEmbed @tags(["Embeds"])
+apply CreateLinkPreview @tags(["Embeds"])
 apply GetEmbed @tags(["Embeds"])
 
 // Internal (first-party clients only). Every operation here, and only these,
 // carries @basecampVisibility("internal"); the generators refuse a mismatch.
 apply GetNavigationPings @tags(["Internal"])
 apply GetNavigationAssignments @tags(["Internal"])
+apply GetTimeZoneSuggestion @tags(["Internal"])
 apply CreateDevice @tags(["Internal"])
 apply GetDevice @tags(["Internal"])
 apply UpdateDevice @tags(["Internal"])

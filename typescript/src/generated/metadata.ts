@@ -29,14 +29,12 @@ export interface OperationMetadata {
 export interface MetadataOutput {
   $schema: string;
   version: string;
-  generated: string;
   operations: Record<string, OperationMetadata>;
 }
 
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-24T19:35:34.577Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -2263,6 +2261,28 @@ const metadata: MetadataOutput = {
         ]
       }
     },
+    "GetTimeZoneSuggestion": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetMyUnreads": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "MarkAsRead": {
       "retry": {
         "maxAttempts": 2,
@@ -2920,6 +2940,17 @@ const metadata: MetadataOutput = {
       }
     },
     "GetRecording": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListBacklinks": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,
@@ -4284,6 +4315,19 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "CreateLinkPreview": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
       }
     },
     "GetUpload": {

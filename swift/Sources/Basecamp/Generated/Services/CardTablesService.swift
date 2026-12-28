@@ -24,13 +24,13 @@ public protocol CardTablesServiceProtocol: Sendable {
 }
 
 extension CardTablesServiceProtocol {
-    public func get(cardTableId: Int) async throws -> CardTable {
+    @_alwaysEmitIntoClient public func get(cardTableId: Int) async throws -> CardTable {
         return try await get(cardTableId: cardTableId, requestOptions: .init())
     }
 }
 
 extension CardTablesServiceProtocol where Self: BasecampFake {
-    public func get(cardTableId: Int, requestOptions: RequestOptions) async throws -> CardTable {
+    @_alwaysEmitIntoClient public func get(cardTableId: Int, requestOptions: RequestOptions) async throws -> CardTable {
         throw NotFakedError(service: "CardTablesService", method: "get", requirement: "get(cardTableId:requestOptions:)")
     }
 }

@@ -1,0 +1,12 @@
+[
+  {
+    "section": "inbox",
+    "readable": "BAh7CEkiCGdpZAY6BkVUSSIuZ2lkOi8vYmMzL1JlY29yZGluZy8xMDY5NDc5MzUx--aabbccdd",
+    "identifier": "Z2lkOi8vYmMzL1JlY29yZGluZy8xMDY5NDc5MzUx"
+  },
+  {
+    "section": "pings",
+    "readable": "BAh7CEkiCGdpZAY6BkVUSSIuZ2lkOi8vYmMzL1JlY29yZGluZy8xMDY5NDgwMDMw--aabbccdd",
+    "identifier": "Z2lkOi8vYmMzL1JlY29yZGluZy8xMDY5NDgwMDMw"
+  }
+]

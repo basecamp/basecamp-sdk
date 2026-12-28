@@ -732,8 +732,7 @@ rb-test: rb-build
 	cd ruby && bundle exec rake test
 
 # Check that committed generated Ruby artifacts are current. Regenerates
-# metadata.json, types.rb, and the service files and diffs; non-mutative. The
-# metadata/types diff canonicalizes the embedded generation timestamp.
+# metadata.json, types.rb, and the service files and diffs; non-mutative.
 rb-check-drift:
 	@echo "==> Checking Ruby generated code drift..."
 	@./scripts/check-ruby-service-drift.sh

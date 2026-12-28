@@ -91,6 +91,13 @@ interface MyNotificationsApi {
         throw NotImplementedError("MyNotificationsApi.bubbleUpsPage is not faked: override it in your fake")
 
     /**
+     * Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun myUnreads(requestOptions: RequestOptions = RequestOptions.Default): List<Unread> =
+        throw NotImplementedError("MyNotificationsApi.myUnreads is not faked: override it in your fake")
+
+    /**
      * Mark specified items as read
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -334,6 +341,26 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
             httpGet("/my/readings/bubble_ups.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Notification>>(body)
+        }
+    }
+
+    /**
+     * Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun myUnreads(requestOptions: RequestOptions): List<Unread> {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "GetMyUnreads",
+            resourceType = "my_unread",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpGet("/my/unreads.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Unread>>(body)
         }
     }
 

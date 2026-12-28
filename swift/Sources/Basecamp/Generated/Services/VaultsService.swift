@@ -45,61 +45,61 @@ public protocol VaultsServiceProtocol: Sendable {
 }
 
 extension VaultsServiceProtocol {
-    public func create(vaultId: Int, req: CreateVaultRequest) async throws -> Vault {
+    @_alwaysEmitIntoClient public func create(vaultId: Int, req: CreateVaultRequest) async throws -> Vault {
         return try await create(vaultId: vaultId, req: req, requestOptions: .init())
     }
-    public func get(vaultId: Int) async throws -> Vault {
+    @_alwaysEmitIntoClient public func get(vaultId: Int) async throws -> Vault {
         return try await get(vaultId: vaultId, requestOptions: .init())
     }
-    public func list(vaultId: Int) async throws -> ListResult<Vault> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int) async throws -> ListResult<Vault> {
         return try await list(vaultId: vaultId, options: nil, requestOptions: .init())
     }
-    public func list(vaultId: Int, options: ListVaultOptions?) async throws -> ListResult<Vault> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int, options: ListVaultOptions?) async throws -> ListResult<Vault> {
         return try await list(vaultId: vaultId, options: options, requestOptions: .init())
     }
-    public func list(vaultId: Int, requestOptions: RequestOptions) async throws -> ListResult<Vault> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int, requestOptions: RequestOptions) async throws -> ListResult<Vault> {
         return try await list(vaultId: vaultId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(vaultId: Int) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int) async throws -> Page<Vault> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, options: ListPageVaultOptions?) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageVaultOptions?) async throws -> Page<Vault> {
         return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Vault> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, options: ListPageVaultOptions?, continuation: String?) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageVaultOptions?, continuation: String?) async throws -> Page<Vault> {
         return try await listPage(vaultId: vaultId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(vaultId: Int, requestOptions: RequestOptions) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, requestOptions: RequestOptions) async throws -> Page<Vault> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(vaultId: Int, options: ListPageVaultOptions?, requestOptions: RequestOptions) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageVaultOptions?, requestOptions: RequestOptions) async throws -> Page<Vault> {
         return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(vaultId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Vault> {
         return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
-    public func update(vaultId: Int, req: UpdateVaultRequest) async throws -> Vault {
+    @_alwaysEmitIntoClient public func update(vaultId: Int, req: UpdateVaultRequest) async throws -> Vault {
         return try await update(vaultId: vaultId, req: req, requestOptions: .init())
     }
 }
 
 extension VaultsServiceProtocol where Self: BasecampFake {
-    public func create(vaultId: Int, req: CreateVaultRequest, requestOptions: RequestOptions) async throws -> Vault {
+    @_alwaysEmitIntoClient public func create(vaultId: Int, req: CreateVaultRequest, requestOptions: RequestOptions) async throws -> Vault {
         throw NotFakedError(service: "VaultsService", method: "create", requirement: "create(vaultId:req:requestOptions:)")
     }
-    public func get(vaultId: Int, requestOptions: RequestOptions) async throws -> Vault {
+    @_alwaysEmitIntoClient public func get(vaultId: Int, requestOptions: RequestOptions) async throws -> Vault {
         throw NotFakedError(service: "VaultsService", method: "get", requirement: "get(vaultId:requestOptions:)")
     }
-    public func list(vaultId: Int, options: ListVaultOptions?, requestOptions: RequestOptions) async throws -> ListResult<Vault> {
+    @_alwaysEmitIntoClient public func list(vaultId: Int, options: ListVaultOptions?, requestOptions: RequestOptions) async throws -> ListResult<Vault> {
         throw NotFakedError(service: "VaultsService", method: "list", requirement: "list(vaultId:options:requestOptions:)")
     }
-    public func listPage(vaultId: Int, options: ListPageVaultOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Vault> {
+    @_alwaysEmitIntoClient public func listPage(vaultId: Int, options: ListPageVaultOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Vault> {
         throw NotFakedError(service: "VaultsService", method: "listPage", requirement: "listPage(vaultId:options:continuation:requestOptions:)")
     }
-    public func update(vaultId: Int, req: UpdateVaultRequest, requestOptions: RequestOptions) async throws -> Vault {
+    @_alwaysEmitIntoClient public func update(vaultId: Int, req: UpdateVaultRequest, requestOptions: RequestOptions) async throws -> Vault {
         throw NotFakedError(service: "VaultsService", method: "update", requirement: "update(vaultId:req:requestOptions:)")
     }
 }

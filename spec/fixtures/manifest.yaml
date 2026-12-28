@@ -216,6 +216,12 @@ targets:
     fixture: embeds/active.json
     pointer: ""
     schema: Embed
+  - id: link-preview
+    operation: CreateLinkPreview
+    fixture: embeds/link_preview.json
+  - id: time-zone-suggestion
+    operation: GetTimeZoneSuggestion
+    fixture: my/time_zone_suggestion.json
   - id: todolist-get
     fixture: todolists/get.json
     pointer: ""
@@ -282,6 +288,25 @@ targets:
     fixture: uploads/versions.json
     pointer: "/0/upload"
     schema: UploadVersionFile
+  # The members only some kinds of line carry: a /play line's sound and picture
+  # (in place of `content`), and a code line's language, on the line itself and
+  # on the line a reply quotes.
+  - id: campfire-line-play
+    fixture: campfires/play_and_code_lines.json
+    pointer: "/0"
+    schema: CampfireLine
+  - id: campfire-line-code
+    fixture: campfires/play_and_code_lines.json
+    pointer: "/1"
+    schema: CampfireLine
+  - id: campfire-line-code-original
+    fixture: campfires/play_and_code_lines.json
+    pointer: "/0/original"
+    schema: CampfireLineOriginal
+  - id: campfire-line-play-original
+    fixture: campfires/play_and_code_lines.json
+    pointer: "/1/original"
+    schema: CampfireLineOriginal
   - id: upload-version-recordable-gone
     fixture: uploads/versions.json
     pointer: "/2"
@@ -300,6 +325,14 @@ targets:
     fixture: people/get-out-of-office.json
     pointer: "/out_of_office"
     schema: PersonOutOfOffice
+  # A personal agent, the one kind of person with a `boss`.
+  - id: person-personal-agent-get
+    operation: GetPerson
+    fixture: people/get-personal-agent.json
+  - id: person-boss
+    fixture: people/get-personal-agent.json
+    pointer: "/boss"
+    schema: PersonBoss
   - id: hill-chart-get
     operation: GetHillChart
     fixture: hill_charts/get.json
@@ -425,6 +458,9 @@ targets:
   # app/views/api/my/notifications/show.json.jbuilder: refresh_in and refresh_at
   # only while a snooze or off-hours period has an end (off_until), so one
   # fixture without them and one with.
+  - id: my-unreads
+    operation: GetMyUnreads
+    fixture: my_notifications/unreads.json
   - id: my-notification-settings
     operation: GetMyNotificationSettings
     fixture: my_notifications/settings.json
@@ -532,6 +568,12 @@ targets:
     fixture: checkins/answer.json
     pointer: ""
     schema: QuestionAnswer
+  # app/views/api/recordings/backlinks/index.json.jbuilder: the generic recording
+  # and what it says about the link. The second is in a Ping, and its link's text
+  # isn't in the line's text, so both excerpts are null.
+  - id: recording-backlinks
+    operation: ListBacklinks
+    fixture: recordings/backlinks.json
   - id: recording-get
     # Discriminator lies: wire type is "Message"; validate as generic Recording.
     fixture: recordings/get.json

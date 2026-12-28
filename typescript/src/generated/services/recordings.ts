@@ -248,6 +248,38 @@ export class RecordingsService extends BaseService {
   }
 
   /**
+   * List the recordings that link to a recording, newest first, up to 20.
+   * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Array of Recording
+   *
+   * @example
+   * ```ts
+   * const result = await client.recordings.listBacklinks(123);
+   * ```
+   */
+  async listBacklinks(recordingId: number, requestOptions?: RequestOptions): Promise<Recording[]> {
+    const response = await this.request<Recording[]>(
+      {
+        service: "Recordings",
+        operation: "ListBacklinks",
+        resourceType: "backlink",
+        isMutation: false,
+        resourceId: recordingId,
+      },
+      (init) =>
+        this.client.GET("/recordings/{recordingId}/backlinks.json", {
+          ...init,
+          params: {
+            path: { recordingId },
+          },
+        })
+      , requestOptions
+    );
+    return response ?? [];
+  }
+
+  /**
    * Start copying a recording into another project; poll GetFiling for the result.
    * @param recordingId - The recording ID
    * @param req - Recording request parameters

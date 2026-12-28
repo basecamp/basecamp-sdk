@@ -734,17 +734,24 @@ type Campfire struct {
 
 // CampfireLine defines model for CampfireLine.
 type CampfireLine struct {
-	AppUrl         string                   `json:"app_url"`
-	Attachments    []CampfireLineAttachment `json:"attachments,omitempty"`
-	BookmarkUrl    *string                  `json:"bookmark_url,omitempty"`
-	BoostsCount    *int32                   `json:"boosts_count,omitempty"`
-	BoostsUrl      *string                  `json:"boosts_url,omitempty"`
-	Bucket         TodoBucket               `json:"bucket"`
-	Content        *string                  `json:"content,omitempty"`
-	CreatedAt      time.Time                `json:"created_at"`
-	Creator        Person                   `json:"creator"`
-	Id             int64                    `json:"id"`
-	InheritsStatus bool                     `json:"inherits_status"`
+	AppUrl      string                   `json:"app_url"`
+	Attachments []CampfireLineAttachment `json:"attachments,omitempty"`
+	BookmarkUrl *string                  `json:"bookmark_url,omitempty"`
+	BoostsCount *int32                   `json:"boosts_count,omitempty"`
+	BoostsUrl   *string                  `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket               `json:"bucket"`
+	Content     *string                  `json:"content,omitempty"`
+	CreatedAt   time.Time                `json:"created_at"`
+	Creator     Person                   `json:"creator"`
+	Id          int64                    `json:"id"`
+
+	// ImageUrl The picture of a `/play` line whose sound has one, sent in place of
+	// `content`. Absent on every other line.
+	ImageUrl       *string `json:"image_url,omitempty"`
+	InheritsStatus bool    `json:"inherits_status"`
+
+	// Language The language of a code line, such as `ruby`. Absent on every other line.
+	Language *string `json:"language,omitempty"`
 
 	// Original The line a reply quotes, as carried in a reply's `original`
 	// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
@@ -755,6 +762,9 @@ type CampfireLine struct {
 	// is not a reply; kept after the quoted line is deleted.
 	OriginalId *int64          `json:"original_id,omitempty"`
 	Parent     RecordingParent `json:"parent"`
+
+	// SoundUrl The sound a `/play` line plays. Absent on every other line.
+	SoundUrl *string `json:"sound_url,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -827,9 +837,19 @@ type CampfireLineOriginal struct {
 	Excerpt *string `json:"excerpt,omitempty"`
 	Id      int64   `json:"id"`
 
+	// ImageUrl The picture of a `/play` line whose sound has one, sent in place of
+	// `content`. Absent on every other line.
+	ImageUrl *string `json:"image_url,omitempty"`
+
+	// Language The language of a code line, such as `ruby`. Absent on every other line.
+	Language *string `json:"language,omitempty"`
+
 	// PlainTextContent Search results only: the quoted line as plain text, up to 300
 	// characters, with no highlighting.
 	PlainTextContent *string `json:"plain_text_content,omitempty"`
+
+	// SoundUrl The sound a `/play` line plays. Absent on every other line.
+	SoundUrl *string `json:"sound_url,omitempty"`
 
 	// Status The quoted line's recording status (`app/models/recording/status.rb`).
 	Status RecordingStatus `json:"status"`
@@ -1014,6 +1034,12 @@ type CardTable struct {
 	// PublicLinkUrl Public sharing URL. Absent for callers who may not share publicly, so the
 	// same card table can carry it for one person and not another.
 	PublicLinkUrl *string `json:"public_link_url,omitempty"`
+
+	// SignedStreamName Names the card table's live update stream, for Basecamp's own apps: they
+	// subscribe to `Turbo::StreamsChannel` with it, and get the card table again
+	// on each change. No other client may subscribe; use webhooks instead.
+	// Only `GetCardTable` answers it.
+	SignedStreamName *string `json:"signed_stream_name,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -1288,8 +1314,14 @@ type Comment struct {
 	Bucket             TodoBucket           `json:"bucket"`
 	Content            string               `json:"content"`
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
-	CreatedAt          time.Time            `json:"created_at"`
-	Creator            Person               `json:"creator"`
+
+	// ContentVersion Identifies the comment's current content: it changes when that is edited,
+	// and not for a boost. Send it back with an update to have Basecamp refuse
+	// the update if someone edited the comment in between (BC3 #15264). Opaque:
+	// compare for equality only.
+	ContentVersion *string   `json:"content_version,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	Creator        Person    `json:"creator"`
 
 	// Excerpt The part of the quoted comment the reply picked out, as plain text.
 	// Present only when the reply was created with one; show it instead of the
@@ -1351,9 +1383,9 @@ type CommentOriginal struct {
 	Url  string         `json:"url"`
 }
 
-// ContentVersionConflictErrorResponseContent 409 from UpdateMessage and ReplaceDocument: the message or document was
-// edited after the read whose `content_version` the update carried, and nothing
-// was saved (BC3 #15108). Read it again, reapply the change to what is there
+// ContentVersionConflictErrorResponseContent 409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,
+// document or comment was edited after the read whose `content_version` the
+// update carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there
 // now, and send that read's version. Resending the same body with the version
 // below overwrites the edit the conflict protected.
 type ContentVersionConflictErrorResponseContent struct {
@@ -1792,6 +1824,15 @@ type CreateLineupMarkerRequestContent struct {
 
 // CreateLineupMarkerResponseContent defines model for CreateLineupMarkerResponseContent.
 type CreateLineupMarkerResponseContent = LineupMarker
+
+// CreateLinkPreviewRequestContent defines model for CreateLinkPreviewRequestContent.
+type CreateLinkPreviewRequestContent struct {
+	// Url The address of the page.
+	Url string `json:"url"`
+}
+
+// CreateLinkPreviewResponseContent What a web page says about itself.
+type CreateLinkPreviewResponseContent = LinkPreview
 
 // CreateMessageRequestContent defines model for CreateMessageRequestContent.
 type CreateMessageRequestContent struct {
@@ -2709,6 +2750,13 @@ type EverythingFile struct {
 	Parent         *RecordingParent `json:"parent,omitempty"`
 	Position       *int32           `json:"position,omitempty"`
 
+	// PreviewUrl URL of a full-size preview image of the file (attachment variant only).
+	PreviewUrl *string `json:"preview_url,omitempty"`
+
+	// Previewable Whether Basecamp can draw a preview of the file. Attachment variant only;
+	// uploads and documents omit it.
+	Previewable *bool `json:"previewable,omitempty"`
+
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
@@ -2716,7 +2764,11 @@ type EverythingFile struct {
 	// keeps its exact string, and is sent back unchanged.
 	Status          *RecordingStatus `json:"status,omitempty"`
 	SubscriptionUrl *string          `json:"subscription_url,omitempty"`
-	Title           *string          `json:"title,omitempty"`
+
+	// ThumbnailUrl URL of a thumbnail image of the file, sized for a card (attachment variant
+	// only).
+	ThumbnailUrl *string `json:"thumbnail_url,omitempty"`
+	Title        *string `json:"title,omitempty"`
 
 	// Type "Upload", "Document", or "Attachment".
 	Type             *string    `json:"type,omitempty"`
@@ -3392,6 +3444,9 @@ type GetMyPreferencesResponseContent = Preferences
 // GetMyProfileResponseContent defines model for GetMyProfileResponseContent.
 type GetMyProfileResponseContent = Person
 
+// GetMyUnreadsResponseContent defines model for GetMyUnreadsResponseContent.
+type GetMyUnreadsResponseContent = []Unread
+
 // GetMyUpcomingScheduleResponseContent Identical to GetUpcomingScheduleOutput, member for member.
 type GetMyUpcomingScheduleResponseContent struct {
 	// Assignables To-dos, cards and steps assigned to the current user whose span, from
@@ -3515,6 +3570,9 @@ type GetTemplateResponseContent = Template
 // GetTemplatificationResponseContent The record of templatifying a recording into the library. Carries no
 // destination parent, unlike a copy: the destination is always the library.
 type GetTemplatificationResponseContent = Templatification
+
+// GetTimeZoneSuggestionResponseContent A time zone to offer the current user in place of the one Basecamp has.
+type GetTimeZoneSuggestionResponseContent = TimeZoneSuggestion
 
 // GetTimesheetEntryResponseContent defines model for GetTimesheetEntryResponseContent.
 type GetTimesheetEntryResponseContent = TimesheetEntry
@@ -3800,11 +3858,27 @@ type LineupMarker struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
+// LinkPreview What a web page says about itself.
+type LinkPreview struct {
+	Description string `json:"description"`
+
+	// Image Null when the page names no picture.
+	Image *string `json:"image,omitempty"`
+	Title string  `json:"title"`
+
+	// Url The page's own address for itself, or the one asked for when it gives no
+	// valid one.
+	Url string `json:"url"`
+}
+
 // ListAnswersResponseContent defines model for ListAnswersResponseContent.
 type ListAnswersResponseContent = []QuestionAnswer
 
 // ListAssignablePeopleResponseContent defines model for ListAssignablePeopleResponseContent.
 type ListAssignablePeopleResponseContent = []Person
+
+// ListBacklinksResponseContent defines model for ListBacklinksResponseContent.
+type ListBacklinksResponseContent = []Recording
 
 // ListCampfireLinesResponseContent defines model for ListCampfireLinesResponseContent.
 type ListCampfireLinesResponseContent = []CampfireLine
@@ -4432,10 +4506,14 @@ type PeopleConfirmationRequiredErrorResponseContent struct {
 
 // Person defines model for Person.
 type Person struct {
-	Admin               *bool               `json:"admin,omitempty"`
-	AttachableSgid      *string             `json:"attachable_sgid,omitempty"`
-	AvatarUrl           *string             `json:"avatar_url,omitempty"`
-	Bio                 *string             `json:"bio"`
+	Admin          *bool   `json:"admin,omitempty"`
+	AttachableSgid *string `json:"attachable_sgid,omitempty"`
+	AvatarUrl      *string `json:"avatar_url,omitempty"`
+	Bio            *string `json:"bio"`
+
+	// Boss The person a personal agent works for. Basecamp shows their face on the
+	// agent's avatar.
+	Boss                *PersonBoss         `json:"boss,omitempty"`
 	CanAccessHillCharts *bool               `json:"can_access_hill_charts,omitempty"`
 	CanAccessTimesheet  *bool               `json:"can_access_timesheet,omitempty"`
 	CanManagePeople     *bool               `json:"can_manage_people,omitempty"`
@@ -4469,6 +4547,13 @@ type Person struct {
 	// hasn't been.
 	TombstonedAt *time.Time `json:"tombstoned_at,omitempty"`
 	UpdatedAt    *time.Time `json:"updated_at,omitempty"`
+}
+
+// PersonBoss The person a personal agent works for. Basecamp shows their face on the
+// agent's avatar.
+type PersonBoss struct {
+	Id   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // PersonCompany defines model for PersonCompany.
@@ -5178,8 +5263,9 @@ type Recording struct {
 	// `@required`), non-nullable.
 	ContentAttachments []RichTextAttachment `json:"content_attachments,omitempty"`
 
-	// ContentVersion Present on a message or document (BC3 #15108): see `Message.content_version`
-	// and `Document.content_version`.
+	// ContentVersion Present on a message, document or comment (BC3 #15108, #15264): see
+	// `Message.content_version`, `Document.content_version` and
+	// `Comment.content_version`.
 	ContentVersion *string   `json:"content_version,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	Creator        Person    `json:"creator"`
@@ -5194,6 +5280,15 @@ type Recording struct {
 	// DescriptionAttachments See `content_attachments` — the description-attribute companion array.
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments,omitempty"`
 
+	// Excerpt Backlinks only: plain text around the link, up to ten words on each side,
+	// with `…` where it was cut. Null when the link's text isn't in the
+	// recording's text.
+	Excerpt *string `json:"excerpt,omitempty"`
+
+	// ExcerptHighlight Backlinks only: the link's text, to highlight in `excerpt`. Match it
+	// without regard to case. Null when `excerpt` is.
+	ExcerptHighlight *string `json:"excerpt_highlight,omitempty"`
+
 	// From Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably
 	// the `/forwards.json` aggregate feed, whose forward partial renders `from`.
 	From *string `json:"from,omitempty"`
@@ -5206,9 +5301,16 @@ type Recording struct {
 	InheritsStatus bool             `json:"inherits_status"`
 	Parent         *RecordingParent `json:"parent,omitempty"`
 
+	// PingTitle Backlinks only: the Ping's name, when this recording is in a Ping. An
+	// unnamed Ping is named for the other people in it.
+	PingTitle *string `json:"ping_title,omitempty"`
+
 	// Position Ordinal position within the project's External links section. Present on
 	// `Door` (external-link) recordings.
 	Position *int32 `json:"position,omitempty"`
+
+	// ReferencedAt Backlinks only: when this recording was last saved with the link in it.
+	ReferencedAt *time.Time `json:"referenced_at,omitempty"`
 
 	// RepliesCount Reply count/URL for an inbox forward. Present on `Inbox::Forward`
 	// recordings — notably the `/forwards.json` aggregate feed.
@@ -5261,9 +5363,14 @@ type Recording struct {
 
 // RecordingBucket defines model for RecordingBucket.
 type RecordingBucket struct {
-	Id   int64  `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+	// AppUrl The project's page on the web. Every recording in a current answer has
+	// it. It is absent from an answer cached before Basecamp sent it (December
+	// 27, 2026), from an older server, and from a bucket that only heads a list,
+	// such as a group of to-dos.
+	AppUrl *string `json:"app_url,omitempty"`
+	Id     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Type   string  `json:"type"`
 }
 
 // RecordingCategory A message category (type) as rendered by the shared recordings/_category
@@ -5571,10 +5678,13 @@ type ResumeQuestionResponseContent struct {
 // Mentions, remote images, and opengraph embeds are excluded — only
 // downloadable file attachments appear.
 type RichTextAttachment struct {
-	ByteSize    int64  `json:"byte_size"`
-	ContentType string `json:"content_type"`
-	DownloadUrl string `json:"download_url"`
-	Filename    string `json:"filename"`
+	ByteSize int64 `json:"byte_size"`
+
+	// Caption The caption written under the file, null when it has none.
+	Caption     *string `json:"caption,omitempty"`
+	ContentType string  `json:"content_type"`
+	DownloadUrl string  `json:"download_url"`
+	Filename    string  `json:"filename"`
 
 	// Height See `width` — same nullable/float-spelled behavior and cross-SDK note.
 	Height       *types.FlexInt `json:"height,omitempty"`
@@ -5834,6 +5944,11 @@ type SearchResult struct {
 
 	// CardsUrl API URL of the kanban list's cards.
 	CardsUrl *string `json:"cards_url,omitempty"`
+
+	// Category A message category (type) as rendered by the shared recordings/_category
+	// partial: id, display name, and icon. Present on categorized Message
+	// recordings.
+	Category *RecordingCategory `json:"category,omitempty"`
 
 	// Color Color of a kanban list, gauge needle, to-do list or Docs & Files item.
 	// Emitted unconditionally by those partials with a null value when unset, so
@@ -6314,6 +6429,26 @@ type Templatification struct {
 	Url    string       `json:"url"`
 }
 
+// TimeZoneSuggestion A time zone to offer the current user in place of the one Basecamp has.
+type TimeZoneSuggestion struct {
+	// CurrentTimeZoneLabel The zone Basecamp uses now, to show.
+	CurrentTimeZoneLabel string `json:"current_time_zone_label"`
+
+	// Difference How many seconds apart the clocks will then be. Null when they differ
+	// already.
+	Difference *int32 `json:"difference,omitempty"`
+
+	// PartsOn The day the two clocks part, on the device's calendar. Null when they
+	// differ already.
+	PartsOn *types.Date `json:"parts_on,omitempty"`
+
+	// TimeZoneLabel The offered zone, to show.
+	TimeZoneLabel string `json:"time_zone_label"`
+
+	// TimeZoneName The zone to offer, as UpdateMyPreferences takes it.
+	TimeZoneName string `json:"time_zone_name"`
+}
+
 // TimelineAttachment A single timeline-event attachment. This is an optional-field superset over
 // two wire variants — a full Upload recording (upload-kind recordings, rendered
 // by BC3's uploads/_upload partial: the complete recording projection + rich-
@@ -6621,9 +6756,14 @@ type Todo struct {
 
 // TodoBucket defines model for TodoBucket.
 type TodoBucket struct {
-	Id   int64  `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+	// AppUrl The project's page on the web. Every recording in a current answer has
+	// it. It is absent from an answer cached before Basecamp sent it (December
+	// 27, 2026), from an older server, and from a bucket that only heads a list,
+	// such as a group of to-dos.
+	AppUrl *string `json:"app_url,omitempty"`
+	Id     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Type   string  `json:"type"`
 }
 
 // TodoParent defines model for TodoParent.
@@ -6997,6 +7137,19 @@ type UnauthorizedErrorResponseContent struct {
 	Message *string `json:"message,omitempty"`
 }
 
+// Unread One thing that is unread for the current user.
+type Unread struct {
+	// Identifier Names what is unread, the same value as `Notification.readable_identifier`.
+	Identifier string `json:"identifier"`
+
+	// Readable Its signed global id, the same value as `Notification.readable_sgid`. Pass
+	// it to MarkAsRead or MarkReadableRead.
+	Readable string `json:"readable"`
+
+	// Section The part of the notifications menu it belongs to, as `Notification.section`.
+	Section string `json:"section"`
+}
+
 // UpcomingAssignable A dated to-do, card or step as the upcoming-schedule report renders it.
 //
 // Rendered by `app/views/api/schedules/calendar/_assignable.json.jbuilder`,
@@ -7357,6 +7510,14 @@ type UpdateCloudFileResponseContent = CloudFile
 // UpdateCommentRequestContent defines model for UpdateCommentRequestContent.
 type UpdateCommentRequestContent struct {
 	Content string `json:"content"`
+
+	// ContentVersion The `content_version` of the read this update is based on. When the
+	// comment has been edited since, Basecamp answers 409
+	// (ContentVersionConflictError) and saves nothing. Send the version you read,
+	// never one fetched just to send: a fresh version always matches, and the
+	// update then erases the edit it should have stopped at. Omitted, the update
+	// goes through unchecked.
+	ContentVersion *string `json:"content_version,omitempty"`
 }
 
 // UpdateCommentResponseContent defines model for UpdateCommentResponseContent.
@@ -8541,6 +8702,12 @@ type GetMatchingPingGroupsParams struct {
 	PersonIds []int64 `form:"person_ids[]" json:"person_ids[]"`
 }
 
+// GetTimeZoneSuggestionParams defines parameters for GetTimeZoneSuggestion.
+type GetTimeZoneSuggestionParams struct {
+	// DeviceTimeZoneName The device's IANA time zone, such as `Asia/Tokyo`.
+	DeviceTimeZoneName string `form:"device_time_zone_name" json:"device_time_zone_name"`
+}
+
 // ListPeopleParams defines parameters for ListPeople.
 type ListPeopleParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -9296,6 +9463,9 @@ type CreateHillChartVersionJSONRequestBody = CreateHillChartVersionRequestConten
 
 // CreateTodolistJSONRequestBody defines body for CreateTodolist for application/json ContentType.
 type CreateTodolistJSONRequestBody = CreateTodolistRequestContent
+
+// CreateLinkPreviewJSONRequestBody defines body for CreateLinkPreview for application/json ContentType.
+type CreateLinkPreviewJSONRequestBody = CreateLinkPreviewRequestContent
 
 // UpdateUploadJSONRequestBody defines body for UpdateUpload for application/json ContentType.
 type UpdateUploadJSONRequestBody = UpdateUploadRequestContent
@@ -10646,6 +10816,12 @@ type ClientInterface interface {
 	// GetMatchingPingGroups request
 	GetMatchingPingGroups(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetTimeZoneSuggestion request
+	GetTimeZoneSuggestion(ctx context.Context, accountId string, params *GetTimeZoneSuggestionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMyUnreads request
+	GetMyUnreads(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkAsReadWithBody request with any body
 	MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -10824,6 +11000,9 @@ type ClientInterface interface {
 
 	// GetRecording request
 	GetRecording(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListBacklinks request
+	ListBacklinks(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteBookmark request
 	DeleteBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11251,6 +11430,11 @@ type ClientInterface interface {
 	CreateTodolistWithBody(ctx context.Context, accountId string, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateTodolist(ctx context.Context, accountId string, todosetId int64, body CreateTodolistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLinkPreviewWithBody request with any body
+	CreateLinkPreviewWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateLinkPreview(ctx context.Context, accountId string, body CreateLinkPreviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetUpload request
 	GetUpload(ctx context.Context, accountId string, uploadId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -13462,6 +13646,26 @@ func (c *Client) GetMatchingPingGroups(ctx context.Context, accountId string, pa
 
 }
 
+// GetTimeZoneSuggestion is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetTimeZoneSuggestion(ctx context.Context, accountId string, params *GetTimeZoneSuggestionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetTimeZoneSuggestionRequest(c.Server, accountId, params)
+	}, true, "GetTimeZoneSuggestion", reqEditors...)
+
+}
+
+// GetMyUnreads is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetMyUnreads(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetMyUnreadsRequest(c.Server, accountId)
+	}, true, "GetMyUnreads", reqEditors...)
+
+}
+
 // MarkAsReadWithBody is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -14053,6 +14257,16 @@ func (c *Client) GetRecording(ctx context.Context, accountId string, recordingId
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewGetRecordingRequest(c.Server, accountId, recordingId)
 	}, true, "GetRecording", reqEditors...)
+
+}
+
+// ListBacklinks is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListBacklinks(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListBacklinksRequest(c.Server, accountId, recordingId)
+	}, true, "ListBacklinks", reqEditors...)
 
 }
 
@@ -15381,6 +15595,24 @@ func (c *Client) CreateTodolist(ctx context.Context, accountId string, todosetId
 	return c.doGatedPost(ctx, func() (*http.Request, error) {
 		return NewCreateTodolistRequest(c.Server, accountId, todosetId, body)
 	}, "CreateTodolist", reqEditors...)
+
+}
+
+// CreateLinkPreviewWithBody is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) CreateLinkPreviewWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCreateLinkPreviewRequestWithBody(c.Server, accountId, contentType, body)
+	}, true, "CreateLinkPreview", reqEditors...)
+
+}
+
+func (c *Client) CreateLinkPreview(ctx context.Context, accountId string, body CreateLinkPreviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCreateLinkPreviewRequest(c.Server, accountId, body)
+	}, true, "CreateLinkPreview", reqEditors...)
 
 }
 
@@ -24668,6 +24900,92 @@ func NewGetMatchingPingGroupsRequest(server string, accountId string, params *Ge
 	return req, nil
 }
 
+// NewGetTimeZoneSuggestionRequest generates requests for GetTimeZoneSuggestion
+func NewGetTimeZoneSuggestionRequest(server string, accountId string, params *GetTimeZoneSuggestionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/my/time_zone_suggestion.json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "device_time_zone_name", runtime.ParamLocationQuery, params.DeviceTimeZoneName); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetMyUnreadsRequest generates requests for GetMyUnreads
+func NewGetMyUnreadsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/my/unreads.json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewMarkAsReadRequest calls the generic MarkAsRead builder with application/json body
 func NewMarkAsReadRequest(server string, accountId string, body MarkAsReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -27202,6 +27520,47 @@ func NewGetRecordingRequest(server string, accountId string, recordingId int64) 
 	}
 
 	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + ".json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListBacklinksRequest generates requests for ListBacklinks
+func NewListBacklinksRequest(server string, accountId string, recordingId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "recordingId", runtime.ParamLocationPath, recordingId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/recordings/" + pathParam1 + "/backlinks.json"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33045,6 +33404,53 @@ func NewCreateTodolistRequestWithBody(server string, accountId string, todosetId
 	return req, nil
 }
 
+// NewCreateLinkPreviewRequest calls the generic CreateLinkPreview builder with application/json body
+func NewCreateLinkPreviewRequest(server string, accountId string, body CreateLinkPreviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateLinkPreviewRequestWithBody(server, accountId, "application/json", bodyReader)
+}
+
+// NewCreateLinkPreviewRequestWithBody generates requests for CreateLinkPreview with any type of body
+func NewCreateLinkPreviewRequestWithBody(server string, accountId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/unfurl_link.json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetUploadRequest generates requests for GetUpload
 func NewGetUploadRequest(server string, accountId string, uploadId int64) (*http.Request, error) {
 	var err error
@@ -34673,6 +35079,8 @@ var operationMetadata = map[string]OperationMetadata{
 	"ListRecentProjects":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetMyUpcomingSchedule":              {Idempotent: true, HasSensitiveParams: false},
 	"GetMatchingPingGroups":              {Idempotent: true, HasSensitiveParams: false},
+	"GetTimeZoneSuggestion":              {Idempotent: true, HasSensitiveParams: false},
+	"GetMyUnreads":                       {Idempotent: true, HasSensitiveParams: false},
 	"MarkAsRead":                         {Idempotent: true, HasSensitiveParams: false},
 	"MarkReadableRead":                   {Idempotent: true, HasSensitiveParams: false},
 	"MarkReadableUnread":                 {Idempotent: true, HasSensitiveParams: false},
@@ -34722,6 +35130,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UnpinMessage":                       {Idempotent: true, HasSensitiveParams: false},
 	"PinMessage":                         {Idempotent: false, HasSensitiveParams: false},
 	"GetRecording":                       {Idempotent: true, HasSensitiveParams: false},
+	"ListBacklinks":                      {Idempotent: true, HasSensitiveParams: false},
 	"DeleteBookmark":                     {Idempotent: true, HasSensitiveParams: false},
 	"GetBookmark":                        {Idempotent: true, HasSensitiveParams: false},
 	"CreateBookmark":                     {Idempotent: true, HasSensitiveParams: false},
@@ -34826,6 +35235,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetHillChartVersion":                {Idempotent: true, HasSensitiveParams: false},
 	"ListTodolists":                      {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodolist":                     {Idempotent: false, HasSensitiveParams: false},
+	"CreateLinkPreview":                  {Idempotent: true, HasSensitiveParams: false},
 	"GetUpload":                          {Idempotent: true, HasSensitiveParams: false},
 	"UpdateUpload":                       {Idempotent: true, HasSensitiveParams: false},
 	"ListUploadVersions":                 {Idempotent: true, HasSensitiveParams: false},
@@ -35021,6 +35431,8 @@ var operationRetryMax = map[string]int{
 	"ListRecentProjects":                 3,
 	"GetMyUpcomingSchedule":              3,
 	"GetMatchingPingGroups":              3,
+	"GetTimeZoneSuggestion":              3,
+	"GetMyUnreads":                       3,
 	"MarkAsRead":                         2,
 	"MarkReadableRead":                   3,
 	"MarkReadableUnread":                 3,
@@ -35070,6 +35482,7 @@ var operationRetryMax = map[string]int{
 	"UnpinMessage":                       3,
 	"PinMessage":                         2,
 	"GetRecording":                       3,
+	"ListBacklinks":                      3,
 	"DeleteBookmark":                     3,
 	"GetBookmark":                        3,
 	"CreateBookmark":                     3,
@@ -35174,6 +35587,7 @@ var operationRetryMax = map[string]int{
 	"GetHillChartVersion":                3,
 	"ListTodolists":                      3,
 	"CreateTodolist":                     2,
+	"CreateLinkPreview":                  3,
 	"GetUpload":                          3,
 	"UpdateUpload":                       3,
 	"ListUploadVersions":                 3,
@@ -35367,6 +35781,8 @@ var operationRetryOn = map[string][]int{
 	"ListRecentProjects":                 {429, 503},
 	"GetMyUpcomingSchedule":              {429, 503},
 	"GetMatchingPingGroups":              {429, 503},
+	"GetTimeZoneSuggestion":              {429, 503},
+	"GetMyUnreads":                       {429, 503},
 	"MarkAsRead":                         {429, 503},
 	"MarkReadableRead":                   {429, 503},
 	"MarkReadableUnread":                 {429, 503},
@@ -35416,6 +35832,7 @@ var operationRetryOn = map[string][]int{
 	"UnpinMessage":                       {429, 503},
 	"PinMessage":                         {429, 503},
 	"GetRecording":                       {429, 503},
+	"ListBacklinks":                      {429, 503},
 	"DeleteBookmark":                     {429, 503},
 	"GetBookmark":                        {429, 503},
 	"CreateBookmark":                     {429, 503},
@@ -35520,6 +35937,7 @@ var operationRetryOn = map[string][]int{
 	"GetHillChartVersion":                {429, 503},
 	"ListTodolists":                      {429, 503},
 	"CreateTodolist":                     {429, 503},
+	"CreateLinkPreview":                  {503},
 	"GetUpload":                          {429, 503},
 	"UpdateUpload":                       {429, 503},
 	"ListUploadVersions":                 {429, 503},
@@ -35715,6 +36133,8 @@ var operationRetryDelay = map[string]struct {
 	"ListRecentProjects":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyUpcomingSchedule":              {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMatchingPingGroups":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTimeZoneSuggestion":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyUnreads":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkAsRead":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkReadableRead":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkReadableUnread":                 {baseDelayMs: 1000, backoff: "exponential"},
@@ -35764,6 +36184,7 @@ var operationRetryDelay = map[string]struct {
 	"UnpinMessage":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"PinMessage":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"GetRecording":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListBacklinks":                      {baseDelayMs: 1000, backoff: "exponential"},
 	"DeleteBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"GetBookmark":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
@@ -35868,6 +36289,7 @@ var operationRetryDelay = map[string]struct {
 	"GetHillChartVersion":                {baseDelayMs: 1000, backoff: "exponential"},
 	"ListTodolists":                      {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateTodolist":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateLinkPreview":                  {baseDelayMs: 1000, backoff: "exponential"},
 	"GetUpload":                          {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateUpload":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"ListUploadVersions":                 {baseDelayMs: 1000, backoff: "exponential"},
@@ -37814,6 +38236,12 @@ type ClientWithResponsesInterface interface {
 	// GetMatchingPingGroupsWithResponse request
 	GetMatchingPingGroupsWithResponse(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*GetMatchingPingGroupsResponse, error)
 
+	// GetTimeZoneSuggestionWithResponse request
+	GetTimeZoneSuggestionWithResponse(ctx context.Context, accountId string, params *GetTimeZoneSuggestionParams, reqEditors ...RequestEditorFn) (*GetTimeZoneSuggestionResponse, error)
+
+	// GetMyUnreadsWithResponse request
+	GetMyUnreadsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyUnreadsResponse, error)
+
 	// MarkAsReadWithBodyWithResponse request with any body
 	MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
 
@@ -37992,6 +38420,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetRecordingWithResponse request
 	GetRecordingWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetRecordingResponse, error)
+
+	// ListBacklinksWithResponse request
+	ListBacklinksWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*ListBacklinksResponse, error)
 
 	// DeleteBookmarkWithResponse request
 	DeleteBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error)
@@ -38419,6 +38850,11 @@ type ClientWithResponsesInterface interface {
 	CreateTodolistWithBodyWithResponse(ctx context.Context, accountId string, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTodolistResponse, error)
 
 	CreateTodolistWithResponse(ctx context.Context, accountId string, todosetId int64, body CreateTodolistJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodolistResponse, error)
+
+	// CreateLinkPreviewWithBodyWithResponse request with any body
+	CreateLinkPreviewWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLinkPreviewResponse, error)
+
+	CreateLinkPreviewWithResponse(ctx context.Context, accountId string, body CreateLinkPreviewJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLinkPreviewResponse, error)
 
 	// GetUploadWithResponse request
 	GetUploadWithResponse(ctx context.Context, accountId string, uploadId int64, reqEditors ...RequestEditorFn) (*GetUploadResponse, error)
@@ -41692,6 +42128,7 @@ type UpdateCommentResponse struct {
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON404      *NotFoundErrorResponseContent
+	JSON409      *ContentVersionConflictErrorResponseContent
 	JSON422      *ValidationErrorResponseContent
 	JSON500      *InternalServerErrorResponseContent
 }
@@ -44359,6 +44796,75 @@ func (r GetMatchingPingGroupsResponse) ContentType() string {
 	return ""
 }
 
+type GetTimeZoneSuggestionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetTimeZoneSuggestionResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTimeZoneSuggestionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTimeZoneSuggestionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTimeZoneSuggestionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMyUnreadsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetMyUnreadsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyUnreadsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyUnreadsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyUnreadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkAsReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -46038,6 +46544,41 @@ func (r GetRecordingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetRecordingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListBacklinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListBacklinksResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListBacklinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListBacklinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListBacklinksResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -49623,6 +50164,41 @@ func (r CreateTodolistResponse) ContentType() string {
 	return ""
 }
 
+type CreateLinkPreviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CreateLinkPreviewResponseContent
+	JSON400      *BadRequestErrorResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateLinkPreviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateLinkPreviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateLinkPreviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetUploadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -52123,6 +52699,24 @@ func (c *ClientWithResponses) GetMatchingPingGroupsWithResponse(ctx context.Cont
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMatchingPingGroupsResponse)
 }
 
+// GetTimeZoneSuggestionWithResponse request returning *GetTimeZoneSuggestionResponse
+func (c *ClientWithResponses) GetTimeZoneSuggestionWithResponse(ctx context.Context, accountId string, params *GetTimeZoneSuggestionParams, reqEditors ...RequestEditorFn) (*GetTimeZoneSuggestionResponse, error) {
+	rsp, err := c.GetTimeZoneSuggestion(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetTimeZoneSuggestionResponse)
+}
+
+// GetMyUnreadsWithResponse request returning *GetMyUnreadsResponse
+func (c *ClientWithResponses) GetMyUnreadsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyUnreadsResponse, error) {
+	rsp, err := c.GetMyUnreads(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetMyUnreadsResponse)
+}
+
 // MarkAsReadWithBodyWithResponse request with arbitrary body returning *MarkAsReadResponse
 func (c *ClientWithResponses) MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error) {
 	rsp, err := c.MarkAsReadWithBody(ctx, accountId, contentType, body, reqEditors...)
@@ -52666,6 +53260,15 @@ func (c *ClientWithResponses) GetRecordingWithResponse(ctx context.Context, acco
 		return nil, err
 	}
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetRecordingResponse)
+}
+
+// ListBacklinksWithResponse request returning *ListBacklinksResponse
+func (c *ClientWithResponses) ListBacklinksWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*ListBacklinksResponse, error) {
+	rsp, err := c.ListBacklinks(ctx, accountId, recordingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListBacklinksResponse)
 }
 
 // DeleteBookmarkWithResponse request returning *DeleteBookmarkResponse
@@ -53890,6 +54493,23 @@ func (c *ClientWithResponses) CreateTodolistWithResponse(ctx context.Context, ac
 		return nil, err
 	}
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateTodolistResponse)
+}
+
+// CreateLinkPreviewWithBodyWithResponse request with arbitrary body returning *CreateLinkPreviewResponse
+func (c *ClientWithResponses) CreateLinkPreviewWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLinkPreviewResponse, error) {
+	rsp, err := c.CreateLinkPreviewWithBody(ctx, accountId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateLinkPreviewResponse)
+}
+
+func (c *ClientWithResponses) CreateLinkPreviewWithResponse(ctx context.Context, accountId string, body CreateLinkPreviewJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLinkPreviewResponse, error) {
+	rsp, err := c.CreateLinkPreview(ctx, accountId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateLinkPreviewResponse)
 }
 
 // GetUploadWithResponse request returning *GetUploadResponse
@@ -59246,6 +59866,12 @@ func ParseUpdateCommentResponse(rsp *http.Response) (*UpdateCommentResponse, err
 			response.JSON404 = &dest
 		}
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ContentVersionConflictErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON409 = &dest
+		}
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
@@ -63288,6 +63914,115 @@ func ParseGetMatchingPingGroupsResponse(rsp *http.Response) (*GetMatchingPingGro
 	return response, nil
 }
 
+// ParseGetTimeZoneSuggestionResponse parses an HTTP response from a GetTimeZoneSuggestionWithResponse call
+func ParseGetTimeZoneSuggestionResponse(rsp *http.Response) (*GetTimeZoneSuggestionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTimeZoneSuggestionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetTimeZoneSuggestionResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMyUnreadsResponse parses an HTTP response from a GetMyUnreadsWithResponse call
+func ParseGetMyUnreadsResponse(rsp *http.Response) (*GetMyUnreadsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyUnreadsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetMyUnreadsResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseMarkAsReadResponse parses an HTTP response from a MarkAsReadWithResponse call
 func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -65844,6 +66579,62 @@ func ParseGetRecordingResponse(rsp *http.Response) (*GetRecordingResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetRecordingResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListBacklinksResponse parses an HTTP response from a ListBacklinksWithResponse call
+func ParseListBacklinksResponse(rsp *http.Response) (*ListBacklinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListBacklinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListBacklinksResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -71385,6 +72176,65 @@ func ParseCreateTodolistResponse(rsp *http.Response) (*CreateTodolistResponse, e
 		var dest ValidationErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateLinkPreviewResponse parses an HTTP response from a CreateLinkPreviewWithResponse call
+func ParseCreateLinkPreviewResponse(rsp *http.Response) (*CreateLinkPreviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateLinkPreviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreateLinkPreviewResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:

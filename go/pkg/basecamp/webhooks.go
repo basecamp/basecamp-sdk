@@ -492,8 +492,9 @@ func webhookEventFromGenerated(ge generated.WebhookEvent) WebhookEvent {
 		}
 		if rec.Bucket.Id != 0 {
 			event.Recording.Bucket = &WebhookEventBucket{
-				Name: rec.Bucket.Name,
-				Type: rec.Bucket.Type,
+				Name:   rec.Bucket.Name,
+				Type:   rec.Bucket.Type,
+				AppURL: deref(rec.Bucket.AppUrl),
 			}
 			event.Recording.Bucket.ID = rec.Bucket.Id
 		}
@@ -577,6 +578,9 @@ func webhookPersonFromGenerated(gp generated.Person) WebhookEventPerson {
 		p.TombstonedAt = gp.TombstonedAt.Format(time.RFC3339Nano)
 	}
 	p.OutOfOffice = personOutOfOfficeFromGenerated(gp.OutOfOffice)
+	if gp.Boss != nil {
+		p.Boss = &PersonBoss{ID: gp.Boss.Id, Name: gp.Boss.Name}
+	}
 	if gp.Company != nil {
 		p.Company = &WebhookEventCompany{
 			Name: gp.Company.Name,

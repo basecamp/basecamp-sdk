@@ -85,7 +85,7 @@ module Basecamp
       PARENT_STRING_FIELDS = %w[title type url app_url].freeze
 
       # +generated.TodoBucket+ / +generated.RecordingBucket+.
-      BUCKET_STRING_FIELDS = %w[name type].freeze
+      BUCKET_STRING_FIELDS = %w[name type app_url].freeze
 
       # Maps BC3's recording type strings to a read. It is the routing contract,
       # and it is a DELIBERATE set, not an exhaustive one: the recording types
@@ -148,6 +148,38 @@ module Basecamp
       # check, removed before the summary is returned. A symbol, so it cannot
       # collide with any string key the projection carries.
       BUCKET_ID_MEMO = :__validated_bucket_id
+
+      # Starts a move once, as +move+ does, and waits for Basecamp to finish it,
+      # polling +get_filing+ with backoff (SPEC.md Appendix F, Filing Waits).
+      #
+      # @param timeout [Numeric, nil] seconds to wait after the start; a minute
+      #   when nil
+      # @param request_options [Basecamp::RequestOptions, nil] reach the move and
+      #   every poll (SPEC.md §18 rule 7)
+      # @return [Hash] the completed filing; +destination_recording+ is the
+      #   moved recording
+      # @raise [Basecamp::FilingError] a subclass saying how far it got
+      def move_and_wait(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, timeout: nil, request_options: nil)
+        FilingWait.run(
+          start: -> { move(recording_id: recording_id, filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, request_options: request_options) },
+          get_filing: ->(id) { get_filing(filing_id: id, request_options: request_options) },
+          timeout: timeout
+        )
+      end
+
+      # Starts a copy once, as +copy+ does, and waits for Basecamp to finish it.
+      # Only after a {Basecamp::FilingRefusedError} is copying again safe;
+      # anything else may already have made a copy.
+      #
+      # @return [Hash] the completed filing; +destination_recording+ is the copy
+      # @raise [Basecamp::FilingError] a subclass saying how far it got
+      def copy_and_wait(recording_id:, filing_destination_id: nil, destination_project_id: nil, parent_id: nil, include_comments: nil, timeout: nil, request_options: nil)
+        FilingWait.run(
+          start: -> { copy(recording_id: recording_id, filing_destination_id: filing_destination_id, destination_project_id: destination_project_id, parent_id: parent_id, include_comments: include_comments, request_options: request_options) },
+          get_filing: ->(id) { get_filing(filing_id: id, request_options: request_options) },
+          timeout: timeout
+        )
+      end
 
       # Resolves a recording pointer into a compact projection through the typed
       # read its type names.
@@ -883,7 +915,7 @@ module Basecamp
         when :person
           PERSON_STRING_FIELDS.each { |field| read_member_string(member, field, member_name) }
           PERSON_BOOL_FIELDS.each { |field| read_member_bool(member, field, member_name) }
-          read_person_company(member, member_name)
+          %w[company boss].each { |field| read_person_named_member(member, field, member_name) }
           read_person_out_of_office(member, member_name)
         when :parent
           PARENT_STRING_FIELDS.each { |field| read_member_string(member, field, member_name) }
@@ -918,25 +950,25 @@ module Basecamp
         BUCKET_STRING_FIELDS.each { |field| read_member_string(value, field, member_name) }
       end
 
-      # A person's company: an object, with a plain integer id and a string name.
-      def read_person_company(member, member_name)
-        company = member["company"]
-        return if company.nil?
+      # A person's company or boss: an object, with a plain integer id and a string name.
+      def read_person_named_member(member, field, member_name)
+        value = member[field]
+        return if value.nil?
 
-        unless company.is_a?(Hash)
-          raise malformed_response("the #{member_name}'s company is " \
-                                   "#{ReadErrors.describe(company)}, not an object")
+        unless value.is_a?(Hash)
+          raise malformed_response("the #{member_name}'s #{field} is " \
+                                   "#{ReadErrors.describe(value)}, not an object")
         end
 
-        # Plain <tt>int64</tt> on <tt>PersonCompany</tt>, NOT the flexible
-        # reader the person's own id takes — a company id of "1" fails the read
-        # there where the person's resolves.
-        id = Ids.from_wire(company["id"])
+        # Plain <tt>int64</tt> on <tt>PersonCompany</tt> and <tt>PersonBoss</tt>,
+        # NOT the flexible reader the person's own id takes — a company id of
+        # "1" fails the read there where the person's resolves.
+        id = Ids.from_wire(value["id"])
         if id.nil?
-          raise malformed_response("the #{member_name}'s company id is " \
-                                   "#{ReadErrors.describe(company["id"])}, not an integer")
+          raise malformed_response("the #{member_name}'s #{field} id is " \
+                                   "#{ReadErrors.describe(value["id"])}, not an integer")
         end
-        read_member_string(company, "name", "#{member_name}'s company")
+        read_member_string(value, "name", "#{member_name}'s #{field}")
       end
 
       # A person's dates away: an object of display strings.

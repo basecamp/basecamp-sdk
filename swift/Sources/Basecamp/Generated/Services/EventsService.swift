@@ -38,43 +38,43 @@ public protocol EventsServiceProtocol: Sendable {
 }
 
 extension EventsServiceProtocol {
-    public func list(recordingId: Int) async throws -> ListResult<Event> {
+    @_alwaysEmitIntoClient public func list(recordingId: Int) async throws -> ListResult<Event> {
         return try await list(recordingId: recordingId, options: nil, requestOptions: .init())
     }
-    public func list(recordingId: Int, options: ListEventOptions?) async throws -> ListResult<Event> {
+    @_alwaysEmitIntoClient public func list(recordingId: Int, options: ListEventOptions?) async throws -> ListResult<Event> {
         return try await list(recordingId: recordingId, options: options, requestOptions: .init())
     }
-    public func list(recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<Event> {
+    @_alwaysEmitIntoClient public func list(recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<Event> {
         return try await list(recordingId: recordingId, options: nil, requestOptions: requestOptions)
     }
-    public func listPage(recordingId: Int) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int) async throws -> Page<Event> {
         return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: .init())
     }
-    public func listPage(recordingId: Int, options: ListPageEventOptions?) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int, options: ListPageEventOptions?) async throws -> Page<Event> {
         return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: .init())
     }
-    public func listPage(recordingId: Int, continuation: String?) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int, continuation: String?) async throws -> Page<Event> {
         return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(recordingId: Int, options: ListPageEventOptions?, continuation: String?) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int, options: ListPageEventOptions?, continuation: String?) async throws -> Page<Event> {
         return try await listPage(recordingId: recordingId, options: options, continuation: continuation, requestOptions: .init())
     }
-    public func listPage(recordingId: Int, requestOptions: RequestOptions) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int, requestOptions: RequestOptions) async throws -> Page<Event> {
         return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(recordingId: Int, options: ListPageEventOptions?, requestOptions: RequestOptions) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int, options: ListPageEventOptions?, requestOptions: RequestOptions) async throws -> Page<Event> {
         return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: requestOptions)
     }
-    public func listPage(recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Event> {
         return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: requestOptions)
     }
 }
 
 extension EventsServiceProtocol where Self: BasecampFake {
-    public func list(recordingId: Int, options: ListEventOptions?, requestOptions: RequestOptions) async throws -> ListResult<Event> {
+    @_alwaysEmitIntoClient public func list(recordingId: Int, options: ListEventOptions?, requestOptions: RequestOptions) async throws -> ListResult<Event> {
         throw NotFakedError(service: "EventsService", method: "list", requirement: "list(recordingId:options:requestOptions:)")
     }
-    public func listPage(recordingId: Int, options: ListPageEventOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Event> {
+    @_alwaysEmitIntoClient public func listPage(recordingId: Int, options: ListPageEventOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Event> {
         throw NotFakedError(service: "EventsService", method: "listPage", requirement: "listPage(recordingId:options:continuation:requestOptions:)")
     }
 }

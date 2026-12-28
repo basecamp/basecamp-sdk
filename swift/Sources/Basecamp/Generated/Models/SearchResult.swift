@@ -5,6 +5,7 @@ import BasecampSharedCampfireLineOriginal
 import BasecampSharedCardColumnOnHold
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
@@ -76,6 +77,7 @@ public struct SearchResult: Codable, Sendable {
     public var cardsCount: Int32?
     /// API URL of the kanban list's cards.
     public var cardsUrl: String?
+    public var category: RecordingCategory?
     /// Color of a kanban list, gauge needle, to-do list or Docs & Files item.
     /// Emitted unconditionally by those partials with a null value when unset, so
     /// it is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).
@@ -220,6 +222,7 @@ public struct SearchResult: Codable, Sendable {
         byteSize: Int? = nil,
         cardsCount: Int32? = nil,
         cardsUrl: String? = nil,
+        category: RecordingCategory? = nil,
         color: String? = nil,
         commentCount: Int32? = nil,
         commentsCount: Int32? = nil,
@@ -281,6 +284,7 @@ public struct SearchResult: Codable, Sendable {
         self.byteSize = byteSize
         self.cardsCount = cardsCount
         self.cardsUrl = cardsUrl
+        self.category = category
         self.color = color
         self.commentCount = commentCount
         self.commentsCount = commentsCount
@@ -345,6 +349,7 @@ public struct SearchResult: Codable, Sendable {
         self.byteSize = try container.decodeIfPresent(Int.self, forKey: "byteSize")
         self.cardsCount = try container.decodeIfPresent(Int32.self, forKey: "cardsCount")
         self.cardsUrl = try container.decodeIfPresent(String.self, forKey: "cardsUrl")
+        self.category = try container.decodeIfPresent(RecordingCategory.self, forKey: "category")
         self.color = try container.decodeIfPresent(String.self, forKey: "color")
         self.commentCount = try container.decodeIfPresent(Int32.self, forKey: "commentCount")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
@@ -409,6 +414,7 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.byteSize, forKey: "byteSize")
         try container.encodeIfPresent(self.cardsCount, forKey: "cardsCount")
         try container.encodeIfPresent(self.cardsUrl, forKey: "cardsUrl")
+        try container.encodeIfPresent(self.category, forKey: "category")
         try container.encodeIfPresent(self.color, forKey: "color")
         try container.encodeIfPresent(self.commentCount, forKey: "commentCount")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
