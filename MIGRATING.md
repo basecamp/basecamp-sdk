@@ -34,6 +34,18 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 **What no compiler will tell you:**
 
+- **Every language**: creating a chat line answers no line when the message goes
+  to a chatbot. Most SDKs raised an error. Check for the line before you read it:
+  in Go it is nil with a nil error, so `line.ID` panics. It is `nil` in Ruby,
+  `None` in Python and `undefined` in plain JavaScript.
+- **Every language**: resolving a subscription's URL that has a query, such as
+  `?page=2`, now sets `hasUnappliedQuery`.
+- **Plain JavaScript**: `campfires.createUpload` and `subscriptions.get` take
+  options of their own before `requestOptions`. A call that still passes
+  `requestOptions` there has its `signal` and `headers` ignored.
+- **Kotlin, Swift, Rust**: a My Assignments answer that a test wrote by hand no
+  longer decodes if it lacks a field that is now required. One Basecamp sent has
+  them all, so an answer your app saved does too.
 - **Go**: a 409 or 410 from `MoveAndWait` or `CopyAndWait` is now a
   `*FilingMayHaveStartedError`, so a check for `*FilingRefusedError` no longer
   matches it.
@@ -115,10 +127,6 @@ What to change:
 - **Swift**: these fields are `let` now, so assigning to one, or appending to
   `priorities`, no longer compiles. Build a new model with the changed value,
   or keep what changes in a type of your own.
-- **Kotlin, Swift, Rust**: an answer without one of these fields now fails to
-  decode. Basecamp has sent them all since it first answered assignments as
-  JSON, in October 2025, so an answer an app saved itself has them too. JSON
-  written by hand for a test may not.
 - **TypeScript, Python**: types only. Code that builds one of these by hand must
   include the new fields.
 - **Go**: the `basecamp` package keeps its field types. In `generated`, the
@@ -138,8 +146,8 @@ Two things change for text:
   `deploy` and `command` is `beta`.
 - **The method can answer nothing.** When a message goes to a chatbot (a
   command, or any text in a Ping with one), Basecamp takes it and answers `202`
-  with no line. Most SDKs raised an error, so a message that was sent looked
-  lost. The line arrives in the chat soon after.
+  with no line. The error most SDKs raised made a sent message look lost. The
+  line arrives in the chat soon after.
 
 Uploading a file to a chat takes an optional `uuid`, which the line carries back,
 as creating a line does.
@@ -163,15 +171,8 @@ What to change:
 - **TypeScript**: `createLine` resolves to `CampfireLine | undefined`, and leaves
   it to Basecamp to refuse text without `content` (a validation error either way).
   `createUpload` takes its options before `requestOptions`: pass `undefined` for
-  them if you pass `requestOptions`. TypeScript stops compiling where you don't.
-  Plain JavaScript gives no warning: the `signal` or `headers` you passed are
-  ignored.
-- **Python**: `create_line` can return `None`, and `content` is optional.
-- **Ruby**: `create_line` can return `nil`, and `content:` is optional.
-- **Go**: code that checks only `err` and then reads the line, as in `line.ID`,
-  now panics when the message goes to a chatbot, and the compiler doesn't warn
-  you. `CreateLine` returns a nil line with a nil error there, where it returned
-  an error: check the line for nil before you read it.
+  them if you pass `requestOptions`.
+- **Python, Ruby**: `create_line` can return no line, and `content` is optional.
 - **Go**: `CreateLineOptions` has new fields, so a literal without field names
   stops compiling: name them, as in `basecamp.CreateLineOptions{UUID: id}`.
   `CreateUpload` and `CreateUploadFromBody` take an optional
@@ -191,11 +192,10 @@ Reading one from a link (`getByLink`) takes no `page` and still answers the firs
 
 What to change:
 
-- **All SDKs, if you resolve URLs**: a subscription's URL that has a query, such
-  as `?page=2`, now resolves with `hasUnappliedQuery` set
-  (`has_unapplied_query` in Python, Ruby and Rust, `HasUnappliedQuery` in Go).
-  As before, the result names the read without the query, so `get` answers the
-  first page unless you pass `page` yourself.
+- **All SDKs, if you resolve URLs**: as before, the result names the read without
+  the query, so `get` answers the first page unless you pass `page` yourself.
+  `hasUnappliedQuery` tells you so: `has_unapplied_query` in Python, Ruby and
+  Rust, `HasUnappliedQuery` in Go.
 - **Kotlin**: `subscriptions.get` takes `options` before `requestOptions`: name
   `requestOptions` if you pass it by position. A hand-written fake of
   `SubscriptionsApi` must follow the new signature.
@@ -205,9 +205,7 @@ What to change:
 - **Rust**: `subscriptions().get` takes a `&GetSubscriptionParams`; pass
   `&Default::default()` for the first page.
 - **TypeScript**: `get` takes its options before `requestOptions`: pass
-  `undefined` for them if you pass `requestOptions`. TypeScript stops compiling
-  where you don't. Plain JavaScript gives no warning: the `signal` or `headers`
-  you passed are ignored.
+  `undefined` for them if you pass `requestOptions`.
 - **Python, Ruby**: nothing. `page` is a new keyword.
 - **Go**: `Get` takes an optional `*SubscriptionGetOptions`; an interface that
   names it needs the new signature.
