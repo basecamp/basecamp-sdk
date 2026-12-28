@@ -60,6 +60,7 @@ let serviceHandWrittenSources: [String: [String]] = [
     "Attachments": ["AttachmentsServiceExtensions.swift"],
     "Cards": ["CardsServiceExtensions.swift"],
     "Documents": ["DocumentsServiceExtensions.swift"],
+    "Recordings": ["FilingWait.swift"],
     "Reports": ["ReportsServiceExtensions.swift"],
     "Schedules": ["SchedulesServiceExtensions.swift"],
     "Todolists": ["TodolistsServiceExtensions.swift"],

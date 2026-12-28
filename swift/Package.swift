@@ -843,7 +843,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
     (
         "BasecampRecordings",
         [
-            "Generated/Accessors/AccountClient+Recordings.swift",
+            "FilingWait.swift", "Generated/Accessors/AccountClient+Recordings.swift",
             "Generated/Models/CopyRecordingRequest.swift", "Generated/Models/Filing.swift",
             "Generated/Models/FilingDestinationRecording.swift",
             "Generated/Models/MoveRecordingRequest.swift",
