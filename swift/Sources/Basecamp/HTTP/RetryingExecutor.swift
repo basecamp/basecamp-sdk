@@ -33,11 +33,23 @@ extension RequestExecutor {
     ///
     /// When this executor implements `PageWalkStaging`, so does the result,
     /// forwarding both calls to it.
+    ///
+    /// - Parameters:
+    ///   - maxDelay: The longest wait before a resend, in seconds, for an app
+    ///     with a person waiting; no limit by default. When the next wait
+    ///     would be longer, whether `Retry-After` or the backoff (jitter
+    ///     included) sets it, the response is returned, or the error thrown,
+    ///     at once: a wait is never cut short to resend early. It bounds each
+    ///     wait, not the call.
+    ///   - isRetryable: Which thrown errors are resent; by default,
+    ///     `ExecutorRetry/isNetworkFailure(_:)`.
     public func retrying(
+        maxDelay: TimeInterval = .infinity,
         isRetryable: (@Sendable (any Error) -> Bool)? = nil
     ) -> any RequestExecutor {
         let core = RetryingExecutorCore(
             inner: self,
+            maxDelay: maxDelay,
             isRetryable: isRetryable ?? ExecutorRetry.isNetworkFailure,
             sleep: RetryingExecutorCore.sleep)
         if let staging = self as? any PageWalkStaging {
@@ -47,13 +59,13 @@ extension RequestExecutor {
     }
 }
 
-/// What `RequestExecutor/retrying(isRetryable:)` resends by default.
+/// What `RequestExecutor/retrying(maxDelay:isRetryable:)` resends by default.
 public enum ExecutorRetry {
     /// The thrown failures `DefaultExecutor` resends: a `URLError` (a refused
     /// or lost connection, a timeout, a DNS failure) or the SDK's own
     /// `BasecampError/network(message:cause:)`. A cancellation of either shape
     /// is never resent, whatever this says. An app passing its own predicate
-    /// to `retrying(isRetryable:)` can call this for the failures it doesn't
+    /// to `retrying(maxDelay:isRetryable:)` can call this for the failures it doesn't
     /// recognise.
     @Sendable public static func isNetworkFailure(_ error: any Error) -> Bool {
         if error is URLError { return true }
@@ -62,9 +74,10 @@ public enum ExecutorRetry {
     }
 }
 
-/// The resend loop behind `RequestExecutor/retrying(isRetryable:)`.
+/// The resend loop behind `RequestExecutor/retrying(maxDelay:isRetryable:)`.
 struct RetryingExecutorCore: Sendable {
     let inner: any RequestExecutor
+    var maxDelay: TimeInterval = .infinity
     let isRetryable: @Sendable (any Error) -> Bool
     let sleep: @Sendable (TimeInterval) async throws -> Void
 
@@ -95,6 +108,7 @@ struct RetryingExecutorCore: Sendable {
                             ?? response.headers.first {
                                 $0.key.caseInsensitiveCompare("Retry-After") == .orderedSame
                             }?.value))
+                guard delay <= maxDelay else { return response }
             } catch {
                 // A usage refusal was never sent (a configure that touched the
                 // Idempotency-Key, say): the call ends here, whatever the
@@ -104,6 +118,7 @@ struct RetryingExecutorCore: Sendable {
                       isRetryable(error) else { throw error }
                 delay = HTTPClient.retryDelay(
                     attempt: attempt, baseDelayMs: policy.baseDelayMs, backoff: policy.backoff, retryAfter: nil)
+                guard delay <= maxDelay else { throw error }
             }
             try await sleep(delay)
             attempt += 1

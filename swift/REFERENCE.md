@@ -4380,9 +4380,9 @@ The final response an executor got (SPEC §13 "Request Executor").
 
 #### `ExecutorRetry`
 
-What `RequestExecutor/retrying(isRetryable:)` resends by default.
+What `RequestExecutor/retrying(maxDelay:isRetryable:)` resends by default.
 
-- `static func isNetworkFailure(_ error: any Error) -> Bool`: The thrown failures `DefaultExecutor` resends: a `URLError` (a refused or lost connection, a timeout, a DNS failure) or the SDK's own `BasecampError/network(message:cause:)`. A cancellation of either shape is never resent, whatever this says. An app passing its own predicate to `retrying(isRetryable:)` can call this for the failures it doesn't recognise.
+- `static func isNetworkFailure(_ error: any Error) -> Bool`: The thrown failures `DefaultExecutor` resends: a `URLError` (a refused or lost connection, a timeout, a DNS failure) or the SDK's own `BasecampError/network(message:cause:)`. A cancellation of either shape is never resent, whatever this says. An app passing its own predicate to `retrying(maxDelay:isRetryable:)` can call this for the failures it doesn't recognise.
 
 #### `FilingContainer`
 
@@ -4689,7 +4689,7 @@ The seam above the SDK's retry, auth and cache loop (SPEC §13 "Request Executor
 
 - `func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse`: Sends one request and returns the final response, whatever its status.
 - `supportsUploadProgress: Bool`: Whether this executor calls a body's `RequestBody/onProgress` as bytes go out (SPEC §13 "Bodies"). False unless the executor says otherwise. The SDK never depends on progress firing; a caller that shows upload progress reads `BasecampClient/supportsUploadProgress` and shows an indeterminate state when it is false.
-- `func retrying(isRetryable: (@Sendable (any Error) -> Bool)? = nil) -> any RequestExecutor`: This executor, resending each request as its own `ExecutorRequest/retryPolicy` says (SPEC §13 "Retrying an App Executor").
+- `func retrying(maxDelay: TimeInterval = .infinity, isRetryable: (@Sendable (any Error) -> Bool)? = nil) -> any RequestExecutor`: This executor, resending each request as its own `ExecutorRequest/retryPolicy` says (SPEC §13 "Retrying an App Executor").
 
 #### `RequestInfo`
 
