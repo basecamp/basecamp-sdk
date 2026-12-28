@@ -105,9 +105,9 @@ tasks.named<Test>("jvmTest") {
     filter { excludeTestsMatching(noEngineTests) }
 }
 
-// OkHttp's engine and the jars it needs beyond jvmTest's, and Ktor's Auth plugin,
-// which one README sample installs, resolved as jvmTest's
-// runtime classpath is.
+// OkHttp's engine and the jars it needs beyond jvmTest's, and what the README
+// samples need: Ktor's Auth plugin and the serialization compiler plugin.
+// Resolved as jvmTest's runtime classpath is.
 val okHttpTestRuntime by configurations.creating {
     isCanBeConsumed = false
     val runtime = configurations.getByName("jvmTestRuntimeClasspath").attributes
@@ -122,6 +122,7 @@ val okHttpTestRuntime by configurations.creating {
 dependencies {
     okHttpTestRuntime(libs.ktor.client.okhttp)
     okHttpTestRuntime(libs.ktor.client.auth)
+    okHttpTestRuntime("org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:${libs.versions.kotlin.get()}")
 }
 
 // Runs the OkHttp tests on jvmTest's classpath plus OkHttp: only
@@ -133,7 +134,8 @@ val jvmTestOkHttp by tasks.registering(Test::class) {
     val jvmTest = tasks.named<Test>("jvmTest").get()
     testClassesDirs = jvmTest.testClassesDirs
     classpath = jvmTest.classpath + okHttpTestRuntime.filter { jar ->
-        listOf("ktor-client-okhttp", "ktor-client-auth", "okhttp", "okio").any { jar.name.startsWith(it) }
+        listOf("ktor-client-okhttp", "ktor-client-auth", "okhttp", "okio", "kotlin-serialization-compiler-plugin")
+            .any { jar.name.startsWith(it) }
     }
     include(okHttpTestClasses)
     // ReadmeSamplesOkHttpTest reads these.

@@ -1428,6 +1428,7 @@ try {
 | `CacheMiss` | - (or 504) | 11 | A cache-only read found nothing cached (see Bring your own executor) — never retryable |
 | `Usage` | - | 1 | Configuration or argument error |
 | `RecordingSummaryFailure` | - | 1 or 2 | `recordings.summarize` can't summarize this recording (code derived from `reason`) |
+| `FilingFailure` | - (or the refusal's) | 7, or the refusal's | `recordings.moveAndWait` or `copyAndWait` didn't finish. `reason` says how far it got: only `filing_refused` is safe to start again |
 | `DiscoverySelection` | - | 7 or 9 | OAuth discovery selection failed (code derived from `reason`) |
 | `DeviceFlow` | - | 1, 3, 6, or 9 | Device authorization grant failed (code derived from `reason`) |
 

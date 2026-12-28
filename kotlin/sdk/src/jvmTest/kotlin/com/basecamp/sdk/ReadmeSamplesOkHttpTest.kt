@@ -66,10 +66,14 @@ class ReadmeSamplesOkHttpTest {
             |val fine = 1
             |val broken: String = fine
             |```
+            |```kotlin
+            |import kotlinx.serialization.Serializable
+            |@Serializable
+            |class NotSerializable(val thread: Thread)
+            |```
         """.trimMargin()
         val errors = compile(samples("X.md", readme), app = null)
-        assertEquals(1, errors.size, "$errors")
-        assertTrue(errors.single().startsWith("X.md:7: "), "$errors")
+        assertEquals(listOf("X.md:7", "X.md:12"), errors.map { it.substringBefore(": ") }, "$errors")
     }
 
     private class Sample(val path: String, val line: Int, val source: String)
@@ -122,6 +126,8 @@ class ReadmeSamplesOkHttpTest {
             val args = K2JVMCompilerArguments().apply {
                 freeArgs = files.keys.toList() + listOfNotNull(app?.path)
                 classpath = System.getProperty("java.class.path")
+                pluginClasspaths = classpath!!.split(File.pathSeparator)
+                    .filter { File(it).name.startsWith("kotlin-serialization-compiler-plugin") }.toTypedArray()
                 destination = classes.path
                 noStdlib = true
                 noReflect = true
