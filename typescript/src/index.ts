@@ -255,6 +255,7 @@ export {
   type CreateChatbotCampfireRequest,
   type UpdateChatbotCampfireRequest,
   type CreateLineCampfireRequest,
+  type CreateUploadCampfireOptions,
   type ListChatbotsPageCampfireOptions,
   type ListPageCampfireOptions,
   type ListLinesPageCampfireOptions,

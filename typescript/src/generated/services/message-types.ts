@@ -228,7 +228,7 @@ export class MessageTypesService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.messageTypes.update(123, 123, { });
+   * const result = await client.messageTypes.update(123, 123, { name: "My example" });
    * ```
    */
   async update(bucketId: number, typeId: number, req: UpdateMessageTypeRequest, requestOptions?: RequestOptions): Promise<MessageType> {

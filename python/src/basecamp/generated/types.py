@@ -799,10 +799,15 @@ class CreateBubbleUpRequestContent(TypedDict):
 
 
 class CreateCampfireLineRequestContent(TypedDict):
-    content: str
+    command: NotRequired[str]
+    content: NotRequired[str]
     content_type: NotRequired[str]
     excerpt: NotRequired[str]
+    name: NotRequired[str]
     original_id: NotRequired[int]
+    service_name: NotRequired[str]
+    sgid: NotRequired[list[str]]
+    type: NotRequired[str]
     uuid: NotRequired[str]
 
 

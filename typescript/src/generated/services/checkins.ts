@@ -511,7 +511,7 @@ export class CheckinsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.checkins.updateQuestion(123, { });
+   * const result = await client.checkins.updateQuestion(123, { title: "example" });
    * ```
    */
   async updateQuestion(questionId: number, req: UpdateQuestionCheckinRequest, requestOptions?: RequestOptions): Promise<Question> {
@@ -833,7 +833,7 @@ export class CheckinsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.checkins.updateNotificationSettings(123, { });
+   * const result = await client.checkins.updateNotificationSettings(123, { responding: true });
    * ```
    */
   async updateNotificationSettings(questionId: number, req: UpdateNotificationSettingsCheckinRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateQuestionNotificationSettingsResponseContent"]> {

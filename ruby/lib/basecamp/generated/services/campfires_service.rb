@@ -172,7 +172,7 @@ module Basecamp
 
       # Create a new line (message) in a campfire
       # @param campfire_id [Integer] campfire id ID
-      # @param content [String] content
+      # @param content [String, nil] The message. Required unless `type` is `upload`, which ignores it.
       # @param content_type [String, nil] content type
       # @param original_id [Integer, nil] The ID of the line this one replies to. It must be a line in the same
       #   Campfire (or Ping) that is not trashed or deleted, or the create answers
@@ -185,11 +185,24 @@ module Basecamp
       #   another; lines are matched per person within a Campfire for one day.
       #   While the first attempt is still running, a repeat can answer 422; send
       #   it again. Without a `uuid`, every request creates a line.
+      # @param type [String, nil] What to post, when it isn't text: `upload` for one line of files already
+      #   uploaded, or `integration_command` for a chatbot's command. Leave it out
+      #   for text.
+      # @param name [String, nil] The label of a line of files, such as "2 images". Required with a `type`
+      #   of `upload`, and only used with it.
+      # @param sgid [Array, nil] The `attachable_sgid` of each file, from CreateAttachment. Only used with
+      #   a `type` of `upload`. A file that can't be used is left off; when none
+      #   can, the create answers 422.
+      # @param service_name [String, nil] The chatbot's name. Required with a `type` of `integration_command`, and
+      #   only used with it. `content` is then the message as typed, such as
+      #   "!deploy beta".
+      # @param command [String, nil] The words after the chatbot's name, such as "beta" in "!deploy beta".
+      #   Only used with a `type` of `integration_command`.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
-      # @return [Hash] response data
-      def create_line(campfire_id:, content:, content_type: nil, original_id: nil, excerpt: nil, uuid: nil, request_options: nil)
+      # @return [Hash, nil] response data, or nil when there is none
+      def create_line(campfire_id:, content: nil, content_type: nil, original_id: nil, excerpt: nil, uuid: nil, type: nil, name: nil, sgid: nil, service_name: nil, command: nil, request_options: nil)
         with_operation(service: "campfires", operation: "create_line", is_mutation: true, resource_id: campfire_id) do
-          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type, original_id: original_id, excerpt: excerpt, uuid: uuid), operation: "CreateCampfireLine", request_options: request_options).json(operation: "CreateCampfireLine")
+          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type, original_id: original_id, excerpt: excerpt, uuid: uuid, type: type, name: name, sgid: sgid, service_name: service_name, command: command), operation: "CreateCampfireLine", request_options: request_options).json(operation: "CreateCampfireLine", may_be_empty: true)
         end
       end
 
@@ -272,11 +285,15 @@ module Basecamp
       #   upload is never held in memory
       # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")
       # @param name [String] Filename for the uploaded file (e.g. "report.pdf").
+      # @param uuid [String, nil] A unique string the caller generates for this upload, up to 255
+      #   characters, as on CreateCampfireLine: the line carries it back, and
+      #   repeating the upload with it within a day answers with the line the first
+      #   attempt created.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_upload(campfire_id:, data:, content_type:, name:, request_options: nil)
+      def create_upload(campfire_id:, data:, content_type:, name:, uuid: nil, request_options: nil)
         with_operation(service: "campfires", operation: "create_upload", is_mutation: true, resource_id: campfire_id) do
-          http_post_raw("/chats/#{campfire_id}/uploads.json?name=#{URI.encode_www_form_component(name.to_s)}", body: data, content_type: content_type, operation: "CreateCampfireUpload", request_options: request_options).json(operation: "CreateCampfireUpload")
+          http_post_raw("/chats/#{campfire_id}/uploads.json?#{URI.encode_www_form(compact_query_params(name: name, uuid: uuid))}", body: data, content_type: content_type, operation: "CreateCampfireUpload", request_options: request_options).json(operation: "CreateCampfireUpload")
         end
       end
     end

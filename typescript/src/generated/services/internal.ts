@@ -165,7 +165,7 @@ export class InternalService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.internal.updateDevice(123, { });
+   * await client.internal.updateDevice(123, { name: "My example" });
    * ```
    */
   async updateDevice(deviceId: number, req: UpdateDeviceInternalRequest, requestOptions?: RequestOptions): Promise<void> {

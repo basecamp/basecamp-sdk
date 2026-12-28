@@ -1,4 +1,5 @@
 {
+  "CreateCampfireUploadOptions": ["uuid"],
   "GetAnswersByPersonOptions": ["page", "maxItems"],
   "GetAnswersByPersonPageOptions": ["page"],
   "GetAssignedTodosOptions": ["groupBy"],

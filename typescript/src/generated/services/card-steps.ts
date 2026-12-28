@@ -198,7 +198,7 @@ export class CardStepsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.cardSteps.update(123, { });
+   * const result = await client.cardSteps.update(123, { title: "example" });
    * ```
    */
   async update(stepId: number, req: UpdateCardStepRequest, requestOptions?: RequestOptions): Promise<Subtask> {

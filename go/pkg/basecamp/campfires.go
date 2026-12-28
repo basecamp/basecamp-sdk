@@ -194,6 +194,14 @@ const (
 	LineContentTypeHTML = "text/html"
 )
 
+// Values of CreateLineOptions.Type, for a line that isn't text.
+const (
+	// LineTypeUpload is a line made of files already uploaded.
+	LineTypeUpload = "upload"
+	// LineTypeIntegrationCommand is a chatbot's command.
+	LineTypeIntegrationCommand = "integration_command"
+)
+
 // CreateCampfireLineRequest specifies the parameters for creating a campfire line.
 type CreateCampfireLineRequest struct {
 	// Content is the message body (required).
@@ -225,6 +233,33 @@ type CreateLineOptions struct {
 	// matched per person within a Campfire for one day. If an earlier attempt
 	// is still being processed, the repeat can fail with a validation error;
 	// send it again.
+	UUID string
+	// Type is empty for a line of text. LineTypeUpload makes one line of the
+	// files in SGIDs, labelled Name; content is then ignored and may be empty.
+	// LineTypeIntegrationCommand sends Command to the chatbot ServiceName.
+	Type string
+	// Name is the label of a line of files, such as "2 images". Required with
+	// LineTypeUpload, and only used with it.
+	Name string
+	// SGIDs are the AttachableSGID of each file to put on the line. Only used
+	// with LineTypeUpload. A file that can't be used is left off; when none can,
+	// the create fails with a validation error.
+	SGIDs []string
+	// ServiceName is the chatbot's name. Required with
+	// LineTypeIntegrationCommand, and only used with it; content is then the
+	// message as typed, such as "!deploy beta".
+	ServiceName string
+	// Command is the words after the chatbot's name, such as "beta" in
+	// "!deploy beta". Only used with LineTypeIntegrationCommand.
+	Command string
+}
+
+// CreateUploadOptions specifies optional parameters for uploading a file to a
+// campfire.
+type CreateUploadOptions struct {
+	// UUID is a unique string, up to 255 characters, as on CreateLineOptions:
+	// the line carries it back, and repeating the upload with it within a day
+	// returns the line the first attempt created.
 	UUID string
 }
 
@@ -619,8 +654,12 @@ func (s *CampfiresService) GetLine(ctx context.Context, campfireID, lineID int64
 }
 
 // CreateLine creates a new line (message) in a campfire.
-// opts is optional; pass a CreateLineOptions to set content_type (text/html or text/plain).
-// Returns the created line.
+// opts is optional; pass a CreateLineOptions to set content_type (text/html or text/plain),
+// or to post files already uploaded or a chatbot's command.
+//
+// Returns the created line, or nil with a nil error when Basecamp took the
+// message for a chatbot (a command, or any text in a Ping with one): the line
+// arrives in the chat soon after.
 func (s *CampfiresService) CreateLine(ctx context.Context, campfireID int64, content string, opts ...*CreateLineOptions) (result *CampfireLine, err error) {
 	op := OperationInfo{
 		Service: "Campfires", Operation: "CreateLine",
@@ -641,13 +680,13 @@ func (s *CampfiresService) CreateLine(ctx context.Context, campfireID int64, con
 		return nil, err
 	}
 
-	if content == "" {
+	if content == "" && (len(opts) == 0 || opts[0] == nil || opts[0].Type != LineTypeUpload) {
 		err = ErrUsage("campfire line content is required")
 		return nil, err
 	}
 
 	body := generated.CreateCampfireLineJSONRequestBody{
-		Content: content,
+		Content: omitzero(content),
 	}
 	if len(opts) > 0 && opts[0] != nil && opts[0].ContentType != "" {
 		switch opts[0].ContentType {
@@ -662,6 +701,13 @@ func (s *CampfiresService) CreateLine(ctx context.Context, campfireID int64, con
 		body.OriginalId = omitzero(opts[0].OriginalID)
 		body.Excerpt = omitzero(opts[0].Excerpt)
 		body.Uuid = omitzero(opts[0].UUID)
+		body.Type = omitzero(opts[0].Type)
+		body.Name = omitzero(opts[0].Name)
+		if len(opts[0].SGIDs) > 0 {
+			body.Sgid = &opts[0].SGIDs
+		}
+		body.ServiceName = omitzero(opts[0].ServiceName)
+		body.Command = omitzero(opts[0].Command)
 	}
 
 	resp, err := s.client.parent.gen.CreateCampfireLineWithResponse(ctx, s.client.accountID, campfireID, body)
@@ -670,6 +716,9 @@ func (s *CampfiresService) CreateLine(ctx context.Context, campfireID int64, con
 	}
 	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
+	}
+	if len(resp.Body) == 0 {
+		return nil, nil
 	}
 	if resp.JSON201 == nil {
 		err = fmt.Errorf("unexpected empty response")
@@ -888,8 +937,9 @@ func (s *CampfiresService) listUploadsFirst(ctx context.Context, campfireID int6
 
 // CreateUpload uploads a file to a campfire.
 // filename is the name of the file, contentType is the MIME type (e.g., "image/png"),
-// and data is the raw file content. Returns the created upload line.
-func (s *CampfiresService) CreateUpload(ctx context.Context, campfireID int64, filename, contentType string, data io.Reader) (result *CampfireLine, err error) {
+// and data is the raw file content. opts is optional; pass a CreateUploadOptions to set the
+// line's UUID. Returns the created upload line.
+func (s *CampfiresService) CreateUpload(ctx context.Context, campfireID int64, filename, contentType string, data io.Reader, opts ...*CreateUploadOptions) (result *CampfireLine, err error) {
 	op := OperationInfo{
 		Service: "Campfires", Operation: "CreateUpload",
 		ResourceType: "campfire_line", IsMutation: true,
@@ -904,6 +954,10 @@ func (s *CampfiresService) CreateUpload(ctx context.Context, campfireID int64, f
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
+	if len(opts) > 1 {
+		err = ErrUsage("CreateUpload accepts at most one CreateUploadOptions argument")
+		return nil, err
+	}
 	if filename == "" {
 		err = ErrUsage("filename is required")
 		return nil, err
@@ -929,9 +983,7 @@ func (s *CampfiresService) CreateUpload(ctx context.Context, campfireID int64, f
 		return nil, err
 	}
 
-	params := &generated.CreateCampfireUploadParams{
-		Name: filename,
-	}
+	params := campfireUploadParams(filename, opts)
 
 	resp, err := s.client.parent.gen.CreateCampfireUploadWithBodyWithResponse(ctx, s.client.accountID, campfireID, params, contentType, bytes.NewReader(body))
 	if err != nil {
@@ -953,7 +1005,7 @@ func (s *CampfiresService) CreateUpload(ctx context.Context, campfireID int64, f
 // a file or a stream factory — without reading it into memory. The body's
 // ContentType is the upload's MIME type; its OnProgress, when set, reports the
 // upload's progress (SPEC §13 "Bodies"). Returns the created upload line.
-func (s *CampfiresService) CreateUploadFromBody(ctx context.Context, campfireID int64, filename string, body *RequestBody) (result *CampfireLine, err error) {
+func (s *CampfiresService) CreateUploadFromBody(ctx context.Context, campfireID int64, filename string, body *RequestBody, opts ...*CreateUploadOptions) (result *CampfireLine, err error) {
 	op := OperationInfo{
 		Service: "Campfires", Operation: "CreateUpload",
 		ResourceType: "campfire_line", IsMutation: true,
@@ -968,6 +1020,10 @@ func (s *CampfiresService) CreateUploadFromBody(ctx context.Context, campfireID 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
+	if len(opts) > 1 {
+		err = ErrUsage("CreateUpload accepts at most one CreateUploadOptions argument")
+		return nil, err
+	}
 	if filename == "" {
 		err = ErrUsage("filename is required")
 		return nil, err
@@ -980,9 +1036,7 @@ func (s *CampfiresService) CreateUploadFromBody(ctx context.Context, campfireID 
 		return nil, err
 	}
 
-	params := &generated.CreateCampfireUploadParams{
-		Name: filename,
-	}
+	params := campfireUploadParams(filename, opts)
 
 	reader := newRequestBodyReader(body)
 	defer func() { _ = reader.Close() }()
@@ -1000,6 +1054,14 @@ func (s *CampfiresService) CreateUploadFromBody(ctx context.Context, campfireID 
 
 	line := campfireLineFromGenerated(*resp.JSON201)
 	return &line, nil
+}
+
+func campfireUploadParams(filename string, opts []*CreateUploadOptions) *generated.CreateCampfireUploadParams {
+	params := &generated.CreateCampfireUploadParams{Name: filename}
+	if len(opts) > 0 && opts[0] != nil {
+		params.Uuid = omitzero(opts[0].UUID)
+	}
+	return params
 }
 
 // ChatbotListOptions specifies options for listing chatbots.

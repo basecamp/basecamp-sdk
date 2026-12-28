@@ -412,7 +412,7 @@ export class PeopleService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.people.updateMyProfile({ });
+   * await client.people.updateMyProfile({ name: "My example" });
    * ```
    */
   async updateMyProfile(req: UpdateMyProfilePeopleRequest, requestOptions?: RequestOptions): Promise<void> {
@@ -812,7 +812,7 @@ export class PeopleService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.people.updateProjectClientAccess(123, { });
+   * const result = await client.people.updateProjectClientAccess(123, { grant: [1234] });
    * ```
    */
   async updateProjectClientAccess(projectId: number, req: UpdateProjectClientAccessPeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateProjectClientAccessResponseContent"]> {
@@ -851,7 +851,7 @@ export class PeopleService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.people.updateProjectAccess(123, { });
+   * const result = await client.people.updateProjectAccess(123, { grant: [1234] });
    * ```
    */
   async updateProjectAccess(projectId: number, req: UpdateProjectAccessPeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateProjectAccessResponseContent"]> {
