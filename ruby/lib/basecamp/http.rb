@@ -1212,9 +1212,10 @@ module Basecamp
     end
 
     # Whether a POST carries an Idempotency-Key (SPEC §13 "Idempotency
-    # Keys"): a generated operation Gate 2 does not already make retryable.
+    # Keys"): a named operation, the app's own included, that Gate 2 does not
+    # already make retryable.
     def keyed_operation?(method, operation)
-      method == :post && !Http.operation_metadata(operation).nil? && !idempotent_request?(method, operation)
+      method == :post && !operation.to_s.empty? && !idempotent_request?(method, operation)
     end
 
     # Builds a call's state (see {Call}) for a request to +url+. Run once per

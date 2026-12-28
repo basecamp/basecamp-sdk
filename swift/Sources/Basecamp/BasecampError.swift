@@ -72,8 +72,9 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         message: String, httpStatus: Int, hint: String?, requestId: String?,
         fieldErrors: [String: [String]]?, people: [TemplateLibraryConfirmationPerson])
 
-    /// An update carried the `contentVersion` of a read, and the message or
-    /// document has been edited since (HTTP 409, BC3 #15108). Nothing was saved.
+    /// An update carried the `contentVersion` of a read, and the message,
+    /// document or comment has been edited since (HTTP 409, BC3 #15108, #15264).
+    /// Nothing was saved.
     ///
     /// `contentVersion` is the version Basecamp holds now. Read the record
     /// again, reapply the change to what is there, and send that read's version.

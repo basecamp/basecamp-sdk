@@ -133,6 +133,7 @@ open class CommentsService(client: AccountClient) : BaseService(client), Comment
         return request(info, requestOptions, {
             httpPut("/comments/${commentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
+                body.contentVersion?.let { put("content_version", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Comment>(body)

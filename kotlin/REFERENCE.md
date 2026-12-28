@@ -1051,6 +1051,7 @@ The external service a cloud file points at, embedded in every cloud file respon
 - `boosts: List<Boost>?`: Every boost on the comment, oldest first. Sent only by the list of a recording's comments, where it is empty when there are none; everywhere else a comment has `boosts_count` and `boosts_url` alone (BC3 #14769).
 - `originalId: Long?`: The ID of the comment this one replies to (BC3 #14768). Absent when the comment is not a reply; kept after the quoted comment is deleted.
 - `excerpt: String?`: The part of the quoted comment the reply picked out, as plain text. Present only when the reply was created with one; show it instead of the original's `content`.
+- `contentVersion: String?`: Identifies the comment's current content: it changes when that is edited, and not for a boost. Send it back with an update to have Basecamp refuse the update if someone edited the comment in between (BC3 #15264). Opaque: compare for equality only.
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 
 #### `CommentOriginal`
@@ -3367,7 +3368,7 @@ The project's wallpaper, included only in single-project responses when attached
 - `repliesCount: Int?`: Reply count/URL for an inbox forward. Present on `Inbox::Forward` recordings — notably the `/forwards.json` aggregate feed.
 - `position: Int?`: Ordinal position within the project's External links section. Present on `Door` (external-link) recordings.
 - `description: String?`: Rich-text (HTML) description shown beneath an external link. Present only on `Door` recordings returned by the `type=Door` recordings query (the only endpoint that returns the full door shape). The external destination address is `url` (not this field); `app_url` is the Basecamp redirector. See `spec/api-gaps/external-links-doors.md`.
-- `contentVersion: String?`: Present on a message or document (BC3 #15108): see `Message.content_version` and `Document.content_version`.
+- `contentVersion: String?`: Present on a message, document or comment (BC3 #15108, #15264): see `Message.content_version`, `Document.content_version` and `Comment.content_version`.
 - `referencedAt: Instant?`: Backlinks only: when this recording was last saved with the link in it.
 - `excerpt: String?`: Backlinks only: plain text around the link, up to ten words on each side, with `…` where it was cut. Null when the link's text isn't in the recording's text.
 - `excerptHighlight: String?`: Backlinks only: the link's text, to highlight in `excerpt`. Match it without regard to case. Null when `excerpt` is.
@@ -4121,6 +4122,8 @@ Request body for UpdateComment.
 
 `content: String`
 
+- `contentVersion: String?`: The `content_version` of the read this update is based on. When the comment has been edited since, Basecamp answers 409 (ContentVersionConflictError) and saves nothing. Send the version you read, never one fetched just to send: a fresh version always matches, and the update then erases the edit it should have stopped at. Omitted, the update goes through unchecked.
+
 #### `UpdateDeviceBody`
 
 Request body for UpdateDevice.
@@ -4572,7 +4575,7 @@ A `CachePolicy.CacheOnly` read found nothing usable stored (SPEC.md §6, §13): 
 
 #### `BasecampException.ContentVersionConflict`
 
-An update carried the `contentVersion` of a read, and the message or document has been edited since (409, BC3 #15108). Nothing was saved.
+An update carried the `contentVersion` of a read, and the message, document or comment has been edited since (409, BC3 #15108, #15264). Nothing was saved.
 
 `constructor(message: String, contentVersion: String, hint: String? = null, requestId: String? = null, retryAfterSeconds: Int? = null)`
 

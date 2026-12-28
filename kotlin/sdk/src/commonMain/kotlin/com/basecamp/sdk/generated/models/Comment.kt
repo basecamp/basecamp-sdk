@@ -51,7 +51,14 @@ data class Comment(
      * original's `content`.
      */
     val excerpt: String? = null,
-    val original: CommentOriginal? = null
+    val original: CommentOriginal? = null,
+    /**
+     * Identifies the comment's current content: it changes when that is edited,
+     * and not for a boost. Send it back with an update to have Basecamp refuse
+     * the update if someone edited the comment in between (BC3 #15264). Opaque:
+     * compare for equality only.
+     */
+    @SerialName("content_version") val contentVersion: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

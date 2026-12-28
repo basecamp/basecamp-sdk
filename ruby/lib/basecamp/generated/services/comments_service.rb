@@ -20,11 +20,17 @@ module Basecamp
       # Update an existing comment
       # @param comment_id [Integer] comment id ID
       # @param content [String] content
+      # @param content_version [String, nil] The `content_version` of the read this update is based on. When the
+      #   comment has been edited since, Basecamp answers 409
+      #   (ContentVersionConflictError) and saves nothing. Send the version you read,
+      #   never one fetched just to send: a fresh version always matches, and the
+      #   update then erases the edit it should have stopped at. Omitted, the update
+      #   goes through unchecked.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update(comment_id:, content:, request_options: nil)
+      def update(comment_id:, content:, content_version: nil, request_options: nil)
         with_operation(service: "comments", operation: "update", is_mutation: true, resource_id: comment_id) do
-          http_put("/comments/#{comment_id}.json", body: compact_params(content: content), operation: "UpdateComment", request_options: request_options).json(operation: "UpdateComment")
+          http_put("/comments/#{comment_id}.json", body: compact_params(content: content, content_version: content_version), operation: "UpdateComment", request_options: request_options).json(operation: "UpdateComment")
         end
       end
 

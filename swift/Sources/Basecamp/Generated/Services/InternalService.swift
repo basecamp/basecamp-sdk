@@ -187,7 +187,7 @@ public final class InternalService: BaseService, @unchecked Sendable {
     public func timeZoneSuggestion(deviceTimeZoneName: String, requestOptions: RequestOptions = .init()) async throws -> TimeZoneSuggestion? {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "device_time_zone_name", value: deviceTimeZoneName))
-        return try await requestIfAny(
+        return try await request(
             OperationInfo(service: "Internal", operation: "GetTimeZoneSuggestion", resourceType: "time_zone_suggestion", isMutation: false),
             method: "GET",
             path: "/my/time_zone_suggestion.json" + queryString(queryItems),

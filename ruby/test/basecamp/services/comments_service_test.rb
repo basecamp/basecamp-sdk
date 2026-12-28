@@ -67,6 +67,20 @@ class CommentsServiceTest < Minitest::Test
     assert_equal "<p>Updated comment</p>", comment["content"]
   end
 
+  def test_update_sends_the_content_version_and_raises_the_conflict_once
+    put = stub_request(:put, "https://3.basecampapi.com/12345/comments/200.json")
+      .with(body: { content: "new", content_version: "1" }.to_json)
+      .to_return(status: 409, body: { error: "Changed after you read it", content_version: "1069479412" }.to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    error = assert_raises(Basecamp::ContentVersionConflictError) do
+      @account.comments.update(comment_id: 200, content: "new", content_version: "1")
+    end
+
+    assert_equal "1069479412", error.content_version
+    assert_requested put, times: 1
+  end
+
   # The typed decode (Basecamp::Types::Comment → RichTextAttachment) carries the
   # rich-text content's inline files. Pixel dimensions arrive float-spelled
   # (1024.0) for images and null for non-image blobs; parse_integer decodes

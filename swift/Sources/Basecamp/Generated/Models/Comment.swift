@@ -34,6 +34,11 @@ public struct Comment: Codable, Sendable {
     public var boosts: [Boost]?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    /// Identifies the comment's current content: it changes when that is edited,
+    /// and not for a boost. Send it back with an update to have Basecamp refuse
+    /// the update if someone edited the comment in between (BC3 #15264). Opaque:
+    /// compare for equality only.
+    public var contentVersion: String?
     /// The part of the quoted comment the reply picked out, as plain text.
     /// Present only when the reply was created with one; show it instead of the
     /// original's `content`.
@@ -63,6 +68,7 @@ public struct Comment: Codable, Sendable {
         boosts: [Boost]? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
+        contentVersion: String? = nil,
         excerpt: String? = nil,
         original: CommentOriginal? = nil,
         originalId: Int? = nil
@@ -86,6 +92,7 @@ public struct Comment: Codable, Sendable {
         self.boosts = boosts
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
+        self.contentVersion = contentVersion
         self.excerpt = excerpt
         self.original = original
         self.originalId = originalId
@@ -112,6 +119,7 @@ public struct Comment: Codable, Sendable {
         self.boosts = try container.decodeIfPresent([Boost].self, forKey: "boosts")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.contentVersion = try container.decodeIfPresent(String.self, forKey: "contentVersion")
         self.excerpt = try container.decodeIfPresent(String.self, forKey: "excerpt")
         self.original = try container.decodeIfPresent(CommentOriginal.self, forKey: "original")
         self.originalId = try container.decodeIfPresent(Int.self, forKey: "originalId")
@@ -138,6 +146,7 @@ public struct Comment: Codable, Sendable {
         try container.encodeIfPresent(self.boosts, forKey: "boosts")
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.contentVersion, forKey: "contentVersion")
         try container.encodeIfPresent(self.excerpt, forKey: "excerpt")
         try container.encodeIfPresent(self.original, forKey: "original")
         try container.encodeIfPresent(self.originalId, forKey: "originalId")

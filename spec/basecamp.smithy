@@ -616,9 +616,9 @@ structure BadRequestError {
   message: String
 }
 
-/// 409 from UpdateMessage and ReplaceDocument: the message or document was
-/// edited after the read whose `content_version` the update carried, and nothing
-/// was saved (BC3 #15108). Read it again, reapply the change to what is there
+/// 409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,
+/// document or comment was edited after the read whose `content_version` the
+/// update carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there
 /// now, and send that read's version. Resending the same body with the version
 /// below overwrites the edit the conflict protected.
 @error("client")
@@ -3403,7 +3403,7 @@ structure CreateCommentOutput {
 operation UpdateComment {
   input: UpdateCommentInput
   output: UpdateCommentOutput
-  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, InternalServerError]
+  errors: [NotFoundError, ValidationError, ContentVersionConflictError, UnauthorizedError, ForbiddenError, InternalServerError]
 }
 
 structure UpdateCommentInput {
@@ -3417,6 +3417,14 @@ structure UpdateCommentInput {
 
   @required
   content: CommentContent
+
+  /// The `content_version` of the read this update is based on. When the
+  /// comment has been edited since, Basecamp answers 409
+  /// (ContentVersionConflictError) and saves nothing. Send the version you read,
+  /// never one fetched just to send: a fresh version always matches, and the
+  /// update then erases the edit it should have stopped at. Omitted, the update
+  /// goes through unchecked.
+  content_version: String
 }
 
 structure UpdateCommentOutput {
@@ -5535,6 +5543,12 @@ structure Comment {
   /// and once the quoted comment is trashed or deleted while `original_id`
   /// stays.
   original: CommentOriginal
+
+  /// Identifies the comment's current content: it changes when that is edited,
+  /// and not for a boost. Send it back with an update to have Basecamp refuse
+  /// the update if someone edited the comment in between (BC3 #15264). Opaque:
+  /// compare for equality only.
+  content_version: String
 }
 
 /// The comment a reply quotes, as carried in a reply's `original`
@@ -10877,8 +10891,9 @@ structure Recording {
   @required
   creator: Person
 
-  /// Present on a message or document (BC3 #15108): see `Message.content_version`
-  /// and `Document.content_version`.
+  /// Present on a message, document or comment (BC3 #15108, #15264): see
+  /// `Message.content_version`, `Document.content_version` and
+  /// `Comment.content_version`.
   content_version: String
 
   /// Backlinks only: when this recording was last saved with the link in it.
