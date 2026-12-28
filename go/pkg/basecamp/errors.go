@@ -125,8 +125,8 @@ func (e *PeopleConfirmationRequiredError) Unwrap() error {
 }
 
 // ContentVersionConflictError is the 409 for an update that carried the
-// ContentVersion of a read, when the message or document has been edited since
-// (BC3 #15108). Nothing was saved.
+// ContentVersion of a read, when the message, document or comment has been
+// edited since (BC3 #15108, #15264). Nothing was saved.
 //
 // Read the record again, reapply the change to what is there now, and send that
 // read's ContentVersion. Do not resend the same request with ContentVersion

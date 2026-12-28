@@ -53,8 +53,9 @@ public struct Recording: Codable, Sendable {
     /// webhook-sourced recording (base partial) carries neither. Optional (no
     /// `@required`), non-nullable.
     public var contentAttachments: [RichTextAttachment]?
-    /// Present on a message or document (BC3 #15108): see `Message.content_version`
-    /// and `Document.content_version`.
+    /// Present on a message, document or comment (BC3 #15108, #15264): see
+    /// `Message.content_version`, `Document.content_version` and
+    /// `Comment.content_version`.
     public var contentVersion: String?
     /// Rich-text (HTML) description shown beneath an external link. Present only
     /// on `Door` recordings returned by the `type=Door` recordings query (the only

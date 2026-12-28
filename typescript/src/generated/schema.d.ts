@@ -6239,6 +6239,13 @@ export interface components {
              */
             excerpt?: string;
             original?: components["schemas"]["CommentOriginal"];
+            /**
+             * @description Identifies the comment's current content: it changes when that is edited,
+             *     and not for a boost. Send it back with an update to have Basecamp refuse
+             *     the update if someone edited the comment in between (BC3 #15264). Opaque:
+             *     compare for equality only.
+             */
+            content_version?: string;
         };
         /**
          * @description The comment a reply quotes, as carried in a reply's `original`
@@ -6264,9 +6271,9 @@ export interface components {
             type?: components["schemas"]["RecordingType"];
         };
         /**
-         * @description 409 from UpdateMessage and ReplaceDocument: the message or document was
-         *     edited after the read whose `content_version` the update carried, and nothing
-         *     was saved (BC3 #15108). Read it again, reapply the change to what is there
+         * @description 409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,
+         *     document or comment was edited after the read whose `content_version` the
+         *     update carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there
          *     now, and send that read's version. Resending the same body with the version
          *     below overwrites the edit the conflict protected.
          */
@@ -9619,8 +9626,9 @@ export interface components {
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
             /**
-             * @description Present on a message or document (BC3 #15108): see `Message.content_version`
-             *     and `Document.content_version`.
+             * @description Present on a message, document or comment (BC3 #15108, #15264): see
+             *     `Message.content_version`, `Document.content_version` and
+             *     `Comment.content_version`.
              */
             content_version?: string;
             /**
@@ -11630,6 +11638,15 @@ export interface components {
         UpdateCloudFileResponseContent: components["schemas"]["CloudFile"];
         UpdateCommentRequestContent: {
             content: string;
+            /**
+             * @description The `content_version` of the read this update is based on. When the
+             *     comment has been edited since, Basecamp answers 409
+             *     (ContentVersionConflictError) and saves nothing. Send the version you read,
+             *     never one fetched just to send: a fresh version always matches, and the
+             *     update then erases the edit it should have stopped at. Omitted, the update
+             *     goes through unchecked.
+             */
+            content_version?: string;
         };
         UpdateCommentResponseContent: components["schemas"]["Comment"];
         UpdateDeviceRequestContent: {
@@ -18426,6 +18443,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description ContentVersionConflictError 409 response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentVersionConflictErrorResponseContent"];
                 };
             };
             /** @description ValidationError 422 response */

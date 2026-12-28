@@ -733,6 +733,7 @@ class Comment(TypedDict):
     bucket: TodoBucket
     content: str
     content_attachments: list[RichTextAttachment]
+    content_version: NotRequired[str]
     created_at: DateTimeString
     creator: Person
     excerpt: NotRequired[str]
@@ -3169,6 +3170,7 @@ class UpdateCloudFileRequestContent(TypedDict):
 
 class UpdateCommentRequestContent(TypedDict):
     content: str
+    content_version: NotRequired[str]
 
 
 class UpdateDeviceRequestContent(TypedDict):
