@@ -57,6 +57,7 @@ interface Operation {
     kind: string;
     pathSuffix: string;
   };
+  "x-basecamp-empty-answer"?: unknown;
   "x-basecamp-write-semantics"?: unknown;
 }
 
@@ -118,6 +119,8 @@ interface ParsedOperation {
   responseSchemaRef?: string;
   returnsArray: boolean;
   returnsVoid: boolean;
+  /** Marked x-basecamp-empty-answer: may succeed with no body, and returns undefined then. */
+  mayBeEmpty: boolean;
   isMutation: boolean;
   resourceType: string;
   hasPagination: boolean;
@@ -1014,6 +1017,7 @@ function parseOperation(
     responseSchemaRef,
     returnsArray,
     returnsVoid,
+    mayBeEmpty: "x-basecamp-empty-answer" in operation,
     isMutation,
     resourceType,
     hasPagination,
@@ -1619,7 +1623,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     lines.push(`   * @returns Array of ${entityType || "results"}`);
   } else {
     const entityType = getEntityTypeName(op.responseSchemaRef || "");
-    lines.push(`   * @returns The ${entityType || op.resourceType}`);
+    lines.push(`   * @returns The ${entityType || op.resourceType}${op.mayBeEmpty ? ", or undefined when there is none" : ""}`);
   }
 
   // @throws — specific to operation type
@@ -1671,7 +1675,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   lines.push(`   */`);
 
   // Method signature
-  lines.push(`  async ${op.methodName}(${paramString}): Promise<${returnType}> {`);
+  lines.push(`  async ${op.methodName}(${paramString}): Promise<${returnType}${op.mayBeEmpty ? " | undefined" : ""}> {`);
 
   // Client-side validation for required body fields (defense-in-depth for JS consumers)
   lines.push(...buildBodyValidationLines(op, hasRequest));
@@ -2138,8 +2142,8 @@ function generatePartialSibling(op: ParsedOperation, serviceName: string, siblin
  */
 function generateLinkSibling(op: ParsedOperation, serviceName: string, siblingName: string): string[] {
   const link = op.linkAction!;
-  if (op.queryParams.length > 0) {
-    throw new Error(`${op.operationId}: a link action takes no query parameters (the link owns its query)`);
+  if (op.queryParams.some((q) => q.required)) {
+    throw new Error(`${op.operationId}: a link action takes no required query parameter (the link owns its query)`);
   }
   if (op.hasPagination || (op.bodyContentType !== undefined && op.bodyContentType !== "json")) {
     throw new Error(`${op.operationId}: link siblings support single-request JSON operations only`);
@@ -2449,6 +2453,7 @@ function generateExampleValue(
     const first = type.split("|")[0].trim();
     return first; // Already quoted
   }
+  if (name === "at") return '"now"';
   if (name === "content") return '"Hello world"';
   if (name === "name") return '"My example"';
   if (name === "description") return '"Details here"';
@@ -2463,13 +2468,16 @@ function generateExampleArgs(op: ParsedOperation, hasRequest: boolean): string {
     args.push(p.type === "number" ? "123" : '"example"');
   }
 
-  // Request body (JSON) — show required fields with realistic values
+  // Request body (JSON) — show required fields with realistic values. With none
+  // required, show the first one: an empty body says nothing, and some
+  // operations refuse it.
   if (hasRequest) {
     const requiredProps = op.bodyProperties.filter((p) => p.required);
-    if (requiredProps.length === 0) {
+    const shownProps = requiredProps.length > 0 ? requiredProps : op.bodyProperties.slice(0, 1);
+    if (shownProps.length === 0) {
       args.push("{ }");
     } else {
-      const fields = requiredProps.map((p) => {
+      const fields = shownProps.map((p) => {
         const camelName = toCamelCase(p.name);
         const value = generateExampleValue(p.name, p.type, p.formatHint, p.schema);
         return `${camelName}: ${value}`;

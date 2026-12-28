@@ -18,15 +18,16 @@ import kotlinx.serialization.json.JsonElement
  */
 interface SubscriptionsApi {
     /**
-     * Get subscription information for a recording
+     * Get subscription information for a recording.
      * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subscription =
+    suspend fun get(recordingId: Long, options: GetSubscriptionOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): Subscription =
         throw NotImplementedError("SubscriptionsApi.get is not faked: override it in your fake")
 
     /**
-     * Get subscription information for a recording
+     * Get subscription information for a recording.
      *
      * Sent to a server-provided [SubscriptionLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,
@@ -108,11 +109,12 @@ interface SubscriptionsApi {
 class SubscriptionsService(client: AccountClient) : BaseService(client), SubscriptionsApi {
 
     /**
-     * Get subscription information for a recording
+     * Get subscription information for a recording.
      * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun get(recordingId: Long, requestOptions: RequestOptions): Subscription {
+    override suspend fun get(recordingId: Long, options: GetSubscriptionOptions?, requestOptions: RequestOptions): Subscription {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "GetSubscription",
@@ -121,15 +123,18 @@ class SubscriptionsService(client: AccountClient) : BaseService(client), Subscri
             projectId = null,
             resourceId = recordingId,
         )
+        val qs = buildQueryString(
+            "page" to options?.page,
+        )
         return request(info, requestOptions, {
-            httpGet("/recordings/${recordingId}/subscription.json", operationName = info.operation)
+            httpGet("/recordings/${recordingId}/subscription.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<Subscription>(body)
         }
     }
 
     /**
-     * Get subscription information for a recording
+     * Get subscription information for a recording.
      *
      * Sent to a server-provided [SubscriptionLink] rather than an id-built path (SPEC.md §24).
      * The link must be on the configured origin (or its app host), for this account,

@@ -212,6 +212,68 @@ func (s *InternalService) NavigationAssignments(ctx context.Context) (result *My
 	return &assignments, nil
 }
 
+// TimeZoneSuggestion is a time zone to offer the caller in place of the one
+// Basecamp has.
+type TimeZoneSuggestion struct {
+	// TimeZoneName is the zone to offer, as a preferences update takes it.
+	TimeZoneName string `json:"time_zone_name"`
+	// TimeZoneLabel is the offered zone, to show.
+	TimeZoneLabel string `json:"time_zone_label"`
+	// CurrentTimeZoneLabel is the zone Basecamp uses now, to show.
+	CurrentTimeZoneLabel string `json:"current_time_zone_label"`
+	// PartsOn is the day the two clocks part, on the device's calendar
+	// (YYYY-MM-DD), and Difference how many seconds apart they will then be.
+	// Both are unset when the clocks differ already.
+	PartsOn    string `json:"parts_on,omitempty"`
+	Difference int32  `json:"difference,omitempty"`
+}
+
+// TimeZoneSuggestion returns the time zone Basecamp would suggest for a device
+// in deviceTimeZoneName, an IANA name such as "Asia/Tokyo". It returns nil, and
+// no error, when there is none to suggest.
+//
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
+func (s *InternalService) TimeZoneSuggestion(ctx context.Context, deviceTimeZoneName string) (result *TimeZoneSuggestion, err error) {
+	op := OperationInfo{
+		Service: "Internal", Operation: "TimeZoneSuggestion",
+		ResourceType: "time_zone_suggestion", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	params := &generated.GetTimeZoneSuggestionParams{DeviceTimeZoneName: deviceTimeZoneName}
+	resp, err := s.client.parent.gen.GetTimeZoneSuggestionWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if len(resp.Body) == 0 {
+		return nil, nil
+	}
+
+	var gs generated.TimeZoneSuggestion
+	if err = json.Unmarshal(resp.Body, &gs); err != nil {
+		return nil, fmt.Errorf("failed to parse time zone suggestion: %w", err)
+	}
+	return &TimeZoneSuggestion{
+		TimeZoneName:         gs.TimeZoneName,
+		TimeZoneLabel:        gs.TimeZoneLabel,
+		CurrentTimeZoneLabel: gs.CurrentTimeZoneLabel,
+		PartsOn:              dateString(gs.PartsOn),
+		Difference:           deref(gs.Difference),
+	}, nil
+}
+
 // Device is a device registered for push notifications on the current user
 // in one account.
 type Device struct {

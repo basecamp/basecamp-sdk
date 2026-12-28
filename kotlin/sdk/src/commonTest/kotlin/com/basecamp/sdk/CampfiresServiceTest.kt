@@ -5,6 +5,7 @@ import com.basecamp.sdk.generated.models.CampfireLineOriginal
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
 import com.basecamp.sdk.generated.services.CreateCampfireLineBody
+import com.basecamp.sdk.generated.services.CreateCampfireUploadOptions
 import com.basecamp.sdk.generated.services.UpdateCampfireLineBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CampfiresServiceTest {
@@ -69,7 +71,7 @@ class CampfiresServiceTest {
             body = CreateCampfireLineBody(content = "Hello everyone!"),
         )
 
-        assertEquals(300L, line.id)
+        assertEquals(300L, line!!.id)
         assertEquals("Hello everyone!", line.content)
 
         val bodyJson = json.parseToJsonElement(capturedBody!!).jsonObject
@@ -115,12 +117,82 @@ class CampfiresServiceTest {
         assertEquals("Hello", bodyJson["excerpt"]!!.jsonPrimitive.content)
         assertEquals("abc-123", bodyJson["uuid"]!!.jsonPrimitive.content)
 
-        assertEquals(300L, line.originalId)
+        assertEquals(300L, line!!.originalId)
         assertEquals("Hello", line.original?.excerpt)
         assertEquals("Test User", line.original!!.creator.name)
         assertEquals(RecordingStatus.ACTIVE, line.original!!.status)
         assertEquals(RecordingType.CHAT_LINES_TEXT, line.original!!.type)
 
+        client.close()
+    }
+
+    @Test
+    fun createALineOfSeveralUploadedFiles() = runTest {
+        var capturedBody: String? = null
+        val client = mockClient { request ->
+            capturedBody = request.body.toByteArray().decodeToString()
+            respond(
+                content = lineJson(301, "2 images"),
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        client.forAccount("12345").campfires.createLine(
+            campfireId = 42,
+            body = CreateCampfireLineBody(type = "upload", name = "2 images", sgid = listOf("sgid-one", "sgid-two")),
+        )
+
+        assertEquals(
+            json.parseToJsonElement("""{"type":"upload","name":"2 images","sgid":["sgid-one","sgid-two"]}"""),
+            json.parseToJsonElement(capturedBody!!),
+        )
+        client.close()
+    }
+
+    /** Basecamp takes a chatbot's command and answers no line: 202 with no body. */
+    @Test
+    fun aChatbotCommandAnswersNoLine() = runTest {
+        var capturedBody: String? = null
+        val client = mockClient { request ->
+            capturedBody = request.body.toByteArray().decodeToString()
+            respond(content = "", status = HttpStatusCode.Accepted)
+        }
+
+        val line = client.forAccount("12345").campfires.createLine(
+            campfireId = 42,
+            body = CreateCampfireLineBody(
+                content = "!deploy beta", type = "integration_command", serviceName = "deploy", command = "beta",
+            ),
+        )
+
+        assertNull(line)
+        assertEquals(
+            json.parseToJsonElement(
+                """{"content":"!deploy beta","type":"integration_command","service_name":"deploy","command":"beta"}""",
+            ),
+            json.parseToJsonElement(capturedBody!!),
+        )
+        client.close()
+    }
+
+    @Test
+    fun anUploadCarriesItsUuid() = runTest {
+        val queries = mutableListOf<String>()
+        val client = mockClient { request ->
+            queries += request.url.encodedQuery
+            respond(
+                content = lineJson(302, "a.png"),
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val campfires = client.forAccount("12345").campfires
+
+        campfires.createUpload(42, byteArrayOf(1), "image/png", "a.png", CreateCampfireUploadOptions(uuid = "abc-123"))
+        campfires.createUpload(42, byteArrayOf(1), "image/png", "a.png")
+
+        assertEquals(listOf("name=a.png&uuid=abc-123", "name=a.png"), queries)
         client.close()
     }
 

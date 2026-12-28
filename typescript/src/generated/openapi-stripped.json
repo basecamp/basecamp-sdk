@@ -7637,7 +7637,7 @@
         }
       },
       "post": {
-        "description": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.",
+        "description": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.\n\nAnswers `201` with the line, or `202` with nothing when the message goes\nto a chatbot: a `type` of `integration_command`, or any text in a Ping with\na chatbot. The line, and the chatbot's reply, arrive in the chat soon after.",
         "operationId": "CreateCampfireLine",
         "requestBody": {
           "content": {
@@ -7646,8 +7646,7 @@
                 "$ref": "#/components/schemas/CreateCampfireLineRequestContent"
               }
             }
-          },
-          "required": true
+          }
         },
         "parameters": [
           {
@@ -7670,6 +7669,9 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "CreateCampfireLine 202 response, with no body"
           },
           "401": {
             "description": "UnauthorizedError 401 response",
@@ -7725,6 +7727,9 @@
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-empty-answer": {
+          "status": 202
+        },
         "x-basecamp-retry": {
           "maxAttempts": 2,
           "baseDelayMs": 1000,
@@ -8183,6 +8188,15 @@
               "description": "Filename for the uploaded file (e.g. \"report.pdf\")."
             },
             "required": true
+          },
+          {
+            "name": "uuid",
+            "in": "query",
+            "description": "A unique string the caller generates for this upload, up to 255\ncharacters, as on CreateCampfireLine: the line carries it back, and\nrepeating the upload with it within a day answers with the line the first\nattempt created.",
+            "schema": {
+              "type": "string",
+              "description": "A unique string the caller generates for this upload, up to 255\ncharacters, as on CreateCampfireLine: the line carries it back, and\nrepeating the upload with it within a day answers with the line the first\nattempt created."
+            }
           }
         ],
         "responses": {
@@ -16268,6 +16282,105 @@
         }
       }
     },
+    "/my/time_zone_suggestion.json": {
+      "get": {
+        "description": "Get the time zone to offer a device in another one, or nothing if none is.\n\nInternal: Basecamp's own apps ask with their own alert, and change the zone\nwith UpdateMyPreferences. There is no zone to offer when the device's clock\nagrees with the current user's for the coming year, or Basecamp doesn't know\nthe device's zone.",
+        "operationId": "GetTimeZoneSuggestion",
+        "parameters": [
+          {
+            "name": "device_time_zone_name",
+            "in": "query",
+            "description": "The device's IANA time zone, such as `Asia/Tokyo`.",
+            "schema": {
+              "type": "string",
+              "description": "The device's IANA time zone, such as `Asia/Tokyo`."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetTimeZoneSuggestion 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetTimeZoneSuggestionResponseContent"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "GetTimeZoneSuggestion 204 response, with no body"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-empty-answer": {
+          "status": 204
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
     "/my/unreads.json": {
       "get": {
         "description": "Get what is unread for the current user, one short entry each: enough to\nbadge or clear items an app already shows, where GetMyNotifications carries\neverything a notifications menu shows. All of it is answered at once; this\nendpoint is not paginated.",
@@ -23616,7 +23729,7 @@
         }
       },
       "get": {
-        "description": "Get subscription information for a recording",
+        "description": "Get subscription information for a recording.\n`count` is everyone who is subscribed; `subscribers` holds up to 50 of\nthem, and `page` reads the rest.",
         "operationId": "GetSubscription",
         "parameters": [
           {
@@ -23627,6 +23740,16 @@
               "format": "int64"
             },
             "required": true
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+            "schema": {
+              "type": "integer",
+              "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -23692,7 +23815,8 @@
           "kind": "Subscription",
           "paths": [
             "buckets/{bucketId}/recordings/{recordingId}/subscription"
-          ]
+          ],
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -31743,6 +31867,105 @@
         }
       }
     },
+    "/unfurl_link.json": {
+      "post": {
+        "description": "Get a web page's title, description and picture, or nothing if it has none.\n\nTo show a pasted link as a card. A page has no preview when it can't be\nread, or gives no title or no description. For content that plays in place,\nsuch as a video, see CreateEmbed.\n\nPast 50 previews in an hour, asking for another answers `429` with no\nRetry-After. That is a verdict for the rest of the hour, not throttling, so\nthis operation declares `retryOn: [503]` and the 429 surfaces on the first\nattempt.",
+        "operationId": "CreateLinkPreview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLinkPreviewRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "CreateLinkPreview 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateLinkPreviewResponseContent"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "CreateLinkPreview 204 response, with no body"
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Embeds"
+        ],
+        "x-basecamp-empty-answer": {
+          "status": 204
+        },
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            503
+          ]
+        }
+      }
+    },
     "/uploads/{uploadId}.json": {
       "get": {
         "description": "Get a single upload by id",
@@ -35429,7 +35652,8 @@
         "type": "object",
         "properties": {
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The message. Required unless `type` is `upload`, which ignores it."
           },
           "content_type": {
             "type": "string"
@@ -35446,11 +35670,31 @@
           "uuid": {
             "type": "string",
             "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWhile the first attempt is still running, a repeat can answer 422; send\nit again. Without a `uuid`, every request creates a line."
+          },
+          "type": {
+            "type": "string",
+            "description": "What to post, when it isn't text: `upload` for one line of files already\nuploaded, or `integration_command` for a chatbot's command. Leave it out\nfor text."
+          },
+          "name": {
+            "type": "string",
+            "description": "The label of a line of files, such as \"2 images\". Required with a `type`\nof `upload`, and only used with it."
+          },
+          "sgid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The `attachable_sgid` of each file, from CreateAttachment. Only used with\na `type` of `upload`. A file that can't be used is left off; when none\ncan, the create answers 422."
+          },
+          "service_name": {
+            "type": "string",
+            "description": "The chatbot's name. Required with a `type` of `integration_command`, and\nonly used with it. `content` is then the message as typed, such as\n\"!deploy beta\"."
+          },
+          "command": {
+            "type": "string",
+            "description": "The words after the chatbot's name, such as \"beta\" in \"!deploy beta\".\nOnly used with a `type` of `integration_command`."
           }
-        },
-        "required": [
-          "content"
-        ]
+        }
       },
       "CreateCampfireLineResponseContent": {
         "$ref": "#/components/schemas/CampfireLine"
@@ -35960,6 +36204,21 @@
       },
       "CreateLineupMarkerResponseContent": {
         "$ref": "#/components/schemas/LineupMarker"
+      },
+      "CreateLinkPreviewRequestContent": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address of the page."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "CreateLinkPreviewResponseContent": {
+        "$ref": "#/components/schemas/LinkPreview"
       },
       "CreateMessageRequestContent": {
         "type": "object",
@@ -38768,17 +39027,19 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "non_priorities": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           }
-        }
+        },
+        "required": [
+          "non_priorities",
+          "priorities"
+        ]
       },
       "GetMyCompletedAssignmentsResponseContent": {
         "type": "array",
@@ -39082,6 +39343,9 @@
       },
       "GetTemplatificationResponseContent": {
         "$ref": "#/components/schemas/Templatification"
+      },
+      "GetTimeZoneSuggestionResponseContent": {
+        "$ref": "#/components/schemas/TimeZoneSuggestion"
       },
       "GetTimesheetEntryResponseContent": {
         "$ref": "#/components/schemas/TimesheetEntry"
@@ -39706,6 +39970,32 @@
           "id",
           "name",
           "updated_at"
+        ]
+      },
+      "LinkPreview": {
+        "type": "object",
+        "description": "What a web page says about itself.",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The page's own address for itself, or the one asked for when it gives no\nvalid one."
+          },
+          "description": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "description": "Null when the page names no picture.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "description",
+          "title",
+          "url"
         ]
       },
       "ListAnswersResponseContent": {
@@ -40436,8 +40726,7 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignmentAssignee"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -40459,12 +40748,21 @@
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
             },
-            "description": "The steps on this to-do or card that are part of the same list, such as the\nones assigned to you. Not every step it has. A card can be listed only\nbecause a step on it is yours, so check `assignees` before calling the card\nitself yours.",
-            "x-go-type-skip-optional-pointer": true
+            "description": "The steps on this to-do or card that are part of the same list, such as the\nones assigned to you. Not every step it has. A card can be listed only\nbecause a step on it is yours, so check `assignees` before calling the card\nitself yours."
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "assignees",
+          "bucket",
+          "children",
+          "comments_count",
+          "completed",
+          "content",
+          "has_description",
+          "id",
+          "parent",
+          "type"
         ]
       },
       "MyAssignmentAssignee": {
@@ -40505,7 +40803,9 @@
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "id",
+          "name"
         ]
       },
       "MyAssignmentParent": {
@@ -40523,7 +40823,9 @@
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "id",
+          "title"
         ]
       },
       "MyAssignmentProject": {
@@ -44880,6 +45182,45 @@
           "source_recording_id",
           "status",
           "url"
+        ]
+      },
+      "TimeZoneSuggestion": {
+        "type": "object",
+        "description": "A time zone to offer the current user in place of the one Basecamp has.",
+        "properties": {
+          "time_zone_name": {
+            "type": "string",
+            "description": "The zone to offer, as UpdateMyPreferences takes it."
+          },
+          "time_zone_label": {
+            "type": "string",
+            "description": "The offered zone, to show."
+          },
+          "current_time_zone_label": {
+            "type": "string",
+            "description": "The zone Basecamp uses now, to show."
+          },
+          "parts_on": {
+            "type": "string",
+            "description": "The day the two clocks part, on the device's calendar. Null when they\ndiffer already.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            },
+            "nullable": true
+          },
+          "difference": {
+            "type": "integer",
+            "description": "How many seconds apart the clocks will then be. Null when they differ\nalready.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "required": [
+          "current_time_zone_label",
+          "time_zone_label",
+          "time_zone_name"
         ]
       },
       "TimelineAttachment": {

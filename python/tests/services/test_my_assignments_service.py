@@ -31,7 +31,25 @@ class TestGetMyAssignments:
                     "priorities": [
                         {
                             "id": 1,
+                            "app_url": "https://3.basecamp.com/12345/buckets/2/todos/1",
                             "content": "Priority task",
+                            "starts_on": None,
+                            "due_on": None,
+                            "bucket": {
+                                "id": 2,
+                                "name": "The Leto Laptop",
+                                "app_url": "https://3.basecamp.com/12345/projects/2",
+                            },
+                            "completed": False,
+                            "type": "todo",
+                            "comments_count": 0,
+                            "has_description": False,
+                            "parent": {
+                                "id": 3,
+                                "title": "Launch",
+                                "app_url": "https://3.basecamp.com/12345/buckets/2/todolists/3",
+                            },
+                            "children": [],
                             "assignees": [
                                 {
                                     "id": 1049715914,

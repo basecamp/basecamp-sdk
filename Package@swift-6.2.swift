@@ -579,7 +579,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampEmbeds",
         [
             "Generated/Accessors/AccountClient+Embeds.swift", "Generated/Models/CreateEmbedRequest.swift",
-            "Generated/Models/Embed.swift", "Generated/Models/EmbedStatus.swift",
+            "Generated/Models/CreateLinkPreviewRequest.swift", "Generated/Models/Embed.swift",
+            "Generated/Models/EmbedStatus.swift", "Generated/Models/LinkPreview.swift",
             "Generated/Services/EmbedsService.swift",
         ],
         [
@@ -730,7 +731,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/GetNavigationAssignmentsResponseContent.swift",
             "Generated/Models/GetNavigationPingsResponseContent.swift",
             "Generated/Models/NavigationPingRecent.swift", "Generated/Models/NavigationPingUnread.swift",
-            "Generated/Models/UpdateDeviceRequest.swift", "Generated/Services/InternalService.swift",
+            "Generated/Models/TimeZoneSuggestion.swift", "Generated/Models/UpdateDeviceRequest.swift",
+            "Generated/Services/InternalService.swift",
         ],
         [
             "BasecampSDKCore", "BasecampMyAssignments", "BasecampPings", "BasecampSharedPerson",

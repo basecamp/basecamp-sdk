@@ -165,7 +165,7 @@ export class InternalService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.internal.updateDevice(123, { });
+   * await client.internal.updateDevice(123, { name: "My example" });
    * ```
    */
   async updateDevice(deviceId: number, req: UpdateDeviceInternalRequest, requestOptions?: RequestOptions): Promise<void> {
@@ -324,6 +324,39 @@ export class InternalService extends BaseService {
           ...init,
           params: {
             query: { limit: options?.limit },
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Get the time zone to offer a device in another one, or nothing if none is.
+   *
+   * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+   * @param deviceTimeZoneName - The device's IANA time zone, such as `Asia/Tokyo`.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The time_zone_suggestion, or undefined when there is none
+   *
+   * @example
+   * ```ts
+   * const result = await client.internal.timeZoneSuggestion("device_time_zone_name");
+   * ```
+   */
+  async timeZoneSuggestion(deviceTimeZoneName: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetTimeZoneSuggestionResponseContent"] | undefined> {
+    const response = await this.request<components["schemas"]["GetTimeZoneSuggestionResponseContent"]>(
+      {
+        service: "Internal",
+        operation: "GetTimeZoneSuggestion",
+        resourceType: "time_zone_suggestion",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/my/time_zone_suggestion.json", {
+          ...init,
+          params: {
+            query: { "device_time_zone_name": deviceTimeZoneName },
           },
         })
       , requestOptions

@@ -107,7 +107,7 @@ export class HillChartsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.hillCharts.updateSettings(123, { });
+   * const result = await client.hillCharts.updateSettings(123, { tracked: [1234] });
    * ```
    */
   async updateSettings(todosetId: number, req: UpdateSettingsHillChartRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateHillChartSettingsResponseContent"]> {
@@ -227,7 +227,7 @@ export class HillChartsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.hillCharts.createVersion(123, { });
+   * const result = await client.hillCharts.createVersion(123, { description: "Details here" });
    * ```
    */
   async createVersion(todosetId: number, req: CreateVersionHillChartRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateHillChartVersionResponseContent"]> {

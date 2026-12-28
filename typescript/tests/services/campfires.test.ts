@@ -167,7 +167,7 @@ describe("CampfiresService", () => {
       const line = await client.campfires.createLine(campfireId, {
         content: "Hello world!",
       });
-      expect(line.id).toBe(99);
+      expect(line!.id).toBe(99);
     });
 
     it("should create a reply with original_id, excerpt and uuid", async () => {
@@ -197,8 +197,46 @@ describe("CampfiresService", () => {
         excerpt: "Hello",
         uuid: "abc-123",
       });
-      expect(line.original_id).toBe(10);
-      expect(line.original?.excerpt).toBe("Hello");
+      expect(line!.original_id).toBe(10);
+      expect(line!.original?.excerpt).toBe("Hello");
+    });
+
+    it("should make one line of several uploaded files", async () => {
+      server.use(
+        http.post(`${BASE_URL}/chats/42/lines.json`, async ({ request }) => {
+          expect(await request.json()).toEqual({ type: "upload", name: "2 images", sgid: ["sgid-one", "sgid-two"] });
+          return HttpResponse.json(sampleLine(99), { status: 201 });
+        })
+      );
+
+      const line = await client.campfires.createLine(42, {
+        type: "upload",
+        name: "2 images",
+        sgid: ["sgid-one", "sgid-two"],
+      });
+      expect(line!.id).toBe(99);
+    });
+
+    it("should answer no line for a chatbot's command", async () => {
+      server.use(
+        http.post(`${BASE_URL}/chats/42/lines.json`, async ({ request }) => {
+          expect(await request.json()).toEqual({
+            content: "!deploy beta",
+            type: "integration_command",
+            service_name: "deploy",
+            command: "beta",
+          });
+          return new HttpResponse(null, { status: 202 });
+        })
+      );
+
+      const line = await client.campfires.createLine(42, {
+        content: "!deploy beta",
+        type: "integration_command",
+        serviceName: "deploy",
+        command: "beta",
+      });
+      expect(line).toBeUndefined();
     });
   });
 
@@ -363,6 +401,20 @@ describe("CampfiresService", () => {
       expect(result.id).toBe(101);
       expect(result.attachments).toHaveLength(1);
       expect(result.attachments![0]!.filename).toBe("photo.png");
+    });
+
+    it("should carry the caller's uuid", async () => {
+      server.use(
+        http.post(`${BASE_URL}/chats/42/uploads.json`, ({ request }) => {
+          expect(new URL(request.url).search).toBe("?name=a.png&uuid=abc-123");
+          return HttpResponse.json(sampleLine(99), { status: 201 });
+        })
+      );
+
+      const line = await client.campfires.createUpload(42, new Uint8Array([1]), "image/png", "a.png", {
+        uuid: "abc-123",
+      });
+      expect(line.id).toBe(99);
     });
   });
 

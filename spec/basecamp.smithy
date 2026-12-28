@@ -60,6 +60,7 @@ use basecamp.traits#basecampAuthRoutableUrl
 use basecamp.traits#basecampClearable
 use basecamp.traits#basecampVisibility
 use basecamp.traits#basecampLink
+use basecamp.traits#basecampEmptyAnswer
 use basecamp.traits#basecampLinkAction
 use basecamp.traits#basecampResourceRoute
 
@@ -368,6 +369,7 @@ service Basecamp {
     // Internal (first-party clients only)
     GetNavigationPings,
     GetNavigationAssignments,
+    GetTimeZoneSuggestion,
     CreateDevice,
     GetDevice,
     UpdateDevice,
@@ -461,6 +463,7 @@ service Basecamp {
     GetMatchingPingGroups,
     CreatePing,
     CreateEmbed,
+    CreateLinkPreview,
     GetEmbed
   ]
 }
@@ -6461,7 +6464,12 @@ structure GetCampfireLineOutput {
 ///
 /// Without a `uuid`, every request creates a line, so a repeat can post it
 /// twice.
+///
+/// Answers `201` with the line, or `202` with nothing when the message goes
+/// to a chatbot: a `type` of `integration_command`, or any text in a Ping with
+/// a chatbot. The line, and the chatbot's reply, arrive in the chat soon after.
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampEmptyAnswer(status: 202)
 @http(method: "POST", uri: "/{accountId}/chats/{campfireId}/lines.json", code: 201)
 operation CreateCampfireLine {
   input: CreateCampfireLineInput
@@ -6478,7 +6486,7 @@ structure CreateCampfireLineInput {
   @httpLabel
   campfireId: CampfireId
 
-  @required
+  /// The message. Required unless `type` is `upload`, which ignores it.
   content: String
 
   content_type: String
@@ -6499,6 +6507,33 @@ structure CreateCampfireLineInput {
   /// While the first attempt is still running, a repeat can answer 422; send
   /// it again. Without a `uuid`, every request creates a line.
   uuid: String
+
+  /// What to post, when it isn't text: `upload` for one line of files already
+  /// uploaded, or `integration_command` for a chatbot's command. Leave it out
+  /// for text.
+  type: String
+
+  /// The label of a line of files, such as "2 images". Required with a `type`
+  /// of `upload`, and only used with it.
+  name: String
+
+  /// The `attachable_sgid` of each file, from CreateAttachment. Only used with
+  /// a `type` of `upload`. A file that can't be used is left off; when none
+  /// can, the create answers 422.
+  sgid: AttachableSgidList
+
+  /// The chatbot's name. Required with a `type` of `integration_command`, and
+  /// only used with it. `content` is then the message as typed, such as
+  /// "!deploy beta".
+  service_name: String
+
+  /// The words after the chatbot's name, such as "beta" in "!deploy beta".
+  /// Only used with a `type` of `integration_command`.
+  command: String
+}
+
+list AttachableSgidList {
+  member: String
 }
 
 structure CreateCampfireLineOutput {
@@ -6635,6 +6670,13 @@ structure CreateCampfireUploadInput {
   @required
   @httpQuery("name")
   name: String
+
+  /// A unique string the caller generates for this upload, up to 255
+  /// characters, as on CreateCampfireLine: the line carries it back, and
+  /// repeating the upload with it within a day answers with the line the first
+  /// attempt created.
+  @httpQuery("uuid")
+  uuid: String
 
   /// Raw binary content of the file. Set the Content-Type header to match
   /// the file's media type (e.g. "image/png", "application/pdf").
@@ -8956,12 +8998,14 @@ structure ProjectClientEnablement {
 
 // ===== Subscription Operations =====
 
-/// Get subscription information for a recording
+/// Get subscription information for a recording.
+/// `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+/// them, and `page` reads the rest.
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
-@basecampResourceRoute(kind: "Subscription", paths: ["buckets/{bucketId}/recordings/{recordingId}/subscription"])
+@basecampResourceRoute(kind: "Subscription", paths: ["buckets/{bucketId}/recordings/{recordingId}/subscription"], queryFilters: true)
 operation GetSubscription {
   input: GetSubscriptionInput
   output: GetSubscriptionOutput
@@ -8976,6 +9020,11 @@ structure GetSubscriptionInput {
   @required
   @httpLabel
   recordingId: RecordingId
+
+  /// Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+  /// past the last one has none.
+  @httpQuery("page")
+  page: Integer
 }
 
 structure GetSubscriptionOutput {
@@ -14870,7 +14919,9 @@ structure GetMyAssignmentsInput {
 }
 
 structure GetMyAssignmentsOutput {
+  @required
   priorities: MyAssignmentList
+  @required
   non_priorities: MyAssignmentList
 }
 
@@ -15677,26 +15728,36 @@ structure MyAssignment {
   @required
   id: Long
   /// The assignment's web address, to open in Basecamp or a browser.
+  @required
   app_url: String
   /// The assignment's title, as plain text. A to-do's is cut to 100 characters.
+  @required
   content: String
   starts_on: ISO8601Date
   due_on: ISO8601Date
+  @required
   bucket: MyAssignmentBucket
+  @required
   completed: Boolean
   /// `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
   /// such as `Todo` or `Kanban::Card`.
+  @required
   type: String
+  @required
   assignees: MyAssignmentAssigneeList
+  @required
   comments_count: Integer
+  @required
   has_description: Boolean
   /// Present on priority items
   priority_recording_id: Long
+  @required
   parent: MyAssignmentParent
   /// The steps on this to-do or card that are part of the same list, such as the
   /// ones assigned to you. Not every step it has. A card can be listed only
   /// because a step on it is yours, so check `assignees` before calling the card
   /// itself yours.
+  @required
   children: MyAssignmentList
 }
 
@@ -15750,14 +15811,18 @@ structure MyAssignmentProjectList {
 structure MyAssignmentBucket {
   @required
   id: Long
+  @required
   name: String
+  @required
   app_url: String
 }
 
 structure MyAssignmentParent {
   @required
   id: Long
+  @required
   title: String
+  @required
   app_url: String
 }
 
@@ -15992,6 +16057,61 @@ structure GetNavigationAssignmentsOutput {
   /// Up to ten other assignments: due recently or soon, then undated.
   @required
   non_priorities: MyAssignmentList
+}
+
+/// Get the time zone to offer a device in another one, or nothing if none is.
+///
+/// Internal: Basecamp's own apps ask with their own alert, and change the zone
+/// with UpdateMyPreferences. There is no zone to offer when the device's clock
+/// agrees with the current user's for the coming year, or Basecamp doesn't know
+/// the device's zone.
+@readonly
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampEmptyAnswer(status: 204)
+@http(method: "GET", uri: "/{accountId}/my/time_zone_suggestion.json")
+operation GetTimeZoneSuggestion {
+  input: GetTimeZoneSuggestionInput
+  output: GetTimeZoneSuggestionOutput
+  errors: [UnauthorizedError, ForbiddenError, NotFoundError, RateLimitError, InternalServerError]
+}
+
+structure GetTimeZoneSuggestionInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The device's IANA time zone, such as `Asia/Tokyo`.
+  @required
+  @httpQuery("device_time_zone_name")
+  device_time_zone_name: String
+}
+
+structure GetTimeZoneSuggestionOutput {
+  time_zone_suggestion: TimeZoneSuggestion
+}
+
+/// A time zone to offer the current user in place of the one Basecamp has.
+structure TimeZoneSuggestion {
+  /// The zone to offer, as UpdateMyPreferences takes it.
+  @required
+  time_zone_name: String
+
+  /// The offered zone, to show.
+  @required
+  time_zone_label: String
+
+  /// The zone Basecamp uses now, to show.
+  @required
+  current_time_zone_label: String
+
+  /// The day the two clocks part, on the device's calendar. Null when they
+  /// differ already.
+  parts_on: ISO8601Date
+
+  /// How many seconds apart the clocks will then be. Null when they differ
+  /// already.
+  difference: Integer
 }
 
 // ----- Device registration (internal) -----
@@ -18661,6 +18781,57 @@ structure CreateEmbedInput {
 
 structure CreateEmbedOutput {
   embed: Embed
+}
+
+/// Get a web page's title, description and picture, or nothing if it has none.
+///
+/// To show a pasted link as a card. A page has no preview when it can't be
+/// read, or gives no title or no description. For content that plays in place,
+/// such as a video, see CreateEmbed.
+///
+/// Past 50 previews in an hour, asking for another answers `429` with no
+/// Retry-After. That is a verdict for the rest of the hour, not throttling, so
+/// this operation declares `retryOn: [503]` and the 429 surfaces on the first
+/// attempt.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [503])
+@basecampIdempotent(natural: true)
+@basecampEmptyAnswer(status: 204)
+@http(method: "POST", uri: "/{accountId}/unfurl_link.json")
+operation CreateLinkPreview {
+  input: CreateLinkPreviewInput
+  output: CreateLinkPreviewOutput
+  errors: [BadRequestError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure CreateLinkPreviewInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The address of the page.
+  @required
+  url: String
+}
+
+structure CreateLinkPreviewOutput {
+  link_preview: LinkPreview
+}
+
+/// What a web page says about itself.
+structure LinkPreview {
+  @required
+  title: String
+
+  /// The page's own address for itself, or the one asked for when it gives no
+  /// valid one.
+  @required
+  url: String
+
+  @required
+  description: String
+
+  /// Null when the page names no picture.
+  image: String
 }
 
 /// Get an embed by its sgid.

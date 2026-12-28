@@ -216,6 +216,12 @@ targets:
     fixture: embeds/active.json
     pointer: ""
     schema: Embed
+  - id: link-preview
+    operation: CreateLinkPreview
+    fixture: embeds/link_preview.json
+  - id: time-zone-suggestion
+    operation: GetTimeZoneSuggestion
+    fixture: my/time_zone_suggestion.json
   - id: todolist-get
     fixture: todolists/get.json
     pointer: ""

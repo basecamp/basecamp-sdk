@@ -171,6 +171,26 @@ class CampfiresServiceTest < Minitest::Test
     assert_equal "Hello", line["original"]["excerpt"]
   end
 
+  def test_create_a_line_of_several_uploaded_files
+    gallery = { "type" => "upload", "name" => "2 images", "sgid" => %w[ sgid-one sgid-two ] }
+    stub_request(:post, "https://3.basecampapi.com/12345/chats/200/lines.json")
+      .with(body: gallery)
+      .to_return(status: 201, body: sample_line(id: 999).to_json, headers: { "Content-Type" => "application/json" })
+
+    line = @account.campfires.create_line(campfire_id: 200, **gallery.transform_keys(&:to_sym))
+
+    assert_equal 999, line["id"]
+  end
+
+  def test_a_chatbot_command_answers_no_line
+    command = { "content" => "!deploy beta", "type" => "integration_command", "service_name" => "deploy", "command" => "beta" }
+    stub_request(:post, "https://3.basecampapi.com/12345/chats/200/lines.json")
+      .with(body: command)
+      .to_return(status: 202)
+
+    assert_nil @account.campfires.create_line(campfire_id: 200, **command.transform_keys(&:to_sym))
+  end
+
   def test_update_line_validation_error
     stub_put("/12345/chats/200/lines/300.json",
              response_body: { "error" => "Unprocessable" }, status: 422)
@@ -338,6 +358,21 @@ class CampfiresServiceTest < Minitest::Test
     assert_raises(Basecamp::ForbiddenError) do
       @account.campfires.list_uploads(campfire_id: 200).to_a
     end
+  end
+
+  def test_create_upload_with_a_uuid
+    stub_request(:post, "https://3.basecampapi.com/12345/chats/200/uploads.json?name=a.png&uuid=abc-123")
+      .to_return(status: 201, body: sample_upload_line(id: 997).to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.campfires.create_upload(
+      campfire_id: 200,
+      name: "a.png",
+      content_type: "image/png",
+      data: "file data",
+      uuid: "abc-123"
+    )
+
+    assert_equal 997, result["id"]
   end
 
   def test_create_upload_validation_error

@@ -345,8 +345,9 @@ structure basecampLink {
 /// (SPEC.md §24). The operation's @http uri still names its id-addressed
 /// route; the link is never rebuilt from it.
 ///
-/// An operation with a link action may take no @httpQuery or @httpHeader
-/// input: the link owns its query. At most one operation acts on a kind per
+/// An operation with a link action may take no @httpHeader input and no
+/// required @httpQuery: the link owns its query, so the link method leaves out
+/// an optional one. At most one operation acts on a kind per
 /// HTTP method, so a kind's methods are a closed set.
 ///
 /// Emits x-basecamp-link-action extension to OpenAPI for SDK code generators.
@@ -364,6 +365,26 @@ structure basecampLinkAction {
     /// carry this operation's method to an unrelated resource.
     @required
     pathSuffix: String
+}
+
+/// Marks an operation that may succeed with no body where it otherwise answers
+/// its declared output: a preview of a page that offers none, say. Its method
+/// returns nothing then (nil, null, None, undefined), and its return type says
+/// so. Without this, a success with no body is an error, except in TypeScript,
+/// where any empty success reads as undefined.
+///
+/// The declared output stays the operation's one modelled success, because
+/// Smithy has room for only one; `status` names the other.
+///
+/// Emits x-basecamp-empty-answer extension to OpenAPI for SDK code generators;
+/// scripts/enhance-openapi-go-types.sh writes the status as a response with no
+/// body beside it.
+@trait(selector: "operation", conflicts: [basecampLinkAction, basecampPagination])
+@specificationExtension(as: "x-basecamp-empty-answer")
+structure basecampEmptyAnswer {
+    /// The status of the answer that has no body.
+    @required
+    status: Integer
 }
 
 /// Marks a read operation as the one a URL of the named kind addresses, for

@@ -249,7 +249,7 @@ export class SubtasksService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.subtasks.update(123, { });
+   * const result = await client.subtasks.update(123, { title: "example" });
    * ```
    */
   async update(subtaskId: number, req: UpdateSubtaskRequest, requestOptions?: RequestOptions): Promise<Subtask> {

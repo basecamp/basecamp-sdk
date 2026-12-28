@@ -47,6 +47,7 @@ const operation = (overrides: Partial<ParsedOperation>): ParsedOperation => ({
   responseSchemaRef: "ListWidgetsResponseContent",
   returnsArray: true,
   returnsVoid: false,
+  mayBeEmpty: false,
   isMutation: false,
   resourceType: "widget",
   hasPagination: true,

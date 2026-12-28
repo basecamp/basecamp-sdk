@@ -224,6 +224,32 @@ class InternalService(BaseService):
             request_options=request_options,
         )
 
+    def get_time_zone_suggestion(
+        self, *, device_time_zone_name: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any] | None:
+        """Get the time zone to offer a device in another one, or nothing if none is.
+
+        Internal: Basecamp's own apps ask with their own alert, and change the zone
+        with UpdateMyPreferences. There is no zone to offer when the device's clock
+        agrees with the current user's for the coming year, or Basecamp doesn't know
+        the device's zone.
+
+        Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients
+        are refused (404 or 401). Unstable: may change or disappear without a major version.
+
+        Args:
+            device_time_zone_name: The device's IANA time zone, such as `Asia/Tokyo`.
+        """
+        return self._request(
+            OperationInfo(service="internal", operation="get_time_zone_suggestion", is_mutation=False),
+            "GET",
+            "/my/time_zone_suggestion.json",
+            params=self._compact(device_time_zone_name=device_time_zone_name),
+            operation="GetTimeZoneSuggestion",
+            request_options=request_options,
+            may_be_empty=True,
+        )
+
 
 class AsyncInternalService(AsyncBaseService):
     """Service for Internal operations. Internal: first-party clients only (Basecamp's own apps
@@ -438,4 +464,30 @@ class AsyncInternalService(AsyncBaseService):
             params=self._compact(limit=limit),
             operation="GetNavigationPings",
             request_options=request_options,
+        )
+
+    async def get_time_zone_suggestion(
+        self, *, device_time_zone_name: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any] | None:
+        """Get the time zone to offer a device in another one, or nothing if none is.
+
+        Internal: Basecamp's own apps ask with their own alert, and change the zone
+        with UpdateMyPreferences. There is no zone to offer when the device's clock
+        agrees with the current user's for the coming year, or Basecamp doesn't know
+        the device's zone.
+
+        Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients
+        are refused (404 or 401). Unstable: may change or disappear without a major version.
+
+        Args:
+            device_time_zone_name: The device's IANA time zone, such as `Asia/Tokyo`.
+        """
+        return await self._request(
+            OperationInfo(service="internal", operation="get_time_zone_suggestion", is_mutation=False),
+            "GET",
+            "/my/time_zone_suggestion.json",
+            params=self._compact(device_time_zone_name=device_time_zone_name),
+            operation="GetTimeZoneSuggestion",
+            request_options=request_options,
+            may_be_empty=True,
         )

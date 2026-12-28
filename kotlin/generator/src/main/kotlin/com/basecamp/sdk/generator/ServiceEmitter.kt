@@ -316,7 +316,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return request(info, requestOptions, {")
             sb.append(generateHttpCall(op, pathWithQuery, streamingBody))
             sb.appendLine("        }) { body ->")
-            sb.appendLine("            json.decodeFromString<$decodeType>(body)")
+            val guard = if (op.mayBeEmpty) "if (body.isEmpty()) null else " else ""
+            sb.appendLine("            ${guard}json.decodeFromString<$decodeType>(body)")
             sb.appendLine("        }")
         }
 
@@ -549,7 +550,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
      */
     private fun linkSiblingParams(op: ParsedOperation): String {
         val linkClass = LinkEmitter.className(op.linkAction!!.kind)
-        val bodyOnly = op.copy(pathParams = emptyList())
+        val bodyOnly = op.copy(pathParams = emptyList(), queryParams = emptyList())
         return withRequestOptionsParam((listOf("link: $linkClass") + buildParams(bodyOnly).split(", ").filter { it.isNotEmpty() }).joinToString(", "))
     }
 
@@ -1012,7 +1013,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             entityType != null && op.returnsArray && op.hasPagination -> "ListResult<$entityType>"
             entityType != null && op.returnsArray -> "List<$entityType>"
             op.returnsArray && op.hasPagination -> "ListResult<JsonElement>"
-            entityType != null -> entityType
+            entityType != null -> if (op.mayBeEmpty) "$entityType?" else entityType
             else -> "JsonElement"
         }
     }

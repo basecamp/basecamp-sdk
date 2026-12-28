@@ -101,9 +101,9 @@ Type: `CalendarsService`
 Type: `CampfiresService`
 
 - `createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) -> Chatbot`: Create a new chatbot for a campfire
-- `createLine(campfireId: Int, req: CreateCampfireLineRequest) -> CampfireLine`: Create a new line (message) in a campfire
-- `createUpload(campfireId: Int, body: RequestBody, name: String) -> CampfireLine`: Upload a file to a campfire Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
-- `createUpload(campfireId: Int, data: Data, contentType: String, name: String) -> CampfireLine`: Upload a file to a campfire
+- `createLine(campfireId: Int, req: CreateCampfireLineRequest) -> CampfireLine?`: Create a new line (message) in a campfire
+- `createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil) -> CampfireLine`: Upload a file to a campfire Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
+- `createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions? = nil) -> CampfireLine`: Upload a file to a campfire
 - `deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int)`: Delete a chatbot
 - `deleteLine(campfireId: Int, lineId: Int)`: Delete a campfire line; allowed for the line's creator or an admin.
 - `get(campfireId: Int) -> Campfire`: Get a campfire by ID
@@ -117,7 +117,7 @@ Type: `CampfiresService`
 - `listPage(options: ListPageCampfireOptions? = nil, continuation: String? = nil) -> Page<Campfire>`: Reads one page of `list` in exactly one request (SPEC section 8, Single-Page Reads).
 - `listUploads(campfireId: Int, options: ListUploadsCampfireOptions? = nil) -> ListResult<CampfireLine>`: List uploaded files in a campfire
 - `listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions? = nil, continuation: String? = nil) -> Page<CampfireLine>`: Reads one page of `listUploads` in exactly one request (SPEC section 8, Single-Page Reads).
-- `prepareCreateUpload(campfireId: Int, body: RequestBody, name: String) -> PreparedRequest<CampfireLine>`: Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+- `prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil) -> PreparedRequest<CampfireLine>`: Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
 - `updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) -> Chatbot`: Update an existing chatbot
 - `updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) -> CampfireLine`: Update an existing campfire line; the content is always treated as rich text (HTML).
 
@@ -281,6 +281,7 @@ Type: `DraftsService`
 Type: `EmbedsService`
 
 - `create(req: CreateEmbedRequest) -> Embed`: Create an embed for a URL, or return the one Basecamp already has for it.
+- `createLinkPreview(req: CreateLinkPreviewRequest) -> LinkPreview?`: Get a web page's title, description and picture, or nothing if it has none.
 - `get(sgid: String) -> Embed`: Get an embed by its sgid.
 
 ### `account.eventFeed`
@@ -398,6 +399,7 @@ Type: `InternalService`
 - `device(deviceId: Int) -> Device`: Get one of the current user's registered devices. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationAssignments() -> GetNavigationAssignmentsResponseContent`: Get the navigation menu's assignments: the current user's prioritized assignments and up to ten more that are due soon, recently due, or undated. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationPings(options: NavigationPingsInternalOptions? = nil) -> GetNavigationPingsResponseContent`: Get the navigation menu's Pings: the current user's unread Pings and, when they have any, their most recently active Pings. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+- `timeZoneSuggestion(deviceTimeZoneName: String) -> TimeZoneSuggestion?`: Get the time zone to offer a device in another one, or nothing if none is. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `updateDevice(deviceId: Int, req: UpdateDeviceRequest)`: Update one of the current user's registered devices: only the members sent change. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 
 ### `account.lineup`
@@ -612,7 +614,7 @@ Type: `SearchService`
 
 Type: `SubscriptionsService`
 
-- `get(recordingId: Int) -> Subscription`: Get subscription information for a recording
+- `get(recordingId: Int, options: GetSubscriptionOptions? = nil) -> Subscription`: Get subscription information for a recording.
 - `getByLink(_ link: SubscriptionLink) -> Subscription`: `GetSubscription` sent to a server-provided `SubscriptionLink` (SPEC §24).
 - `subscribe(recordingId: Int) -> Subscription`: Subscribe the current user to a recording
 - `subscribeByLink(_ link: SubscriptionLink) -> Subscription`: `Subscribe` sent to a server-provided `SubscriptionLink` (SPEC §24).
@@ -1125,10 +1127,16 @@ The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp sen
 
 #### `CreateCampfireLineRequest`
 
-`content: String`, `contentType: String?`
+`contentType: String?`
 
+- `command: String?`: The words after the chatbot's name, such as "beta" in "!deploy beta". Only used with a `type` of `integration_command`.
+- `content: String?`: The message. Required unless `type` is `upload`, which ignores it.
 - `excerpt: String?`: The part of the original line being replied to, kept with the reply. Only used with `original_id`.
+- `name: String?`: The label of a line of files, such as "2 images". Required with a `type` of `upload`, and only used with it.
 - `originalId: Int?`: The ID of the line this one replies to. It must be a line in the same Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3 #14461).
+- `serviceName: String?`: The chatbot's name. Required with a `type` of `integration_command`, and only used with it. `content` is then the message as typed, such as "!deploy beta".
+- `sgid: [String]?`: The `attachable_sgid` of each file, from CreateAttachment. Only used with a `type` of `upload`. A file that can't be used is left off; when none can, the create answers 422.
+- `type: String?`: What to post, when it isn't text: `upload` for one line of files already uploaded, or `integration_command` for a chatbot's command. Leave it out for text.
 - `uuid: String?`: A unique string the caller generates for this line, up to 255 characters. Repeating a create with the same `uuid` and `content_type` answers 201 with the line the first attempt created, instead of creating another; lines are matched per person within a Campfire for one day. While the first attempt is still running, a repeat can answer 422; send it again. Without a `uuid`, every request creates a line.
 
 #### `CreateCardColumnRequest`
@@ -1241,6 +1249,10 @@ A new client to invite. Unlike CreatePersonRequest, only the address is required
 #### `CreateLineupMarkerRequest`
 
 `date: String`, `name: String`
+
+#### `CreateLinkPreviewRequest`
+
+- `url: String`: The address of the page.
 
 #### `CreateMessageRequest`
 
@@ -1368,6 +1380,10 @@ A minted stream ticket. `url` already carries the ticket in its query string; co
 - `title: String?`: Title for the new tool. When omitted, Basecamp assigns the next available default title for the tool type.
 - `toolType: String`: Tool type to add to the project dock. Values: Chat::Transcript|Inbox|Kanban::Board|Message::Board|Questionnaire|Schedule|Todoset|Vault.
 - `visibleToClients: Bool?`: Create the tool already visible to clients. Honored only for tool types that manage their own client visibility (Chat::Transcript, Kanban::Board), which otherwise start hidden; every other tool type ignores it and inherits the project default.
+
+#### `CreateUploadCampfireOptions`
+
+- `uuid: String?`: A unique string the caller generates for this upload, up to 255 characters, as on CreateCampfireLine: the line carries it back, and repeating the upload with it within a day answers with the line the first attempt created.
 
 #### `CreateUploadRequest`
 
@@ -1873,7 +1889,7 @@ One folder plus the projects grouped inside it, as get/create/update return it.
 
 #### `GetMyAssignmentsResponseContent`
 
-`nonPriorities: [MyAssignment]?`, `priorities: [MyAssignment]?`
+`nonPriorities: [MyAssignment]`, `priorities: [MyAssignment]`
 
 #### `GetMyNotificationsResponseContent`
 
@@ -1910,6 +1926,10 @@ Identical to GetUpcomingScheduleOutput, member for member.
 #### `GetPersonProgressResponseContent`
 
 `events: [TimelineEvent]`, `person: Person`
+
+#### `GetSubscriptionOptions`
+
+- `page: Int?`: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none.
 
 #### `GetTodolistOptions`
 
@@ -1995,6 +2015,15 @@ Discovery that could not be carried to a conclusion.
 #### `LineupMarker`
 
 `createdAt: Date`, `date: CalendarDate`, `id: Int`, `name: String`, `updatedAt: Date`
+
+#### `LinkPreview`
+
+What a web page says about itself.
+
+`description: String`, `title: String`
+
+- `url: String`: The page's own address for itself, or the one asked for when it gives no valid one.
+- `image: String?`: Null when the page names no picture.
 
 #### `ListAnswersCheckinOptions`
 
@@ -2530,13 +2559,13 @@ The upcoming schedule with its two entry arrays merged into one list, as `Report
 
 #### `MyAssignment`
 
-`id: Int`, `assignees: [MyAssignmentAssignee]?`, `bucket: MyAssignmentBucket?`, `commentsCount: Int32?`, `completed: Bool?`, `dueOn: CalendarDate?`, `hasDescription: Bool?`, `parent: MyAssignmentParent?`, `startsOn: CalendarDate?`
+`assignees: [MyAssignmentAssignee]`, `bucket: MyAssignmentBucket`, `commentsCount: Int32`, `completed: Bool`, `hasDescription: Bool`, `id: Int`, `parent: MyAssignmentParent`, `dueOn: CalendarDate?`, `startsOn: CalendarDate?`
 
-- `appUrl: String?`: The assignment's web address, to open in Basecamp or a browser.
-- `children: [MyAssignment]?`: The steps on this to-do or card that are part of the same list, such as the ones assigned to you. Not every step it has. A card can be listed only because a step on it is yours, so check `assignees` before calling the card itself yours.
-- `content: String?`: The assignment's title, as plain text. A to-do's is cut to 100 characters.
+- `appUrl: String`: The assignment's web address, to open in Basecamp or a browser.
+- `children: [MyAssignment]`: The steps on this to-do or card that are part of the same list, such as the ones assigned to you. Not every step it has. A card can be listed only because a step on it is yours, so check `assignees` before calling the card itself yours.
+- `content: String`: The assignment's title, as plain text. A to-do's is cut to 100 characters.
+- `type: String`: `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has, such as `Todo` or `Kanban::Card`.
 - `priorityRecordingId: Int?`: Present on priority items
-- `type: String?`: `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has, such as `Todo` or `Kanban::Card`.
 
 #### `MyAssignmentAssignee`
 
@@ -2546,11 +2575,11 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `MyAssignmentBucket`
 
-`id: Int`, `appUrl: String?`, `name: String?`
+`appUrl: String`, `id: Int`, `name: String`
 
 #### `MyAssignmentParent`
 
-`id: Int`, `appUrl: String?`, `title: String?`
+`appUrl: String`, `id: Int`, `title: String`
 
 #### `MyAssignmentProject`
 
@@ -3482,6 +3511,16 @@ The record of templatifying a recording into the library. Carries no destination
 
 `id: Int`, `sourceRecordingId: Int`, `status: FilingStatus`, `url: String`, `destinationCardTable: CardTable?`, `destinationTodolist: Todolist?`
 
+#### `TimeZoneSuggestion`
+
+A time zone to offer the current user in place of the one Basecamp has.
+
+- `currentTimeZoneLabel: String`: The zone Basecamp uses now, to show.
+- `timeZoneLabel: String`: The offered zone, to show.
+- `timeZoneName: String`: The zone to offer, as UpdateMyPreferences takes it.
+- `difference: Int32?`: How many seconds apart the clocks will then be. Null when they differ already.
+- `partsOn: CalendarDate?`: The day the two clocks part, on the device's calendar. Null when they differ already.
+
 #### `TimelineAttachment`
 
 A single timeline-event attachment. This is an optional-field superset over two wire variants — a full Upload recording (upload-kind recordings, rendered by BC3's uploads/_upload partial: the complete recording projection + rich- text description + the upload body) and a rich-text attachment/blob partial (all other recordings) — so one element type decodes either. Every field is optional; a given instance populates only the fields of the variant it represents. The upload-recording variant enumerates the full documented projection so no documented field is silently dropped on decode.
@@ -4363,9 +4402,9 @@ The final response an executor got (SPEC §13 "Request Executor").
 
 #### `ExecutorRetry`
 
-What `RequestExecutor/retrying(isRetryable:)` resends by default.
+What `RequestExecutor/retrying(maxDelay:isRetryable:)` resends by default.
 
-- `static func isNetworkFailure(_ error: any Error) -> Bool`: The thrown failures `DefaultExecutor` resends: a `URLError` (a refused or lost connection, a timeout, a DNS failure) or the SDK's own `BasecampError/network(message:cause:)`. A cancellation of either shape is never resent, whatever this says. An app passing its own predicate to `retrying(isRetryable:)` can call this for the failures it doesn't recognise.
+- `static func isNetworkFailure(_ error: any Error) -> Bool`: The thrown failures `DefaultExecutor` resends: a `URLError` (a refused or lost connection, a timeout, a DNS failure) or the SDK's own `BasecampError/network(message:cause:)`. A cancellation of either shape is never resent, whatever this says. An app passing its own predicate to `retrying(maxDelay:isRetryable:)` can call this for the failures it doesn't recognise.
 
 #### `FilingContainer`
 
@@ -4672,7 +4711,7 @@ The seam above the SDK's retry, auth and cache loop (SPEC §13 "Request Executor
 
 - `func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse`: Sends one request and returns the final response, whatever its status.
 - `supportsUploadProgress: Bool`: Whether this executor calls a body's `RequestBody/onProgress` as bytes go out (SPEC §13 "Bodies"). False unless the executor says otherwise. The SDK never depends on progress firing; a caller that shows upload progress reads `BasecampClient/supportsUploadProgress` and shows an indeterminate state when it is false.
-- `func retrying(isRetryable: (@Sendable (any Error) -> Bool)? = nil) -> any RequestExecutor`: This executor, resending each request as its own `ExecutorRequest/retryPolicy` says (SPEC §13 "Retrying an App Executor").
+- `func retrying(maxDelay: TimeInterval = .infinity, isRetryable: (@Sendable (any Error) -> Bool)? = nil) -> any RequestExecutor`: This executor, resending each request as its own `ExecutorRequest/retryPolicy` says (SPEC §13 "Retrying an App Executor").
 
 #### `RequestInfo`
 

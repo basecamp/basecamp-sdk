@@ -95,6 +95,9 @@ pub static CREATE_HILL_CHART_VERSION: OperationMetadata = OperationMetadata { op
 /// `CreateLineupMarker`.
 #[rustfmt::skip]
 pub static CREATE_LINEUP_MARKER: OperationMetadata = OperationMetadata { operation: "CreateLineupMarker", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `CreateLinkPreview`.
+#[rustfmt::skip]
+pub static CREATE_LINK_PREVIEW: OperationMetadata = OperationMetadata { operation: "CreateLinkPreview", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[503] } };
 /// `CreateMessage`.
 #[rustfmt::skip]
 pub static CREATE_MESSAGE: OperationMetadata = OperationMetadata { operation: "CreateMessage", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -542,6 +545,9 @@ pub static GET_TEMPLATE_LIBRARY_TODOLISTS: OperationMetadata = OperationMetadata
 /// `GetTemplatification`.
 #[rustfmt::skip]
 pub static GET_TEMPLATIFICATION: OperationMetadata = OperationMetadata { operation: "GetTemplatification", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetTimeZoneSuggestion`.
+#[rustfmt::skip]
+pub static GET_TIME_ZONE_SUGGESTION: OperationMetadata = OperationMetadata { operation: "GetTimeZoneSuggestion", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetTimesheetEntry`.
 #[rustfmt::skip]
 pub static GET_TIMESHEET_ENTRY: OperationMetadata = OperationMetadata { operation: "GetTimesheetEntry", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1061,6 +1067,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &CREATE_GOOGLE_DOCUMENT,
     &CREATE_HILL_CHART_VERSION,
     &CREATE_LINEUP_MARKER,
+    &CREATE_LINK_PREVIEW,
     &CREATE_MESSAGE,
     &CREATE_MESSAGE_TYPE,
     &CREATE_PING,
@@ -1210,6 +1217,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_TEMPLATE_LIBRARY_COPY,
     &GET_TEMPLATE_LIBRARY_TODOLISTS,
     &GET_TEMPLATIFICATION,
+    &GET_TIME_ZONE_SUGGESTION,
     &GET_TIMESHEET_ENTRY,
     &GET_TIMESHEET_REPORT,
     &GET_TODO,

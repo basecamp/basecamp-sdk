@@ -13,22 +13,31 @@ from basecamp.generated.types import SubscriptionLink
 
 
 class SubscriptionsService(BaseService):
-    def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
+    def get(
+        self, *, recording_id: int, page: int | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get subscription information for a recording.
+        `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+        them, and `page` reads the rest.
 
         Args:
             recording_id: The recording id.
+            page: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the
+                last one has none.
         """
         return self._request(
             OperationInfo(service="subscriptions", operation="get", is_mutation=False, resource_id=recording_id),
             "GET",
             f"/recordings/{recording_id}/subscription.json",
+            params=self._compact(page=page),
             operation="GetSubscription",
             request_options=request_options,
         )
 
     def get_by_link(self, link: SubscriptionLink, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get subscription information for a recording.
+        `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+        them, and `page` reads the rest.
 
         Sent to a server-provided Subscription link rather than built from ids: the same
         request ``get`` makes, to the link's URL verbatim (SPEC section 24). The link
@@ -181,16 +190,23 @@ class SubscriptionsService(BaseService):
 
 
 class AsyncSubscriptionsService(AsyncBaseService):
-    async def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
+    async def get(
+        self, *, recording_id: int, page: int | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get subscription information for a recording.
+        `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+        them, and `page` reads the rest.
 
         Args:
             recording_id: The recording id.
+            page: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the
+                last one has none.
         """
         return await self._request(
             OperationInfo(service="subscriptions", operation="get", is_mutation=False, resource_id=recording_id),
             "GET",
             f"/recordings/{recording_id}/subscription.json",
+            params=self._compact(page=page),
             operation="GetSubscription",
             request_options=request_options,
         )
@@ -199,6 +215,8 @@ class AsyncSubscriptionsService(AsyncBaseService):
         self, link: SubscriptionLink, *, request_options: RequestOptions | None = None
     ) -> dict[str, Any]:
         """Get subscription information for a recording.
+        `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+        them, and `page` reads the rest.
 
         Sent to a server-provided Subscription link rather than built from ids: the same
         request ``get`` makes, to the link's URL verbatim (SPEC section 24). The link

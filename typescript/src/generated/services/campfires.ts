@@ -92,8 +92,8 @@ export interface ListLinesPageCampfireOptions extends Omit<ListLinesCampfireOpti
  * Request parameters for createLine.
  */
 export interface CreateLineCampfireRequest {
-  /** Text content */
-  content: string;
+  /** The message. Required unless `type` is `upload`, which ignores it. */
+  content?: string;
   /** Content type */
   contentType?: string;
   /** The ID of the line this one replies to. It must be a line in the same
@@ -110,6 +110,24 @@ another; lines are matched per person within a Campfire for one day.
 While the first attempt is still running, a repeat can answer 422; send
 it again. Without a `uuid`, every request creates a line. */
   uuid?: string;
+  /** What to post, when it isn't text: `upload` for one line of files already
+uploaded, or `integration_command` for a chatbot's command. Leave it out
+for text. */
+  type?: string;
+  /** The label of a line of files, such as "2 images". Required with a `type`
+of `upload`, and only used with it. */
+  name?: string;
+  /** The `attachable_sgid` of each file, from CreateAttachment. Only used with
+a `type` of `upload`. A file that can't be used is left off; when none
+can, the create answers 422. */
+  sgid?: string[];
+  /** The chatbot's name. Required with a `type` of `integration_command`, and
+only used with it. `content` is then the message as typed, such as
+"!deploy beta". */
+  serviceName?: string;
+  /** The words after the chatbot's name, such as "beta" in "!deploy beta".
+Only used with a `type` of `integration_command`. */
+  command?: string;
 }
 
 /**
@@ -137,6 +155,17 @@ export interface ListUploadsCampfireOptions extends PaginationOptions {
  * the continuation from an earlier page.
  */
 export interface ListUploadsPageCampfireOptions extends Omit<ListUploadsCampfireOptions, "maxItems">, PageReadOptions {}
+
+/**
+ * Options for createUpload.
+ */
+export interface CreateUploadCampfireOptions {
+  /** A unique string the caller generates for this upload, up to 255
+characters, as on CreateCampfireLine: the line carries it back, and
+repeating the upload with it within a day answers with the line the first
+attempt created. */
+  uuid?: string;
+}
 
 
 // =============================================================================
@@ -583,7 +612,7 @@ export class CampfiresService extends BaseService {
    * @param campfireId - The campfire ID
    * @param req - Campfire_line creation parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
-   * @returns The CampfireLine
+   * @returns The CampfireLine, or undefined when there is none
    * @throws {BasecampError} If required fields are missing or invalid
    *
    * @example
@@ -591,10 +620,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.createLine(123, { content: "Hello world" });
    * ```
    */
-  async createLine(campfireId: number, req: CreateLineCampfireRequest, requestOptions?: RequestOptions): Promise<CampfireLine> {
-    if (!req.content) {
-      throw Errors.validation("Content is required");
-    }
+  async createLine(campfireId: number, req: CreateLineCampfireRequest, requestOptions?: RequestOptions): Promise<CampfireLine | undefined> {
     const response = await this.request<CampfireLine>(
       {
         service: "Campfires",
@@ -615,6 +641,11 @@ export class CampfiresService extends BaseService {
             original_id: req.originalId,
             excerpt: req.excerpt,
             uuid: req.uuid,
+            type: req.type,
+            name: req.name,
+            sgid: req.sgid,
+            service_name: req.serviceName,
+            command: req.command,
           },
         })
       , requestOptions
@@ -818,6 +849,7 @@ export class CampfiresService extends BaseService {
    * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)
    * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")
    * @param name - Filename for the uploaded file (e.g. "report.pdf").
+   * @param options - Optional query parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CampfireLine
    * @throws {BasecampError} If required fields are missing or invalid
@@ -827,7 +859,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.createUpload(123, fileData, "image/png", "name");
    * ```
    */
-  async createUpload(campfireId: number, data: ArrayBuffer | Uint8Array | string | RequestBody, contentType: string, name: string, requestOptions?: RequestOptions): Promise<CampfireLine> {
+  async createUpload(campfireId: number, data: ArrayBuffer | Uint8Array | string | RequestBody, contentType: string, name: string, options?: CreateUploadCampfireOptions, requestOptions?: RequestOptions): Promise<CampfireLine> {
     const response = await this.request<CampfireLine>(
       {
         service: "Campfires",
@@ -841,7 +873,7 @@ export class CampfiresService extends BaseService {
           ...this.rawBody(init, data),
           params: {
             path: { campfireId },
-            query: { name: name },
+            query: { name: name, uuid: options?.uuid },
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             header: { "Content-Type": contentType } as any,
           },

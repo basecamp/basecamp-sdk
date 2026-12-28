@@ -27,7 +27,17 @@ describe("MyAssignmentsService — Up Next writes", () => {
             priorities: [
               {
                 id: 1,
+                app_url: "https://3.basecamp.com/12345/buckets/2/todos/1",
                 content: "Priority task",
+                starts_on: null,
+                due_on: null,
+                bucket: { id: 2, name: "The Leto Laptop", app_url: "https://3.basecamp.com/12345/projects/2" },
+                completed: false,
+                type: "todo",
+                comments_count: 0,
+                has_description: false,
+                parent: { id: 3, title: "Launch", app_url: "https://3.basecamp.com/12345/buckets/2/todolists/3" },
+                children: [],
                 // bc3 renders id, name and avatar_url unconditionally.
                 assignees: [
                   {
@@ -44,7 +54,7 @@ describe("MyAssignmentsService — Up Next writes", () => {
       );
 
       const result = await client.myAssignments.myAssignments();
-      const assignee = result.priorities![0]!.assignees![0]!;
+      const assignee = result.priorities[0]!.assignees[0]!;
       expect(assignee.id).toBe(1049715914);
       expect(assignee.name).toBe("Victor Cooper");
       expect(assignee.avatar_url).toBe("https://example.com/avatar");

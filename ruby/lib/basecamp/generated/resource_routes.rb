@@ -850,7 +850,7 @@ module Basecamp
           "recordings/{recordingId}/subscription",
           "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ].freeze,
-        query_filters: false
+        query_filters: true
       }.freeze,
       {
         kind: :subtask,

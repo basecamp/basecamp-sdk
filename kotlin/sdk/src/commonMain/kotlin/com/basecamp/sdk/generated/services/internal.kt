@@ -87,6 +87,16 @@ interface InternalApi {
      */
     suspend fun navigationPings(options: GetNavigationPingsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): GetNavigationPingsResponseContent =
         throw NotImplementedError("InternalApi.navigationPings is not faked: override it in your fake")
+
+    /**
+     * Get the time zone to offer a device in another one, or nothing if none is.
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceTimeZoneName The device's IANA time zone, such as `Asia/Tokyo`.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun timeZoneSuggestion(deviceTimeZoneName: String, requestOptions: RequestOptions = RequestOptions.Default): TimeZoneSuggestion? =
+        throw NotImplementedError("InternalApi.timeZoneSuggestion is not faked: override it in your fake")
 }
 
 /**
@@ -266,6 +276,32 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
             httpGet("/my/navigation/pings.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<GetNavigationPingsResponseContent>(body)
+        }
+    }
+
+    /**
+     * Get the time zone to offer a device in another one, or nothing if none is.
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceTimeZoneName The device's IANA time zone, such as `Asia/Tokyo`.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun timeZoneSuggestion(deviceTimeZoneName: String, requestOptions: RequestOptions): TimeZoneSuggestion? {
+        val info = OperationInfo(
+            service = "Internal",
+            operation = "GetTimeZoneSuggestion",
+            resourceType = "time_zone_suggestion",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "device_time_zone_name" to deviceTimeZoneName,
+        )
+        return request(info, requestOptions, {
+            httpGet("/my/time_zone_suggestion.json" + qs, operationName = info.operation)
+        }) { body ->
+            if (body.isEmpty()) null else json.decodeFromString<TimeZoneSuggestion>(body)
         }
     }
 }

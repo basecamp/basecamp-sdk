@@ -8,7 +8,7 @@ Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
 **Looking for a method or a field?** [REFERENCE.md](REFERENCE.md) lists every service method with its signature and every model with its fields.
 
-**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every release you cross. It says what each one asks of your app, starting with what no compiler will tell you.
 
 ## Features
 
@@ -1058,7 +1058,9 @@ the operation's own retry policy (`request.retryPolicy`: `maxAttempts` — 1 whe
 retry-eligible — `retryOn`, `baseDelayMs`, `backoff`; what the default stack would do, for an executor that
 wants to honour it; a download's first hop carries the download set, 429, 502, 503 and 504; a request you build by hand
 without one carries `RetryPolicy.OPERATION_DEFAULT`, which `DefaultExecutor` resolves to the operation's
-declared policy, never to none, so pass `maxAttempts` 1 to send once), and the call's `RequestOptions`. `request.headers` is the complete set: **set** each
+declared policy, never to none, so pass `maxAttempts` 1 to send once), and the call's `RequestOptions`.
+`myExecutor.retrying()` honours that policy for you, and `myExecutor.retrying(maxDelay = 10.seconds)` returns
+the answer at once when the next wait would be over 10 seconds. `request.headers` is the complete set: **set** each
 one on the outgoing request, replacing what your stack would add under the same name — an interceptor
 that appends its own `User-Agent` or `Accept` doubles the header — and add your own, such as
 `Authorization`. `Accept` and `Content-Type` go out unchanged. `User-Agent` is the one you may replace

@@ -1,9 +1,14 @@
 package basecamp
 
 import (
+	"context"
 	"encoding/json"
+	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -231,5 +236,41 @@ func TestUpdateSubscriptionRequest_MarshalOmitsEmpty(t *testing.T) {
 
 	if _, exists := data["unsubscriptions"]; exists {
 		t.Error("unsubscriptions should be omitted when empty")
+	}
+}
+
+func TestSubscriptions_GetReadsThePageAskedFor(t *testing.T) {
+	var queries []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"subscribed":true,"count":51,"url":"x","subscribers":[{"id":51,"name":"User Fifty-One"}]}`))
+	}))
+	defer server.Close()
+	account := NewClient(&Config{BaseURL: server.URL}, &StaticTokenProvider{Token: "test-token"}).ForAccount("12345")
+	ctx := context.Background()
+
+	if _, err := account.Subscriptions().Get(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	second, err := account.Subscriptions().Get(ctx, 100, &SubscriptionGetOptions{Page: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(queries, []string{"", "page=2"}) {
+		t.Errorf("queries = %q", queries)
+	}
+	if second.Count != 51 || len(second.Subscribers) != 1 || second.Subscribers[0].Name != "User Fifty-One" {
+		t.Errorf("second page = %+v", second)
+	}
+
+	if _, err := account.Subscriptions().Get(ctx, 100, &SubscriptionGetOptions{Page: math.MaxInt32 + 1}); err == nil {
+		t.Error("a page number too large to send was accepted")
+	}
+	if _, err := account.Subscriptions().Get(ctx, 100, nil, nil); err == nil {
+		t.Error("two options were accepted")
+	}
+	if len(queries) != 2 {
+		t.Errorf("a refused call reached the server: %q", queries)
 	}
 }

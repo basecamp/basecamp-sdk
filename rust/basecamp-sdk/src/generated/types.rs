@@ -1656,10 +1656,11 @@ pub struct CreateBubbleUpRequestContent {
 }
 
 /// The `CreateCampfireLineRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CreateCampfireLineRequestContent {
-    /// `content`.
-    pub content: String,
+    /// The message. Required unless `type` is `upload`, which ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
     /// `content_type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
@@ -1680,21 +1681,29 @@ pub struct CreateCampfireLineRequestContent {
     /// it again. Without a `uuid`, every request creates a line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
-}
-
-impl CreateCampfireLineRequestContent {
-    /// Builds the request from its required members, in declaration order.
-    /// Every optional member starts as `None`.
-    /// A `String` member accepts anything `Into<String>`.
-    pub fn new(content: impl Into<String>) -> Self {
-        Self {
-            content: content.into(),
-            content_type: None,
-            original_id: None,
-            excerpt: None,
-            uuid: None,
-        }
-    }
+    /// What to post, when it isn't text: `upload` for one line of files already
+    /// uploaded, or `integration_command` for a chatbot's command. Leave it out
+    /// for text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    /// The label of a line of files, such as "2 images". Required with a `type`
+    /// of `upload`, and only used with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The `attachable_sgid` of each file, from CreateAttachment. Only used with
+    /// a `type` of `upload`. A file that can't be used is left off; when none
+    /// can, the create answers 422.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sgid: Option<Vec<String>>,
+    /// The chatbot's name. Required with a `type` of `integration_command`, and
+    /// only used with it. `content` is then the message as typed, such as
+    /// "!deploy beta".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_name: Option<String>,
+    /// The words after the chatbot's name, such as "beta" in "!deploy beta".
+    /// Only used with a `type` of `integration_command`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 /// `CreateCampfireLineResponseContent`.
@@ -2266,6 +2275,24 @@ impl CreateLineupMarkerRequestContent {
 
 /// `CreateLineupMarkerResponseContent`.
 pub type CreateLineupMarkerResponseContent = LineupMarker;
+
+/// The `CreateLinkPreviewRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateLinkPreviewRequestContent {
+    /// The address of the page.
+    pub url: String,
+}
+
+impl CreateLinkPreviewRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>) -> Self {
+        Self { url: url.into() }
+    }
+}
+
+/// `CreateLinkPreviewResponseContent`.
+pub type CreateLinkPreviewResponseContent = LinkPreview;
 
 /// The `CreateMessageRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4965,11 +4992,9 @@ pub type GetMessageTypeResponseContent = MessageType;
 #[non_exhaustive]
 pub struct GetMyAssignmentsResponseContent {
     /// `priorities`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub priorities: Option<Vec<MyAssignment>>,
+    pub priorities: Vec<MyAssignment>,
     /// `non_priorities`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub non_priorities: Option<Vec<MyAssignment>>,
+    pub non_priorities: Vec<MyAssignment>,
 }
 
 /// `GetMyCompletedAssignmentsResponseContent`.
@@ -5169,6 +5194,9 @@ pub type GetTemplateResponseContent = Template;
 
 /// `GetTemplatificationResponseContent`.
 pub type GetTemplatificationResponseContent = Templatification;
+
+/// `GetTimeZoneSuggestionResponseContent`.
+pub type GetTimeZoneSuggestionResponseContent = TimeZoneSuggestion;
 
 /// `GetTimesheetEntryResponseContent`.
 pub type GetTimesheetEntryResponseContent = TimesheetEntry;
@@ -5660,6 +5688,22 @@ pub struct LineupMarker {
     pub updated_at: DateTime,
 }
 
+/// What a web page says about itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct LinkPreview {
+    /// `title`.
+    pub title: String,
+    /// The page's own address for itself, or the one asked for when it gives no
+    /// valid one.
+    pub url: String,
+    /// `description`.
+    pub description: String,
+    /// Null when the page names no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+}
+
 /// `ListAnswersResponseContent`.
 pub type ListAnswersResponseContent = Vec<QuestionAnswer>;
 
@@ -6099,11 +6143,9 @@ pub struct MyAssignment {
     /// `id`.
     pub id: i64,
     /// The assignment's web address, to open in Basecamp or a browser.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_url: Option<String>,
+    pub app_url: String,
     /// The assignment's title, as plain text. A to-do's is cut to 100 characters.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content: Option<String>,
+    pub content: String,
     /// `starts_on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_on: Option<Date>,
@@ -6111,36 +6153,28 @@ pub struct MyAssignment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due_on: Option<Date>,
     /// `bucket`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bucket: Option<MyAssignmentBucket>,
+    pub bucket: MyAssignmentBucket,
     /// `completed`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completed: Option<bool>,
+    pub completed: bool,
     /// `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
     /// such as `Todo` or `Kanban::Card`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#type: Option<String>,
+    pub r#type: String,
     /// `assignees`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assignees: Option<Vec<MyAssignmentAssignee>>,
+    pub assignees: Vec<MyAssignmentAssignee>,
     /// `comments_count`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub comments_count: Option<i32>,
+    pub comments_count: i32,
     /// `has_description`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub has_description: Option<bool>,
+    pub has_description: bool,
     /// Present on priority items
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority_recording_id: Option<i64>,
     /// `parent`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<MyAssignmentParent>,
+    pub parent: MyAssignmentParent,
     /// The steps on this to-do or card that are part of the same list, such as the
     /// ones assigned to you. Not every step it has. A card can be listed only
     /// because a step on it is yours, so check `assignees` before calling the card
     /// itself yours.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub children: Option<Vec<MyAssignment>>,
+    pub children: Vec<MyAssignment>,
 }
 
 /// A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -6165,11 +6199,9 @@ pub struct MyAssignmentBucket {
     /// `id`.
     pub id: i64,
     /// `name`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub name: String,
     /// `app_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_url: Option<String>,
+    pub app_url: String,
 }
 
 /// The `MyAssignmentParent` shape of the Basecamp API.
@@ -6179,11 +6211,9 @@ pub struct MyAssignmentParent {
     /// `id`.
     pub id: i64,
     /// `title`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    pub title: String,
     /// `app_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_url: Option<String>,
+    pub app_url: String,
 }
 
 /// One project's slice of a by-project assignment list. The same project can
@@ -10313,6 +10343,26 @@ pub struct Templatification {
     /// `destination_card_table`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_card_table: Option<CardTable>,
+}
+
+/// A time zone to offer the current user in place of the one Basecamp has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TimeZoneSuggestion {
+    /// The zone to offer, as UpdateMyPreferences takes it.
+    pub time_zone_name: String,
+    /// The offered zone, to show.
+    pub time_zone_label: String,
+    /// The zone Basecamp uses now, to show.
+    pub current_time_zone_label: String,
+    /// The day the two clocks part, on the device's calendar. Null when they
+    /// differ already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts_on: Option<Date>,
+    /// How many seconds apart the clocks will then be. Null when they differ
+    /// already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<i32>,
 }
 
 /// A single timeline-event attachment. This is an optional-field superset over

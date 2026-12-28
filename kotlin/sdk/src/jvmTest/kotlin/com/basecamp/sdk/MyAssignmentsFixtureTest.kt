@@ -59,34 +59,34 @@ class MyAssignmentsFixtureTest {
         val onHold = lists[2]
         assertNotEquals(column.id, onHold.id)
         assertEquals(column.appUrl, onHold.appUrl)
-        assertEquals(onHold.id, onHold.assignments[0].parent?.id)
+        assertEquals(onHold.id, onHold.assignments[0].parent.id)
 
         val card = column.assignments[0]
         assertEquals("card", card.type)
-        val step = card.children!!.single()
+        val step = card.children.single()
         assertEquals("step", step.type)
-        assertEquals(card.id, step.parent?.id)
+        assertEquals(card.id, step.parent.id)
         assertEquals("2026-12-16", step.dueOn.toString())
         assertEquals(card.appUrl + "#__recording_1069480922", step.appUrl)
 
         val todo = lists[4].assignments[0]
-        assertEquals(listOf("step"), todo.children?.map { it.type })
-        assertNotEquals(todo.assignees?.first()?.id, todo.children?.first()?.assignees?.first()?.id)
+        assertEquals(listOf("step"), todo.children.map { it.type })
+        assertNotEquals(todo.assignees.first().id, todo.children.first().assignees.first().id)
         mineClient.close()
 
         val assignedClient = client(fixture("assignings_by_project_cards.json"))
         val assigned = assignedClient.forAccount("195539477").myAssignments.listMyAssigningsByProject()[0].lists
         assertEquals(listOf(RecordingType.KANBAN_NOT_NOW_COLUMN, RecordingType.KANBAN_COLUMN), assigned.map { it.type })
         val unassigned = assigned[1].assignments[0]
-        assertEquals(0, unassigned.assignees?.size)
-        assertEquals(listOf("step"), unassigned.children?.map { it.type })
+        assertEquals(0, unassigned.assignees.size)
+        assertEquals(listOf("step"), unassigned.children.map { it.type })
         assignedClient.close()
 
         val overdueClient = client(fixture("overdue_assignings_steps.json"))
         val overdue = overdueClient.forAccount("195539477").myAssignments.listMyOverdueAssignings()
         assertEquals(listOf("step", "card"), overdue.map { it.type })
-        assertEquals(1069480921L, overdue[0].parent?.id)
-        assertEquals(0, overdue[0].children?.size)
+        assertEquals(1069480921L, overdue[0].parent.id)
+        assertEquals(0, overdue[0].children.size)
         overdueClient.close()
     }
 }

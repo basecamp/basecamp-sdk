@@ -9,6 +9,15 @@ import BasecampSharedRecordingStatus
 import BasecampSharedRecordingType
 import BasecampSharedTodoBucket
 
+public struct CreateUploadCampfireOptions: Sendable {
+    /// A unique string the caller generates for this upload, up to 255 characters, as on CreateCampfireLine: the line carries it back, and repeating the upload with it within a day answers with the line the first attempt created.
+    public var uuid: String?
+
+    public init(uuid: String? = nil) {
+        self.uuid = uuid
+    }
+}
+
 public struct ListLinesCampfireOptions: Sendable {
     /// created_at|updated_at
     public var sort: String?
@@ -120,9 +129,9 @@ public struct ListChatbotsCampfireOptions: Sendable {
 /// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
 /// section 18) are not requirements.
 public protocol CampfiresServiceProtocol: Sendable {
-    func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine
-    func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine
-    func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine
+    func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine?
+    func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine
+    func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine
     func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot
     func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws
     func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws
@@ -142,14 +151,26 @@ public protocol CampfiresServiceProtocol: Sendable {
 }
 
 extension CampfiresServiceProtocol {
-    @_alwaysEmitIntoClient public func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine {
+    @_alwaysEmitIntoClient public func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine? {
         return try await createLine(campfireId: campfireId, req: req, requestOptions: .init())
     }
     @_alwaysEmitIntoClient public func createUpload(campfireId: Int, data: Data, contentType: String, name: String) async throws -> CampfireLine {
-        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, requestOptions: .init())
+        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, options: nil, requestOptions: .init())
+    }
+    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions?) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, options: options, requestOptions: .init())
+    }
+    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, options: nil, requestOptions: requestOptions)
     }
     @_alwaysEmitIntoClient public func createUpload(campfireId: Int, body: RequestBody, name: String) async throws -> CampfireLine {
-        return try await createUpload(campfireId: campfireId, body: body, name: name, requestOptions: .init())
+        return try await createUpload(campfireId: campfireId, body: body, name: name, options: nil, requestOptions: .init())
+    }
+    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions?) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, body: body, name: name, options: options, requestOptions: .init())
+    }
+    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, body: body, name: name, options: nil, requestOptions: requestOptions)
     }
     @_alwaysEmitIntoClient public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) async throws -> Chatbot {
         return try await createChatbot(bucketId: bucketId, campfireId: campfireId, req: req, requestOptions: .init())
@@ -286,14 +307,14 @@ extension CampfiresServiceProtocol {
 }
 
 extension CampfiresServiceProtocol where Self: BasecampFake {
-    @_alwaysEmitIntoClient public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine {
+    @_alwaysEmitIntoClient public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine? {
         throw NotFakedError(service: "CampfiresService", method: "createLine", requirement: "createLine(campfireId:req:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
-        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:data:contentType:name:requestOptions:)")
+    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:data:contentType:name:options:requestOptions:)")
     }
-    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
-        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:body:name:requestOptions:)")
+    @_alwaysEmitIntoClient public func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions?, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:body:name:options:requestOptions:)")
     }
     @_alwaysEmitIntoClient public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
         throw NotFakedError(service: "CampfiresService", method: "createChatbot", requirement: "createChatbot(bucketId:campfireId:req:requestOptions:)")
@@ -347,7 +368,7 @@ extension CampfiresServiceProtocol where Self: BasecampFake {
 
 public final class CampfiresService: BaseService, @unchecked Sendable {
     /// Create a new line (message) in a campfire
-    public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+    public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine? {
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: campfireId),
             method: "POST",
@@ -359,9 +380,12 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
     }
 
     /// Upload a file to a campfire
-    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
+        if let uuid = options?.uuid {
+            queryItems.append(URLQueryItem(name: "uuid", value: uuid))
+        }
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
             method: "POST",
@@ -375,9 +399,12 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
 
     /// Upload a file to a campfire
     /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
-    public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
+        if let uuid = options?.uuid {
+            queryItems.append(URLQueryItem(name: "uuid", value: uuid))
+        }
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
             method: "POST",
@@ -390,9 +417,12 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
 
     /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
     /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
-    public func prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<CampfireLine> {
+    public func prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
+        if let uuid = options?.uuid {
+            queryItems.append(URLQueryItem(name: "uuid", value: uuid))
+        }
         return try await prepare(
             OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
             method: "POST",

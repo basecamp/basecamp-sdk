@@ -1242,6 +1242,10 @@ export interface paths {
          *
          *     Without a `uuid`, every request creates a line, so a repeat can post it
          *     twice.
+         *
+         *     Answers `201` with the line, or `202` with nothing when the message goes
+         *     to a chatbot: a `type` of `integration_command`, or any text in a Ping with
+         *     a chatbot. The line, and the chatbot's reply, arrive in the chat soon after.
          */
         post: operations["CreateCampfireLine"];
         delete?: never;
@@ -2975,6 +2979,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/time_zone_suggestion.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the time zone to offer a device in another one, or nothing if none is.
+         *
+         *     Internal: Basecamp's own apps ask with their own alert, and change the zone
+         *     with UpdateMyPreferences. There is no zone to offer when the device's clock
+         *     agrees with the current user's for the coming year, or Basecamp doesn't know
+         *     the device's zone.
+         */
+        get: operations["GetTimeZoneSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/unreads.json": {
         parameters: {
             query?: never;
@@ -4133,7 +4161,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get subscription information for a recording */
+        /**
+         * @description Get subscription information for a recording.
+         *     `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+         *     them, and `page` reads the rest.
+         */
         get: operations["GetSubscription"];
         /** @description Update subscriptions by adding or removing specific users */
         put: operations["UpdateSubscription"];
@@ -5285,6 +5317,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/unfurl_link.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Get a web page's title, description and picture, or nothing if it has none.
+         *
+         *     To show a pasted link as a card. A page has no preview when it can't be
+         *     read, or gives no title or no description. For content that plays in place,
+         *     such as a video, see CreateEmbed.
+         *
+         *     Past 50 previews in an hour, asking for another answers `429` with no
+         *     Retry-After. That is a verdict for the rest of the hour, not throttling, so
+         *     this operation declares `retryOn: [503]` and the 429 surfaces on the first
+         *     attempt.
+         */
+        post: operations["CreateLinkPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/uploads/{uploadId}.json": {
         parameters: {
             query?: never;
@@ -6390,7 +6450,8 @@ export interface components {
             at?: string;
         };
         CreateCampfireLineRequestContent: {
-            content: string;
+            /** @description The message. Required unless `type` is `upload`, which ignores it. */
+            content?: string;
             content_type?: string;
             /**
              * Format: int64
@@ -6413,6 +6474,34 @@ export interface components {
              *     it again. Without a `uuid`, every request creates a line.
              */
             uuid?: string;
+            /**
+             * @description What to post, when it isn't text: `upload` for one line of files already
+             *     uploaded, or `integration_command` for a chatbot's command. Leave it out
+             *     for text.
+             */
+            type?: string;
+            /**
+             * @description The label of a line of files, such as "2 images". Required with a `type`
+             *     of `upload`, and only used with it.
+             */
+            name?: string;
+            /**
+             * @description The `attachable_sgid` of each file, from CreateAttachment. Only used with
+             *     a `type` of `upload`. A file that can't be used is left off; when none
+             *     can, the create answers 422.
+             */
+            sgid?: string[];
+            /**
+             * @description The chatbot's name. Required with a `type` of `integration_command`, and
+             *     only used with it. `content` is then the message as typed, such as
+             *     "!deploy beta".
+             */
+            service_name?: string;
+            /**
+             * @description The words after the chatbot's name, such as "beta" in "!deploy beta".
+             *     Only used with a `type` of `integration_command`.
+             */
+            command?: string;
         };
         CreateCampfireLineResponseContent: components["schemas"]["CampfireLine"];
         /**
@@ -6632,6 +6721,11 @@ export interface components {
             date: string;
         };
         CreateLineupMarkerResponseContent: components["schemas"]["LineupMarker"];
+        CreateLinkPreviewRequestContent: {
+            /** @description The address of the page. */
+            url: string;
+        };
+        CreateLinkPreviewResponseContent: components["schemas"]["LinkPreview"];
         CreateMessageRequestContent: {
             subject: string;
             content?: string;
@@ -7885,8 +7979,8 @@ export interface components {
         GetMessageResponseContent: components["schemas"]["Message"];
         GetMessageTypeResponseContent: components["schemas"]["MessageType"];
         GetMyAssignmentsResponseContent: {
-            priorities?: components["schemas"]["MyAssignment"][];
-            non_priorities?: components["schemas"]["MyAssignment"][];
+            priorities: components["schemas"]["MyAssignment"][];
+            non_priorities: components["schemas"]["MyAssignment"][];
         };
         GetMyCompletedAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
         GetMyDueAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
@@ -7993,6 +8087,7 @@ export interface components {
         GetTemplateLibraryTodolistsResponseContent: components["schemas"]["TemplateLibraryTodolists"];
         GetTemplateResponseContent: components["schemas"]["Template"];
         GetTemplatificationResponseContent: components["schemas"]["Templatification"];
+        GetTimeZoneSuggestionResponseContent: components["schemas"]["TimeZoneSuggestion"];
         GetTimesheetEntryResponseContent: components["schemas"]["TimesheetEntry"];
         GetTimesheetReportResponseContent: components["schemas"]["TimesheetEntry"][];
         GetTodoResponseContent: components["schemas"]["Todo"];
@@ -8236,6 +8331,18 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description What a web page says about itself. */
+        LinkPreview: {
+            title: string;
+            /**
+             * @description The page's own address for itself, or the one asked for when it gives no
+             *     valid one.
+             */
+            url: string;
+            description: string;
+            /** @description Null when the page names no picture. */
+            image?: string | null;
+        };
         ListAnswersResponseContent: components["schemas"]["QuestionAnswer"][];
         ListAssignablePeopleResponseContent: components["schemas"]["Person"][];
         ListBacklinksResponseContent: components["schemas"]["Recording"][];
@@ -8454,37 +8561,37 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @description The assignment's web address, to open in Basecamp or a browser. */
-            app_url?: string;
+            app_url: string;
             /** @description The assignment's title, as plain text. A to-do's is cut to 100 characters. */
-            content?: string;
+            content: string;
             /** Format: date */
             starts_on?: string | null;
             /** Format: date */
             due_on?: string | null;
-            bucket?: components["schemas"]["MyAssignmentBucket"];
-            completed?: boolean;
+            bucket: components["schemas"]["MyAssignmentBucket"];
+            completed: boolean;
             /**
              * @description `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,
              *     such as `Todo` or `Kanban::Card`.
              */
-            type?: string;
-            assignees?: components["schemas"]["MyAssignmentAssignee"][];
+            type: string;
+            assignees: components["schemas"]["MyAssignmentAssignee"][];
             /** Format: int32 */
-            comments_count?: number;
-            has_description?: boolean;
+            comments_count: number;
+            has_description: boolean;
             /**
              * Format: int64
              * @description Present on priority items
              */
             priority_recording_id?: number;
-            parent?: components["schemas"]["MyAssignmentParent"];
+            parent: components["schemas"]["MyAssignmentParent"];
             /**
              * @description The steps on this to-do or card that are part of the same list, such as the
              *     ones assigned to you. Not every step it has. A card can be listed only
              *     because a step on it is yours, so check `assignees` before calling the card
              *     itself yours.
              */
-            children?: components["schemas"]["MyAssignment"][];
+            children: components["schemas"]["MyAssignment"][];
         };
         /**
          * @description A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -8503,14 +8610,14 @@ export interface components {
         MyAssignmentBucket: {
             /** Format: int64 */
             id: number;
-            name?: string;
-            app_url?: string;
+            name: string;
+            app_url: string;
         };
         MyAssignmentParent: {
             /** Format: int64 */
             id: number;
-            title?: string;
-            app_url?: string;
+            title: string;
+            app_url: string;
         };
         /**
          * @description One project's slice of a by-project assignment list. The same project can
@@ -10686,6 +10793,27 @@ export interface components {
             url: string;
             destination_todolist?: components["schemas"]["Todolist"];
             destination_card_table?: components["schemas"]["CardTable"];
+        };
+        /** @description A time zone to offer the current user in place of the one Basecamp has. */
+        TimeZoneSuggestion: {
+            /** @description The zone to offer, as UpdateMyPreferences takes it. */
+            time_zone_name: string;
+            /** @description The offered zone, to show. */
+            time_zone_label: string;
+            /** @description The zone Basecamp uses now, to show. */
+            current_time_zone_label: string;
+            /**
+             * Format: date
+             * @description The day the two clocks part, on the device's calendar. Null when they
+             *     differ already.
+             */
+            parts_on?: string | null;
+            /**
+             * Format: int32
+             * @description How many seconds apart the clocks will then be. Null when they differ
+             *     already.
+             */
+            difference?: number | null;
         };
         /**
          * @description A single timeline-event attachment. This is an optional-field superset over
@@ -17362,7 +17490,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["CreateCampfireLineRequestContent"];
             };
@@ -17376,6 +17504,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CreateCampfireLineResponseContent"];
                 };
+            };
+            /** @description CreateCampfireLine 202 response, with no body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description UnauthorizedError 401 response */
             401: {
@@ -17691,6 +17826,13 @@ export interface operations {
             query: {
                 /** @description Filename for the uploaded file (e.g. "report.pdf"). */
                 name: string;
+                /**
+                 * @description A unique string the caller generates for this upload, up to 255
+                 *     characters, as on CreateCampfireLine: the line carries it back, and
+                 *     repeating the upload with it within a day answers with the line the first
+                 *     attempt created.
+                 */
+                uuid?: string;
             };
             header?: never;
             path: {
@@ -23459,6 +23601,81 @@ export interface operations {
             };
         };
     };
+    GetTimeZoneSuggestion: {
+        parameters: {
+            query: {
+                /** @description The device's IANA time zone, such as `Asia/Tokyo`. */
+                device_time_zone_name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetTimeZoneSuggestion 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetTimeZoneSuggestionResponseContent"];
+                };
+            };
+            /** @description GetTimeZoneSuggestion 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     GetMyUnreads: {
         parameters: {
             query?: never;
@@ -28348,7 +28565,13 @@ export interface operations {
     };
     GetSubscription: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+                 *     past the last one has none.
+                 */
+                page?: number;
+            };
             header?: never;
             path: {
                 recordingId: number;
@@ -33745,6 +33968,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    CreateLinkPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkPreviewRequestContent"];
+            };
+        };
+        responses: {
+            /** @description CreateLinkPreview 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateLinkPreviewResponseContent"];
+                };
+            };
+            /** @description CreateLinkPreview 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

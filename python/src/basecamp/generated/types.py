@@ -799,10 +799,15 @@ class CreateBubbleUpRequestContent(TypedDict):
 
 
 class CreateCampfireLineRequestContent(TypedDict):
-    content: str
+    command: NotRequired[str]
+    content: NotRequired[str]
     content_type: NotRequired[str]
     excerpt: NotRequired[str]
+    name: NotRequired[str]
     original_id: NotRequired[int]
+    service_name: NotRequired[str]
+    sgid: NotRequired[list[str]]
+    type: NotRequired[str]
     uuid: NotRequired[str]
 
 
@@ -930,6 +935,10 @@ class CreateHillChartVersionRequestContent(TypedDict):
 class CreateLineupMarkerRequestContent(TypedDict):
     date: DateString
     name: str
+
+
+class CreateLinkPreviewRequestContent(TypedDict):
+    url: str
 
 
 class CreateMessageRequestContent(TypedDict):
@@ -1524,8 +1533,8 @@ class GetMatchingPingGroupsResponseContent(TypedDict):
 
 
 class GetMyAssignmentsResponseContent(TypedDict):
-    non_priorities: NotRequired[list[MyAssignment]]
-    priorities: NotRequired[list[MyAssignment]]
+    non_priorities: list[MyAssignment]
+    priorities: list[MyAssignment]
 
 
 class GetMyNotificationsResponseContent(TypedDict):
@@ -1701,6 +1710,13 @@ class LineupMarker(TypedDict):
     updated_at: DateTimeString
 
 
+class LinkPreview(TypedDict):
+    description: str
+    image: NotRequired[Optional[str]]
+    title: str
+    url: str
+
+
 class MarkAsReadRequestContent(TypedDict):
     readables: list[str]
 
@@ -1783,20 +1799,20 @@ class MoveRecordingToVaultRequestContent(TypedDict):
 
 
 class MyAssignment(TypedDict):
-    app_url: NotRequired[str]
-    assignees: NotRequired[list[MyAssignmentAssignee]]
-    bucket: NotRequired[MyAssignmentBucket]
-    children: NotRequired[list[MyAssignment]]
-    comments_count: NotRequired[int]
-    completed: NotRequired[bool]
-    content: NotRequired[str]
+    app_url: str
+    assignees: list[MyAssignmentAssignee]
+    bucket: MyAssignmentBucket
+    children: list[MyAssignment]
+    comments_count: int
+    completed: bool
+    content: str
     due_on: NotRequired[Optional[DateString]]
-    has_description: NotRequired[bool]
+    has_description: bool
     id: int
-    parent: NotRequired[MyAssignmentParent]
+    parent: MyAssignmentParent
     priority_recording_id: NotRequired[int]
     starts_on: NotRequired[Optional[DateString]]
-    type: NotRequired[str]
+    type: str
 
 
 class MyAssignmentAssignee(TypedDict):
@@ -1806,15 +1822,15 @@ class MyAssignmentAssignee(TypedDict):
 
 
 class MyAssignmentBucket(TypedDict):
-    app_url: NotRequired[str]
+    app_url: str
     id: int
-    name: NotRequired[str]
+    name: str
 
 
 class MyAssignmentParent(TypedDict):
-    app_url: NotRequired[str]
+    app_url: str
     id: int
-    title: NotRequired[str]
+    title: str
 
 
 class MyAssignmentProject(TypedDict):
@@ -2771,6 +2787,14 @@ class Templatification(TypedDict):
     source_recording_id: int
     status: FilingStatus | str
     url: str
+
+
+class TimeZoneSuggestion(TypedDict):
+    current_time_zone_label: str
+    difference: NotRequired[Optional[int]]
+    parts_on: NotRequired[Optional[DateString]]
+    time_zone_label: str
+    time_zone_name: str
 
 
 class TimelineAttachment(TypedDict):

@@ -33,6 +33,8 @@ data class ParsedOperation(
      * server-provided link of [LinkAction.kind] instead of an id-built path.
      */
     val linkAction: LinkAction? = null,
+    /** Marked `x-basecamp-empty-answer`: may succeed with no body, and returns null then. */
+    val mayBeEmpty: Boolean = false,
     /**
      * The body members the generated method sends as an explicit clear when
      * the caller leaves them unset (`x-basecamp-write-semantics.explicitClears`),
@@ -311,6 +313,7 @@ class OperationParser(
             multipartFieldName = multipartFieldName,
             internal = isInternal(operationId, operation),
             linkAction = linkAction,
+            mayBeEmpty = "x-basecamp-empty-answer" in operation,
             explicitClears = explicitClears,
             explicitClearDefaults = explicitClearDefaults,
         )
@@ -409,8 +412,8 @@ class OperationParser(
      * wrong request. Presence is tested before the cast, as for pagination: a
      * present-but-malformed trait must fail by name, not read as "no action".
      *
-     * - The link owns its query, so an operation that takes query parameters has
-     *   nowhere to put them; the sibling would silently drop them.
+     * - The link owns its query, so an operation that requires a query parameter has
+     *   nowhere to put it. The sibling leaves out an optional one.
      * - A paginated operation would follow Link headers away from the link and
      *   flatten the walk; links name single resources, never lists.
      */
@@ -430,9 +433,10 @@ class OperationParser(
         require(pathSuffix != null && pathSuffix.isNotEmpty() && pathSuffix.split('/').none { it.isEmpty() }) {
             "$operationId: x-basecamp-link-action needs a pathSuffix of non-empty segments, got $value"
         }
-        require(queryParams.isEmpty()) {
-            "$operationId: a link action takes no query parameters (the link owns its query), " +
-                "but the operation declares ${queryParams.joinToString { it.name }}"
+        val required = queryParams.filter { it.required }
+        require(required.isEmpty()) {
+            "$operationId: a link action takes no required query parameter (the link owns its query), " +
+                "but the operation declares ${required.joinToString { it.name }}"
         }
         require(!hasPagination) {
             "$operationId: a link action cannot be a paginated operation"

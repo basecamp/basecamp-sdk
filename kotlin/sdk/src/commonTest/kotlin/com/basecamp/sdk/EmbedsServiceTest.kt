@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.embeds
 import com.basecamp.sdk.generated.services.CreateEmbedBody
+import com.basecamp.sdk.generated.services.CreateLinkPreviewBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
@@ -127,6 +128,48 @@ class EmbedsServiceTest {
 
         val e = assertFailsWith<BasecampException.NotFound> { client.forAccount("195539477").embeds.get("missing") }
         assertEquals(404, e.httpStatus)
+        client.close()
+    }
+
+    @Test
+    fun createLinkPreviewReadsWhatThePageSaysAboutItself() = runTest {
+        val client = mockClient { request ->
+            assertEquals("/195539477/unfurl_link.json", request.url.encodedPath)
+            assertEquals("""{"url":"https://basecamp.com"}""", (request.body as TextContent).text)
+            respond(
+                """{"title": "Basecamp", "url": "https://basecamp.com/", "image": null, "description": "Projects"}""",
+                HttpStatusCode.OK,
+                jsonHeaders(),
+            )
+        }
+
+        val preview = client.forAccount("195539477").embeds.createLinkPreview(CreateLinkPreviewBody(url = "https://basecamp.com"))
+
+        assertEquals("Basecamp", preview?.title)
+        assertNull(preview?.image)
+        client.close()
+    }
+
+    @Test
+    fun createLinkPreviewIsNullForAPageWithout() = runTest {
+        val client = mockClient { respond("", HttpStatusCode.NoContent) }
+
+        assertNull(client.forAccount("195539477").embeds.createLinkPreview(CreateLinkPreviewBody(url = "https://example.com")))
+        client.close()
+    }
+
+    @Test
+    fun createLinkPreviewSurfacesA429OnTheFirstAttempt() = runTest {
+        var attempts = 0
+        val client = mockClient {
+            attempts++
+            respond("", HttpStatusCode.TooManyRequests)
+        }
+
+        assertFailsWith<BasecampException.RateLimit> {
+            client.forAccount("195539477").embeds.createLinkPreview(CreateLinkPreviewBody(url = "https://basecamp.com"))
+        }
+        assertEquals(1, attempts)
         client.close()
     }
 }

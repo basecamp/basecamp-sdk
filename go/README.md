@@ -6,7 +6,7 @@
 
 Official Go SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
-**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every release you cross. It says what each one asks of your app, starting with what no compiler will tell you.
 
 ## Features
 
@@ -694,7 +694,7 @@ ctx := context.Background()
 // List all campfires
 campfires, err := account.Campfires().List(ctx, nil)
 
-// Send a message
+// Send a message. line is nil when a chatbot takes it.
 line, err := account.Campfires().CreateLine(ctx, campfireID, "Hello, team!")
 
 // List recent messages

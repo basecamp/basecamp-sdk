@@ -2261,6 +2261,17 @@ const metadata: MetadataOutput = {
         ]
       }
     },
+    "GetTimeZoneSuggestion": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "GetMyUnreads": {
       "retry": {
         "maxAttempts": 3,
@@ -4304,6 +4315,19 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "CreateLinkPreview": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
       }
     },
     "GetUpload": {

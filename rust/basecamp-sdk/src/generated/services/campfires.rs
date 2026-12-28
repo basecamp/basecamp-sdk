@@ -18,6 +18,16 @@ use crate::generated::routes;
 use crate::generated::types::*;
 use crate::pagination::{Page, PageRead};
 
+/// Optional query parameters for `CreateCampfireUpload`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CreateCampfireUploadParams {
+    /// A unique string the caller generates for this upload, up to 255
+    /// characters, as on CreateCampfireLine: the line carries it back, and
+    /// repeating the upload with it within a day answers with the line the first
+    /// attempt created.
+    pub uuid: Option<String>,
+}
+
 /// Optional query parameters for `ListCampfires`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListCampfiresParams {
@@ -101,17 +111,21 @@ impl<'a> CampfiresService<'a> {
     /// Without a `uuid`, every request creates a line, so a repeat can post it
     /// twice.
     ///
+    /// Answers `201` with the line, or `202` with nothing when the message goes
+    /// to a chatbot: a `type` of `integration_command`, or any text in a Ping with
+    /// a chatbot. The line, and the chatbot's reply, arrive in the chat soon after.
+    ///
     /// `POST /chats/{campfireId}/lines.json` — not idempotent, sent exactly once.
     pub async fn create_line(
         &self,
         campfire_id: i64,
         body: &CreateCampfireLineRequestContent,
-    ) -> Result<CreateCampfireLineResponseContent, Error> {
+    ) -> Result<Option<CreateCampfireLineResponseContent>, Error> {
         let mut operation = self
             .client
             .operation(&routes::CREATE_CAMPFIRE_LINE, &[&campfire_id]);
         operation.json(body)?;
-        self.client.send(operation).await
+        self.client.send_if_any(operation).await
     }
 
     /// Upload a file to a campfire
@@ -121,6 +135,7 @@ impl<'a> CampfiresService<'a> {
         &self,
         campfire_id: i64,
         name: &str,
+        params: &CreateCampfireUploadParams,
         content_type: &str,
         body: Bytes,
     ) -> Result<CreateCampfireUploadResponseContent, Error> {
@@ -128,6 +143,7 @@ impl<'a> CampfiresService<'a> {
             .client
             .operation(&routes::CREATE_CAMPFIRE_UPLOAD, &[&campfire_id]);
         operation.query("name", name);
+        operation.query_optional("uuid", params.uuid.as_ref());
         operation.bytes(content_type, body);
         self.client.send(operation).await
     }
@@ -142,12 +158,14 @@ impl<'a> CampfiresService<'a> {
         &self,
         campfire_id: i64,
         name: &str,
+        params: &CreateCampfireUploadParams,
         body: RequestBody,
     ) -> Result<CreateCampfireUploadResponseContent, Error> {
         let mut operation = self
             .client
             .operation(&routes::CREATE_CAMPFIRE_UPLOAD, &[&campfire_id]);
         operation.query("name", name);
+        operation.query_optional("uuid", params.uuid.as_ref());
         operation.request_body(body);
         self.client.send(operation).await
     }

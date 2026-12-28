@@ -8,7 +8,7 @@ Official Swift SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
 **Looking for a method or a field?** [REFERENCE.md](REFERENCE.md) lists every service method with its signature and every model with its fields.
 
-**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every version you cross: it names the breaks the compiler won't catch.
+**Upgrading?** Read [MIGRATING.md](../MIGRATING.md) first, for every release you cross. It says what each one asks of your app, starting with what no compiler will tell you.
 
 ## Features
 
@@ -1067,7 +1067,9 @@ What the SDK does and doesn't do on this path:
   default stack's attempts, statuses, base delay and backoff; `maxAttempts`
   is 1 when a resend is not safe or the client has `enableRetry` off; a
   download's first hop carries the download set, 429/502/503/504), for an
-  executor that wants to retry the way the SDK would. The SDK never checks
+  executor that wants to retry the way the SDK would. `myExecutor.retrying()`
+  does that for you, and `myExecutor.retrying(maxDelay: 10)` returns the answer
+  at once when the next wait would be over 10 seconds. The SDK never checks
   what you did with it. `DefaultExecutor` honours the whole policy, so a
   wrapper that narrows or caps `retryPolicy` before delegating changes what
   it does.

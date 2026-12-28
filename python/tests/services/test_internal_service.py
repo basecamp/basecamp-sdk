@@ -284,3 +284,30 @@ async def test_async_create_reply():
 
     assert await _async_internal().create_reply(recording_id=1069479400, content="On my way") is None
     assert route.call_count == 1
+
+
+class TestGetTimeZoneSuggestion:
+    @respx.mock
+    def test_returns_the_zone_to_offer_or_none(self):
+        url = f"{BASE}/my/time_zone_suggestion.json"
+        suggestion = {
+            "time_zone_name": "London",
+            "time_zone_label": "London",
+            "current_time_zone_label": "UTC",
+            "parts_on": "2027-03-28",
+            "difference": 3600,
+        }
+        respx.get(url, params={"device_time_zone_name": "Europe/London"}).mock(
+            return_value=httpx.Response(200, json=suggestion)
+        )
+        respx.get(url, params={"device_time_zone_name": "Etc/UTC"}).mock(return_value=httpx.Response(204))
+
+        assert _internal().get_time_zone_suggestion(device_time_zone_name="Europe/London") == suggestion
+        assert _internal().get_time_zone_suggestion(device_time_zone_name="Etc/UTC") is None
+
+    @respx.mock
+    def test_404_for_a_client_bc3_does_not_serve(self):
+        respx.get(f"{BASE}/my/time_zone_suggestion.json").mock(return_value=httpx.Response(404))
+
+        with pytest.raises(NotFoundError):
+            _internal().get_time_zone_suggestion(device_time_zone_name="Etc/UTC")

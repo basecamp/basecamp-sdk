@@ -861,6 +861,11 @@ func requestTypeNameForSchema(_ schemaRef: String?) -> String {
 
 func buildReturnType(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> String {
     if op.returnsVoid { return "Void" }
+    if op.mayBeEmpty {
+        var answered = op
+        answered.mayBeEmpty = false
+        return buildReturnType(answered, serviceName: serviceName, schemas: schemas) + "?"
+    }
 
     // Wrapped pagination returns a result struct
     if op.hasPagination && op.paginationKey != nil && !op.returnsArray {

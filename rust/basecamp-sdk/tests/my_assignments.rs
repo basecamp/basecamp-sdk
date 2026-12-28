@@ -118,10 +118,28 @@ async fn by_project_page_reads_one_page_and_follows_its_continuation() {
     assert_eq!(queries(&server).await, ["", &format!("page={CURSOR}")]);
 }
 
+fn assignment(id: i64) -> Value {
+    json!({
+        "id": id,
+        "app_url": format!("https://3.basecamp.com/999/buckets/2/todos/{id}"),
+        "content": "Task",
+        "starts_on": null,
+        "due_on": null,
+        "bucket": {"id": 2, "name": "Project", "app_url": "https://3.basecamp.com/999/projects/2"},
+        "completed": false,
+        "type": "todo",
+        "assignees": [],
+        "comments_count": 0,
+        "has_description": false,
+        "parent": {"id": 20, "title": "List", "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"},
+        "children": []
+    })
+}
+
 #[tokio::test]
 async fn overdue_assignings_follow_the_cursor() {
     let at = "/999/my/assignings/overdue.json";
-    let server = two_pages(at, CURSOR, fixture(OVERDUE), json!([{"id": 2}])).await;
+    let server = two_pages(at, CURSOR, fixture(OVERDUE), json!([assignment(2)])).await;
     let client = account(&server);
     let first = client
         .my_assignments()
@@ -139,7 +157,7 @@ async fn overdue_assignings_follow_the_cursor() {
 #[tokio::test]
 async fn completed_assignings_send_no_page_unless_asked() {
     let at = "/999/my/assignings/completed.json";
-    let server = two_pages(at, "2", json!([{"id": 1}]), json!([{"id": 2}])).await;
+    let server = two_pages(at, "2", json!([assignment(1)]), json!([assignment(2)])).await;
     let client = account(&server);
     let service = client.my_assignments();
     let first = service
@@ -162,7 +180,7 @@ async fn completed_assignings_send_no_page_unless_asked() {
 #[tokio::test]
 async fn completed_assignments_ask_for_page_one() {
     let at = "/999/my/assignments/completed.json";
-    let server = two_pages(at, "2", json!([{"id": 1}]), json!([{"id": 2}])).await;
+    let server = two_pages(at, "2", json!([assignment(1)]), json!([assignment(2)])).await;
     let client = account(&server);
     let service = client.my_assignments();
     service.my_completed_assignments().await.unwrap();
@@ -241,32 +259,23 @@ async fn by_project_lists_decode_cards_and_steps() {
     let (column, on_hold) = (&lists[1], &lists[2]);
     assert_ne!(on_hold.id, column.id);
     assert_eq!(on_hold.app_url, column.app_url);
-    assert_eq!(
-        on_hold.assignments[0].parent.as_ref().unwrap().id,
-        on_hold.id
-    );
+    assert_eq!(on_hold.assignments[0].parent.id, on_hold.id);
 
     let card = &column.assignments[0];
-    assert_eq!(card.r#type.as_deref(), Some("card"));
-    let step = &card.children.as_ref().unwrap()[0];
-    assert_eq!(step.r#type.as_deref(), Some("step"));
-    assert_eq!(step.parent.as_ref().unwrap().id, card.id);
+    assert_eq!(card.r#type, "card");
+    let step = &card.children[0];
+    assert_eq!(step.r#type, "step");
+    assert_eq!(step.parent.id, card.id);
     assert_eq!(step.due_on.as_ref().unwrap().to_string(), "2026-12-16");
     assert_eq!(
-        step.app_url.as_deref().unwrap(),
-        format!(
-            "{}#__recording_1069480922",
-            card.app_url.as_deref().unwrap()
-        )
+        step.app_url,
+        format!("{}#__recording_1069480922", card.app_url)
     );
 
     let todo = &lists[4].assignments[0];
-    let todo_step = &todo.children.as_ref().unwrap()[0];
-    assert_eq!(todo_step.r#type.as_deref(), Some("step"));
-    assert_ne!(
-        todo.assignees.as_ref().unwrap()[0].id,
-        todo_step.assignees.as_ref().unwrap()[0].id
-    );
+    let todo_step = &todo.children[0];
+    assert_eq!(todo_step.r#type, "step");
+    assert_ne!(todo.assignees[0].id, todo_step.assignees[0].id);
 
     let server = one_page("/999/my/assignings/buckets.json", fixture(ASSIGNINGS_CARDS)).await;
     let client = account(&server);
@@ -278,11 +287,8 @@ async fn by_project_lists_decode_cards_and_steps() {
     let lists = &assigned[0].lists;
     assert_eq!(lists[0].r#type, RecordingType::KanbanNotNowColumn);
     let unassigned = &lists[1].assignments[0];
-    assert_eq!(unassigned.assignees.as_ref().unwrap().len(), 0);
-    assert_eq!(
-        unassigned.children.as_ref().unwrap()[0].r#type.as_deref(),
-        Some("step")
-    );
+    assert_eq!(unassigned.assignees.len(), 0);
+    assert_eq!(unassigned.children[0].r#type, "step");
 
     let server = one_page("/999/my/assignings/overdue.json", fixture(OVERDUE_STEPS)).await;
     let client = account(&server);
@@ -294,10 +300,10 @@ async fn by_project_lists_decode_cards_and_steps() {
     assert_eq!(
         overdue
             .iter()
-            .map(|a| a.r#type.as_deref().unwrap())
+            .map(|a| a.r#type.as_str())
             .collect::<Vec<_>>(),
         ["step", "card"]
     );
-    assert_eq!(overdue[0].parent.as_ref().unwrap().id, 1_069_480_921);
-    assert!(overdue[0].children.as_ref().unwrap().is_empty());
+    assert_eq!(overdue[0].parent.id, 1_069_480_921);
+    assert!(overdue[0].children.is_empty());
 }

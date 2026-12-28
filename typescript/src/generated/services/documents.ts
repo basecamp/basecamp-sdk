@@ -119,7 +119,7 @@ export class DocumentsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.documents.replace(123, { });
+   * const result = await client.documents.replace(123, { title: "example" });
    * ```
    */
   async replace(documentId: number, req: ReplaceDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {

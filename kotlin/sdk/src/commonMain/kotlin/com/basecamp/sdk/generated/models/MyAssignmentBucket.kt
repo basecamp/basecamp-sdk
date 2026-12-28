@@ -13,6 +13,6 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class MyAssignmentBucket(
     val id: Long,
-    val name: String? = null,
-    @SerialName("app_url") val appUrl: String? = null
+    val name: String,
+    @SerialName("app_url") val appUrl: String
 )

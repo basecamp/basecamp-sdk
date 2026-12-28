@@ -762,6 +762,23 @@ impl AccountClient {
         self.run(operation, |response| response.json()).await
     }
 
+    /// Sends an operation that may succeed with no body, which reads as `None`, and decodes
+    /// its JSON body otherwise.
+    pub async fn send_if_any<T: DeserializeOwned>(
+        &self,
+        mut operation: Operation,
+    ) -> Result<Option<T>, Error> {
+        operation.may_be_empty = true;
+        self.run(operation, |response| {
+            if response.body.is_empty() {
+                Ok(None)
+            } else {
+                response.json().map(Some)
+            }
+        })
+        .await
+    }
+
     /// The whole-operation deadline, started now (SPEC §2's `operation_deadline`).
     pub(crate) fn deadline(&self) -> Deadline {
         Deadline::starting_now(self.shared.config.operation_deadline)
@@ -1073,7 +1090,7 @@ impl AccountClient {
             // support, is read at each retry decision (`Shared::eligible`).
             idempotent: route.retry_eligible() && !self.probe,
             options: operation.options.0.as_ref(),
-            json: route.response == Representation::Json,
+            json: route.response == Representation::Json && !operation.may_be_empty,
             raw: false,
             keyed,
             prober,

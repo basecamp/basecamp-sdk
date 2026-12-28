@@ -1986,6 +1986,19 @@
       }
     },
     {
+      "pattern": "/{accountId}/my/time_zone_suggestion",
+      "resource": "Internal",
+      "operations": {
+        "GET": "GetTimeZoneSuggestion"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/my/unreads",
       "resource": "MyNotifications",
       "operations": {
@@ -3664,6 +3677,19 @@
         "todosetId": {
           "role": "parent",
           "type": "int64"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/unfurl_link",
+      "resource": "Embeds",
+      "operations": {
+        "POST": "CreateLinkPreview"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
         }
       }
     },

@@ -90,4 +90,38 @@ final class EmbedsServiceTests: XCTestCase {
             XCTAssertEqual(error.httpStatusCode, 404)
         }
     }
+
+    func testCreateLinkPreviewReadsWhatThePageSaysAboutItself() async throws {
+        let transport = MockTransport(statusCode: 200, data: try fixture("link_preview"))
+        let account = makeTestAccountClient(transport: transport)
+
+        let preview = try await account.embeds.createLinkPreview(
+            req: CreateLinkPreviewRequest(url: "https://basecamp.com"))
+
+        XCTAssertEqual(preview?.url, "https://basecamp.com/")
+        XCTAssertNil(preview?.image)
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/unfurl_link.json")
+    }
+
+    func testCreateLinkPreviewIsNilForAPageWithout() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 204, data: Data()))
+
+        let preview = try await account.embeds.createLinkPreview(
+            req: CreateLinkPreviewRequest(url: "https://example.com"))
+
+        XCTAssertNil(preview)
+    }
+
+    func testCreateLinkPreviewSurfacesA429OnTheFirstAttempt() async throws {
+        let transport = MockTransport(statusCode: 429, data: Data())
+        let account = makeTestAccountClient(transport: transport, enableRetry: true)
+
+        do {
+            _ = try await account.embeds.createLinkPreview(req: CreateLinkPreviewRequest(url: "https://basecamp.com"))
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            guard case .rateLimit = error else { return XCTFail("Expected .rateLimit, got \(error)") }
+            XCTAssertEqual(transport.requests.count, 1)
+        }
+    }
 }

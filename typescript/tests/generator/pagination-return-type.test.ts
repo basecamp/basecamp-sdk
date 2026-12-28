@@ -86,6 +86,7 @@ const operation = (overrides: Partial<ParsedOperation>): ParsedOperation => ({
   bodyRequired: false,
   returnsArray: false,
   returnsVoid: false,
+  mayBeEmpty: false,
   isMutation: false,
   resourceType: "widget",
   hasPagination: false,

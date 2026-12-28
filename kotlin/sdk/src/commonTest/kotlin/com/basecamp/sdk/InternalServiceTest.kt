@@ -134,11 +134,17 @@ class InternalServiceTest {
                 content = """{
                     "priorities": [
                         {"id": 9007199254741001, "type": "Todo", "content": "Draft the launch post", "due_on": "2026-12-05",
-                         "bucket": {"id": 2085958499, "name": "Launch"}, "priority_recording_id": 9007199254741101}
+                         "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/recordings/1", "completed": false,
+                         "assignees": [], "comments_count": 0, "has_description": false, "children": [],
+                         "parent": {"id": 1069479399, "title": "Launch", "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/recordings/2"},
+                         "bucket": {"id": 2085958499, "name": "Launch", "app_url": "https://3.basecamp.com/195539477/projects/2085958499"}, "priority_recording_id": 9007199254741101}
                     ],
                     "non_priorities": [
                         {"id": 9007199254741002, "type": "Kanban::Card", "content": "Review pricing page",
-                         "bucket": {"id": 2085958499, "name": "Launch"}}
+                         "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/recordings/1", "completed": false,
+                         "assignees": [], "comments_count": 0, "has_description": false, "children": [],
+                         "parent": {"id": 1069479399, "title": "Launch", "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/recordings/2"},
+                         "bucket": {"id": 2085958499, "name": "Launch", "app_url": "https://3.basecamp.com/195539477/projects/2085958499"}}
                     ]
                 }""",
                 status = HttpStatusCode.OK,
@@ -296,6 +302,31 @@ class InternalServiceTest {
         internal.createReply(1069479400L, CreateReplyBody(content = "On my way"))
         assertFailsWith<BasecampException.NotFound> { internal.createReply(1069479400L, CreateReplyBody(content = "On my way")) }
         assertEquals(2, calls)
+        client.close()
+    }
+
+    @Test
+    fun timeZoneSuggestionReadsTheZoneToOfferOrNull() = runTest {
+        val client = mockClient { request ->
+            assertEquals("/195539477/my/time_zone_suggestion.json", request.url.encodedPath)
+            if (request.url.parameters["device_time_zone_name"] == "Europe/London") {
+                respond(
+                    """{"time_zone_name": "London", "time_zone_label": "London", "current_time_zone_label": "UTC",
+                        "parts_on": "2027-03-28", "difference": 3600}""",
+                    HttpStatusCode.OK,
+                    jsonHeaders(),
+                )
+            } else {
+                respond("", HttpStatusCode.NoContent)
+            }
+        }
+        val internal = client.forAccount("195539477").internal
+
+        val suggestion = internal.timeZoneSuggestion("Europe/London")
+
+        assertEquals("London", suggestion?.timeZoneName)
+        assertEquals("2027-03-28", suggestion?.partsOn?.toString())
+        assertNull(internal.timeZoneSuggestion("Etc/UTC"))
         client.close()
     }
 }

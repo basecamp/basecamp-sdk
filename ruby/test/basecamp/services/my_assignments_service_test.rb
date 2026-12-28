@@ -14,7 +14,12 @@ class MyAssignmentsServiceTest < Minitest::Test
     # unconditionally, so an assignee always carries all three keys (#659).
     stub_get("/12345/my/assignments.json", response_body: {
       "priorities" => [
-        { "id" => 1, "content" => "Priority task",
+        { "id" => 1, "app_url" => "https://3.basecamp.com/12345/buckets/2/todos/1", "content" => "Priority task",
+          "starts_on" => nil, "due_on" => nil,
+          "bucket" => { "id" => 2, "name" => "The Leto Laptop", "app_url" => "https://3.basecamp.com/12345/projects/2" },
+          "completed" => false, "type" => "todo", "comments_count" => 0, "has_description" => false,
+          "parent" => { "id" => 3, "title" => "Launch", "app_url" => "https://3.basecamp.com/12345/buckets/2/todolists/3" },
+          "children" => [],
           "assignees" => [ { "id" => 1049715914, "name" => "Victor Cooper",
                              "avatar_url" => "https://example.com/avatar" } ] }
       ],

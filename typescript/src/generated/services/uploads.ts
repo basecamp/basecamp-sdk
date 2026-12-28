@@ -146,7 +146,7 @@ export class UploadsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.uploads.update(123, { });
+   * const result = await client.uploads.update(123, { description: "Details here" });
    * ```
    */
   async update(uploadId: number, req: UpdateUploadRequest, requestOptions?: RequestOptions): Promise<Upload> {

@@ -12,6 +12,7 @@ use basecamp_sdk::models::{
     CreateCampfireLineRequestContent, RecordingStatus, RecordingType,
     UpdateCampfireLineRequestContent,
 };
+use basecamp_sdk::services::campfires::CreateCampfireUploadParams;
 use serde_json::{Value, json};
 use support::account;
 use wiremock::matchers::{body_json, method, path, query_param};
@@ -88,19 +89,108 @@ async fn create_reply_line_sends_and_reads_the_original() {
         original_id: Some(1_069_479_350),
         excerpt: Some("Hello".to_string()),
         uuid: Some("abc-123".to_string()),
-        ..CreateCampfireLineRequestContent::new("<div>Morning!</div>")
+        content: Some("<div>Morning!</div>".to_string()),
+        ..Default::default()
     };
     let line = account(&server)
         .campfires()
         .create_line(42, &body)
         .await
-        .unwrap();
+        .unwrap()
+        .expect("a line");
     assert_eq!(line.original_id, Some(1_069_479_350));
     let original = line.original.expect("original decodes");
     assert_eq!(original.excerpt.as_deref(), Some("Hello"));
     assert_eq!(original.creator.name.expose(), "Victor Cooper");
     assert_eq!(original.status, RecordingStatus::Active);
     assert_eq!(original.r#type, RecordingType::ChatLinesText);
+}
+
+#[tokio::test]
+async fn create_a_line_of_several_uploaded_files() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/chats/42/lines.json"))
+        .and(body_json(json!({
+            "type": "upload",
+            "name": "2 images",
+            "sgid": ["sgid-one", "sgid-two"]
+        })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(reply_fixture()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let body = CreateCampfireLineRequestContent {
+        r#type: Some("upload".to_string()),
+        name: Some("2 images".to_string()),
+        sgid: Some(vec!["sgid-one".to_string(), "sgid-two".to_string()]),
+        ..Default::default()
+    };
+    let line = account(&server)
+        .campfires()
+        .create_line(42, &body)
+        .await
+        .unwrap();
+    assert!(line.is_some());
+}
+
+/// Basecamp takes a chatbot's command and answers no line: 202 with no body.
+#[tokio::test]
+async fn a_chatbot_command_answers_no_line() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/chats/42/lines.json"))
+        .and(body_json(json!({
+            "content": "!deploy beta",
+            "type": "integration_command",
+            "service_name": "deploy",
+            "command": "beta"
+        })))
+        .respond_with(ResponseTemplate::new(202))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let body = CreateCampfireLineRequestContent {
+        content: Some("!deploy beta".to_string()),
+        r#type: Some("integration_command".to_string()),
+        service_name: Some("deploy".to_string()),
+        command: Some("beta".to_string()),
+        ..Default::default()
+    };
+    let line = account(&server)
+        .campfires()
+        .create_line(42, &body)
+        .await
+        .unwrap();
+    assert!(line.is_none());
+}
+
+#[tokio::test]
+async fn an_upload_carries_its_uuid_only_when_given_one() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/chats/42/uploads.json"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(reply_fixture()))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let account = account(&server);
+    for uuid in [Some("abc-123".to_string()), None] {
+        account
+            .campfires()
+            .create_upload(
+                42,
+                "a.png",
+                &CreateCampfireUploadParams { uuid },
+                "image/png",
+                "png".into(),
+            )
+            .await
+            .unwrap();
+    }
+    let sent = server.received_requests().await.unwrap();
+    assert_eq!(sent[0].url.query(), Some("name=a.png&uuid=abc-123"));
+    assert_eq!(sent[1].url.query(), Some("name=a.png"));
 }
 
 /// The quoted line's status and type are the open `RecordingStatus` and `RecordingType`

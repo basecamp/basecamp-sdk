@@ -160,6 +160,13 @@ if ! newer "$VERSION" "$MAX_SHIPPED"; then
   exit 1
 fi
 
+# The guide promises that a patch asks nothing of an app, so notes that haven't
+# shipped need at least a minor.
+if [ "${VERSION%.*}" = "${MAX_SHIPPED%.*}" ] && ! released "${FIRST#\# v}"; then
+  echo "ERROR: $FILE has notes for this release ('$FIRST'), and a patch may not have any — release a minor version, not $VERSION." >&2
+  exit 1
+fi
+
 case "$FIRST" in
   "# Unreleased")
     if [ "$(grep -cxF "# Unreleased" <<< "$PROSE" || true)" -gt 1 ]; then

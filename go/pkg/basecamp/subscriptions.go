@@ -34,8 +34,17 @@ func NewSubscriptionsService(client *AccountClient) *SubscriptionsService {
 	return &SubscriptionsService{client: client}
 }
 
-// Get returns the subscription information for a recording.
-func (s *SubscriptionsService) Get(ctx context.Context, recordingID int64) (result *Subscription, err error) {
+// SubscriptionGetOptions specifies options for reading a subscription.
+type SubscriptionGetOptions struct {
+	// Page is which page of Subscribers to read, 50 to a page. Zero reads the
+	// first; a page past the last one has none.
+	Page int
+}
+
+// Get returns the subscription information for a recording. Count is everyone
+// who is subscribed; Subscribers holds up to 50 of them, and opts reads the
+// rest a page at a time.
+func (s *SubscriptionsService) Get(ctx context.Context, recordingID int64, opts ...*SubscriptionGetOptions) (result *Subscription, err error) {
 	op := OperationInfo{
 		Service: "Subscriptions", Operation: "Get",
 		ResourceType: "subscription", IsMutation: false,
@@ -50,7 +59,18 @@ func (s *SubscriptionsService) Get(ctx context.Context, recordingID int64) (resu
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	resp, err := s.client.parent.gen.GetSubscriptionWithResponse(ctx, s.client.accountID, recordingID)
+	if len(opts) > 1 {
+		err = ErrUsage("Get accepts at most one SubscriptionGetOptions argument")
+		return nil, err
+	}
+	params := &generated.GetSubscriptionParams{}
+	if len(opts) > 0 && opts[0] != nil && opts[0].Page > 0 {
+		if params.Page, err = pageParam(ctx, opts[0].Page); err != nil {
+			return nil, err
+		}
+	}
+
+	resp, err := s.client.parent.gen.GetSubscriptionWithResponse(ctx, s.client.accountID, recordingID, params)
 	if err != nil {
 		return nil, err
 	}

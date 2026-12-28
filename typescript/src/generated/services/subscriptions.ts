@@ -17,6 +17,15 @@ import type { SubscriptionLink } from "../links.js";
 export type Subscription = components["schemas"]["Subscription"];
 
 /**
+ * Options for get.
+ */
+export interface GetSubscriptionOptions {
+  /** Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+past the last one has none. */
+  page?: number;
+}
+
+/**
  * Request parameters for update.
  */
 export interface UpdateSubscriptionRequest {
@@ -37,8 +46,9 @@ export interface UpdateSubscriptionRequest {
 export class SubscriptionsService extends BaseService {
 
   /**
-   * Get subscription information for a recording
+   * Get subscription information for a recording.
    * @param recordingId - The recording ID
+   * @param options - Optional query parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subscription
    * @throws {BasecampError} If the resource is not found
@@ -48,7 +58,7 @@ export class SubscriptionsService extends BaseService {
    * const result = await client.subscriptions.get(123);
    * ```
    */
-  async get(recordingId: number, requestOptions?: RequestOptions): Promise<Subscription> {
+  async get(recordingId: number, options?: GetSubscriptionOptions, requestOptions?: RequestOptions): Promise<Subscription> {
     const response = await this.request<Subscription>(
       {
         service: "Subscriptions",
@@ -62,6 +72,7 @@ export class SubscriptionsService extends BaseService {
           ...init,
           params: {
             path: { recordingId },
+            query: { page: options?.page },
           },
         })
       , requestOptions
@@ -70,7 +81,7 @@ export class SubscriptionsService extends BaseService {
   }
 
   /**
-   * Get subscription information for a recording
+   * Get subscription information for a recording.
    *
    * Acts through a server-provided link instead of ids (SPEC section 24): the
    * request goes to the link as given, after it is checked against this
@@ -166,7 +177,7 @@ export class SubscriptionsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.subscriptions.update(123, { });
+   * const result = await client.subscriptions.update(123, { subscriptions: [1234] });
    * ```
    */
   async update(recordingId: number, req: UpdateSubscriptionRequest, requestOptions?: RequestOptions): Promise<Subscription> {

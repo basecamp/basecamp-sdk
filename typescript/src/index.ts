@@ -255,6 +255,7 @@ export {
   type CreateChatbotCampfireRequest,
   type UpdateChatbotCampfireRequest,
   type CreateLineCampfireRequest,
+  type CreateUploadCampfireOptions,
   type ListChatbotsPageCampfireOptions,
   type ListPageCampfireOptions,
   type ListLinesPageCampfireOptions,
@@ -452,6 +453,7 @@ export {
 export {
   SubscriptionsService,
   type Subscription,
+  type GetSubscriptionOptions,
   type UpdateSubscriptionRequest,
 } from "./generated/services/subscriptions.js";
 
@@ -749,6 +751,7 @@ export {
 export {
   EmbedsService,
   type CreateEmbedRequest,
+  type CreateLinkPreviewEmbedRequest,
 } from "./generated/services/embeds.js";
 
 // Account service - generated

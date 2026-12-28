@@ -102,6 +102,18 @@ module Basecamp
           http_get("/my/navigation/pings.json", params: compact_query_params(limit: limit), operation: "GetNavigationPings", request_options: request_options).json(operation: "GetNavigationPings")
         end
       end
+
+      # Get the time zone to offer a device in another one, or nothing if none is.
+      #
+      # Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+      # @param device_time_zone_name [String] The device's IANA time zone, such as `Asia/Tokyo`.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash, nil] response data, or nil when there is none
+      def get_time_zone_suggestion(device_time_zone_name:, request_options: nil)
+        with_operation(service: "internal", operation: "get_time_zone_suggestion", is_mutation: false) do
+          http_get("/my/time_zone_suggestion.json", params: compact_query_params(device_time_zone_name: device_time_zone_name), operation: "GetTimeZoneSuggestion", request_options: request_options).json(operation: "GetTimeZoneSuggestion", may_be_empty: true)
+        end
+      end
     end
   end
 end

@@ -4,7 +4,7 @@ Official [Basecamp](https://basecamp.com) [API](https://github.com/basecamp/bc3-
 
 OpenAPI 3.1 spec included.
 
-**Upgrading?** Read [MIGRATING.md](MIGRATING.md) first, for every version you cross, newest at the top: it names the breaks a compiler won't catch.
+**Upgrading?** Read [MIGRATING.md](MIGRATING.md) first, for every release you cross. It says what each one asks of your app, starting with what no compiler will tell you.
 
 ## Languages
 

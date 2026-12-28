@@ -98,9 +98,9 @@ Type: `CalendarsService`
 Type: `CampfiresService`
 
 - `createChatbot(bucketId: Long, campfireId: Long, body: CreateChatbotBody): Chatbot`: Create a new chatbot for a campfire
-- `createLine(campfireId: Long, body: CreateCampfireLineBody): CampfireLine`: Create a new line (message) in a campfire
-- `createUpload(campfireId: Long, body: RequestBody, name: String): CampfireLine`: Upload a file to a campfire
-- `createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String): CampfireLine`: Upload a file to a campfire
+- `createLine(campfireId: Long, body: CreateCampfireLineBody): CampfireLine?`: Create a new line (message) in a campfire
+- `createUpload(campfireId: Long, body: RequestBody, name: String, options: CreateCampfireUploadOptions? = null): CampfireLine`: Upload a file to a campfire
+- `createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, options: CreateCampfireUploadOptions? = null): CampfireLine`: Upload a file to a campfire
 - `deleteChatbot(bucketId: Long, campfireId: Long, chatbotId: Long)`: Delete a chatbot
 - `deleteLine(campfireId: Long, lineId: Long)`: Delete a campfire line; allowed for the line's creator or an admin.
 - `get(campfireId: Long): Campfire`: Get a campfire by ID
@@ -115,7 +115,7 @@ Type: `CampfiresService`
 - `listPage(options: ListCampfiresPageOptions? = null, continuation: String? = null): Page<Campfire>`: List all campfires across the account — one page.
 - `listUploads(campfireId: Long, options: ListCampfireUploadsOptions? = null): ListResult<CampfireLine>`: List uploaded files in a campfire
 - `listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions? = null, continuation: String? = null): Page<CampfireLine>`: List uploaded files in a campfire — one page.
-- `prepareCreateUpload(campfireId: Long, body: RequestBody, name: String): PreparedRequest<CampfireLine>`: Builds the createUpload request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+- `prepareCreateUpload(campfireId: Long, body: RequestBody, name: String, options: CreateCampfireUploadOptions? = null): PreparedRequest<CampfireLine>`: Builds the createUpload request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
 - `updateChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, body: UpdateChatbotBody): Chatbot`: Update an existing chatbot
 - `updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody): CampfireLine`: Update an existing campfire line; the content is always treated as rich text (HTML).
 
@@ -280,6 +280,7 @@ Type: `DraftsService`
 Type: `EmbedsService`
 
 - `create(body: CreateEmbedBody): Embed`: Create an embed for a URL, or return the one Basecamp already has for it.
+- `createLinkPreview(body: CreateLinkPreviewBody): LinkPreview?`: Get a web page's title, description and picture, or nothing if it has none.
 - `get(sgid: String): Embed`: Get an embed by its sgid.
 
 ### `account.eventFeed`
@@ -400,6 +401,7 @@ Type: `InternalService`
 - `device(deviceId: Long): Device`: Get one of the current user's registered devices. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationAssignments(): GetNavigationAssignmentsResponseContent`: Get the navigation menu's assignments: the current user's prioritized assignments and up to ten more that are due soon, recently due, or undated. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationPings(options: GetNavigationPingsOptions? = null): GetNavigationPingsResponseContent`: Get the navigation menu's Pings: the current user's unread Pings and, when they have any, their most recently active Pings. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+- `timeZoneSuggestion(deviceTimeZoneName: String): TimeZoneSuggestion?`: Get the time zone to offer a device in another one, or nothing if none is. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `updateDevice(deviceId: Long, body: UpdateDeviceBody)`: Update one of the current user's registered devices: only the members sent change. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 
 ### `account.lineup`
@@ -619,8 +621,8 @@ Type: `SearchService`
 
 Type: `SubscriptionsService`
 
-- `get(recordingId: Long): Subscription`: Get subscription information for a recording
-- `getByLink(link: SubscriptionLink): Subscription`: Get subscription information for a recording
+- `get(recordingId: Long, options: GetSubscriptionOptions? = null): Subscription`: Get subscription information for a recording.
+- `getByLink(link: SubscriptionLink): Subscription`: Get subscription information for a recording.
 - `subscribe(recordingId: Long): Subscription`: Subscribe the current user to a recording
 - `subscribeByLink(link: SubscriptionLink): Subscription`: Subscribe the current user to a recording
 - `unsubscribe(recordingId: Long)`: Unsubscribe the current user from a recording
@@ -1112,11 +1114,23 @@ Request body for CreateBubbleUp.
 
 Request body for CreateCampfireLine.
 
-`content: String`, `contentType: String?`
+`contentType: String?`
 
+- `content: String?`: The message. Required unless `type` is `upload`, which ignores it.
 - `originalId: Long?`: The ID of the line this one replies to. It must be a line in the same Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3 #14461).
 - `excerpt: String?`: The part of the original line being replied to, kept with the reply. Only used with `original_id`.
 - `uuid: String?`: A unique string the caller generates for this line, up to 255 characters. Repeating a create with the same `uuid` and `content_type` answers 201 with the line the first attempt created, instead of creating another; lines are matched per person within a Campfire for one day. While the first attempt is still running, a repeat can answer 422; send it again. Without a `uuid`, every request creates a line.
+- `type: String?`: What to post, when it isn't text: `upload` for one line of files already uploaded, or `integration_command` for a chatbot's command. Leave it out for text.
+- `name: String?`: The label of a line of files, such as "2 images". Required with a `type` of `upload`, and only used with it.
+- `sgid: List<String>?`: The `attachable_sgid` of each file, from CreateAttachment. Only used with a `type` of `upload`. A file that can't be used is left off; when none can, the create answers 422.
+- `serviceName: String?`: The chatbot's name. Required with a `type` of `integration_command`, and only used with it. `content` is then the message as typed, such as "!deploy beta".
+- `command: String?`: The words after the chatbot's name, such as "beta" in "!deploy beta". Only used with a `type` of `integration_command`.
+
+#### `CreateCampfireUploadOptions`
+
+Options for CreateCampfireUpload.
+
+- `uuid: String?`: A unique string the caller generates for this upload, up to 255 characters, as on CreateCampfireLine: the line carries it back, and repeating the upload with it within a day answers with the line the first attempt created.
 
 #### `CreateCardBody`
 
@@ -1249,6 +1263,12 @@ Request body for CreateHillChartVersion.
 Request body for CreateLineupMarker.
 
 `name: String`, `date: String`
+
+#### `CreateLinkPreviewBody`
+
+Request body for CreateLinkPreview.
+
+- `url: String`: The address of the page.
 
 #### `CreateMessageBody`
 
@@ -2000,7 +2020,7 @@ The body of a GetMatchingPingGroups response.
 
 The body of a GetMyAssignments response.
 
-`priorities: List<MyAssignment>?`, `nonPriorities: List<MyAssignment>?`
+`priorities: List<MyAssignment>`, `nonPriorities: List<MyAssignment>`
 
 #### `GetMyDueAssignmentsOptions`
 
@@ -2169,6 +2189,12 @@ Options for the page sibling of GetRecordingTimesheet: its query parameters, wit
 
 - `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 
+#### `GetSubscriptionOptions`
+
+Options for GetSubscription.
+
+- `page: Long?`: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none.
+
 #### `GetTimesheetReportOptions`
 
 Options for GetTimesheetReport.
@@ -2259,6 +2285,15 @@ One addressed delivery. `addressing_id` is the item's own identity — the dedup
 #### `LineupMarker`
 
 `id: Long`, `name: String`, `date: CalendarDate`, `createdAt: Instant`, `updatedAt: Instant`
+
+#### `LinkPreview`
+
+What a web page says about itself.
+
+`title: String`, `description: String`
+
+- `url: String`: The page's own address for itself, or the one asked for when it gives no valid one.
+- `image: String?`: Null when the page names no picture.
 
 #### `ListAnswersOptions`
 
@@ -2931,13 +2966,13 @@ Request body for MoveRecordingToVault.
 
 #### `MyAssignment`
 
-`id: Long`, `startsOn: CalendarDate?`, `dueOn: CalendarDate?`, `bucket: MyAssignmentBucket?`, `completed: Boolean?`, `assignees: List<MyAssignmentAssignee>?`, `commentsCount: Int?`, `hasDescription: Boolean?`, `parent: MyAssignmentParent?`
+`id: Long`, `bucket: MyAssignmentBucket`, `completed: Boolean`, `assignees: List<MyAssignmentAssignee>`, `commentsCount: Int`, `hasDescription: Boolean`, `parent: MyAssignmentParent`, `startsOn: CalendarDate?`, `dueOn: CalendarDate?`
 
-- `appUrl: String?`: The assignment's web address, to open in Basecamp or a browser.
-- `content: String?`: The assignment's title, as plain text. A to-do's is cut to 100 characters.
-- `type: String?`: `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has, such as `Todo` or `Kanban::Card`.
+- `appUrl: String`: The assignment's web address, to open in Basecamp or a browser.
+- `content: String`: The assignment's title, as plain text. A to-do's is cut to 100 characters.
+- `type: String`: `todo`, `card` or `step`, in lower case: not the `type` a `Recording` has, such as `Todo` or `Kanban::Card`.
+- `children: List<MyAssignment>`: The steps on this to-do or card that are part of the same list, such as the ones assigned to you. Not every step it has. A card can be listed only because a step on it is yours, so check `assignees` before calling the card itself yours.
 - `priorityRecordingId: Long?`: Present on priority items
-- `children: List<MyAssignment>?`: The steps on this to-do or card that are part of the same list, such as the ones assigned to you. Not every step it has. A card can be listed only because a step on it is yours, so check `assignees` before calling the card itself yours.
 
 #### `MyAssignmentAssignee`
 
@@ -2947,11 +2982,11 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `MyAssignmentBucket`
 
-`id: Long`, `name: String?`, `appUrl: String?`
+`id: Long`, `name: String`, `appUrl: String`
 
 #### `MyAssignmentParent`
 
-`id: Long`, `title: String?`, `appUrl: String?`
+`id: Long`, `title: String`, `appUrl: String`
 
 #### `MyAssignmentProject`
 
@@ -3782,6 +3817,16 @@ A server-provided `SubtaskCompletion` link (SPEC.md §24), holding the URL exact
 The record of templatifying a recording into the library. Carries no destination parent, unlike a copy: the destination is always the library.
 
 `id: Long`, `status: FilingStatus`, `sourceRecordingId: Long`, `url: String`, `destinationTodolist: Todolist?`, `destinationCardTable: CardTable?`
+
+#### `TimeZoneSuggestion`
+
+A time zone to offer the current user in place of the one Basecamp has.
+
+- `timeZoneName: String`: The zone to offer, as UpdateMyPreferences takes it.
+- `timeZoneLabel: String`: The offered zone, to show.
+- `currentTimeZoneLabel: String`: The zone Basecamp uses now, to show.
+- `partsOn: CalendarDate?`: The day the two clocks part, on the device's calendar. Null when they differ already.
+- `difference: Int?`: How many seconds apart the clocks will then be. Null when they differ already.
 
 #### `TimelineAttachment`
 
@@ -5338,6 +5383,7 @@ The serializer every `format: date-time` member uses (SPEC.md §10, Date/Time Fi
 - `suspend fun requestDeviceAuthorization(deviceAuthorizationEndpoint: String, clientId: String, scope: String? = null, client: HttpClient? = null): DeviceAuthorization`: Requests a device/user code pair (RFC 8628 §3.1–3.2).
 - `suspend fun AccountClient.resolveDownloadURL(rawURL: String): DownloadLocation`: Resolves an API-routable download URL to the temporary storage address Basecamp redirects to, without fetching the file. Your own HTTP client or download manager can then stream a file of any size to disk.
 - `fun RequestExecutor.retrying(isRetryable: (Throwable) -> Boolean = ExecutorRetry::isNetworkFailure): RequestExecutor`: This executor, resending each request as its own `ExecutorRequest.retryPolicy` says (SPEC.md §13 "Retrying an App Executor").
+- `fun RequestExecutor.retrying(maxDelay: Duration, isRetryable: (Throwable) -> Boolean = ExecutorRetry::isNetworkFailure): RequestExecutor`: `retrying` with a limit on each wait, for an app with a person waiting.
 - `fun summarizableEventTypes(): List<String>`: The account event feed subjects `RecordingsService.summarize` routes by `RecordingRef.eventType` — an event type is `<subject>.<action>`, and any action on a listed subject routes to that subject's read — sorted. `boost` is absent on purpose: `no_recording_type`.
 - `fun summarizableRecordingTypes(): List<String>`: The recording types `RecordingsService.summarize` routes by `RecordingRef.recordingType`, sorted, with the `Chat::Lines` subtypes represented by their shared prefix (`Chat::Lines::*`). The set is deliberate rather than exhaustive — see `RECORDING_TYPES` — and any other type is `unknown_recording_type` by design.
 - `fun java.time.LocalDate.toCalendarDate(): CalendarDate`: The same day as a `CalendarDate`.

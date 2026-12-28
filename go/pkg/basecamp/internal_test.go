@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -468,5 +469,35 @@ func TestInternalService_CreateReplyForbiddenInAnArchivedPing(t *testing.T) {
 	var apiErr *Error
 	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusForbidden {
 		t.Fatalf("err = %v, want a 403", err)
+	}
+}
+
+func TestInternalService_TimeZoneSuggestion(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/99999/my/time_zone_suggestion.json" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+		if r.URL.Query().Get("device_time_zone_name") != "Europe/London" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		data, err := os.ReadFile("../../../spec/fixtures/my/time_zone_suggestion.json")
+		if err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(data)
+	})
+
+	suggestion, err := svc.TimeZoneSuggestion(context.Background(), "Europe/London")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if suggestion == nil || suggestion.TimeZoneName != "London" || suggestion.PartsOn != "2027-03-28" || suggestion.Difference != 3600 {
+		t.Errorf("unexpected suggestion: %+v", suggestion)
+	}
+
+	if none, err := svc.TimeZoneSuggestion(context.Background(), "Etc/UTC"); none != nil || err != nil {
+		t.Errorf("got %+v, %v; want nil, nil", none, err)
 	}
 }

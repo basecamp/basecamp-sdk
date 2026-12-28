@@ -86,7 +86,7 @@ export class FoldersService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.folders.createFolder({ });
+   * const result = await client.folders.createFolder({ name: "My example" });
    * ```
    */
   async createFolder(req: CreateFolderFolderRequest, requestOptions?: RequestOptions): Promise<FolderWithProjects> {

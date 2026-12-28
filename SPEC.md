@@ -862,7 +862,7 @@ someone noticing it. Every delay-bearing branch in this document, walked back th
 
 | Loop / branch | Repeat is driven by | Verdict |
 |---|---|---|
-| §7 generated-operation retry | declared `retry_on` (`{429, 503}`; `{503}` for `UpdateProjectClientAccess` and `CreateEmbed`), or a network error | **in** |
+| §7 generated-operation retry | declared `retry_on` (`{429, 503}`; `{503}` for `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview`), or a network error | **in** |
 | §14 `DownloadURL` hop 1 | declared `{429, 502, 503, 504}`, or a network error | **in** |
 | §16 poll — `authorization_pending`, `slow_down` | a 4xx protocol answer meaning "not yet" | **out** |
 | §16 poll — `429` + `too_many_requests` | the one pair §16 declares retryable; the origin refused to serve | **in** |
@@ -1067,7 +1067,7 @@ If `behavior-model.json` marks an operation with `idempotent: true`, the POST be
 
 The error must be retryable. Two categories qualify:
 
-- **HTTP status retry:** Response status is in the operation's **declared** retryable set. `behavior-model.json` specifies `retry_on: [429, 503]` for every operation but two, which declare `retry_on: [503]` because their 429 is a verdict (no `Retry-After`; re-asking cannot change the answer), not throttling: `UpdateProjectClientAccess`, whose 429 is the account seat limit, and `CreateEmbed`, whose 429 refuses new embeds for the rest of the hour. The declared set is **exhaustive**: a status outside it — including 500, 502, and 504 — is not retried and is surfaced to the caller on the first attempt. An implementation may still *classify* those statuses as retryable in its error taxonomy (§6); that is a caller-facing hint and must not widen the transport's gate.
+- **HTTP status retry:** Response status is in the operation's **declared** retryable set. `behavior-model.json` specifies `retry_on: [429, 503]` for every operation but three, which declare `retry_on: [503]` because their 429 is a verdict (no `Retry-After`; re-asking cannot change the answer), not throttling: `UpdateProjectClientAccess`, whose 429 is the account seat limit, and `CreateEmbed` and `CreateLinkPreview`, whose 429 refuses new embeds or previews for the rest of the hour. The declared set is **exhaustive**: a status outside it — including 500, 502, and 504 — is not retried and is surfaced to the caller on the first attempt. An implementation may still *classify* those statuses as retryable in its error taxonomy (§6); that is a caller-facing hint and must not widen the transport's gate.
 - **Network error retry:** Connection failures, timeouts, and DNS errors (no HTTP response received) are retryable. These correspond to `BasecampError(code: "network", retryable: true)` in §6. **Divergence:** **Go, Python, Swift, TypeScript, Kotlin, and Rust** retry network errors for retry-eligible operations — including idempotent mutations — with Swift, Go, TypeScript, Kotlin, and Rust gating on operation idempotency, so a non-idempotent POST is attempted once. TypeScript additionally treats caller aborts and request timeouts as terminal, Rust treats a per-attempt transport timeout as terminal (its shipped transport tells one apart from other connection failures), and Kotlin carves out the whole-request time budget (Ktor's `HttpRequestTimeoutException`): once the caller's configured request timeout has elapsed, the failure surfaces without retry. **Ruby** retries network errors too, but only on GET: its transport routes every non-GET to a single-attempt path, so no mutation ever sees a network retry. The spec prescribes network error retry as the target behavior.
 
 **Non-retryable statuses (never retry regardless of method):** 401, 403, 404, 400, 422.
@@ -1284,7 +1284,7 @@ END
 
 ### behavior-model.json Retry Patterns
 
-All `341` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
+All `343` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview` (`[503]` — each one's 429 is a verdict, the seat limit or an hourly limit on new embeds or previews, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
 - `(2, 1000)` — most create operations
 - `(3, 1000)` — most read/update/delete operations
 - `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload`, `CreateDirectUpload`, `UploadDirectUpload` (file uploads)
@@ -2356,6 +2356,8 @@ Enforced for Kotlin arrays and primitive scalars by `make kt-check-optional-arra
 
 Responses with status 204 have no body. The SDK must handle this without attempting JSON parse (`[static]`). Return `void`/`nil`/`undefined`/`Unit` as appropriate. Conformance tests verify the 204 path completes without error (`[conformance]`).
 
+An operation that answers its declared output *or* nothing carries `@basecampEmptyAnswer` (`x-basecamp-empty-answer`, naming the status of the empty one, which `openapi.json` also lists as a response with no content). Its return type is optional (`T | undefined`, `T?`, `Option<T>`, `dict | None`, a nil pointer in Go), and a successful answer with no body returns nothing (`[static]`). On any other operation that declares an output, a success with no body is an error: a body that should be there and is not must not read as an answer. TypeScript doesn't hold that line yet: `BaseService.request` resolves any empty success to `undefined`, whatever the method's declared type.
+
 ---
 
 ## §11. Response Semantics
@@ -3039,6 +3041,9 @@ app runs against its own executor, without this repository: a public, test-frame
 entry point that starts a loopback HTTP server, runs the cases below through the given
 executor (and through a client built on it, for the mapping cases), and returns a report
 of each case's pass or failure. The default executor passes it in the SDK's own tests.
+Before 1.0, a new or stricter case may only check a duty this document already gives an
+executor, or one added to fix a security problem or lost or wrong data: MIGRATING.md
+promises apps no other new duties.
 
 | Case | Proves |
 |---|---|
@@ -3087,12 +3092,12 @@ happen), or passes a larger budget.
 
 #### Retrying an App Executor
 
-Rule 2 hands an app executor the policy and leaves the resend to it. An app whose runtime sends once (a pending-write queue that wants a blip on an idempotent mark-read resent, not rolled back) would otherwise write §7's loop again. Swift and Kotlin ship it as an optional wrapper: `executor.retrying(isRetryable:)` returns an executor that sends each request through `executor` as `retryPolicy` says, the way the default executor does:
+Rule 2 hands an app executor the policy and leaves the resend to it. An app whose runtime sends once (a pending-write queue that wants a blip on an idempotent mark-read resent, not rolled back) would otherwise write §7's loop again. Swift and Kotlin ship it as an optional wrapper: `executor.retrying(maxDelay:isRetryable:)` returns an executor that sends each request through `executor` as `retryPolicy` says, the way the default executor does:
 
 1. **Who is resent.** A request with `idempotent` false is sent once, whatever its policy (in Kotlin a hand-built request carrying `RetryPolicy.OPERATION_DEFAULT` gets its operation's declared policy first, as the default executor resolves it). So is a cache-only read (`only-if-cached`, or the cacheOnly policy): it reaches no origin, so a resend can't change its answer. Anything else gets `retryPolicy.maxAttempts` attempts, at least one.
 2. **Statuses.** A response whose status is in `retryOn` is resent while attempts remain; any other, and the last attempt's, is returned as it came, so the client maps it as §6 says.
 3. **Thrown errors.** Cancellation, the typed outcomes (`CacheMiss`, `Timeout`) and the SDK's `usage` refusal of a request it never sent are thrown at once. Any other error is resent while attempts remain when `isRetryable` says so, and thrown as it came otherwise. The default predicate, public as `ExecutorRetry.isNetworkFailure`, matches what the default executor resends: Swift's any `URLError` (cancellation aside) and the SDK's `network` error; Kotlin's an `IOException` and the SDK's `Network`, but not Ktor's `HttpRequestTimeoutException`, the whole request budget spent. An app error matches neither, so an app that wants its own failures resent passes a predicate that names them, and can call the default for the rest.
-4. **The wait** before each resend is §7 step 3h's: the response's parsed `Retry-After` when it carries one, else the backoff (`baseDelayMs`, the policy's curve, the 30 s ceiling, up to 100 ms of jitter), from the default executor's own functions. A thrown error has no `Retry-After`. The wait ends with the caller's cancellation.
+4. **The wait** before each resend is §7 step 3h's: the response's parsed `Retry-After` when it carries one, else the backoff (`baseDelayMs`, the policy's curve, the 30 s ceiling, up to 100 ms of jitter), from the default executor's own functions. A thrown error has no `Retry-After`. The wait ends with the caller's cancellation. An app with a person waiting can pass `maxDelay` (Swift `TimeInterval`, Kotlin `Duration`; no limit by default): when the next wait, from either source and jitter included, would be longer, the response is returned, or the error thrown, at once. It bounds each wait, not the call. It is not the policy cap §7 "Backoff Ceiling" rules out: that one resends sooner than the server asked, and this one doesn't resend.
 5. **One send beneath.** Each attempt reaches the wrapped executor with a `retryPolicy` of one attempt (the rest of the policy unchanged), so wrapping the default executor doesn't multiply its loop.
 6. **The seam is kept.** The result forwards `supportsUploadProgress`, and implements `PageWalkStaging`, forwarding both calls, exactly when the wrapped executor does. Its attempts are invisible to the client: the request hooks still see one `execute` per call, and `onRetry` still never fires. A stream body is reopened for each attempt by the wrapped executor, as rule "Bodies" already requires.
 
@@ -3769,7 +3774,7 @@ END
 
 ### Hop-1 Retry `[conformance]`
 
-The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `341` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
+The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `343` operations but `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
 
 That last clause changed with §6's "Retry-After Honouring", and the reason it changed is the reason this set is declared here at all: honouring is derived from retry eligibility, so a loop that declares its own eligibility set inherits the honouring rule over that set rather than over §7's. A 502, 503 or 504 on hop 1 carrying `Retry-After` therefore waits what the origin named, exactly as a 429 does — `downloads.json` pins all four statuses. The honoured value is subject to §6's other two clauses on this path as well: nothing is added to it, and it must be awaited through a cancellation handle the caller holds, which not every download path yet gives them (#775).
 
@@ -4988,7 +4993,9 @@ After a 404 or 507, `ListUploads` may show the upload, but its absence proves no
 | 422 | `validation` | Unknown, if it may still be running: bc3 takes a lock per person and `uuid`, waits up to five seconds for an attempt in flight, then refuses the resend without saving anything. Send it again. The same 422 answers blank content or a reply to a line that is gone, which no resend cures. |
 | other 5xx | `api_error` | Unknown. Send it again. |
 
-A resend after the day has passed, or with another `uuid`, creates a second line. Campfire uploads (`CreateCampfireUpload`) dedupe by a `uuid` too in bc3, but the SDK doesn't model their `uuid` yet, so a resent `CreateCampfireUpload` posts the file again as a second upload line.
+A resend after the day has passed, or with another `uuid`, creates a second line. `CreateCampfireUpload` takes the same `uuid`, as a query parameter, with the same guarantee; without one, a resend posts the file again as a second upload line.
+
+A message a chatbot takes (a `type` of `integration_command`, or any text in a Ping with a chatbot) answers `202` with no body, and the method returns no line. The line appears in the chat once the chatbot has it. Its `uuid` is matched the same way, so a resend with the same one runs the command once; every resend answers `202`.
 
 ---
 
@@ -7271,8 +7278,10 @@ Two traits in `spec/basecamp-traits.smithy`, over one closed enum `LinkKind`:
 a member carries has at least one action and every action's kind is carried by
 some member; at most one operation per (kind, HTTP method), so a kind's methods
 are a closed set; every operation of a kind declares the same `pathSuffix`;
-and an action operation takes no `@httpQuery` or `@httpHeader` input, because
-the link is the whole request target.
+and an action operation takes no `@httpHeader` input and no required
+`@httpQuery`, because the link is the whole request target. An optional
+`@httpQuery` (`GetSubscription`'s `page`) is the id-addressed method's alone:
+the link sibling leaves it out.
 
 | Kind | Members | Methods → operation | Path suffix | Opaque |
 |------|---------|---------------------|-------------|--------|
@@ -7876,8 +7885,8 @@ names the read the address spells.
 query, everything between the first `?` and the first `#`, is not empty and
 the kind's `queryFilters` is true. Those kinds are the account pages and the
 listings whose read answers a collection or a report: every account page but
-`my/profile`, which answers one person, and `ProjectTimesheet` and
-`HillChartVersions`. A timesheet link for October resolves as
+`my/profile`, which answers one person, and `ProjectTimesheet`,
+`HillChartVersions` and `Subscription`. A timesheet link for October resolves as
 `GetTimesheetReport` with the flag set, so an app that would otherwise show
 the default report knows the link asked for something narrower. The flag says
 that a query was dropped, never what it held: the result copies no query
@@ -8301,7 +8310,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
         "max": 3,                   ← total attempts (including first)
         "base_delay_ms": 1000,      ← initial delay before first retry
         "backoff": "exponential",   ← always "exponential" in practice
-        "retry_on": [429, 503]      ← HTTP statuses that trigger retry ([503] for UpdateProjectClientAccess and CreateEmbed)
+        "retry_on": [429, 503]      ← HTTP statuses that trigger retry ([503] for UpdateProjectClientAccess, CreateEmbed and CreateLinkPreview)
       }
     }
   },
@@ -8327,10 +8336,10 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 
 ### Operation Counts
 
-- Total operations: `341` <!-- @operation-count -->
-- Idempotent: `122` (flagged with `idempotent: true`) <!-- @idempotent-count -->
+- Total operations: `343` <!-- @operation-count -->
+- Idempotent: `123` (flagged with `idempotent: true`) <!-- @idempotent-count -->
 - Non-idempotent: all the others (no `idempotent` field)
-- All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)
+- All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess`, `CreateEmbed` and `CreateLinkPreview` (`[503]`)
 
 ---
 
