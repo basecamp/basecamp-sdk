@@ -26,6 +26,7 @@ import {
   todoCompletionLink,
   unreadLink,
   parseFlexibleTime,
+  FilingError,
 } from "@37signals/basecamp";
 import type {
   BasecampClient,
@@ -242,22 +243,6 @@ const TS_SDK_SKIPS = new Map<string, string>([
     "Large integer IDs preserved without precision loss",
     "JavaScript loses precision on integers > Number.MAX_SAFE_INTEGER (2^53)",
   ],
-  [
-    "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes",
-    "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-  ],
-  [
-    "RecordingsMoveAndWait reports a filing Basecamp failed",
-    "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-  ],
-  [
-    "RecordingsMoveAndWait polls nothing when Basecamp refuses the move",
-    "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-  ],
-  [
-    "RecordingsCopyAndWait never resends a copy whose start answered 503",
-    "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
-  ],
 ]);
 
 /**
@@ -303,7 +288,8 @@ function isNetworkRejection(err: unknown): boolean {
  * `api_error`) for every caller that only knows about that.
  */
 function semanticErrorType(err: unknown): string | undefined {
-  return err instanceof RecordingSummaryError ? err.kind : undefined;
+  if (err instanceof RecordingSummaryError || err instanceof FilingError) return err.kind;
+  return undefined;
 }
 
 /**
@@ -2221,6 +2207,26 @@ async function executeOperation(
           ),
         };
 
+      case "RecordingsMoveAndWait":
+        return {
+          result: await client.recordings.moveAndWait(
+            Number(params.recordingId),
+            { filingDestinationId: Number(body.filing_destination_id) },
+            undefined,
+            requestOptionsOf(tc),
+          ),
+        };
+
+      case "RecordingsCopyAndWait":
+        return {
+          result: await client.recordings.copyAndWait(
+            Number(params.recordingId),
+            { filingDestinationId: Number(body.filing_destination_id) },
+            undefined,
+            requestOptionsOf(tc),
+          ),
+        };
+
       case "CommentsCreateWithMentions": {
         const mentions = Array.isArray(body.mentions)
           ? (body.mentions as unknown[]).map(Number)
@@ -3248,7 +3254,8 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     filename === "network-retry.json" ||
     filename === "downloads.json" ||
     filename === "request_options.json" ||
-    filename === "idempotency_key.json"
+    filename === "idempotency_key.json" ||
+    filename === "recordings_filing_wait.json"
   ) {
     // network-retry.json's CreateTodo safety case must run retry-ENABLED so it
     // actually proves the SDK doesn't re-send a non-idempotent POST on a network
@@ -3261,6 +3268,7 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     // idempotency_key.json pins that a create on an honoured origin retries
     // and one on an origin not known to honour keys is attempted once, and
     // when the probe goes out, which only means something with retry on.
+    // recordings_filing_wait.json pins the same two answers for a copy's start.
     return true;
   }
 

@@ -98,7 +98,7 @@ export interface FetchResponse<T> {
  * Waits out a backoff, rejecting with the signal's reason if the caller's
  * per-call signal (SPEC §13 request options) aborts first.
  */
-function sleepUnlessAborted(ms: number, signal: AbortSignal | undefined): Promise<void> {
+export function sleepUnlessAborted(ms: number, signal: AbortSignal | undefined): Promise<void> {
   if (!signal) return new Promise((resolve) => setTimeout(resolve, ms));
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
