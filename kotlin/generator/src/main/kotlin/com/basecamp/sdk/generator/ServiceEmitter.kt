@@ -550,7 +550,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
      */
     private fun linkSiblingParams(op: ParsedOperation): String {
         val linkClass = LinkEmitter.className(op.linkAction!!.kind)
-        val bodyOnly = op.copy(pathParams = emptyList())
+        val bodyOnly = op.copy(pathParams = emptyList(), queryParams = emptyList())
         return withRequestOptionsParam((listOf("link: $linkClass") + buildParams(bodyOnly).split(", ").filter { it.isNotEmpty() }).joinToString(", "))
     }
 

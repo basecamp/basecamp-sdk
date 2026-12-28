@@ -230,7 +230,7 @@ export class WebhooksService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.webhooks.update(123, { });
+   * const result = await client.webhooks.update(123, { payloadUrl: "example" });
    * ```
    */
   async update(webhookId: number, req: UpdateWebhookRequest, requestOptions?: RequestOptions): Promise<Webhook> {

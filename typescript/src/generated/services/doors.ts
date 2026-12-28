@@ -165,7 +165,7 @@ export class DoorsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.doors.update(123, { });
+   * const result = await client.doors.update(123, { door: {  } });
    * ```
    */
   async update(doorId: number, req: UpdateDoorRequest, requestOptions?: RequestOptions): Promise<Door> {

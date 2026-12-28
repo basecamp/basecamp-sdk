@@ -4992,7 +4992,9 @@ After a 404 or 507, `ListUploads` may show the upload, but its absence proves no
 | 422 | `validation` | Unknown, if it may still be running: bc3 takes a lock per person and `uuid`, waits up to five seconds for an attempt in flight, then refuses the resend without saving anything. Send it again. The same 422 answers blank content or a reply to a line that is gone, which no resend cures. |
 | other 5xx | `api_error` | Unknown. Send it again. |
 
-A resend after the day has passed, or with another `uuid`, creates a second line. Campfire uploads (`CreateCampfireUpload`) dedupe by a `uuid` too in bc3, but the SDK doesn't model their `uuid` yet, so a resent `CreateCampfireUpload` posts the file again as a second upload line.
+A resend after the day has passed, or with another `uuid`, creates a second line. `CreateCampfireUpload` takes the same `uuid`, as a query parameter, with the same guarantee; without one, a resend posts the file again as a second upload line.
+
+A message a chatbot takes (a `type` of `integration_command`, or any text in a Ping with a chatbot) answers `202` with no body, and the method returns no line. The line appears in the chat once the chatbot has it. Its `uuid` is matched the same way, so a resend with the same one runs the command once; every resend answers `202`.
 
 ---
 
@@ -7275,8 +7277,10 @@ Two traits in `spec/basecamp-traits.smithy`, over one closed enum `LinkKind`:
 a member carries has at least one action and every action's kind is carried by
 some member; at most one operation per (kind, HTTP method), so a kind's methods
 are a closed set; every operation of a kind declares the same `pathSuffix`;
-and an action operation takes no `@httpQuery` or `@httpHeader` input, because
-the link is the whole request target.
+and an action operation takes no `@httpHeader` input and no required
+`@httpQuery`, because the link is the whole request target. An optional
+`@httpQuery` (`GetSubscription`'s `page`) is the id-addressed method's alone:
+the link sibling leaves it out.
 
 | Kind | Members | Methods → operation | Path suffix | Opaque |
 |------|---------|---------------------|-------------|--------|
@@ -7880,8 +7884,8 @@ names the read the address spells.
 query, everything between the first `?` and the first `#`, is not empty and
 the kind's `queryFilters` is true. Those kinds are the account pages and the
 listings whose read answers a collection or a report: every account page but
-`my/profile`, which answers one person, and `ProjectTimesheet` and
-`HillChartVersions`. A timesheet link for October resolves as
+`my/profile`, which answers one person, and `ProjectTimesheet`,
+`HillChartVersions` and `Subscription`. A timesheet link for October resolves as
 `GetTimesheetReport` with the flag set, so an app that would otherwise show
 the default report knows the link asked for something narrower. The flag says
 that a query was dropped, never what it held: the result copies no query

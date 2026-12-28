@@ -14,18 +14,18 @@ import com.basecamp.sdk.CalendarDate
 @Serializable
 data class MyAssignment(
     val id: Long,
-    @SerialName("app_url") val appUrl: String? = null,
-    val content: String? = null,
+    @SerialName("app_url") val appUrl: String,
+    val content: String,
+    val bucket: MyAssignmentBucket,
+    val completed: Boolean,
+    val type: String,
+    val assignees: List<MyAssignmentAssignee>,
+    @SerialName("comments_count") val commentsCount: Int,
+    @SerialName("has_description") val hasDescription: Boolean,
+    val parent: MyAssignmentParent,
+    val children: List<MyAssignment>,
     @SerialName("starts_on") val startsOn: CalendarDate? = null,
     @SerialName("due_on") val dueOn: CalendarDate? = null,
-    val bucket: MyAssignmentBucket? = null,
-    val completed: Boolean? = null,
-    val type: String? = null,
-    val assignees: List<MyAssignmentAssignee>? = null,
-    @SerialName("comments_count") val commentsCount: Int? = null,
-    @SerialName("has_description") val hasDescription: Boolean? = null,
     /** Present on priority items */
-    @SerialName("priority_recording_id") val priorityRecordingId: Long? = null,
-    val parent: MyAssignmentParent? = null,
-    val children: List<MyAssignment>? = null
+    @SerialName("priority_recording_id") val priorityRecordingId: Long? = null
 )

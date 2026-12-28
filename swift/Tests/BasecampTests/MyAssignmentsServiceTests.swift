@@ -94,39 +94,50 @@ final class MyAssignmentsServiceTests: XCTestCase {
         let column = lists[1], onHold = lists[2]
         XCTAssertNotEqual(onHold.id, column.id)
         XCTAssertEqual(onHold.appUrl, column.appUrl)
-        XCTAssertEqual(onHold.assignments[0].parent?.id, onHold.id)
+        XCTAssertEqual(onHold.assignments[0].parent.id, onHold.id)
 
         let card = column.assignments[0]
         XCTAssertEqual(card.type, "card")
-        let step = try XCTUnwrap(card.children?.first)
+        let step = try XCTUnwrap(card.children.first)
         XCTAssertEqual(step.type, "step")
-        XCTAssertEqual(step.parent?.id, card.id)
+        XCTAssertEqual(step.parent.id, card.id)
         XCTAssertEqual(step.dueOn?.description, "2026-12-16")
-        XCTAssertEqual(step.appUrl, (card.appUrl ?? "") + "#__recording_1069480922")
+        XCTAssertEqual(step.appUrl, card.appUrl + "#__recording_1069480922")
 
         let todo = lists[4].assignments[0]
-        XCTAssertEqual(todo.children?.map { $0.type }, ["step"])
-        XCTAssertNotEqual(todo.assignees?.first?.id, todo.children?.first?.assignees?.first?.id)
+        XCTAssertEqual(todo.children.map { $0.type }, ["step"])
+        XCTAssertNotEqual(todo.assignees.first?.id, todo.children.first?.assignees.first?.id)
 
         let assigned = try await makeTestAccountClient(transport: twoPages(
             Self.cursor, try fixture("assignings_by_project_cards"), Data("[]".utf8)
         )).myAssignments.listMyAssigningsByProjectPage()
         XCTAssertEqual(assigned.items[0].lists.map { $0.type }, [.kanbanNotNowColumn, .kanbanColumn])
         let unassigned = assigned.items[0].lists[1].assignments[0]
-        XCTAssertEqual(unassigned.assignees?.count, 0)
-        XCTAssertEqual(unassigned.children?.map { $0.type }, ["step"])
+        XCTAssertEqual(unassigned.assignees.count, 0)
+        XCTAssertEqual(unassigned.children.map { $0.type }, ["step"])
 
         let overdue = try await makeTestAccountClient(transport: twoPages(
             Self.cursor, try fixture("overdue_assignings_steps"), Data("[]".utf8)
         )).myAssignments.listMyOverdueAssigningsPage()
         XCTAssertEqual(overdue.items.map { $0.type }, ["step", "card"])
-        XCTAssertEqual(overdue.items[0].parent?.id, 1069480921)
-        XCTAssertEqual(overdue.items[0].children?.count, 0)
+        XCTAssertEqual(overdue.items[0].parent.id, 1069480921)
+        XCTAssertEqual(overdue.items[0].children.count, 0)
+    }
+
+    /// One assignment, as the array a page answers.
+    private func assignment(_ id: Int) -> Data {
+        Data(#"""
+        [{"id":\#(id),"content":"Task","app_url":"https://3.basecamp.com/999999999/buckets/2/todos/\#(id)",
+          "starts_on":null,"due_on":null,"completed":false,"type":"todo","assignees":[],"comments_count":0,
+          "has_description":false,"children":[],
+          "bucket":{"id":2,"name":"Project","app_url":"https://3.basecamp.com/999999999/projects/2"},
+          "parent":{"id":20,"title":"List","app_url":"https://3.basecamp.com/999999999/buckets/2/todolists/20"}}]
+        """#.utf8)
     }
 
     func testOverdueAssigningsFollowTheCursor() async throws {
         let transport = twoPages(
-            Self.cursor, try fixture("overdue_assignings"), Data(#"[{"id":2}]"#.utf8))
+            Self.cursor, try fixture("overdue_assignings"), assignment(2))
         let account = makeTestAccountClient(transport: transport)
 
         let overdue = try await account.myAssignments.listMyOverdueAssignings()
@@ -137,7 +148,7 @@ final class MyAssignmentsServiceTests: XCTestCase {
     }
 
     func testCompletedAssigningsSendNoPageUnlessAsked() async throws {
-        let transport = twoPages("2", Data(#"[{"id":1}]"#.utf8), Data(#"[{"id":2}]"#.utf8))
+        let transport = twoPages("2", assignment(1), assignment(2))
         let account = makeTestAccountClient(transport: transport)
 
         let all = try await account.myAssignments.listMyCompletedAssignings()
@@ -152,7 +163,7 @@ final class MyAssignmentsServiceTests: XCTestCase {
     /// Without a page Basecamp answers the whole list; `page=1` is what makes
     /// it page.
     func testCompletedAssignmentsAskForPageOne() async throws {
-        let transport = twoPages("2", Data(#"[{"id":1}]"#.utf8), Data(#"[{"id":2}]"#.utf8))
+        let transport = twoPages("2", assignment(1), assignment(2))
         let account = makeTestAccountClient(transport: transport)
 
         _ = try await account.myAssignments.myCompletedAssignments()

@@ -40,3 +40,30 @@ describe("generateExampleArgs — required query parameters", () => {
     expect(generateExampleArgs(op([{ name: "person_ids", type: "number[]", required: false }]), false)).toBe("");
   });
 });
+
+describe("generateExampleArgs — a JSON body", () => {
+  function bodyOp(bodyProperties: Array<{ name: string; type: string; required: boolean }>): Op {
+    return { ...op([]), bodyProperties } as unknown as Op;
+  }
+
+  it("shows the required fields and leaves the optional ones out", () => {
+    const fields = [
+      { name: "type", type: "string", required: false },
+      { name: "content", type: "string", required: true },
+    ];
+    expect(generateExampleArgs(bodyOp(fields), true)).toBe('{ content: "Hello world" }');
+  });
+
+  it("shows the first field when none is required", () => {
+    const fields = [
+      { name: "content", type: "string", required: false },
+      { name: "type", type: "string", required: false },
+    ];
+    expect(generateExampleArgs(bodyOp(fields), true)).toBe('{ content: "Hello world" }');
+  });
+
+  // Basecamp reads a bubble-up's `at` as a keyword or a date, and fails on any other text.
+  it("shows a time Basecamp accepts", () => {
+    expect(generateExampleArgs(bodyOp([{ name: "at", type: "string", required: false }]), true)).toBe('{ at: "now" }');
+  });
+});

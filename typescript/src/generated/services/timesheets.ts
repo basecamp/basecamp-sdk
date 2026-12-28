@@ -381,7 +381,7 @@ export class TimesheetsService extends BaseService {
    *
    * @example
    * ```ts
-   * const result = await client.timesheets.update(123, { });
+   * const result = await client.timesheets.update(123, { date: "2025-06-01" });
    * ```
    */
   async update(entryId: number, req: UpdateTimesheetRequest, requestOptions?: RequestOptions): Promise<TimesheetEntry> {

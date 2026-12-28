@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -1182,6 +1184,74 @@ func TestCreateLine_Reply_Service(t *testing.T) {
 	}
 	if o.Creator == nil || o.Creator.Name != "Victor Cooper" {
 		t.Errorf("expected Original.Creator Victor Cooper, got %+v", o.Creator)
+	}
+}
+
+// A line that isn't text: files already uploaded, which need no content, and a
+// chatbot's command, which Basecamp takes without answering a line.
+func TestCreateLine_NotText(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		opts          *CreateLineOptions
+		status        int
+		want          map[string]any
+	}{
+		{"files", "", &CreateLineOptions{Type: LineTypeUpload, Name: "2 images", SGIDs: []string{"sgid-one", "sgid-two"}},
+			http.StatusCreated, map[string]any{"type": "upload", "name": "2 images", "sgid": []any{"sgid-one", "sgid-two"}}},
+		{"command", "!deploy beta", &CreateLineOptions{Type: LineTypeIntegrationCommand, ServiceName: "deploy", Command: "beta"},
+			http.StatusAccepted, map[string]any{"content": "!deploy beta", "type": "integration_command", "service_name": "deploy", "command": "beta"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var received map[string]any
+			svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if err := json.NewDecoder(r.Body).Decode(&received); err != nil {
+					t.Errorf("failed to read the request: %v", err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				if tc.status == http.StatusCreated {
+					_, _ = w.Write(loadCampfiresFixture(t, "upload_line_get.json"))
+				}
+			})
+			line, err := svc.CreateLine(context.Background(), 200, tc.content, tc.opts)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if (line != nil) != (tc.status == http.StatusCreated) {
+				t.Errorf("line = %+v for a %d", line, tc.status)
+			}
+			if !reflect.DeepEqual(received, tc.want) {
+				t.Errorf("body = %v, want %v", received, tc.want)
+			}
+		})
+	}
+
+	svc := testCampfiresServer(t, func(http.ResponseWriter, *http.Request) { t.Error("sent a line of text with no content") })
+	if _, err := svc.CreateLine(context.Background(), 200, "", &CreateLineOptions{Name: "2 images"}); err == nil {
+		t.Error("a line of text still needs content")
+	}
+}
+
+func TestCreateUpload_UUID(t *testing.T) {
+	var queries []string
+	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write(loadCampfiresFixture(t, "upload_line_get.json"))
+	})
+	ctx, opts := context.Background(), &CreateUploadOptions{UUID: "abc-123"}
+	if _, err := svc.CreateUpload(ctx, 200, "a.pdf", "application/pdf", strings.NewReader("data"), opts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateUploadFromBody(ctx, 200, "a.pdf", BytesBody("application/pdf", []byte("data")), opts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateUpload(ctx, 200, "a.pdf", "application/pdf", strings.NewReader("data")); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"name=a.pdf&uuid=abc-123", "name=a.pdf&uuid=abc-123", "name=a.pdf"}; !reflect.DeepEqual(queries, want) {
+		t.Errorf("queries = %v, want %v", queries, want)
 	}
 }
 

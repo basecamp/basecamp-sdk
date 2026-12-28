@@ -55,6 +55,50 @@ class TestSyncCampfireLines:
         assert line["original"]["excerpt"] == "Hello"
 
     @respx.mock
+    def test_create_a_line_of_several_uploaded_files(self):
+        route = respx.post("https://3.basecampapi.com/12345/chats/200/lines.json").mock(
+            return_value=httpx.Response(201, json=_line(999))
+        )
+        gallery = {"type": "upload", "name": "2 images", "sgid": ["sgid-one", "sgid-two"]}
+
+        with Client(access_token="test-token") as c:
+            line = c.for_account("12345").campfires.create_line(campfire_id=200, **gallery)
+
+        assert json.loads(route.calls.last.request.content) == gallery
+        assert line["id"] == 999
+
+    @respx.mock
+    def test_a_chatbot_command_answers_no_line(self):
+        route = respx.post("https://3.basecampapi.com/12345/chats/200/lines.json").mock(
+            return_value=httpx.Response(202)
+        )
+        command = {
+            "content": "!deploy beta",
+            "type": "integration_command",
+            "service_name": "deploy",
+            "command": "beta",
+        }
+
+        with Client(access_token="test-token") as c:
+            line = c.for_account("12345").campfires.create_line(campfire_id=200, **command)
+
+        assert line is None
+        assert json.loads(route.calls.last.request.content) == command
+
+    @respx.mock
+    def test_an_upload_carries_its_uuid(self):
+        route = respx.post("https://3.basecampapi.com/12345/chats/200/uploads.json").mock(
+            return_value=httpx.Response(201, json=_line(999))
+        )
+        upload = {"campfire_id": 200, "content": b"data", "content_type": "image/png", "name": "a.png"}
+
+        with Client(access_token="test-token") as c:
+            c.for_account("12345").campfires.create_upload(**upload, uuid="abc-123")
+            c.for_account("12345").campfires.create_upload(**upload)
+
+        assert [call.request.url.query for call in route.calls] == [b"name=a.png&uuid=abc-123", b"name=a.png"]
+
+    @respx.mock
     def test_get_line(self):
         route = respx.get("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(200, json=_line())

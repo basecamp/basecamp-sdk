@@ -1316,16 +1316,16 @@ fn link_action_of(id: &str, operation: &Value) -> Result<Option<LinkAction>, Str
     }))
 }
 
-/// A link sibling sends the link verbatim, query included, so an operation that would add a
-/// query parameter or walk pages has no sibling to give (SPEC §24's `check-links` holds the
+/// A link sibling sends the link verbatim, query included, so it leaves out an optional query
+/// parameter, and an operation that requires one or walks pages has no sibling to give (SPEC §24's `check-links` holds the
 /// same line on the spec side).
 fn check_link_action(operation: &Operation) -> Result<(), String> {
     if operation.link_action.is_none() {
         return Ok(());
     }
-    if !operation.query_params.is_empty() {
+    if operation.query_params.iter().any(|param| param.required) {
         return Err(format!(
-            "{} is a link action but takes query parameters; the link owns its query",
+            "{} is a link action but requires a query parameter; the link owns its query",
             operation.id
         ));
     }

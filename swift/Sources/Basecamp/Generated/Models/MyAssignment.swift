@@ -4,39 +4,38 @@ import BasecampSDKCore
 import BasecampSharedRecordingType
 
 public struct MyAssignment: Codable, Sendable {
+    public let appUrl: String
+    public let assignees: [MyAssignmentAssignee]
+    public let bucket: MyAssignmentBucket
+    public let children: [MyAssignment]
+    public let commentsCount: Int32
+    public let completed: Bool
+    public let content: String
+    public let hasDescription: Bool
     public let id: Int
-    public var appUrl: String?
-    public var assignees: [MyAssignmentAssignee]?
-    public var bucket: MyAssignmentBucket?
-    public var children: [MyAssignment]?
-    public var commentsCount: Int32?
-    public var completed: Bool?
-    public var content: String?
+    public let parent: MyAssignmentParent
+    public let type: String
     public var dueOn: CalendarDate?
-    public var hasDescription: Bool?
-    public var parent: MyAssignmentParent?
     /// Present on priority items
     public var priorityRecordingId: Int?
     public var startsOn: CalendarDate?
-    public var type: String?
 
     public init(
+        appUrl: String,
+        assignees: [MyAssignmentAssignee],
+        bucket: MyAssignmentBucket,
+        children: [MyAssignment],
+        commentsCount: Int32,
+        completed: Bool,
+        content: String,
+        hasDescription: Bool,
         id: Int,
-        appUrl: String? = nil,
-        assignees: [MyAssignmentAssignee]? = nil,
-        bucket: MyAssignmentBucket? = nil,
-        children: [MyAssignment]? = nil,
-        commentsCount: Int32? = nil,
-        completed: Bool? = nil,
-        content: String? = nil,
+        parent: MyAssignmentParent,
+        type: String,
         dueOn: CalendarDate? = nil,
-        hasDescription: Bool? = nil,
-        parent: MyAssignmentParent? = nil,
         priorityRecordingId: Int? = nil,
-        startsOn: CalendarDate? = nil,
-        type: String? = nil
+        startsOn: CalendarDate? = nil
     ) {
-        self.id = id
         self.appUrl = appUrl
         self.assignees = assignees
         self.bucket = bucket
@@ -44,47 +43,48 @@ public struct MyAssignment: Codable, Sendable {
         self.commentsCount = commentsCount
         self.completed = completed
         self.content = content
-        self.dueOn = dueOn
         self.hasDescription = hasDescription
+        self.id = id
         self.parent = parent
+        self.type = type
+        self.dueOn = dueOn
         self.priorityRecordingId = priorityRecordingId
         self.startsOn = startsOn
-        self.type = type
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
+        self.appUrl = try container.decode(String.self, forKey: "appUrl")
+        self.assignees = try container.decode([MyAssignmentAssignee].self, forKey: "assignees")
+        self.bucket = try container.decode(MyAssignmentBucket.self, forKey: "bucket")
+        self.children = try container.decode([MyAssignment].self, forKey: "children")
+        self.commentsCount = try container.decode(Int32.self, forKey: "commentsCount")
+        self.completed = try container.decode(Bool.self, forKey: "completed")
+        self.content = try container.decode(String.self, forKey: "content")
+        self.hasDescription = try container.decode(Bool.self, forKey: "hasDescription")
         self.id = try container.decode(Int.self, forKey: "id")
-        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
-        self.assignees = try container.decodeIfPresent([MyAssignmentAssignee].self, forKey: "assignees")
-        self.bucket = try container.decodeIfPresent(MyAssignmentBucket.self, forKey: "bucket")
-        self.children = try container.decodeIfPresent([MyAssignment].self, forKey: "children")
-        self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
-        self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
-        self.content = try container.decodeIfPresent(String.self, forKey: "content")
+        self.parent = try container.decode(MyAssignmentParent.self, forKey: "parent")
+        self.type = try container.decode(String.self, forKey: "type")
         self.dueOn = try container.decodeIfPresent(CalendarDate.self, forKey: "dueOn")
-        self.hasDescription = try container.decodeIfPresent(Bool.self, forKey: "hasDescription")
-        self.parent = try container.decodeIfPresent(MyAssignmentParent.self, forKey: "parent")
         self.priorityRecordingId = try container.decodeIfPresent(Int.self, forKey: "priorityRecordingId")
         self.startsOn = try container.decodeIfPresent(CalendarDate.self, forKey: "startsOn")
-        self.type = try container.decodeIfPresent(String.self, forKey: "type")
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.appUrl, forKey: "appUrl")
+        try container.encode(self.assignees, forKey: "assignees")
+        try container.encode(self.bucket, forKey: "bucket")
+        try container.encode(self.children, forKey: "children")
+        try container.encode(self.commentsCount, forKey: "commentsCount")
+        try container.encode(self.completed, forKey: "completed")
+        try container.encode(self.content, forKey: "content")
+        try container.encode(self.hasDescription, forKey: "hasDescription")
         try container.encode(self.id, forKey: "id")
-        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
-        try container.encodeIfPresent(self.assignees, forKey: "assignees")
-        try container.encodeIfPresent(self.bucket, forKey: "bucket")
-        try container.encodeIfPresent(self.children, forKey: "children")
-        try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
-        try container.encodeIfPresent(self.completed, forKey: "completed")
-        try container.encodeIfPresent(self.content, forKey: "content")
+        try container.encode(self.parent, forKey: "parent")
+        try container.encode(self.type, forKey: "type")
         try container.encodeIfPresent(self.dueOn, forKey: "dueOn")
-        try container.encodeIfPresent(self.hasDescription, forKey: "hasDescription")
-        try container.encodeIfPresent(self.parent, forKey: "parent")
         try container.encodeIfPresent(self.priorityRecordingId, forKey: "priorityRecordingId")
         try container.encodeIfPresent(self.startsOn, forKey: "startsOn")
-        try container.encodeIfPresent(self.type, forKey: "type")
     }
 }

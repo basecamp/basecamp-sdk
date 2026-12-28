@@ -101,9 +101,9 @@ Type: `CalendarsService`
 Type: `CampfiresService`
 
 - `createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) -> Chatbot`: Create a new chatbot for a campfire
-- `createLine(campfireId: Int, req: CreateCampfireLineRequest) -> CampfireLine`: Create a new line (message) in a campfire
-- `createUpload(campfireId: Int, body: RequestBody, name: String) -> CampfireLine`: Upload a file to a campfire Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
-- `createUpload(campfireId: Int, data: Data, contentType: String, name: String) -> CampfireLine`: Upload a file to a campfire
+- `createLine(campfireId: Int, req: CreateCampfireLineRequest) -> CampfireLine?`: Create a new line (message) in a campfire
+- `createUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil) -> CampfireLine`: Upload a file to a campfire Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
+- `createUpload(campfireId: Int, data: Data, contentType: String, name: String, options: CreateUploadCampfireOptions? = nil) -> CampfireLine`: Upload a file to a campfire
 - `deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int)`: Delete a chatbot
 - `deleteLine(campfireId: Int, lineId: Int)`: Delete a campfire line; allowed for the line's creator or an admin.
 - `get(campfireId: Int) -> Campfire`: Get a campfire by ID
@@ -117,7 +117,7 @@ Type: `CampfiresService`
 - `listPage(options: ListPageCampfireOptions? = nil, continuation: String? = nil) -> Page<Campfire>`: Reads one page of `list` in exactly one request (SPEC section 8, Single-Page Reads).
 - `listUploads(campfireId: Int, options: ListUploadsCampfireOptions? = nil) -> ListResult<CampfireLine>`: List uploaded files in a campfire
 - `listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions? = nil, continuation: String? = nil) -> Page<CampfireLine>`: Reads one page of `listUploads` in exactly one request (SPEC section 8, Single-Page Reads).
-- `prepareCreateUpload(campfireId: Int, body: RequestBody, name: String) -> PreparedRequest<CampfireLine>`: Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+- `prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, options: CreateUploadCampfireOptions? = nil) -> PreparedRequest<CampfireLine>`: Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
 - `updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) -> Chatbot`: Update an existing chatbot
 - `updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) -> CampfireLine`: Update an existing campfire line; the content is always treated as rich text (HTML).
 
@@ -614,7 +614,7 @@ Type: `SearchService`
 
 Type: `SubscriptionsService`
 
-- `get(recordingId: Int) -> Subscription`: Get subscription information for a recording
+- `get(recordingId: Int, options: GetSubscriptionOptions? = nil) -> Subscription`: Get subscription information for a recording.
 - `getByLink(_ link: SubscriptionLink) -> Subscription`: `GetSubscription` sent to a server-provided `SubscriptionLink` (SPEC §24).
 - `subscribe(recordingId: Int) -> Subscription`: Subscribe the current user to a recording
 - `subscribeByLink(_ link: SubscriptionLink) -> Subscription`: `Subscribe` sent to a server-provided `SubscriptionLink` (SPEC §24).
@@ -1124,10 +1124,16 @@ The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp sen
 
 #### `CreateCampfireLineRequest`
 
-`content: String`, `contentType: String?`
+`contentType: String?`
 
+- `command: String?`: The words after the chatbot's name, such as "beta" in "!deploy beta". Only used with a `type` of `integration_command`.
+- `content: String?`: The message. Required unless `type` is `upload`, which ignores it.
 - `excerpt: String?`: The part of the original line being replied to, kept with the reply. Only used with `original_id`.
+- `name: String?`: The label of a line of files, such as "2 images". Required with a `type` of `upload`, and only used with it.
 - `originalId: Int?`: The ID of the line this one replies to. It must be a line in the same Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3 #14461).
+- `serviceName: String?`: The chatbot's name. Required with a `type` of `integration_command`, and only used with it. `content` is then the message as typed, such as "!deploy beta".
+- `sgid: [String]?`: The `attachable_sgid` of each file, from CreateAttachment. Only used with a `type` of `upload`. A file that can't be used is left off; when none can, the create answers 422.
+- `type: String?`: What to post, when it isn't text: `upload` for one line of files already uploaded, or `integration_command` for a chatbot's command. Leave it out for text.
 - `uuid: String?`: A unique string the caller generates for this line, up to 255 characters. Repeating a create with the same `uuid` and `content_type` answers 201 with the line the first attempt created, instead of creating another; lines are matched per person within a Campfire for one day. While the first attempt is still running, a repeat can answer 422; send it again. Without a `uuid`, every request creates a line.
 
 #### `CreateCardColumnRequest`
@@ -1371,6 +1377,10 @@ A minted stream ticket. `url` already carries the ticket in its query string; co
 - `title: String?`: Title for the new tool. When omitted, Basecamp assigns the next available default title for the tool type.
 - `toolType: String`: Tool type to add to the project dock. Values: Chat::Transcript|Inbox|Kanban::Board|Message::Board|Questionnaire|Schedule|Todoset|Vault.
 - `visibleToClients: Bool?`: Create the tool already visible to clients. Honored only for tool types that manage their own client visibility (Chat::Transcript, Kanban::Board), which otherwise start hidden; every other tool type ignores it and inherits the project default.
+
+#### `CreateUploadCampfireOptions`
+
+- `uuid: String?`: A unique string the caller generates for this upload, up to 255 characters, as on CreateCampfireLine: the line carries it back, and repeating the upload with it within a day answers with the line the first attempt created.
 
 #### `CreateUploadRequest`
 
@@ -1876,7 +1886,7 @@ One folder plus the projects grouped inside it, as get/create/update return it.
 
 #### `GetMyAssignmentsResponseContent`
 
-`nonPriorities: [MyAssignment]?`, `priorities: [MyAssignment]?`
+`nonPriorities: [MyAssignment]`, `priorities: [MyAssignment]`
 
 #### `GetMyNotificationsResponseContent`
 
@@ -1913,6 +1923,10 @@ Identical to GetUpcomingScheduleOutput, member for member.
 #### `GetPersonProgressResponseContent`
 
 `events: [TimelineEvent]`, `person: Person`
+
+#### `GetSubscriptionOptions`
+
+- `page: Int?`: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none.
 
 #### `GetTodolistOptions`
 
@@ -2538,7 +2552,7 @@ The upcoming schedule with its two entry arrays merged into one list, as `Report
 
 #### `MyAssignment`
 
-`id: Int`, `appUrl: String?`, `assignees: [MyAssignmentAssignee]?`, `bucket: MyAssignmentBucket?`, `children: [MyAssignment]?`, `commentsCount: Int32?`, `completed: Bool?`, `content: String?`, `dueOn: CalendarDate?`, `hasDescription: Bool?`, `parent: MyAssignmentParent?`, `startsOn: CalendarDate?`, `type: String?`
+`appUrl: String`, `assignees: [MyAssignmentAssignee]`, `bucket: MyAssignmentBucket`, `children: [MyAssignment]`, `commentsCount: Int32`, `completed: Bool`, `content: String`, `hasDescription: Bool`, `id: Int`, `parent: MyAssignmentParent`, `type: String`, `dueOn: CalendarDate?`, `startsOn: CalendarDate?`
 
 - `priorityRecordingId: Int?`: Present on priority items
 
@@ -2550,11 +2564,11 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `MyAssignmentBucket`
 
-`id: Int`, `appUrl: String?`, `name: String?`
+`appUrl: String`, `id: Int`, `name: String`
 
 #### `MyAssignmentParent`
 
-`id: Int`, `appUrl: String?`, `title: String?`
+`appUrl: String`, `id: Int`, `title: String`
 
 #### `MyAssignmentProject`
 

@@ -12,6 +12,6 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class GetMyAssignmentsResponseContent(
-    val priorities: List<MyAssignment>? = null,
-    @SerialName("non_priorities") val nonPriorities: List<MyAssignment>? = null
+    val priorities: List<MyAssignment>,
+    @SerialName("non_priorities") val nonPriorities: List<MyAssignment>
 )

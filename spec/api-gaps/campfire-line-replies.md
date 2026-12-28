@@ -39,7 +39,7 @@ bc3_refs:
 > `CreateCampfireLineInput` takes `original_id`, `excerpt` and `uuid`. The
 > create's retry policy is unchanged; making a create that carries a `uuid`
 > retryable is left for a later change. The `202 Accepted` an integration Ping
-> answers is not modeled. The sections below describe the state before
+> answers was absorbed later: `CreateCampfireLine` returns no line then. The sections below describe the state before
 > absorption.
 
 ## What's missing

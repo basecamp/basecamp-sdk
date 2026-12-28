@@ -173,7 +173,7 @@ interface CampfiresApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
+    suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine? =
         throw NotImplementedError("CampfiresApi.createLine is not faked: override it in your fake")
 
     /**
@@ -240,9 +240,10 @@ interface CampfiresApi {
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
      * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
+    suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, options: CreateCampfireUploadOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
         throw NotImplementedError("CampfiresApi.createUpload is not faked: override it in your fake")
 
     /**
@@ -250,9 +251,10 @@ interface CampfiresApi {
      * @param campfireId The campfire ID
      * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
      * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
+    suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, options: CreateCampfireUploadOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
         throw NotImplementedError("CampfiresApi.createUpload is not faked: override it in your fake")
 }
 
@@ -582,7 +584,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions): CampfireLine {
+    override suspend fun createLine(campfireId: Long, body: CreateCampfireLineBody, requestOptions: RequestOptions): CampfireLine? {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireLine",
@@ -593,14 +595,19 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
         )
         return request(info, requestOptions, {
             httpPost("/chats/${campfireId}/lines.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
-                put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
+                body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.contentType?.let { put("content_type", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.originalId?.let { put("original_id", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.excerpt?.let { put("excerpt", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.uuid?.let { put("uuid", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.type?.let { put("type", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.sgid?.let { put("sgid", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+                body.serviceName?.let { put("service_name", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.command?.let { put("command", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<CampfireLine>(body)
+            if (body.isEmpty()) null else json.decodeFromString<CampfireLine>(body)
         }
     }
 
@@ -743,9 +750,10 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
      * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions): CampfireLine {
+    override suspend fun createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, options: CreateCampfireUploadOptions?, requestOptions: RequestOptions): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireUpload",
@@ -756,6 +764,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
         )
         val qs = buildQueryString(
             "name" to name,
+            "uuid" to options?.uuid,
         )
         return request(info, requestOptions, {
             httpPostBinary("/chats/${campfireId}/uploads.json" + qs, data, contentType, operationName = info.operation)
@@ -769,9 +778,10 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
      * @param campfireId The campfire ID
      * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
      * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions): CampfireLine {
+    override suspend fun createUpload(campfireId: Long, body: RequestBody, name: String, options: CreateCampfireUploadOptions?, requestOptions: RequestOptions): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireUpload",
@@ -782,6 +792,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
         )
         val qs = buildQueryString(
             "name" to name,
+            "uuid" to options?.uuid,
         )
         return request(info, requestOptions, {
             httpPostBody("/chats/${campfireId}/uploads.json" + qs, body, operationName = info.operation)
@@ -797,7 +808,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
      * @param name Filename for the uploaded file (e.g. "report.pdf").
      * @param requestOptions Per-call options; their headers ride on the prepared request
      */
-    suspend fun prepareCreateUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): PreparedRequest<CampfireLine> {
+    suspend fun prepareCreateUpload(campfireId: Long, body: RequestBody, name: String, options: CreateCampfireUploadOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): PreparedRequest<CampfireLine> {
         val info = OperationInfo(
             service = "Campfires",
             operation = "CreateCampfireUpload",
@@ -808,6 +819,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
         )
         val qs = buildQueryString(
             "name" to name,
+            "uuid" to options?.uuid,
         )
         return prepare(info, requestOptions, "POST", "/chats/${campfireId}/uploads.json" + qs, body) { body -> json.decodeFromString<CampfireLine>(body) }
     }

@@ -108,7 +108,7 @@ export class BubbleUpsService extends BaseService {
    *
    * @example
    * ```ts
-   * await client.bubbleUps.createBubbleUp(123, { });
+   * await client.bubbleUps.createBubbleUp(123, { at: "now" });
    * ```
    */
   async createBubbleUp(recordingId: number, req: CreateBubbleUpBubbleUpRequest, requestOptions?: RequestOptions): Promise<void> {

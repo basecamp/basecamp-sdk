@@ -93,6 +93,125 @@ What to change: nothing, unless you build one of these types by hand.
   such as `basecamp.UpdateCommentRequest{"new"}`, stops compiling: name the
   fields, as in `basecamp.UpdateCommentRequest{Content: "new"}`.
 
+### Assignments have the fields Basecamp always sends (all SDKs)
+
+These were optional though every answer carries them, so typed code had to
+handle an absence that never happens:
+
+- **`MyAssignment`**: `app_url`, `content`, `bucket`, `completed`, `type`,
+  `assignees`, `comments_count`, `has_description`, `parent` and `children`.
+  `starts_on`, `due_on` and `priority_recording_id` stay optional.
+- **`MyAssignmentBucket`**: `name` and `app_url`.
+- **`MyAssignmentParent`**: `title` and `app_url`.
+- **The assignments answer**: `priorities` and `non_priorities`.
+
+What to change:
+
+- **Kotlin, Swift, Rust**: drop the null handling. Swift and Rust stop
+  compiling where you unwrap one of these; Kotlin warns on a needless `?.` or
+  `?:`. Code that builds one of these models by hand, such as a test, must pass
+  the new fields. The constructors' parameter order changed too: name the
+  arguments in Kotlin, and reorder them in Swift.
+- **Swift**: these fields are `let` now, so assigning to one, or appending to
+  `priorities`, no longer compiles. Build a new model with the changed value,
+  or keep what changes in a type of your own.
+- **Kotlin, Swift, Rust**: an answer without one of these fields now fails to
+  decode. Basecamp has sent them all since it first answered assignments as
+  JSON, in October 2025, so an answer an app saved itself has them too. JSON
+  written by hand for a test may not.
+- **TypeScript, Python**: types only. Code that builds one of these by hand must
+  include the new fields.
+- **Go**: the `basecamp` package keeps its field types. In `generated`, the
+  fields are values where they were pointers.
+- **Ruby**: the types' `required_fields` lists grow. Nothing else changes.
+
+### Posting to chat: files, chatbot commands, and no line back (all SDKs)
+
+Creating a Campfire line can now post one line of several files already
+uploaded (`type` of `upload`, with `name` and `sgid`) and a chatbot's command
+(`type` of `integration_command`, with `service_name`, `command` and `content`).
+Two things change for text:
+
+- **`content` is optional**, because a line of files has none. Text still needs
+  it, and Basecamp refuses text without it. A chatbot's command needs it too: it
+  is the message as typed, such as `!deploy beta`, where `service_name` is
+  `deploy` and `command` is `beta`.
+- **The method can answer nothing.** When a message goes to a chatbot (a
+  command, or any text in a Ping with one), Basecamp takes it and answers `202`
+  with no line. Most SDKs raised an error, so a message that was sent looked
+  lost. The line arrives in the chat soon after.
+
+Uploading a file to a chat takes an optional `uuid`, which the line carries back,
+as creating a line does.
+
+What to change:
+
+- **Kotlin**: `createLine` returns `CampfireLine?`. Where it is `null`, show the
+  message as sent. `createUpload` takes `options` before `requestOptions`: name
+  `requestOptions` if you pass it by position. A hand-written fake of
+  `CampfiresApi` must follow both signatures.
+- **Swift**: `createLine` returns `CampfireLine?`, with the same meaning.
+  `createUpload` takes `options:` before `requestOptions:`; calls are unchanged,
+  and a hand-written fake of the protocol must follow both signatures.
+  `CreateCampfireLineRequest`'s `content` is a `String?`.
+- **Rust**: `create_line` returns `Option<CampfireLine>`. `content` is an
+  `Option<String>`, so `CreateCampfireLineRequestContent::new(content)` is gone:
+  use `CreateCampfireLineRequestContent { content: Some(…), ..Default::default() }`.
+  `create_upload` and `create_upload_with_body` take a
+  `&CreateCampfireUploadParams`, which holds the `uuid`, after `name`: pass
+  `&Default::default()` for none.
+- **TypeScript**: `createLine` resolves to `CampfireLine | undefined`, and leaves
+  it to Basecamp to refuse text without `content` (a validation error either way).
+  `createUpload` takes its options before `requestOptions`: pass `undefined` for
+  them if you pass `requestOptions`. TypeScript stops compiling where you don't.
+  Plain JavaScript gives no warning: the `signal` or `headers` you passed are
+  ignored.
+- **Python**: `create_line` can return `None`, and `content` is optional.
+- **Ruby**: `create_line` can return `nil`, and `content:` is optional.
+- **Go**: code that checks only `err` and then reads the line, as in `line.ID`,
+  now panics when the message goes to a chatbot, and the compiler doesn't warn
+  you. `CreateLine` returns a nil line with a nil error there, where it returned
+  an error: check the line for nil before you read it.
+- **Go**: `CreateLineOptions` has new fields, so a literal without field names
+  stops compiling: name them, as in `basecamp.CreateLineOptions{UUID: id}`.
+  `CreateUpload` and `CreateUploadFromBody` take an optional
+  `*CreateUploadOptions`; an interface that names them needs the new signature.
+  In `generated`, `Content` is a pointer.
+
+### Subscribers past the first 50 (all SDKs)
+
+A recording's subscription lists 50 subscribers at a time, and the SDKs could
+read only the first 50, though `count` was the full number. Reading one takes a
+`page` now. Where your app shows who is subscribed, read pages until one has
+nobody on it. Don't wait to have `count` people: when someone unsubscribes while
+you read, you never will.
+
+Reading one from a link (`getByLink`) takes no `page` and still answers the first
+50. For the rest, call `get` with the recording's id.
+
+What to change:
+
+- **All SDKs, if you resolve URLs**: a subscription's URL that has a query, such
+  as `?page=2`, now resolves with `hasUnappliedQuery` set
+  (`has_unapplied_query` in Python, Ruby and Rust, `HasUnappliedQuery` in Go).
+  As before, the result names the read without the query, so `get` answers the
+  first page unless you pass `page` yourself.
+- **Kotlin**: `subscriptions.get` takes `options` before `requestOptions`: name
+  `requestOptions` if you pass it by position. A hand-written fake of
+  `SubscriptionsApi` must follow the new signature.
+- **Swift**: `get` takes `options:` before `requestOptions:`; calls are
+  unchanged, and a hand-written fake of the protocol must follow the new
+  signature.
+- **Rust**: `subscriptions().get` takes a `&GetSubscriptionParams`; pass
+  `&Default::default()` for the first page.
+- **TypeScript**: `get` takes its options before `requestOptions`: pass
+  `undefined` for them if you pass `requestOptions`. TypeScript stops compiling
+  where you don't. Plain JavaScript gives no warning: the `signal` or `headers`
+  you passed are ignored.
+- **Python, Ruby**: nothing. `page` is a new keyword.
+- **Go**: `Get` takes an optional `*SubscriptionGetOptions`; an interface that
+  names it needs the new signature.
+
 # v0.64.0
 
 **What no compiler will tell you:**

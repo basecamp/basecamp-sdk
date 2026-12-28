@@ -1242,6 +1242,10 @@ export interface paths {
          *
          *     Without a `uuid`, every request creates a line, so a repeat can post it
          *     twice.
+         *
+         *     Answers `201` with the line, or `202` with nothing when the message goes
+         *     to a chatbot: a `type` of `integration_command`, or any text in a Ping with
+         *     a chatbot. The line, and the chatbot's reply, arrive in the chat soon after.
          */
         post: operations["CreateCampfireLine"];
         delete?: never;
@@ -4157,7 +4161,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get subscription information for a recording */
+        /**
+         * @description Get subscription information for a recording.
+         *     `count` is everyone who is subscribed; `subscribers` holds up to 50 of
+         *     them, and `page` reads the rest.
+         */
         get: operations["GetSubscription"];
         /** @description Update subscriptions by adding or removing specific users */
         put: operations["UpdateSubscription"];
@@ -6431,7 +6439,8 @@ export interface components {
             at?: string;
         };
         CreateCampfireLineRequestContent: {
-            content: string;
+            /** @description The message. Required unless `type` is `upload`, which ignores it. */
+            content?: string;
             content_type?: string;
             /**
              * Format: int64
@@ -6454,6 +6463,34 @@ export interface components {
              *     it again. Without a `uuid`, every request creates a line.
              */
             uuid?: string;
+            /**
+             * @description What to post, when it isn't text: `upload` for one line of files already
+             *     uploaded, or `integration_command` for a chatbot's command. Leave it out
+             *     for text.
+             */
+            type?: string;
+            /**
+             * @description The label of a line of files, such as "2 images". Required with a `type`
+             *     of `upload`, and only used with it.
+             */
+            name?: string;
+            /**
+             * @description The `attachable_sgid` of each file, from CreateAttachment. Only used with
+             *     a `type` of `upload`. A file that can't be used is left off; when none
+             *     can, the create answers 422.
+             */
+            sgid?: string[];
+            /**
+             * @description The chatbot's name. Required with a `type` of `integration_command`, and
+             *     only used with it. `content` is then the message as typed, such as
+             *     "!deploy beta".
+             */
+            service_name?: string;
+            /**
+             * @description The words after the chatbot's name, such as "beta" in "!deploy beta".
+             *     Only used with a `type` of `integration_command`.
+             */
+            command?: string;
         };
         CreateCampfireLineResponseContent: components["schemas"]["CampfireLine"];
         /**
@@ -7931,8 +7968,8 @@ export interface components {
         GetMessageResponseContent: components["schemas"]["Message"];
         GetMessageTypeResponseContent: components["schemas"]["MessageType"];
         GetMyAssignmentsResponseContent: {
-            priorities?: components["schemas"]["MyAssignment"][];
-            non_priorities?: components["schemas"]["MyAssignment"][];
+            priorities: components["schemas"]["MyAssignment"][];
+            non_priorities: components["schemas"]["MyAssignment"][];
         };
         GetMyCompletedAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
         GetMyDueAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
@@ -8505,26 +8542,26 @@ export interface components {
         MyAssignment: {
             /** Format: int64 */
             id: number;
-            app_url?: string;
-            content?: string;
+            app_url: string;
+            content: string;
             /** Format: date */
             starts_on?: string | null;
             /** Format: date */
             due_on?: string | null;
-            bucket?: components["schemas"]["MyAssignmentBucket"];
-            completed?: boolean;
-            type?: string;
-            assignees?: components["schemas"]["MyAssignmentAssignee"][];
+            bucket: components["schemas"]["MyAssignmentBucket"];
+            completed: boolean;
+            type: string;
+            assignees: components["schemas"]["MyAssignmentAssignee"][];
             /** Format: int32 */
-            comments_count?: number;
-            has_description?: boolean;
+            comments_count: number;
+            has_description: boolean;
             /**
              * Format: int64
              * @description Present on priority items
              */
             priority_recording_id?: number;
-            parent?: components["schemas"]["MyAssignmentParent"];
-            children?: components["schemas"]["MyAssignment"][];
+            parent: components["schemas"]["MyAssignmentParent"];
+            children: components["schemas"]["MyAssignment"][];
         };
         /**
          * @description A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -8543,14 +8580,14 @@ export interface components {
         MyAssignmentBucket: {
             /** Format: int64 */
             id: number;
-            name?: string;
-            app_url?: string;
+            name: string;
+            app_url: string;
         };
         MyAssignmentParent: {
             /** Format: int64 */
             id: number;
-            title?: string;
-            app_url?: string;
+            title: string;
+            app_url: string;
         };
         /**
          * @description One project's slice of a by-project assignment list. The same project can
@@ -17406,7 +17443,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["CreateCampfireLineRequestContent"];
             };
@@ -17420,6 +17457,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CreateCampfireLineResponseContent"];
                 };
+            };
+            /** @description CreateCampfireLine 202 response, with no body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description UnauthorizedError 401 response */
             401: {
@@ -17735,6 +17779,13 @@ export interface operations {
             query: {
                 /** @description Filename for the uploaded file (e.g. "report.pdf"). */
                 name: string;
+                /**
+                 * @description A unique string the caller generates for this upload, up to 255
+                 *     characters, as on CreateCampfireLine: the line carries it back, and
+                 *     repeating the upload with it within a day answers with the line the first
+                 *     attempt created.
+                 */
+                uuid?: string;
             };
             header?: never;
             path: {
@@ -28467,7 +28518,13 @@ export interface operations {
     };
     GetSubscription: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+                 *     past the last one has none.
+                 */
+                page?: number;
+            };
             header?: never;
             path: {
                 recordingId: number;

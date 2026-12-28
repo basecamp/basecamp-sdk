@@ -29,6 +29,8 @@ pub struct Operation {
     /// The call's request options (SPEC §13), carried to every request it makes; `None`
     /// is the empty default.
     pub(crate) options: Carried,
+    /// Whether a success may carry no body, which any other JSON answer must have.
+    pub(crate) may_be_empty: bool,
 }
 
 impl Operation {
@@ -72,6 +74,7 @@ impl Operation {
             query,
             body: None,
             options: Carried::default(),
+            may_be_empty: false,
         }
     }
 
@@ -90,6 +93,7 @@ impl Operation {
             query: Vec::new(),
             body: None,
             options: Carried(options),
+            may_be_empty: false,
         }
     }
 

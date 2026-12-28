@@ -23,10 +23,16 @@ class MyAssignmentsServiceTest {
     /** A cursor with the escaped characters a decode and a rebuild would change. */
     private val cursor = "eyJwYWdlIjoyfQ%2B%2F%3D%3D"
 
+    private fun assignment(id: Long) =
+        """{"id":$id,"content":"Task $id","due_on":null,"completed":false,"type":"todo","assignees":[],"comments_count":0,"has_description":false,
+            "app_url":"https://3.basecamp.com/12345/buckets/2/todos/$id","children":[],
+            "bucket":{"id":2,"name":"Project 2","app_url":"https://3.basecamp.com/12345/buckets/2"},
+            "parent":{"id":20,"title":"List","app_url":"https://3.basecamp.com/12345/buckets/2/todolists/20"}}"""
+
     private fun project(id: Long, list: Long, vararg assignments: Long) =
         """{"id":$id,"name":"Project $id","app_url":"https://3.basecamp.com/12345/buckets/$id","starred":true,
             "lists":[{"id":$list,"type":"Kanban::OnHold","title":"List: Group","app_url":"https://3.basecamp.com/12345/buckets/$id/todolists/$list",
-            "assignments":[${assignments.joinToString(",") { """{"id":$it,"content":"Task $it","due_on":null}""" }}]}]}"""
+            "assignments":[${assignments.joinToString(",") { assignment(it) }}]}]}"""
 
     /** Answers a path's first request with [first] and a next link, and that link with [second]; records each request's path and query. */
     private fun twoPages(page: String, first: String, second: String, sent: MutableList<String>): BasecampClient =
@@ -86,7 +92,7 @@ class MyAssignmentsServiceTest {
     @Test
     fun overdueAssigningsFollowTheCursor() = runTest {
         val sent = mutableListOf<String>()
-        val client = twoPages(cursor, """[{"id":1,"due_on":"2026-05-25"}]""", """[{"id":2}]""", sent)
+        val client = twoPages(cursor, "[${assignment(1)}]", "[${assignment(2)}]", sent)
 
         val overdue = client.forAccount("12345").myAssignments.listMyOverdueAssignings()
 
@@ -99,7 +105,7 @@ class MyAssignmentsServiceTest {
     @Test
     fun completedAssigningsSendNoPageUnlessAsked() = runTest {
         val sent = mutableListOf<String>()
-        val client = twoPages("2", """[{"id":1}]""", """[{"id":2}]""", sent)
+        val client = twoPages("2", "[${assignment(1)}]", "[${assignment(2)}]", sent)
         val service = client.forAccount("12345").myAssignments
 
         assertEquals(2, service.listMyCompletedAssignings().size)
@@ -114,7 +120,7 @@ class MyAssignmentsServiceTest {
     @Test
     fun completedAssignmentsAskForPageOne() = runTest {
         val sent = mutableListOf<String>()
-        val client = twoPages("2", """[{"id":1}]""", """[{"id":2}]""", sent)
+        val client = twoPages("2", "[${assignment(1)}]", "[${assignment(2)}]", sent)
         val service = client.forAccount("12345").myAssignments
 
         service.myCompletedAssignments()
@@ -131,7 +137,7 @@ class MyAssignmentsServiceTest {
     @Test
     fun aPageOptionDoesNotStopAWalkWhoseOperationSendsNoPage() = runTest {
         val sent = mutableListOf<String>()
-        val client = twoPages("2", """[{"id":1}]""", """[{"id":2}]""", sent)
+        val client = twoPages("2", "[${assignment(1)}]", "[${assignment(2)}]", sent)
         val service = client.forAccount("12345").myAssignments
 
         val all = service.listMyCompletedAssignments(PaginationOptions(page = 2))

@@ -2142,8 +2142,8 @@ function generatePartialSibling(op: ParsedOperation, serviceName: string, siblin
  */
 function generateLinkSibling(op: ParsedOperation, serviceName: string, siblingName: string): string[] {
   const link = op.linkAction!;
-  if (op.queryParams.length > 0) {
-    throw new Error(`${op.operationId}: a link action takes no query parameters (the link owns its query)`);
+  if (op.queryParams.some((q) => q.required)) {
+    throw new Error(`${op.operationId}: a link action takes no required query parameter (the link owns its query)`);
   }
   if (op.hasPagination || (op.bodyContentType !== undefined && op.bodyContentType !== "json")) {
     throw new Error(`${op.operationId}: link siblings support single-request JSON operations only`);
@@ -2453,6 +2453,7 @@ function generateExampleValue(
     const first = type.split("|")[0].trim();
     return first; // Already quoted
   }
+  if (name === "at") return '"now"';
   if (name === "content") return '"Hello world"';
   if (name === "name") return '"My example"';
   if (name === "description") return '"Details here"';
@@ -2467,13 +2468,16 @@ function generateExampleArgs(op: ParsedOperation, hasRequest: boolean): string {
     args.push(p.type === "number" ? "123" : '"example"');
   }
 
-  // Request body (JSON) — show required fields with realistic values
+  // Request body (JSON) — show required fields with realistic values. With none
+  // required, show the first one: an empty body says nothing, and some
+  // operations refuse it.
   if (hasRequest) {
     const requiredProps = op.bodyProperties.filter((p) => p.required);
-    if (requiredProps.length === 0) {
+    const shownProps = requiredProps.length > 0 ? requiredProps : op.bodyProperties.slice(0, 1);
+    if (shownProps.length === 0) {
       args.push("{ }");
     } else {
-      const fields = requiredProps.map((p) => {
+      const fields = shownProps.map((p) => {
         const camelName = toCamelCase(p.name);
         const value = generateExampleValue(p.name, p.type, p.formatHint, p.schema);
         return `${camelName}: ${value}`;

@@ -403,7 +403,10 @@ func ExampleCampfiresService_CreateLine() {
 		log.Fatal(err)
 	}
 
-	fmt.Printf("Message posted: %s\n", line.Content)
+	// No line comes back for a message a chatbot takes.
+	if line != nil {
+		fmt.Printf("Message posted: %s\n", line.Content)
+	}
 }
 
 func ExamplePtr() {

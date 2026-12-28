@@ -98,9 +98,9 @@ Type: `CalendarsService`
 Type: `CampfiresService`
 
 - `createChatbot(bucketId: Long, campfireId: Long, body: CreateChatbotBody): Chatbot`: Create a new chatbot for a campfire
-- `createLine(campfireId: Long, body: CreateCampfireLineBody): CampfireLine`: Create a new line (message) in a campfire
-- `createUpload(campfireId: Long, body: RequestBody, name: String): CampfireLine`: Upload a file to a campfire
-- `createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String): CampfireLine`: Upload a file to a campfire
+- `createLine(campfireId: Long, body: CreateCampfireLineBody): CampfireLine?`: Create a new line (message) in a campfire
+- `createUpload(campfireId: Long, body: RequestBody, name: String, options: CreateCampfireUploadOptions? = null): CampfireLine`: Upload a file to a campfire
+- `createUpload(campfireId: Long, data: ByteArray, contentType: String, name: String, options: CreateCampfireUploadOptions? = null): CampfireLine`: Upload a file to a campfire
 - `deleteChatbot(bucketId: Long, campfireId: Long, chatbotId: Long)`: Delete a chatbot
 - `deleteLine(campfireId: Long, lineId: Long)`: Delete a campfire line; allowed for the line's creator or an admin.
 - `get(campfireId: Long): Campfire`: Get a campfire by ID
@@ -115,7 +115,7 @@ Type: `CampfiresService`
 - `listPage(options: ListCampfiresPageOptions? = null, continuation: String? = null): Page<Campfire>`: List all campfires across the account — one page.
 - `listUploads(campfireId: Long, options: ListCampfireUploadsOptions? = null): ListResult<CampfireLine>`: List uploaded files in a campfire
 - `listUploadsPage(campfireId: Long, options: ListCampfireUploadsPageOptions? = null, continuation: String? = null): Page<CampfireLine>`: List uploaded files in a campfire — one page.
-- `prepareCreateUpload(campfireId: Long, body: RequestBody, name: String): PreparedRequest<CampfireLine>`: Builds the createUpload request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+- `prepareCreateUpload(campfireId: Long, body: RequestBody, name: String, options: CreateCampfireUploadOptions? = null): PreparedRequest<CampfireLine>`: Builds the createUpload request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
 - `updateChatbot(bucketId: Long, campfireId: Long, chatbotId: Long, body: UpdateChatbotBody): Chatbot`: Update an existing chatbot
 - `updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody): CampfireLine`: Update an existing campfire line; the content is always treated as rich text (HTML).
 
@@ -621,8 +621,8 @@ Type: `SearchService`
 
 Type: `SubscriptionsService`
 
-- `get(recordingId: Long): Subscription`: Get subscription information for a recording
-- `getByLink(link: SubscriptionLink): Subscription`: Get subscription information for a recording
+- `get(recordingId: Long, options: GetSubscriptionOptions? = null): Subscription`: Get subscription information for a recording.
+- `getByLink(link: SubscriptionLink): Subscription`: Get subscription information for a recording.
 - `subscribe(recordingId: Long): Subscription`: Subscribe the current user to a recording
 - `subscribeByLink(link: SubscriptionLink): Subscription`: Subscribe the current user to a recording
 - `unsubscribe(recordingId: Long)`: Unsubscribe the current user from a recording
@@ -1111,11 +1111,23 @@ Request body for CreateBubbleUp.
 
 Request body for CreateCampfireLine.
 
-`content: String`, `contentType: String?`
+`contentType: String?`
 
+- `content: String?`: The message. Required unless `type` is `upload`, which ignores it.
 - `originalId: Long?`: The ID of the line this one replies to. It must be a line in the same Campfire (or Ping) that is not trashed or deleted, or the create answers 422 (BC3 #14461).
 - `excerpt: String?`: The part of the original line being replied to, kept with the reply. Only used with `original_id`.
 - `uuid: String?`: A unique string the caller generates for this line, up to 255 characters. Repeating a create with the same `uuid` and `content_type` answers 201 with the line the first attempt created, instead of creating another; lines are matched per person within a Campfire for one day. While the first attempt is still running, a repeat can answer 422; send it again. Without a `uuid`, every request creates a line.
+- `type: String?`: What to post, when it isn't text: `upload` for one line of files already uploaded, or `integration_command` for a chatbot's command. Leave it out for text.
+- `name: String?`: The label of a line of files, such as "2 images". Required with a `type` of `upload`, and only used with it.
+- `sgid: List<String>?`: The `attachable_sgid` of each file, from CreateAttachment. Only used with a `type` of `upload`. A file that can't be used is left off; when none can, the create answers 422.
+- `serviceName: String?`: The chatbot's name. Required with a `type` of `integration_command`, and only used with it. `content` is then the message as typed, such as "!deploy beta".
+- `command: String?`: The words after the chatbot's name, such as "beta" in "!deploy beta". Only used with a `type` of `integration_command`.
+
+#### `CreateCampfireUploadOptions`
+
+Options for CreateCampfireUpload.
+
+- `uuid: String?`: A unique string the caller generates for this upload, up to 255 characters, as on CreateCampfireLine: the line carries it back, and repeating the upload with it within a day answers with the line the first attempt created.
 
 #### `CreateCardBody`
 
@@ -2005,7 +2017,7 @@ The body of a GetMatchingPingGroups response.
 
 The body of a GetMyAssignments response.
 
-`priorities: List<MyAssignment>?`, `nonPriorities: List<MyAssignment>?`
+`priorities: List<MyAssignment>`, `nonPriorities: List<MyAssignment>`
 
 #### `GetMyDueAssignmentsOptions`
 
@@ -2173,6 +2185,12 @@ Options for GetRecordingTimesheet.
 Options for the page sibling of GetRecordingTimesheet: its query parameters, with no item cap.
 
 - `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `GetSubscriptionOptions`
+
+Options for GetSubscription.
+
+- `page: Long?`: Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none.
 
 #### `GetTimesheetReportOptions`
 
@@ -2941,7 +2959,7 @@ Request body for MoveRecordingToVault.
 
 #### `MyAssignment`
 
-`id: Long`, `appUrl: String?`, `content: String?`, `startsOn: CalendarDate?`, `dueOn: CalendarDate?`, `bucket: MyAssignmentBucket?`, `completed: Boolean?`, `type: String?`, `assignees: List<MyAssignmentAssignee>?`, `commentsCount: Int?`, `hasDescription: Boolean?`, `parent: MyAssignmentParent?`, `children: List<MyAssignment>?`
+`id: Long`, `appUrl: String`, `content: String`, `bucket: MyAssignmentBucket`, `completed: Boolean`, `type: String`, `assignees: List<MyAssignmentAssignee>`, `commentsCount: Int`, `hasDescription: Boolean`, `parent: MyAssignmentParent`, `children: List<MyAssignment>`, `startsOn: CalendarDate?`, `dueOn: CalendarDate?`
 
 - `priorityRecordingId: Long?`: Present on priority items
 
@@ -2953,11 +2971,11 @@ A person as bc3's `people/_person_minimal.json.jbuilder` renders them — the sa
 
 #### `MyAssignmentBucket`
 
-`id: Long`, `name: String?`, `appUrl: String?`
+`id: Long`, `name: String`, `appUrl: String`
 
 #### `MyAssignmentParent`
 
-`id: Long`, `title: String?`, `appUrl: String?`
+`id: Long`, `title: String`, `appUrl: String`
 
 #### `MyAssignmentProject`
 

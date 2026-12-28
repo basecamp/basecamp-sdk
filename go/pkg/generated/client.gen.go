@@ -1493,17 +1493,41 @@ type CreateBubbleUpRequestContent struct {
 
 // CreateCampfireLineRequestContent defines model for CreateCampfireLineRequestContent.
 type CreateCampfireLineRequestContent struct {
-	Content     string  `json:"content"`
+	// Command The words after the chatbot's name, such as "beta" in "!deploy beta".
+	// Only used with a `type` of `integration_command`.
+	Command *string `json:"command,omitempty"`
+
+	// Content The message. Required unless `type` is `upload`, which ignores it.
+	Content     *string `json:"content,omitempty"`
 	ContentType *string `json:"content_type,omitempty"`
 
 	// Excerpt The part of the original line being replied to, kept with the reply.
 	// Only used with `original_id`.
 	Excerpt *string `json:"excerpt,omitempty"`
 
+	// Name The label of a line of files, such as "2 images". Required with a `type`
+	// of `upload`, and only used with it.
+	Name *string `json:"name,omitempty"`
+
 	// OriginalId The ID of the line this one replies to. It must be a line in the same
 	// Campfire (or Ping) that is not trashed or deleted, or the create answers
 	// 422 (BC3 #14461).
 	OriginalId *int64 `json:"original_id,omitempty"`
+
+	// ServiceName The chatbot's name. Required with a `type` of `integration_command`, and
+	// only used with it. `content` is then the message as typed, such as
+	// "!deploy beta".
+	ServiceName *string `json:"service_name,omitempty"`
+
+	// Sgid The `attachable_sgid` of each file, from CreateAttachment. Only used with
+	// a `type` of `upload`. A file that can't be used is left off; when none
+	// can, the create answers 422.
+	Sgid *[]string `json:"sgid,omitempty"`
+
+	// Type What to post, when it isn't text: `upload` for one line of files already
+	// uploaded, or `integration_command` for a chatbot's command. Leave it out
+	// for text.
+	Type *string `json:"type,omitempty"`
 
 	// Uuid A unique string the caller generates for this line, up to 255
 	// characters. Repeating a create with the same `uuid` and `content_type`
@@ -3389,8 +3413,8 @@ type GetMessageTypeResponseContent = MessageType
 
 // GetMyAssignmentsResponseContent defines model for GetMyAssignmentsResponseContent.
 type GetMyAssignmentsResponseContent struct {
-	NonPriorities []MyAssignment `json:"non_priorities,omitempty"`
-	Priorities    []MyAssignment `json:"priorities,omitempty"`
+	NonPriorities []MyAssignment `json:"non_priorities"`
+	Priorities    []MyAssignment `json:"priorities"`
 }
 
 // GetMyCompletedAssignmentsResponseContent defines model for GetMyCompletedAssignmentsResponseContent.
@@ -4187,22 +4211,22 @@ type MoveRecordingToVaultRequestContent struct {
 
 // MyAssignment defines model for MyAssignment.
 type MyAssignment struct {
-	AppUrl         *string                `json:"app_url,omitempty"`
-	Assignees      []MyAssignmentAssignee `json:"assignees,omitempty"`
-	Bucket         *MyAssignmentBucket    `json:"bucket,omitempty"`
-	Children       []MyAssignment         `json:"children,omitempty"`
-	CommentsCount  *int32                 `json:"comments_count,omitempty"`
-	Completed      *bool                  `json:"completed,omitempty"`
-	Content        *string                `json:"content,omitempty"`
+	AppUrl         string                 `json:"app_url"`
+	Assignees      []MyAssignmentAssignee `json:"assignees"`
+	Bucket         MyAssignmentBucket     `json:"bucket"`
+	Children       []MyAssignment         `json:"children"`
+	CommentsCount  int32                  `json:"comments_count"`
+	Completed      bool                   `json:"completed"`
+	Content        string                 `json:"content"`
 	DueOn          *types.Date            `json:"due_on,omitempty"`
-	HasDescription *bool                  `json:"has_description,omitempty"`
+	HasDescription bool                   `json:"has_description"`
 	Id             int64                  `json:"id"`
-	Parent         *MyAssignmentParent    `json:"parent,omitempty"`
+	Parent         MyAssignmentParent     `json:"parent"`
 
 	// PriorityRecordingId Present on priority items
 	PriorityRecordingId *int64      `json:"priority_recording_id,omitempty"`
 	StartsOn            *types.Date `json:"starts_on,omitempty"`
-	Type                *string     `json:"type,omitempty"`
+	Type                string      `json:"type"`
 }
 
 // MyAssignmentAssignee A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -4217,16 +4241,16 @@ type MyAssignmentAssignee struct {
 
 // MyAssignmentBucket defines model for MyAssignmentBucket.
 type MyAssignmentBucket struct {
-	AppUrl *string `json:"app_url,omitempty"`
-	Id     int64   `json:"id"`
-	Name   *string `json:"name,omitempty"`
+	AppUrl string `json:"app_url"`
+	Id     int64  `json:"id"`
+	Name   string `json:"name"`
 }
 
 // MyAssignmentParent defines model for MyAssignmentParent.
 type MyAssignmentParent struct {
-	AppUrl *string `json:"app_url,omitempty"`
-	Id     int64   `json:"id"`
-	Title  *string `json:"title,omitempty"`
+	AppUrl string `json:"app_url"`
+	Id     int64  `json:"id"`
+	Title  string `json:"title"`
 }
 
 // MyAssignmentProject One project's slice of a by-project assignment list. The same project can
@@ -8498,6 +8522,12 @@ type ListCampfireUploadsParams struct {
 type CreateCampfireUploadParams struct {
 	// Name Filename for the uploaded file (e.g. "report.pdf").
 	Name string `form:"name" json:"name"`
+
+	// Uuid A unique string the caller generates for this upload, up to 255
+	// characters, as on CreateCampfireLine: the line carries it back, and
+	// repeating the upload with it within a day answers with the line the first
+	// attempt created.
+	Uuid *string `form:"uuid,omitempty" json:"uuid,omitempty"`
 }
 
 // GetEverythingCheckinsParams defines parameters for GetEverythingCheckins.
@@ -8838,6 +8868,13 @@ type ListEventsParams struct {
 // ListEventBoostsParams defines parameters for ListEventBoosts.
 type ListEventBoostsParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// GetSubscriptionParams defines parameters for GetSubscription.
+type GetSubscriptionParams struct {
+	// Page Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page
+	// past the last one has none.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
@@ -11110,7 +11147,7 @@ type ClientInterface interface {
 	UnsubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSubscription request
-	GetSubscription(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetSubscription(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSubscriptionAtURL sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	GetSubscriptionAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -14566,10 +14603,10 @@ func (c *Client) Unsubscribe(ctx context.Context, accountId string, recordingId 
 
 // GetSubscription is marked as idempotent and will be retried on transient failures.
 
-func (c *Client) GetSubscription(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetSubscription(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
-		return NewGetSubscriptionRequest(c.Server, accountId, recordingId)
+		return NewGetSubscriptionRequest(c.Server, accountId, recordingId, params)
 	}, true, "GetSubscription", reqEditors...)
 
 }
@@ -20523,6 +20560,22 @@ func NewCreateCampfireUploadRequestWithBody(server string, accountId string, cam
 					queryValues.Add(k, v2)
 				}
 			}
+		}
+
+		if params.Uuid != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "uuid", runtime.ParamLocationQuery, *params.Uuid); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
 		}
 
 		queryURL.RawQuery = queryValues.Encode()
@@ -28728,7 +28781,7 @@ func NewUnsubscribeRequest(server string, accountId string, recordingId int64) (
 }
 
 // NewGetSubscriptionRequest generates requests for GetSubscription
-func NewGetSubscriptionRequest(server string, accountId string, recordingId int64) (*http.Request, error) {
+func NewGetSubscriptionRequest(server string, accountId string, recordingId int64, params *GetSubscriptionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -28758,6 +28811,28 @@ func NewGetSubscriptionRequest(server string, accountId string, recordingId int6
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -38530,7 +38605,7 @@ type ClientWithResponsesInterface interface {
 	UnsubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error)
 
 	// GetSubscriptionWithResponse request
-	GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
+	GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
 
 	// GetSubscriptionAtURLWithResponse sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	GetSubscriptionAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
@@ -53543,8 +53618,8 @@ func (c *ClientWithResponses) UnsubscribeWithResponse(ctx context.Context, accou
 }
 
 // GetSubscriptionWithResponse request returning *GetSubscriptionResponse
-func (c *ClientWithResponses) GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error) {
-	rsp, err := c.GetSubscription(ctx, accountId, recordingId, reqEditors...)
+func (c *ClientWithResponses) GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, params *GetSubscriptionParams, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error) {
+	rsp, err := c.GetSubscription(ctx, accountId, recordingId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -58956,6 +59031,9 @@ func ParseCreateCampfireLineResponse(rsp *http.Response) (*CreateCampfireLineRes
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case rsp.StatusCode == 202:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

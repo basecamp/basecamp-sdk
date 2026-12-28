@@ -513,7 +513,7 @@
       "tag": "Campfire",
       "method": "POST",
       "path": "/{accountId}/chats/{campfireId}/lines.json",
-      "doc": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.",
+      "doc": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.\n\nAnswers `201` with the line, or `202` with nothing when the message goes\nto a chatbot: a `type` of `integration_command`, or any text in a Ping with\na chatbot. The line, and the chatbot's reply, arrive in the chat soon after.",
       "readonly": false,
       "idempotent": false,
       "retry": {
@@ -549,7 +549,12 @@
       ],
       "body": {
         "properties": {
+          "command": {
+            "description": "The words after the chatbot's name, such as \"beta\" in \"!deploy beta\".\nOnly used with a `type` of `integration_command`.",
+            "type": "string"
+          },
           "content": {
+            "description": "The message. Required unless `type` is `upload`, which ignores it.",
             "type": "string"
           },
           "content_type": {
@@ -559,22 +564,37 @@
             "description": "The part of the original line being replied to, kept with the reply.\nOnly used with `original_id`.",
             "type": "string"
           },
+          "name": {
+            "description": "The label of a line of files, such as \"2 images\". Required with a `type`\nof `upload`, and only used with it.",
+            "type": "string"
+          },
           "original_id": {
             "description": "The ID of the line this one replies to. It must be a line in the same\nCampfire (or Ping) that is not trashed or deleted, or the create answers\n422 (BC3 #14461).",
             "format": "int64",
             "type": "integer"
+          },
+          "service_name": {
+            "description": "The chatbot's name. Required with a `type` of `integration_command`, and\nonly used with it. `content` is then the message as typed, such as\n\"!deploy beta\".",
+            "type": "string"
+          },
+          "sgid": {
+            "description": "The `attachable_sgid` of each file, from CreateAttachment. Only used with\na `type` of `upload`. A file that can't be used is left off; when none\ncan, the create answers 422.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "What to post, when it isn't text: `upload` for one line of files already\nuploaded, or `integration_command` for a chatbot's command. Leave it out\nfor text.",
+            "type": "string"
           },
           "uuid": {
             "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWhile the first attempt is still running, a repeat can answer 422; send\nit again. Without a `uuid`, every request creates a line.",
             "type": "string"
           }
         },
-        "required": [
-          "content"
-        ],
         "type": "object"
-      },
-      "bodyRequired": true
+      }
     },
     {
       "operationId": "CreateCampfireUpload",
@@ -621,6 +641,15 @@
           "description": "Filename for the uploaded file (e.g. \"report.pdf\").",
           "schema": {
             "description": "Filename for the uploaded file (e.g. \"report.pdf\").",
+            "type": "string"
+          }
+        },
+        {
+          "name": "uuid",
+          "in": "query",
+          "description": "A unique string the caller generates for this upload, up to 255\ncharacters, as on CreateCampfireLine: the line carries it back, and\nrepeating the upload with it within a day answers with the line the first\nattempt created.",
+          "schema": {
+            "description": "A unique string the caller generates for this upload, up to 255\ncharacters, as on CreateCampfireLine: the line carries it back, and\nrepeating the upload with it within a day answers with the line the first\nattempt created.",
             "type": "string"
           }
         }
@@ -8891,7 +8920,7 @@
       "tag": "People",
       "method": "GET",
       "path": "/{accountId}/recordings/{recordingId}/subscription.json",
-      "doc": "Get subscription information for a recording",
+      "doc": "Get subscription information for a recording.\n`count` is everyone who is subscribed; `subscribers` holds up to 50 of\nthem, and `page` reads the rest.",
       "readonly": true,
       "idempotent": false,
       "retry": {
@@ -8921,6 +8950,16 @@
           "required": true,
           "schema": {
             "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+          "schema": {
+            "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+            "format": "int32",
             "type": "integer"
           }
         }

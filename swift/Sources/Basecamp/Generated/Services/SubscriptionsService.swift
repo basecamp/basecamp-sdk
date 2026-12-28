@@ -3,6 +3,16 @@ import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
 
+public struct GetSubscriptionOptions: Sendable {
+    /// Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page past the last one has none.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
+
 /// The `SubscriptionsService` surface as a protocol, for injecting a test double.
 ///
 /// Depend on `any SubscriptionsServiceProtocol` where code should be testable without
@@ -11,7 +21,7 @@ import BasecampSharedPerson
 /// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
 /// section 18) are not requirements.
 public protocol SubscriptionsServiceProtocol: Sendable {
-    func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
+    func get(recordingId: Int, options: GetSubscriptionOptions?, requestOptions: RequestOptions) async throws -> Subscription
     func getByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws -> Subscription
     func subscribe(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
     func subscribeByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws -> Subscription
@@ -23,7 +33,13 @@ public protocol SubscriptionsServiceProtocol: Sendable {
 
 extension SubscriptionsServiceProtocol {
     @_alwaysEmitIntoClient public func get(recordingId: Int) async throws -> Subscription {
-        return try await get(recordingId: recordingId, requestOptions: .init())
+        return try await get(recordingId: recordingId, options: nil, requestOptions: .init())
+    }
+    @_alwaysEmitIntoClient public func get(recordingId: Int, options: GetSubscriptionOptions?) async throws -> Subscription {
+        return try await get(recordingId: recordingId, options: options, requestOptions: .init())
+    }
+    @_alwaysEmitIntoClient public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
+        return try await get(recordingId: recordingId, options: nil, requestOptions: requestOptions)
     }
     @_alwaysEmitIntoClient public func getByLink(_ link: SubscriptionLink) async throws -> Subscription {
         return try await getByLink(link, requestOptions: .init())
@@ -49,8 +65,8 @@ extension SubscriptionsServiceProtocol {
 }
 
 extension SubscriptionsServiceProtocol where Self: BasecampFake {
-    @_alwaysEmitIntoClient public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
-        throw NotFakedError(service: "SubscriptionsService", method: "get", requirement: "get(recordingId:requestOptions:)")
+    @_alwaysEmitIntoClient public func get(recordingId: Int, options: GetSubscriptionOptions?, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "get", requirement: "get(recordingId:options:requestOptions:)")
     }
     @_alwaysEmitIntoClient public func getByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws -> Subscription {
         throw NotFakedError(service: "SubscriptionsService", method: "getByLink", requirement: "getByLink(_:requestOptions:)")
@@ -76,12 +92,16 @@ extension SubscriptionsServiceProtocol where Self: BasecampFake {
 }
 
 public final class SubscriptionsService: BaseService, @unchecked Sendable {
-    /// Get subscription information for a recording
-    public func get(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Subscription {
+    /// Get subscription information for a recording.
+    public func get(recordingId: Int, options: GetSubscriptionOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> Subscription {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
         return try await request(
             OperationInfo(service: "Subscriptions", operation: "GetSubscription", resourceType: "subscription", isMutation: false, resourceId: recordingId),
             method: "GET",
-            path: "/recordings/\(recordingId)/subscription.json",
+            path: "/recordings/\(recordingId)/subscription.json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetSubscription"),
             requestOptions: requestOptions
         )

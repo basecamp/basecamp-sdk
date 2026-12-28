@@ -707,9 +707,10 @@ def parse_link_action(
     """The operation's `x-basecamp-link-action` (SPEC section 24), checked, or None.
 
     A link sibling sends the operation to the link's URL verbatim: the link owns
-    its query, and one request is the whole call. So an action on an operation
-    with query parameters, auto-pagination or an upload body is refused here
-    rather than generated as a sibling that would drop part of the contract.
+    its query, so an optional query parameter is the id method's alone, and one
+    request is the whole call. So an action on an operation with a required query
+    parameter, auto-pagination or an upload body is refused here rather than
+    generated as a sibling that would drop part of the contract.
     """
     action = operation.get(LINK_ACTION_EXTENSION)
     if action is None:
@@ -721,8 +722,8 @@ def parse_link_action(
     if not isinstance(suffix, str) or not re.fullmatch(r"[A-Za-z0-9_*]+(/[A-Za-z0-9_*]+)*", suffix):
         raise ValueError(f"{operation_id}: {LINK_ACTION_EXTENSION} pathSuffix {suffix!r} is not a segment path")
     problems = []
-    if query_params:
-        problems.append("query parameters (a link carries no query)")
+    if any(q["required"] for q in query_params):
+        problems.append("a required query parameter (the link owns its query)")
     if has_pagination:
         problems.append("auto-pagination")
     if has_binary_body or has_multipart_body:
@@ -776,8 +777,8 @@ def check_partial_sibling_names(service: dict) -> None:
 
 
 def link_sibling_params(op: dict) -> list[dict]:
-    """The sibling's parameters after `link`: the id method's, path parameters dropped."""
-    return build_params({**op, "path_params": []})
+    """The sibling's parameters after `link`: the id method's, path and query parameters dropped."""
+    return build_params({**op, "path_params": [], "query_params": []})
 
 
 def link_sibling_docstring(op: dict, params: list[dict]) -> list[str]:
@@ -823,7 +824,7 @@ def generate_link_sibling(op: dict, service_name: str, *, is_async: bool) -> lis
     lines.append(
         f'        url = self._link_url(link, kind="{action["kind"]}", path_suffix="{action["path_suffix"]}")'
     )
-    lines.extend(generate_method_body({**op, "path_params": []}, service_name, is_async=is_async, path_expr="url"))
+    lines.extend(generate_method_body({**op, "path_params": [], "query_params": []}, service_name, is_async=is_async, path_expr="url"))
     return lines
 
 
