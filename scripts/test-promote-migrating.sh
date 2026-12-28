@@ -275,6 +275,17 @@ check "abandoned section below a pending re-promotion refused" 1 $?
 diff -q "$DIR/z4.md" "$DIR/z4.before" >/dev/null
 check "the pending refusal left the file untouched" 0 $?
 
+# 32. a patch may not carry notes: not when promoted, not when a bump is
+#     corrected down to one, not at release
+fresh z5.md "# Unreleased" "# v0.15.0"
+cp "$DIR/z5.md" "$DIR/z5.before"
+bash "$SCRIPT" --released "$RELEASED_DEFAULT" 0.15.1 "$DIR/z5.md" >/dev/null 2>&1; check "a patch with notes refused" 1 $?
+diff -q "$DIR/z5.md" "$DIR/z5.before" >/dev/null; check "that refusal left the file untouched" 0 $?
+fresh z6.md "# v0.16.0" "# v0.15.0"
+bash "$SCRIPT" --released "$RELEASED_DEFAULT" 0.15.1 "$DIR/z6.md" >/dev/null 2>&1; check "correcting a bump with notes down to a patch refused" 1 $?
+fresh z7.md "# v0.15.1" "# v0.15.0"
+bash "$SCRIPT" --released "$RELEASED_DEFAULT" --check 0.15.1 "$DIR/z7.md" >/dev/null 2>&1; check "--check refuses a patch with notes" 1 $?
+
 if [ "$FAILS" -gt 0 ]; then
   echo "test-promote-migrating: $FAILS of $CASES assertions failed" >&2
   exit 1

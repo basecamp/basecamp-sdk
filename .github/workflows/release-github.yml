@@ -167,17 +167,20 @@ jobs:
           SEMVER: ${{ steps.version.outputs.semver }}
         run: |
           {
-            # Upgrade notes are hand-written and live in MIGRATING.md. Link them
-            # from every release body: the label-generated notes below list what
-            # merged, not what a consumer has to change, and a link added by hand
-            # at tag time is a link that gets forgotten. Guarded on the file so a
-            # tag predating MIGRATING.md cannot emit a dead link.
+            # What this release asks of an app is hand-written, in MIGRATING.md: the
+            # notes generated below only list what merged. Guarded on the file so a
+            # tag predating it cannot emit a dead link.
             if [ -f MIGRATING.md ]; then
+              GUIDE="https://github.com/basecamp/basecamp-sdk/blob/${VERSION}/MIGRATING.md"
               echo "## Upgrading"
               echo ""
-              echo "Read [MIGRATING.md](https://github.com/basecamp/basecamp-sdk/blob/${VERSION}/MIGRATING.md) before you bump the version — it lists the breaks a clean build will not catch: the silent ones that change behaviour with no error at all, and the ones that compile and then raise or fail to decode on one particular shape of response."
+              if grep -qxF "# v${SEMVER}" MIGRATING.md; then
+                echo "Read [what this release asks of your app](${GUIDE}#v${SEMVER//./}) before you bump the version, starting with what no compiler will tell you."
+              else
+                echo "We know of nothing this release asks of your app: it has no section in [MIGRATING.md](${GUIDE})."
+              fi
               echo ""
-              echo "The notes below are generated from merged pull requests, so a change that merged without one cannot appear in them — MIGRATING.md records consumer-visible changes regardless of how they merged."
+              echo "If you cross several releases, read each one's section."
               echo ""
             fi
             echo "## Installation"

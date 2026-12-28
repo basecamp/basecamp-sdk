@@ -3040,6 +3040,9 @@ app runs against its own executor, without this repository: a public, test-frame
 entry point that starts a loopback HTTP server, runs the cases below through the given
 executor (and through a client built on it, for the mapping cases), and returns a report
 of each case's pass or failure. The default executor passes it in the SDK's own tests.
+Before 1.0, a new or stricter case may only check a duty this document already gives an
+executor, or one added to fix a security problem or lost or wrong data: MIGRATING.md
+promises apps no other new duties.
 
 | Case | Proves |
 |---|---|

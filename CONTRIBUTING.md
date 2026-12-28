@@ -362,6 +362,20 @@ All SDKs are generated from a single Smithy specification. When adding support f
      time; what does have to happen is that the section exists before the tag
      is pushed.
 
+     A section opens with **What no compiler will tell you:**, a list by
+     language of the changes that still build and then behave differently. To
+     fill it, ask of each language: what code builds before and after, and does
+     something else? Count plain JavaScript, Python nobody type-checks, and
+     answers an app saved. Add your lines to the list if `# Unreleased` already
+     has one, and leave it out if there are none.
+
+     A release with a section is at least a minor: `make bump` refuses a patch.
+
+   - Don't give an app's own request executor, HTTP engine or response store a
+     new duty before 1.0. Make it optional. The exception is a fix for a security
+     problem, or for lost or wrong data: put it in `MIGRATING.md`, with what to
+     change. A new conformance case for a duty SPEC.md already has is fine.
+
 ## Spec-shape lints
 
 The repo enforces a small set of structural invariants on the OpenAPI spec

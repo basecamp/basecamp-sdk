@@ -4,6 +4,25 @@ Upgrade notes for consumers of the Basecamp SDKs. One section per release that
 breaks something, newest first. Read the section for your version range before
 you upgrade, not after.
 
+## What an upgrade may do to your app
+
+- **What we know a release asks of you is in its section here.** A release with
+  no section asks nothing that we know of. A patch release (0.64.1) never has
+  one: a change you must react to waits for a minor release (0.65.0).
+- **Code of yours that sends the SDK's requests gets no new duties before 1.0**,
+  with one exception. That code is a request executor, an HTTP engine or
+  transport, or a store of saved responses. The exception is a fix for a
+  security problem, or for lost or wrong data. It comes in a minor release, and
+  its section says what to change.
+- **The executor conformance suite can still get stricter** about rules
+  [SPEC.md](SPEC.md#request-executor-conformance) already has. If your executor
+  fails a new case like that, it has a bug the suite used to miss.
+
+From v0.62.0 on, a section opens with **what no compiler will tell you**, by
+language. That list also covers what changes when plain JavaScript runs, or
+Python that you don't type-check. The rest of the section explains it, and helps
+with the errors a compiler or type checker does give you.
+
 This file exists because the repo generates its release notes from PR labels
 (see [CONTRIBUTING.md](CONTRIBUTING.md)). That produces an accurate list of what
 merged; it cannot tell you which of those changes your code has to react to, or
@@ -12,6 +31,27 @@ what wrong behaviour you get if you ignore one. This file is that half.
 ---
 
 # Unreleased
+
+**What no compiler will tell you:**
+
+- **Every language**: creating a chat line answers no line when the message goes
+  to a chatbot. Most SDKs raised an error. Check for the line before you read it:
+  in Go it is nil with a nil error, so `line.ID` panics. It is `nil` in Ruby,
+  `None` in Python and `undefined` in plain JavaScript.
+- **Every language**: resolving a subscription's URL that has a query, such as
+  `?page=2`, now sets `hasUnappliedQuery`.
+- **Plain JavaScript**: `campfires.createUpload` and `subscriptions.get` take
+  options of their own before `requestOptions`. A call that still passes
+  `requestOptions` there has its `signal` and `headers` ignored.
+- **Kotlin, Swift, Rust**: a My Assignments answer no longer decodes if it lacks a
+  field that is now required, as JSON a test wrote by hand may. A real answer has
+  them all, new or saved, except for a to-do in an old list that has no name. Its
+  `parent.title` is null, and the whole answer fails to decode.
+- **Go**: a 409 or 410 from `MoveAndWait` or `CopyAndWait` is now a
+  `*FilingMayHaveStartedError`, so a check for `*FilingRefusedError` no longer
+  matches it.
+- **Kotlin**: on the client the SDK builds, a file or stream upload now times out
+  when it has stopped moving, not when the whole upload takes too long.
 
 ### Move or copy a recording and wait for it (TypeScript, Python, Ruby, Rust, Kotlin, Swift)
 
@@ -68,14 +108,15 @@ What to change: nothing, unless you build one of these types by hand.
 
 ### Assignments have the fields Basecamp always sends (all SDKs)
 
-These were optional though every answer carries them, so typed code had to
-handle an absence that never happens:
+These were optional though answers carry them, so typed code had to handle an
+absence that doesn't happen, with one exception below:
 
 - **`MyAssignment`**: `app_url`, `content`, `bucket`, `completed`, `type`,
   `assignees`, `comments_count`, `has_description`, `parent` and `children`.
   `starts_on`, `due_on` and `priority_recording_id` stay optional.
 - **`MyAssignmentBucket`**: `name` and `app_url`.
-- **`MyAssignmentParent`**: `title` and `app_url`.
+- **`MyAssignmentParent`**: `title` and `app_url`. Basecamp still sends a null
+  `title` for a to-do in an old list that has no name.
 - **The assignments answer**: `priorities` and `non_priorities`.
 
 What to change:
@@ -88,10 +129,6 @@ What to change:
 - **Swift**: these fields are `let` now, so assigning to one, or appending to
   `priorities`, no longer compiles. Build a new model with the changed value,
   or keep what changes in a type of your own.
-- **Kotlin, Swift, Rust**: an answer without one of these fields now fails to
-  decode. Basecamp has sent them all since it first answered assignments as
-  JSON, in October 2025, so an answer an app saved itself has them too. JSON
-  written by hand for a test may not.
 - **TypeScript, Python**: types only. Code that builds one of these by hand must
   include the new fields.
 - **Go**: the `basecamp` package keeps its field types. In `generated`, the
@@ -111,8 +148,8 @@ Two things change for text:
   `deploy` and `command` is `beta`.
 - **The method can answer nothing.** When a message goes to a chatbot (a
   command, or any text in a Ping with one), Basecamp takes it and answers `202`
-  with no line. Most SDKs raised an error, so a message that was sent looked
-  lost. The line arrives in the chat soon after.
+  with no line. The error most SDKs raised made a sent message look lost. The
+  line arrives in the chat soon after.
 
 Uploading a file to a chat takes an optional `uuid`, which the line carries back,
 as creating a line does.
@@ -136,15 +173,8 @@ What to change:
 - **TypeScript**: `createLine` resolves to `CampfireLine | undefined`, and leaves
   it to Basecamp to refuse text without `content` (a validation error either way).
   `createUpload` takes its options before `requestOptions`: pass `undefined` for
-  them if you pass `requestOptions`. TypeScript stops compiling where you don't.
-  Plain JavaScript gives no warning: the `signal` or `headers` you passed are
-  ignored.
-- **Python**: `create_line` can return `None`, and `content` is optional.
-- **Ruby**: `create_line` can return `nil`, and `content:` is optional.
-- **Go**: code that checks only `err` and then reads the line, as in `line.ID`,
-  now panics when the message goes to a chatbot, and the compiler doesn't warn
-  you. `CreateLine` returns a nil line with a nil error there, where it returned
-  an error: check the line for nil before you read it.
+  them if you pass `requestOptions`.
+- **Python, Ruby**: `create_line` can return no line, and `content` is optional.
 - **Go**: `CreateLineOptions` has new fields, so a literal without field names
   stops compiling: name them, as in `basecamp.CreateLineOptions{UUID: id}`.
   `CreateUpload` and `CreateUploadFromBody` take an optional
@@ -164,11 +194,10 @@ Reading one from a link (`getByLink`) takes no `page` and still answers the firs
 
 What to change:
 
-- **All SDKs, if you resolve URLs**: a subscription's URL that has a query, such
-  as `?page=2`, now resolves with `hasUnappliedQuery` set
-  (`has_unapplied_query` in Python, Ruby and Rust, `HasUnappliedQuery` in Go).
-  As before, the result names the read without the query, so `get` answers the
-  first page unless you pass `page` yourself.
+- **All SDKs, if you resolve URLs**: as before, the result names the read without
+  the query, so `get` answers the first page unless you pass `page` yourself.
+  `hasUnappliedQuery` tells you so: `has_unapplied_query` in Python, Ruby and
+  Rust, `HasUnappliedQuery` in Go.
 - **Kotlin**: `subscriptions.get` takes `options` before `requestOptions`: name
   `requestOptions` if you pass it by position. A hand-written fake of
   `SubscriptionsApi` must follow the new signature.
@@ -178,14 +207,20 @@ What to change:
 - **Rust**: `subscriptions().get` takes a `&GetSubscriptionParams`; pass
   `&Default::default()` for the first page.
 - **TypeScript**: `get` takes its options before `requestOptions`: pass
-  `undefined` for them if you pass `requestOptions`. TypeScript stops compiling
-  where you don't. Plain JavaScript gives no warning: the `signal` or `headers`
-  you passed are ignored.
+  `undefined` for them if you pass `requestOptions`.
 - **Python, Ruby**: nothing. `page` is a new keyword.
 - **Go**: `Get` takes an optional `*SubscriptionGetOptions`; an interface that
   names it needs the new signature.
 
 # v0.64.0
+
+**What no compiler will tell you:**
+
+- **Go**: `Calendar.Color` is a pointer now. `a.Color == b.Color` still
+  compiles, and is false for two red calendars. Printing it prints an address.
+- **Kotlin, Swift, Rust**: a notification, notifications answer or project that
+  your app saved, or a test wrote by hand, no longer decodes if it lacks a field
+  that is now required.
 
 ### Fields Basecamp always sends are required (all SDKs)
 
@@ -230,6 +265,16 @@ read `""`. It is now always present and nullable.
 ---
 
 # v0.63.0
+
+**What no compiler will tell you:**
+
+- **Go, Kotlin, Rust, Swift**: an upload or attachment with a fractional `width`
+  or `height` now decodes, rounded, where it used to fail.
+- **Ruby**: the classes in `Basecamp::Types` round a fractional number where they
+  used to cut it off. What the services return is unchanged.
+- **Every language, whether you upgrade or not**: the activity feed no longer
+  applies the filters someone saved on the web. Basecamp changed that, not the
+  SDK.
 
 ### A fractional pixel dimension rounds instead of failing the read (Go, Kotlin, Rust, Swift, Ruby)
 
@@ -342,6 +387,24 @@ still there, and its docs now say this.
 ---
 
 # v0.62.0
+
+**What no compiler will tell you:**
+
+- **Every language**: a document `edit` now fails, and saves nothing, when
+  someone else changed the document after `edit` read it.
+- **Every language**: a create sends an `Idempotency-Key` header, and when its
+  response is lost the SDK may send a `GetMyProfile`. A test that expects exact
+  requests may fail.
+- **Every language but Swift**: a create whose response is lost no longer says it
+  can be retried. In Go and TypeScript it is also the SDK's network error now,
+  not the transport's own.
+- **Every language but Go**: a `configure` hook that adds, removes or changes
+  `Idempotency-Key` fails the call. One that sets it only when it is missing now
+  does nothing, and your key isn't sent.
+- **Every language**: an `Idempotency-Key` you pass yourself is refused if it is
+  empty, over 257 characters, or not printable ASCII.
+- **Your own executor**, if it stores responses, can fail three new conformance
+  cases: `read-your-writes`, `fresh-after-store` and `late-304`.
 
 ### Read-your-writes tokens and idempotency keys (breaking)
 
