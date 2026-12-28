@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -158,6 +159,28 @@ class CommentsServiceTest {
 
         val bodyJson = json.parseToJsonElement(capturedBody!!).jsonObject
         assertEquals("Updated comment", bodyJson["content"]!!.jsonPrimitive.content)
+
+        client.close()
+    }
+
+    @Test
+    fun aStaleUpdateIsRefusedWithTheVersionBasecampHoldsNow() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = mockClient { request ->
+            bodies += request.body.toByteArray().decodeToString()
+            respond(
+                content = """{"error": "It changed.", "content_version": "1069479412"}""",
+                status = HttpStatusCode.Conflict,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val conflict = assertFailsWith<BasecampException.ContentVersionConflict> {
+            client.forAccount("12345").comments.update(10, UpdateCommentBody(content = "new", contentVersion = "1"))
+        }
+
+        assertEquals("1069479412", conflict.contentVersion)
+        assertEquals(listOf("""{"content":"new","content_version":"1"}"""), bodies)
 
         client.close()
     }

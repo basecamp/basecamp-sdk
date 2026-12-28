@@ -658,8 +658,8 @@ impl Error {
     }
 
     /// The version Basecamp holds now, when this is the 409 for an update that carried the
-    /// `content_version` of a read and the message or document has been edited since (BC3
-    /// #15108). `None` for every other error. Nothing was saved.
+    /// `content_version` of a read and the message, document or comment has been edited since
+    /// (BC3 #15108, #15264). `None` for every other error. Nothing was saved.
     ///
     /// Read the record again, reapply the change to what is there now, and send that read's
     /// version. Resending the same update with this one overwrites the edit the conflict

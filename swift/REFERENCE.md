@@ -1072,6 +1072,7 @@ The external service a cloud file points at, embedded in every cloud file respon
 `appUrl: String`, `bucket: TodoBucket`, `content: String`, `contentAttachments: [RichTextAttachment]`, `createdAt: Date`, `creator: Person`, `id: Int`, `inheritsStatus: Bool`, `parent: RecordingParent`, `status: RecordingStatus`, `title: String`, `type: String`, `updatedAt: Date`, `url: String`, `visibleToClients: Bool`, `bookmarkUrl: String?`, `boostsCount: Int32?`, `boostsUrl: String?`, `original: CommentOriginal?`
 
 - `boosts: [Boost]?`: Every boost on the comment, oldest first. Sent only by the list of a recording's comments, where it is empty when there are none; everywhere else a comment has `boosts_count` and `boosts_url` alone (BC3 #14769).
+- `contentVersion: String?`: Identifies the comment's current content: it changes when that is edited, and not for a boost. Send it back with an update to have Basecamp refuse the update if someone edited the comment in between (BC3 #15264). Opaque: compare for equality only.
 - `excerpt: String?`: The part of the quoted comment the reply picked out, as plain text. Present only when the reply was created with one; show it instead of the original's `content`.
 - `originalId: Int?`: The ID of the comment this one replies to (BC3 #14768). Absent when the comment is not a reply; kept after the quoted comment is deleted.
 - `bookmarkLink: BookmarkLink?`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
@@ -3024,7 +3025,7 @@ The schedule a question is created or updated with. BC3 reads the time of day as
 - `boostsCount: Int32?`: Boost count/URL. Carried on boostable recordings — notably the account-wide aggregate feeds (`/messages.json`, `/comments.json`), whose type-specific partials render with `boostable: true`. Optional (absent on non-boostable recordings and on the base/webhook partial).
 - `bubbleUpUrl: String?`: URL of the Bubble Up record for this recording (BC5 addition). Optional here because this is a polymorphic projection: `recordings/_recording.json.jbuilder` emits the key only when the caller passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the only partial that does. So a Todolist-shaped instance carries it and the other recording types do not.
 - `contentAttachments: [RichTextAttachment]?`: Rich-text companion arrays carried through the generic recording projection (`to_recordable_partial_path` renders the full type-specific partial). A given recording is one type, so it carries only the array matching its rich-text attribute (`content_attachments` for a Comment/Message, `description_attachments` for a Todo/Card); a webhook-sourced recording (base partial) carries neither. Optional (no `@required`), non-nullable.
-- `contentVersion: String?`: Present on a message or document (BC3 #15108): see `Message.content_version` and `Document.content_version`.
+- `contentVersion: String?`: Present on a message, document or comment (BC3 #15108, #15264): see `Message.content_version`, `Document.content_version` and `Comment.content_version`.
 - `description: String?`: Rich-text (HTML) description shown beneath an external link. Present only on `Door` recordings returned by the `type=Door` recordings query (the only endpoint that returns the full door shape). The external destination address is `url` (not this field); `app_url` is the Basecamp redirector. See `spec/api-gaps/external-links-doors.md`.
 - `descriptionAttachments: [RichTextAttachment]?`: See `content_attachments` — the description-attribute companion array.
 - `from: String?`: Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably the `/forwards.json` aggregate feed, whose forward partial renders `from`.
@@ -3770,6 +3771,8 @@ A person as the calendar partials render them: id, name and avatar only.
 
 `content: String`
 
+- `contentVersion: String?`: The `content_version` of the read this update is based on. When the comment has been edited since, Basecamp answers 409 (ContentVersionConflictError) and saves nothing. Send the version you read, never one fetched just to send: a fresh version always matches, and the update then erases the edit it should have stopped at. Omitted, the update goes through unchecked.
+
 #### `UpdateDeviceRequest`
 
 `description: String`
@@ -4138,7 +4141,7 @@ Structured error type for Basecamp API errors.
 - `api(message: String, httpStatus: Int?, hint: String?, requestId: String?, decodeFailure: (any Error & Sendable)?, retryAfterSeconds: Int?)`: Server or API error (typically 5xx).
 - `validation(message: String, httpStatus: Int, hint: String?, requestId: String?, fieldErrors: [String: [String]]?)`: Validation error (HTTP 400, 422).
 - `peopleConfirmationRequired(message: String, httpStatus: Int, hint: String?, requestId: String?, fieldErrors: [String: [String]]?, people: [TemplateLibraryConfirmationPerson])`: A template copy requires confirmation before granting project access.
-- `contentVersionConflict(message: String, contentVersion: String, hint: String?, requestId: String?, retryAfterSeconds: Int?)`: An update carried the `contentVersion` of a read, and the message or document has been edited since (HTTP 409, BC3 #15108). Nothing was saved.
+- `contentVersionConflict(message: String, contentVersion: String, hint: String?, requestId: String?, retryAfterSeconds: Int?)`: An update carried the `contentVersion` of a read, and the message, document or comment has been edited since (HTTP 409, BC3 #15108, #15264). Nothing was saved.
 - `limitExceeded(message: String, hint: String?, requestId: String?)`: An account limit blocks the request (HTTP 507) — file storage exhausted, or a webhook ceiling reached. Never retryable: no amount of backoff frees storage or raises a plan limit. Distinct from `.api` for exactly that reason, since a 507 would otherwise land there as a retryable 5xx.
 - `ambiguous(resource: String, matches: [String], hint: String?)`: Multiple matches found for a name or identifier.
 - `usage(message: String, hint: String?)`: Client usage error (invalid arguments, bad configuration).

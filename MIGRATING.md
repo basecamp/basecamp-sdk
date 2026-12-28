@@ -47,6 +47,25 @@ What to change: nothing, if you check for the result after a
 `*FilingMayHaveStartedError`. Code that looked for a 409 or 410 inside a
 `*FilingRefusedError` finds it in `FilingMayHaveStartedError.Err` instead.
 
+### Comment updates can refuse to overwrite a newer edit (every SDK)
+
+Comments now read back a `content_version`, and `comments.update` takes it, as
+messages and documents have since v0.62.0 (basecamp/bc3#15264). Send the version
+you read, and if someone has edited the comment since, Basecamp answers 409,
+saves nothing, and the SDK reports a content version conflict. Without it, an
+update still overwrites that edit without telling anyone.
+
+What to change: nothing, unless you build one of these types by hand.
+
+- **Rust**: `UpdateCommentRequestContent` and `Comment` have a new
+  `content_version` field, so a struct literal of either needs it. To update
+  without the check, use `UpdateCommentRequestContent::new(content)` or add
+  `content_version: None`.
+- **Go**: `UpdateCommentRequest` and `Comment` have a new `ContentVersion`
+  field, as do their `generated` counterparts. A literal without field names,
+  such as `basecamp.UpdateCommentRequest{"new"}`, stops compiling: name the
+  fields, as in `basecamp.UpdateCommentRequest{Content: "new"}`.
+
 # v0.64.0
 
 ### Fields Basecamp always sends are required (all SDKs)
