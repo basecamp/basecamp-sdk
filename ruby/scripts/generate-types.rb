@@ -8,7 +8,6 @@
 
 require 'json'
 require 'set'
-require 'time'
 require_relative 'wire_formats'
 
 # Schemas to skip (internal/generated response wrappers)
@@ -24,7 +23,6 @@ def header
     # frozen_string_literal: true
 
     # Auto-generated from OpenAPI spec. Do not edit manually.
-    # Generated: #{Time.now.utc.iso8601}
 
     require "json"
     require "time"
