@@ -369,7 +369,7 @@ extension CampfiresServiceProtocol where Self: BasecampFake {
 public final class CampfiresService: BaseService, @unchecked Sendable {
     /// Create a new line (message) in a campfire
     public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine? {
-        return try await requestIfAny(
+        return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: campfireId),
             method: "POST",
             path: "/chats/\(campfireId)/lines.json",

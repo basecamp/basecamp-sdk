@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-27T22:40:22Z
+# Generated: 2026-12-28T00:22:58Z
 
 require "json"
 require "time"
@@ -1943,7 +1943,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts, :boosts_count, :boosts_url, :excerpt, :original, :original_id
+      attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts, :boosts_count, :boosts_url, :content_version, :excerpt, :original, :original_id
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -1970,6 +1970,7 @@ module Basecamp
         @boosts = parse_array(data["boosts"], "Boost")
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
+        @content_version = data["content_version"]
         @excerpt = data["excerpt"]
         @original = parse_type(data["original"], "CommentOriginal")
         @original_id = parse_integer(data["original_id"])
@@ -1996,6 +1997,7 @@ module Basecamp
           "boosts" => @boosts,
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
+          "content_version" => @content_version,
           "excerpt" => @excerpt,
           "original" => @original,
           "original_id" => @original_id,

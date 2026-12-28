@@ -26,18 +26,30 @@ class CommentsService(BaseService):
             request_options=request_options,
         )
 
-    def update(self, *, comment_id: int, content: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
+    def update(
+        self,
+        *,
+        comment_id: int,
+        content: str,
+        content_version: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Update an existing comment.
 
         Args:
             comment_id: The comment id.
             content: The content.
+            content_version: The `content_version` of the read this update is based on. When the
+                comment has been edited since, Basecamp answers 409 (ContentVersionConflictError)
+                and saves nothing. Send the version you read, never one fetched just to send: a
+                fresh version always matches, and the update then erases the edit it should have
+                stopped at. Omitted, the update goes through unchecked.
         """
         return self._request(
             OperationInfo(service="comments", operation="update", is_mutation=True, resource_id=comment_id),
             "PUT",
             f"/comments/{comment_id}.json",
-            json_body=self._compact(content=content),
+            json_body=self._compact(content=content, content_version=content_version),
             operation="UpdateComment",
             request_options=request_options,
         )
@@ -140,19 +152,29 @@ class AsyncCommentsService(AsyncBaseService):
         )
 
     async def update(
-        self, *, comment_id: int, content: str, request_options: RequestOptions | None = None
+        self,
+        *,
+        comment_id: int,
+        content: str,
+        content_version: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing comment.
 
         Args:
             comment_id: The comment id.
             content: The content.
+            content_version: The `content_version` of the read this update is based on. When the
+                comment has been edited since, Basecamp answers 409 (ContentVersionConflictError)
+                and saves nothing. Send the version you read, never one fetched just to send: a
+                fresh version always matches, and the update then erases the edit it should have
+                stopped at. Omitted, the update goes through unchecked.
         """
         return await self._request(
             OperationInfo(service="comments", operation="update", is_mutation=True, resource_id=comment_id),
             "PUT",
             f"/comments/{comment_id}.json",
-            json_body=self._compact(content=content),
+            json_body=self._compact(content=content, content_version=content_version),
             operation="UpdateComment",
             request_options=request_options,
         )

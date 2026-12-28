@@ -5,6 +5,7 @@ import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.todos
 import com.basecamp.sdk.generated.services.CreateTodoBody
 import com.basecamp.sdk.generated.services.UpdateProjectBody
+import com.basecamp.sdk.services.BaseService
 import io.ktor.client.engine.mock.*
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -624,6 +625,58 @@ class IdempotencyKeyTest {
         client.forAccount("1").todos.complete(7)
         client.forAccount("1").projects.update(3, UpdateProjectBody(name = "P"))
         assertEquals(listOf(null, null), sent.map { keyOf(it) })
+        client.close()
+    }
+
+    /** An app's own service, for an endpoint the SDK has no method for. */
+    private class WidgetsService(account: AccountClient) : BaseService(account) {
+        suspend fun create(): String =
+            request(OperationInfo("Widgets", "CreateWidget", "widget", isMutation = true), { httpPost("/widgets.json", "{}") }) { it }
+
+        suspend fun unnamed(): String =
+            request(OperationInfo("Widgets", "", "widget", isMutation = true), { httpPost("/widgets.json", "{}") }) { it }
+    }
+
+    @Test
+    fun aCreateTheAppNamesItselfIsKeyedLikeAnyOther() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var n = 0
+        val client = client { request ->
+            sent += request
+            when (++n) {
+                1 -> respond("unavailable", HttpStatusCode.ServiceUnavailable)
+                2 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
+                3 -> respond("unavailable", HttpStatusCode.ServiceUnavailable)
+                else -> respond("{}", HttpStatusCode.Created, h(honoured))
+            }
+        }
+        val widgets = WidgetsService(client.forAccount("1"))
+        val e = assertFailsWith<BasecampException.Api> { widgets.create() }
+        assertEquals(1, sent.size, "sent once while support is unknown")
+        assertTrue(v7Key.matches(keyOf(sent[0])!!))
+        assertEquals(keyOf(sent[0]), e.idempotencyKey)
+        client.forAccount("1").projects.get(3)
+        widgets.create()
+        assertEquals(4, sent.size, "retried its 503 once the origin honours keys")
+        assertEquals(keyOf(sent[2]), keyOf(sent[3]))
+        widgets.unnamed()
+        assertNull(keyOf(sent[4]), "a POST with no operation name carries no key")
+        client.close()
+    }
+
+    @Test
+    fun anAppsOwnExecutorGetsTheKeyOfACreateTheAppNamesItself() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            executor = RequestExecutor { request ->
+                seen += request
+                ExecutorResponse(201, h(honoured), "{}".encodeToByteArray())
+            }
+        }
+        val widgets = WidgetsService(client.forAccount("1"))
+        repeat(2) { widgets.create() }
+        assertTrue(seen.all { v7Key.matches(it.headers["Idempotency-Key"]!!) })
+        assertEquals(listOf(false, true), seen.map { it.idempotent }, "safe to resend once the origin honours keys")
         client.close()
     }
 

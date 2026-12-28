@@ -1314,8 +1314,14 @@ type Comment struct {
 	Bucket             TodoBucket           `json:"bucket"`
 	Content            string               `json:"content"`
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
-	CreatedAt          time.Time            `json:"created_at"`
-	Creator            Person               `json:"creator"`
+
+	// ContentVersion Identifies the comment's current content: it changes when that is edited,
+	// and not for a boost. Send it back with an update to have Basecamp refuse
+	// the update if someone edited the comment in between (BC3 #15264). Opaque:
+	// compare for equality only.
+	ContentVersion *string   `json:"content_version,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	Creator        Person    `json:"creator"`
 
 	// Excerpt The part of the quoted comment the reply picked out, as plain text.
 	// Present only when the reply was created with one; show it instead of the
@@ -1377,9 +1383,9 @@ type CommentOriginal struct {
 	Url  string         `json:"url"`
 }
 
-// ContentVersionConflictErrorResponseContent 409 from UpdateMessage and ReplaceDocument: the message or document was
-// edited after the read whose `content_version` the update carried, and nothing
-// was saved (BC3 #15108). Read it again, reapply the change to what is there
+// ContentVersionConflictErrorResponseContent 409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,
+// document or comment was edited after the read whose `content_version` the
+// update carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there
 // now, and send that read's version. Resending the same body with the version
 // below overwrites the edit the conflict protected.
 type ContentVersionConflictErrorResponseContent struct {
@@ -5281,8 +5287,9 @@ type Recording struct {
 	// `@required`), non-nullable.
 	ContentAttachments []RichTextAttachment `json:"content_attachments,omitempty"`
 
-	// ContentVersion Present on a message or document (BC3 #15108): see `Message.content_version`
-	// and `Document.content_version`.
+	// ContentVersion Present on a message, document or comment (BC3 #15108, #15264): see
+	// `Message.content_version`, `Document.content_version` and
+	// `Comment.content_version`.
 	ContentVersion *string   `json:"content_version,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	Creator        Person    `json:"creator"`
@@ -7527,6 +7534,14 @@ type UpdateCloudFileResponseContent = CloudFile
 // UpdateCommentRequestContent defines model for UpdateCommentRequestContent.
 type UpdateCommentRequestContent struct {
 	Content string `json:"content"`
+
+	// ContentVersion The `content_version` of the read this update is based on. When the
+	// comment has been edited since, Basecamp answers 409
+	// (ContentVersionConflictError) and saves nothing. Send the version you read,
+	// never one fetched just to send: a fresh version always matches, and the
+	// update then erases the edit it should have stopped at. Omitted, the update
+	// goes through unchecked.
+	ContentVersion *string `json:"content_version,omitempty"`
 }
 
 // UpdateCommentResponseContent defines model for UpdateCommentResponseContent.
@@ -42159,6 +42174,7 @@ type UpdateCommentResponse struct {
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON404      *NotFoundErrorResponseContent
+	JSON409      *ContentVersionConflictErrorResponseContent
 	JSON422      *ValidationErrorResponseContent
 	JSON500      *InternalServerErrorResponseContent
 }
@@ -59897,6 +59913,12 @@ func ParseUpdateCommentResponse(rsp *http.Response) (*UpdateCommentResponse, err
 		var dest NotFoundErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ContentVersionConflictErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON409 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:

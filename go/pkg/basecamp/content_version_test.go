@@ -156,3 +156,25 @@ func TestContentVersion_ReplaceGivenOnlyAVersionIsRefused(t *testing.T) {
 		t.Errorf("sent %q", *seen)
 	}
 }
+
+func TestContentVersion_Comment(t *testing.T) {
+	comment := []byte(`{"id":1,"content":"old","content_version":"1069479400"}`)
+	account, seen := contentVersionServer(t, comment, 409, contentVersionConflictBody)
+	ctx := context.Background()
+
+	read, err := account.Comments().Get(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.ContentVersion != "1069479400" {
+		t.Fatalf("ContentVersion = %q", read.ContentVersion)
+	}
+	_, err = account.Comments().Update(ctx, 1, &UpdateCommentRequest{Content: "new", ContentVersion: read.ContentVersion})
+	assertContentVersionConflict(t, err)
+	_, _ = account.Comments().Update(ctx, 1, &UpdateCommentRequest{Content: "new"})
+
+	want := []string{"GET", `PUT {"content":"new","content_version":"1069479400"}`, `PUT {"content":"new"}`}
+	if strings.Join(*seen, "\n") != strings.Join(want, "\n") {
+		t.Errorf("requests = %q, want %q", *seen, want)
+	}
+}
