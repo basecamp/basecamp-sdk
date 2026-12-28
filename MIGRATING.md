@@ -43,9 +43,10 @@ what wrong behaviour you get if you ignore one. This file is that half.
 - **Plain JavaScript**: `campfires.createUpload` and `subscriptions.get` take
   options of their own before `requestOptions`. A call that still passes
   `requestOptions` there has its `signal` and `headers` ignored.
-- **Kotlin, Swift, Rust**: a My Assignments answer that a test wrote by hand no
-  longer decodes if it lacks a field that is now required. One Basecamp sent has
-  them all, so an answer your app saved does too.
+- **Kotlin, Swift, Rust**: a My Assignments answer no longer decodes if it lacks a
+  field that is now required, as JSON a test wrote by hand may. A real answer has
+  them all, new or saved, except for a to-do in an old list that has no name. Its
+  `parent.title` is null, and the whole answer fails to decode.
 - **Go**: a 409 or 410 from `MoveAndWait` or `CopyAndWait` is now a
   `*FilingMayHaveStartedError`, so a check for `*FilingRefusedError` no longer
   matches it.
@@ -107,14 +108,15 @@ What to change: nothing, unless you build one of these types by hand.
 
 ### Assignments have the fields Basecamp always sends (all SDKs)
 
-These were optional though every answer carries them, so typed code had to
-handle an absence that never happens:
+These were optional though answers carry them, so typed code had to handle an
+absence that doesn't happen, with one exception below:
 
 - **`MyAssignment`**: `app_url`, `content`, `bucket`, `completed`, `type`,
   `assignees`, `comments_count`, `has_description`, `parent` and `children`.
   `starts_on`, `due_on` and `priority_recording_id` stay optional.
 - **`MyAssignmentBucket`**: `name` and `app_url`.
-- **`MyAssignmentParent`**: `title` and `app_url`.
+- **`MyAssignmentParent`**: `title` and `app_url`. Basecamp still sends a null
+  `title` for a to-do in an old list that has no name.
 - **The assignments answer**: `priorities` and `non_priorities`.
 
 What to change:
