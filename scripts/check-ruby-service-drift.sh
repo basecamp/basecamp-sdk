@@ -11,11 +11,7 @@
 # touched. Detects BOTH missing (in spec, not committed) and extra (committed,
 # not in spec) drift.
 #
-# NOTE on timestamps: generate-metadata.rb and generate-types.rb embed a
-# wall-clock `generated` stamp (Time.now.utc.iso8601). That single line changes
-# on every run and is NOT drift, so both sides are canonicalized through
-# normalize_stamp() before the metadata/types diff. Every other line is
-# compared verbatim. (The service generator embeds no timestamp.)
+# Both sides are compared verbatim: no generator embeds a timestamp.
 #
 # Exit codes:
 #   0 = No drift detected
@@ -32,15 +28,6 @@ trap 'rm -rf "$TMPDIR_BASE"' EXIT
 
 DRIFT=0
 
-# Canonicalize the embedded generation timestamp so it never registers as drift.
-# Targets exactly the two known stamp lines and nothing else.
-normalize_stamp() {
-  sed -E \
-    -e 's/("generated": )"[^"]*"/\1"<NORMALIZED>"/' \
-    -e 's/(# Generated: ).*/\1<NORMALIZED>/' \
-    "$1"
-}
-
 # ---------------------------------------------------------------------------
 # 1. Check metadata.json freshness
 # ---------------------------------------------------------------------------
@@ -52,9 +39,9 @@ META_TMP="$TMPDIR_BASE/metadata.json"
 if [ ! -f "$GENERATED_DIR/metadata.json" ]; then
   echo "ERROR: committed metadata.json is missing. Run 'make rb-generate'"
   DRIFT=1
-elif ! diff -q <(normalize_stamp "$GENERATED_DIR/metadata.json") <(normalize_stamp "$META_TMP") > /dev/null; then
+elif ! diff -q "$GENERATED_DIR/metadata.json" "$META_TMP" > /dev/null; then
   echo "ERROR: metadata.json is out of date. Run 'make rb-generate'"
-  diff <(normalize_stamp "$GENERATED_DIR/metadata.json") <(normalize_stamp "$META_TMP") || true
+  diff "$GENERATED_DIR/metadata.json" "$META_TMP" || true
   DRIFT=1
 else
   echo "metadata.json is up to date"
@@ -72,9 +59,9 @@ TYPES_TMP="$TMPDIR_BASE/types.rb"
 if [ ! -f "$GENERATED_DIR/types.rb" ]; then
   echo "ERROR: committed types.rb is missing. Run 'make rb-generate'"
   DRIFT=1
-elif ! diff -q <(normalize_stamp "$GENERATED_DIR/types.rb") <(normalize_stamp "$TYPES_TMP") > /dev/null; then
+elif ! diff -q "$GENERATED_DIR/types.rb" "$TYPES_TMP" > /dev/null; then
   echo "ERROR: types.rb is out of date. Run 'make rb-generate'"
-  diff <(normalize_stamp "$GENERATED_DIR/types.rb") <(normalize_stamp "$TYPES_TMP") || true
+  diff "$GENERATED_DIR/types.rb" "$TYPES_TMP" || true
   DRIFT=1
 else
   echo "types.rb is up to date"
