@@ -21,10 +21,7 @@
 # BOTH missing and extra files (stale artifacts survive only in the committed
 # copy).
 #
-# NOTE on timestamps: extract-metadata.ts embeds a wall-clock `generated` stamp
-# in metadata.ts. That single line changes on every run and is NOT drift, so
-# both sides are canonicalized through normalize_stamp() before the diff. Every
-# other line is compared verbatim. (No other artifact embeds a timestamp.)
+# Both sides are compared verbatim: no generator embeds a timestamp.
 #
 # Exit codes:
 #   0 = No drift detected
@@ -86,26 +83,11 @@ if ! ruby "$ROOT_DIR/scripts/generate-resource-routes" --out-dir "$RR" --openapi
 fi
 cp "$RR/typescript/src/generated/resource-routes.ts" "$REGEN/resource-routes.ts"
 
-# Snapshot the committed tree (never mutate it) so the timestamp line can be
-# canonicalized on both sides before diffing.
-CMT="$TMPBASE/committed"
-mkdir -p "$CMT"
-cp -R "$GENERATED_DIR/." "$CMT/"
-
-normalize_stamp() {
-  if [ -f "$1/metadata.ts" ]; then
-    sed -E -i.bak 's/("generated": )"[^"]*"/\1"<NORMALIZED>"/' "$1/metadata.ts"
-    rm -f "$1/metadata.ts.bak"
-  fi
-}
-normalize_stamp "$CMT"
-normalize_stamp "$REGEN"
-
 echo ""
-if ! diff -rq "$CMT" "$REGEN" > /dev/null; then
+if ! diff -rq "$GENERATED_DIR" "$REGEN" > /dev/null; then
   echo "ERROR: Generated TypeScript code is out of date."
   echo "Run 'make ts-generate ts-generate-services' and commit."
-  diff -rq "$CMT" "$REGEN" || true
+  diff -rq "$GENERATED_DIR" "$REGEN" || true
   exit 1
 fi
 

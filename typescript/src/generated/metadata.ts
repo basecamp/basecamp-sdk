@@ -29,14 +29,12 @@ export interface OperationMetadata {
 export interface MetadataOutput {
   $schema: string;
   version: string;
-  generated: string;
   operations: Record<string, OperationMetadata>;
 }
 
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-28T01:14:16.385Z",
   "operations": {
     "GetAccount": {
       "retry": {

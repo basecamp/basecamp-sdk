@@ -9,7 +9,6 @@
 # Usage: ruby scripts/ruby/generate-metadata.rb > lib/basecamp/generated/metadata.json
 
 require 'json'
-require 'time'
 require_relative 'wire_formats'
 
 # Extract metadata from OpenAPI spec
@@ -76,7 +75,6 @@ class MetadataExtractor
     {
       '$schema' => 'https://basecamp.com/schemas/sdk-metadata.json',
       'version' => '1.0.0',
-      'generated' => Time.now.utc.iso8601,
       'operations' => operations,
       'personIdSites' => person_id_sites
     }
