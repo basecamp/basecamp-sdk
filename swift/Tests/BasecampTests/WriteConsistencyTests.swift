@@ -191,10 +191,15 @@ final class ReadYourWritesTests: XCTestCase {
     }
 
     func testOverlappingWritesThroughTheClientKeepBothTokens() async throws {
+        let firstSent = AsyncStream<Void>.makeStream()
+        let secondDone = AsyncStream<Void>.makeStream()
         let transport = MockTransport { request in
-            // The first write's answer arrives second.
+            // The first write's answer arrives once the second write is done.
             let first = request.url!.path.hasSuffix("/1.json")
-            if first { try await Task.sleep(nanoseconds: 200_000_000) }
+            if first {
+                firstSent.continuation.finish()
+                for await _ in secondDone.stream {}
+            }
             let response = HTTPURLResponse(
                 url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
                 headerFields: ["Content-Type": "application/json", "Fresh-After": first ? "v1.first" : "v1.second"])!
@@ -203,9 +208,11 @@ final class ReadYourWritesTests: XCTestCase {
         let client = makeTestClient(transport: transport)
         let projects = client.forAccount(account).projects
         async let one = projects.update(projectId: 1, req: UpdateProjectRequest(name: "a"))
-        try await Task.sleep(nanoseconds: 50_000_000)
-        async let two = projects.update(projectId: 2, req: UpdateProjectRequest(name: "b"))
-        _ = try await (one, two)
+        for await _ in firstSent.stream {}
+        _ = try await projects.update(projectId: 2, req: UpdateProjectRequest(name: "b"))
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.second"], "the first write is still waiting for its answer")
+        secondDone.continuation.finish()
+        _ = try await one
         XCTAssertEqual(client.freshAfter.tokens(), ["v1.second", "v1.first"])
     }
 
