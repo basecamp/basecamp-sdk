@@ -1095,7 +1095,7 @@ package final class HTTPClient: Sendable {
     }
 
     /// The sleep before the attempt after `attempt` (1-based), in seconds:
-    /// SPEC §7 step 3h. Shared with `RequestExecutor/retrying(isRetryable:)`.
+    /// SPEC §7 step 3h. Shared with `RequestExecutor/retrying(maxDelay:isRetryable:)`.
     static func retryDelay(
         attempt: Int,
         baseDelayMs: UInt64,

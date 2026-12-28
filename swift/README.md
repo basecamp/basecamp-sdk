@@ -1042,7 +1042,9 @@ What the SDK does and doesn't do on this path:
   default stack's attempts, statuses, base delay and backoff; `maxAttempts`
   is 1 when a resend is not safe or the client has `enableRetry` off; a
   download's first hop carries the download set, 429/502/503/504), for an
-  executor that wants to retry the way the SDK would. The SDK never checks
+  executor that wants to retry the way the SDK would. `myExecutor.retrying()`
+  does that for you, and `myExecutor.retrying(maxDelay: 10)` returns the answer
+  at once when the next wait would be over 10 seconds. The SDK never checks
   what you did with it. `DefaultExecutor` honours the whole policy, so a
   wrapper that narrows or caps `retryPolicy` before delegating changes what
   it does.
