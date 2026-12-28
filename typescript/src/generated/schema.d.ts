@@ -7406,18 +7406,6 @@ export interface components {
              * @description Pixel height; null for non-image blobs and may be float-spelled (1024.0).
              */
             height?: number | null;
-            /**
-             * @description Whether Basecamp can draw a preview of the file. Attachment variant only;
-             *     uploads and documents omit it.
-             */
-            previewable?: boolean;
-            /** @description URL of a full-size preview image of the file (attachment variant only). */
-            preview_url?: string;
-            /**
-             * @description URL of a thumbnail image of the file, sized for a card (attachment variant
-             *     only).
-             */
-            thumbnail_url?: string;
             /** @description Rich-text description (upload/document variants). */
             description?: string;
             description_attachments?: components["schemas"]["RichTextAttachment"][];
@@ -7432,6 +7420,18 @@ export interface components {
             color?: string | null;
             /** @description Present on a document (BC3 #15108): see `Document.content_version`. */
             content_version?: string;
+            /**
+             * @description Whether Basecamp can draw a preview of the file. Attachment variant only;
+             *     uploads and documents omit it.
+             */
+            previewable?: boolean;
+            /** @description URL of a full-size preview image of the file (attachment variant only). */
+            preview_url?: string;
+            /**
+             * @description URL of a thumbnail image of the file, sized for a card (attachment variant
+             *     only).
+             */
+            thumbnail_url?: string;
         };
         /**
          * @description One feed row: a thin pointer, not resource state. Refetch the referenced
