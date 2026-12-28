@@ -11,8 +11,8 @@ use basecamp_sdk::models::{
     CopyRecordingRequestContent, CreateDoorPayload, CreateDoorRequestContent,
     CreateHillChartVersionRequestContent, HillChartDotPosition, MoveRecordingRequestContent,
     RecordingType, SetClientVisibilityRequestContent, UpdateCardRequestContent,
-    UpdateCardStepRequestContent, UpdateDoorRequestContent, UpdateMessageRequestContent,
-    UpdateSubtaskRequestContent,
+    UpdateCardStepRequestContent, UpdateCommentRequestContent, UpdateDoorRequestContent,
+    UpdateMessageRequestContent, UpdateSubtaskRequestContent,
 };
 use basecamp_sdk::services::subscriptions::GetSubscriptionParams;
 use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
@@ -736,6 +736,32 @@ async fn comments_get_reaches_the_wire() {
         .mount(&server)
         .await;
     account(&server).comments().get(100).await.unwrap();
+}
+
+#[tokio::test]
+async fn comments_update_sends_the_version_and_reports_a_conflict_once() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/comments/100.json"))
+        .and(body_json(
+            serde_json::json!({"content": "new", "content_version": "1"}),
+        ))
+        .respond_with(ResponseTemplate::new(409).set_body_json(
+            serde_json::json!({"error": "It changed", "content_version": "1069479412"}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request = UpdateCommentRequestContent {
+        content: "new".to_string(),
+        content_version: Some("1".to_string()),
+    };
+    let error = account(&server)
+        .comments()
+        .update(100, &request)
+        .await
+        .unwrap_err();
+    assert_eq!(error.conflicting_content_version(), Some("1069479412"));
 }
 
 #[tokio::test]

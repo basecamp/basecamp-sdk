@@ -11,11 +11,26 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.65.0
 
-| Go | Ruby | TypeScript | Swift | Kotlin | Python | Rust |
-|---|---|---|---|---|---|---|
-| read this | read this | the compiler tells you | read this | read this | the compiler tells you | read this |
+### Comment updates can refuse to overwrite a newer edit (every SDK)
+
+Comments now read back a `content_version`, and `comments.update` takes it, as
+messages and documents have since v0.62.0 (basecamp/bc3#15264). Send the version
+you read, and if someone has edited the comment since, Basecamp answers 409,
+saves nothing, and the SDK reports a content version conflict. Without it, an
+update still overwrites that edit without telling anyone.
+
+What to change: nothing, unless you build one of these types by hand.
+
+- **Rust**: `UpdateCommentRequestContent` and `Comment` have a new
+  `content_version` field, so a struct literal of either needs it. To update
+  without the check, use `UpdateCommentRequestContent::new(content)` or add
+  `content_version: None`.
+- **Go**: `UpdateCommentRequest` and `Comment` have a new `ContentVersion`
+  field, as do their `generated` counterparts. A literal without field names,
+  such as `basecamp.UpdateCommentRequest{"new"}`, stops compiling: name the
+  fields, as in `basecamp.UpdateCommentRequest{Content: "new"}`.
 
 ### Assignments have the fields Basecamp always sends (all SDKs)
 
@@ -109,8 +124,6 @@ What to change:
 - **Python, Ruby**: nothing. `page` is a new keyword.
 - **Go**: `Get` takes an optional `*SubscriptionGetOptions`; an interface that
   names it needs the new signature.
-
----
 
 # v0.64.0
 

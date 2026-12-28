@@ -203,20 +203,20 @@ tracing::info!(?safe, "response headers");
 ## Retry Behavior
 
 Retry eligibility is decided per *operation*, not per HTTP method. `behavior-model.json` classifies
-all `343` operations: the 160 GETs are retryable by method, and 122 mutations are flagged <!-- @operation-count -->
-`idempotent: true` — all 66 PUTs, all 38 DELETEs, and 18 POSTs (`CompleteTodo`, `PauseQuestion`,
+all `343` operations: the 163 GETs are retryable by method, and 123 mutations are flagged <!-- @operation-count -->
+`idempotent: true` — all 66 PUTs, all 38 DELETEs, and 19 POSTs (`CompleteTodo`, `PauseQuestion`,
 `SubscribeToCardColumn`, `Subscribe`, `EnableCardColumnOnHold`, `CreateBookmark`, `PrioritizeAssignment`,
 `SpotlightRecording`, `RecordProjectVisit`, `CreateBubbleUp`, `EnableProjectClients`, `EnableMyNotifications`, `CreateStreamTicket`, `CompleteSubtask`,
-`CreateEmbed`, `MarkReadableUnread`, `StarBucket`, `AssignCard`). The other 57 POSTs are attempted exactly once. SPEC.md §7 specifies the
+`CreateEmbed`, `CreateLinkPreview`, `MarkReadableUnread`, `StarBucket`, `AssignCard`). The other 57 POSTs are attempted exactly once. SPEC.md §7 specifies the
 three-gate algorithm and the per-SDK divergences.
 
 - **Reads (GET)**: retried with exponential backoff on 429/503 in every SDK. (HEAD is idempotent by method too, but Ruby's transport gates on `method == :get` specifically, so a HEAD would not retry there. The API surface has no HEAD operations today, so this is theoretical.)
-- **Naturally-idempotent mutations (PUT/DELETE) and the 18 flagged POSTs**: *are* retried on 429/503
+- **Naturally-idempotent mutations (PUT/DELETE) and the 19 flagged POSTs**: *are* retried on 429/503
   by Go (generated operation path), Python, TypeScript, Kotlin, Swift, and Rust. Retrying these cannot
   duplicate a resource, which is why the gate is idempotency rather than "is it a mutation".
-  Two operations narrow their own set to `retry_on: [503]`, because their 429 is a verdict rather
-  than throttling: `UpdateProjectClientAccess` (the account seat limit) and `CreateEmbed` (new
-  embeds refused for the rest of the hour). That 429 surfaces on the first attempt in every SDK
+  Three operations narrow their own set to `retry_on: [503]`, because their 429 is a verdict rather
+  than throttling: `UpdateProjectClientAccess` (the account seat limit), and `CreateEmbed` and
+  `CreateLinkPreview` (new embeds or previews refused for the rest of the hour). That 429 surfaces on the first attempt in every SDK
   (SPEC.md §7 Gate 3).
   **Ruby is the sole exception** — its transport retries GET only.
   Go's separate hand-written `pkg/basecamp` HTTP helper is also GET-only.

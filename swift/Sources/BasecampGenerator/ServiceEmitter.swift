@@ -677,7 +677,7 @@ private func emitMethod(
         let fill = hasRequest && !partialSibling ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
         lines += fill.lines
         // request<T> call
-        lines.append("        return try await \(op.mayBeEmpty ? "requestIfAny" : "request")(")
+        lines.append("        return try await request(")
         lines.append("            OperationInfo(\(opInfoStr)),")
         lines.append("            method: \"\(op.httpMethod)\",")
         if hasQueryItems {
