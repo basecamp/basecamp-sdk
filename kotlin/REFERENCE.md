@@ -1591,13 +1591,13 @@ A single item in the /files.json feed. An optional-field superset over three wir
 - `attachableSgid: String?`: Present on the rich-text attachment variant: signed global id of the attachment (uploads/documents omit it).
 - `width: Int?`: Pixel width; null for non-image blobs and may be float-spelled (1024.0).
 - `height: Int?`: Pixel height; null for non-image blobs and may be float-spelled (1024.0).
-- `previewable: Boolean?`: Whether Basecamp can draw a preview of the file. Attachment variant only; uploads and documents omit it.
-- `previewUrl: String?`: URL of a full-size preview image of the file (attachment variant only).
-- `thumbnailUrl: String?`: URL of a thumbnail image of the file, sized for a card (attachment variant only).
 - `description: String?`: Rich-text description (upload/document variants).
 - `content: String?`: Rich-text body of the Document variant (uploads/attachments omit it).
 - `color: String?`: Color label in Docs & Files, on the Upload and Document variants: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null and white both mean no label (BC3 #14775). Attachments omit it.
 - `contentVersion: String?`: Present on a document (BC3 #15108): see `Document.content_version`.
+- `previewable: Boolean?`: Whether Basecamp can draw a preview of the file. Attachment variant only; uploads and documents omit it.
+- `previewUrl: String?`: URL of a full-size preview image of the file (attachment variant only).
+- `thumbnailUrl: String?`: URL of a thumbnail image of the file, sized for a card (attachment variant only).
 - `bookmarkLink: BookmarkLink?`: `bookmarkUrl` as a typed `BookmarkLink` (SPEC.md §24), for the `…ByLink` methods.
 - `subscriptionLink: SubscriptionLink?`: `subscriptionUrl` as a typed `SubscriptionLink` (SPEC.md §24), for the `…ByLink` methods.
 

@@ -85,6 +85,9 @@ What to change:
   `?:`. Code that builds one of these models by hand, such as a test, must pass
   the new fields. The constructors' parameter order changed too: name the
   arguments in Kotlin, and reorder them in Swift.
+- **Swift**: these fields are `let` now, so assigning to one, or appending to
+  `priorities`, no longer compiles. Build a new model with the changed value,
+  or keep what changes in a type of your own.
 - **Kotlin, Swift, Rust**: an answer without one of these fields now fails to
   decode. Basecamp's own answers have them; JSON written by hand for a test may
   not.

@@ -41700,18 +41700,6 @@
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
             }
           },
-          "previewable": {
-            "type": "boolean",
-            "description": "Whether Basecamp can draw a preview of the file. Attachment variant only;\nuploads and documents omit it."
-          },
-          "preview_url": {
-            "type": "string",
-            "description": "URL of a full-size preview image of the file (attachment variant only)."
-          },
-          "thumbnail_url": {
-            "type": "string",
-            "description": "URL of a thumbnail image of the file, sized for a card (attachment variant\nonly)."
-          },
           "description": {
             "type": "string",
             "description": "Rich-text description (upload/document variants)."
@@ -41742,6 +41730,18 @@
           "content_version": {
             "type": "string",
             "description": "Present on a document (BC3 #15108): see `Document.content_version`."
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether Basecamp can draw a preview of the file. Attachment variant only;\nuploads and documents omit it."
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "URL of a full-size preview image of the file (attachment variant only)."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "URL of a thumbnail image of the file, sized for a card (attachment variant\nonly)."
           }
         }
       },
