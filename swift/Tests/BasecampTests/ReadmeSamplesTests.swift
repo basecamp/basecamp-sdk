@@ -42,6 +42,11 @@ final class ReadmeSamplesTests: XCTestCase {
         let fine = 1
         let broken: String = fine
         ```
+        ```swift
+        #if DEBUG
+        let debug: String = 1
+        #endif
+        ```
         """
         let noReturn = """
         ```swift
@@ -51,6 +56,7 @@ final class ReadmeSamplesTests: XCTestCase {
         let (status, output) = try compile(Self.samples("X.md", readme), app: nil)
         XCTAssertNotEqual(status, 0)
         XCTAssertTrue(output.contains("X.md:7:"), output)
+        XCTAssertTrue(output.contains("X.md:11:"), output)
         XCTAssertFalse(output.contains("nonsense"), output)
 
         let (noReturnStatus, noReturnOutput) = try compile(Self.samples("Y.md", noReturn), app: nil)
@@ -95,7 +101,7 @@ final class ReadmeSamplesTests: XCTestCase {
         swiftc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
         swiftc.arguments = [
             // Not -typecheck, which lets a missing return through: that is found on the way to SIL.
-            "swiftc", "-emit-sil", "-wmo", "-o", "/dev/null", "-swift-version", "6", "-module-name", "ReadmeSamples",
+            "swiftc", "-emit-sil", "-wmo", "-o", "/dev/null", "-D", "DEBUG", "-swift-version", "6", "-module-name", "ReadmeSamples",
             // SwiftPM keeps the built modules in Modules/, or beside the products.
             "-I", products.appendingPathComponent("Modules").path, "-I", products.path,
         ] + files + (app.map { [$0.path] } ?? [])
