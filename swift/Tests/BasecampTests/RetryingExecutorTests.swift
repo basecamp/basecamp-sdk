@@ -21,7 +21,9 @@ private final class StagingExecutor: RequestExecutor, PageWalkStaging, @unchecke
     private let lock = NSLock()
     private var _calls: [String] = []
     var calls: [String] { lock.withLock { _calls } }
-    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { ExecutorResponse(status: 200) }
+    private let response: ExecutorResponse
+    init(answering response: ExecutorResponse = ExecutorResponse(status: 200)) { self.response = response }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { response }
     func beginWalk(_ id: String) async { lock.withLock { _calls.append("begin:\(id)") } }
     func finishWalk(_ id: String, commit: Bool) async { lock.withLock { _calls.append("finish:\(id):\(commit)") } }
 }
@@ -50,10 +52,11 @@ final class RetryingExecutorTests: XCTestCase {
     }
 
     private func retrying(
-        _ inner: any RequestExecutor, sleeps: Sleeps,
+        _ inner: any RequestExecutor, sleeps: Sleeps, maxDelay: TimeInterval = .infinity,
         isRetryable: @escaping @Sendable (any Error) -> Bool = ExecutorRetry.isNetworkFailure
     ) -> any RequestExecutor {
-        RetryingExecutor(core: RetryingExecutorCore(inner: inner, isRetryable: isRetryable, sleep: sleeps.sleep))
+        RetryingExecutor(core: RetryingExecutorCore(
+            inner: inner, maxDelay: maxDelay, isRetryable: isRetryable, sleep: sleeps.sleep))
     }
 
     // MARK: - Statuses
@@ -95,6 +98,90 @@ final class RetryingExecutorTests: XCTestCase {
         _ = try await client.forAccount(accountId).projects.get(projectId: 1)
 
         XCTAssertEqual(sleeps.seconds, [7])
+    }
+
+    // MARK: - maxDelay
+
+    func testARetryAfterOverMaxDelayReturnsTheResponseAtOnce() async throws {
+        let inner = scripted([429, 200], headers: ["Retry-After": "11"])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps, maxDelay: 10))
+
+        do {
+            _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+            XCTFail("expected the 429")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 429)
+            XCTAssertEqual(error.retryAfterSeconds, 11, "the caller can still read the wait")
+        }
+        XCTAssertEqual(inner.count, 1)
+        XCTAssertEqual(sleeps.seconds, [])
+    }
+
+    func testARetryAfterOfMaxDelayIsWaitedInFull() async throws {
+        let inner = scripted([429, 200], headers: ["Retry-After": "10"])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps, maxDelay: 10))
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(sleeps.seconds, [10])
+        XCTAssertEqual(inner.count, 2)
+    }
+
+    func testWithoutMaxDelayAnyRetryAfterIsWaited() async throws {
+        let inner = scripted([429, 200], headers: ["Retry-After": "86401"])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(sleeps.seconds, [86401])
+    }
+
+    /// GetProject backs off about 1 s, then about 2 s.
+    func testMaxDelayBoundsTheBackoffToo() async throws {
+        let refused = scripted([503])
+        let refusedSleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(refused, sleeps: refusedSleeps, maxDelay: 1.5))
+        do {
+            _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+            XCTFail("expected the 503")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 503)
+        }
+        XCTAssertEqual(refused.count, 2)
+        XCTAssertEqual(refusedSleeps.seconds.count, 1)
+
+        let offline = TestExecutor { _ in throw URLError(.notConnectedToInternet) }
+        let offlineSleeps = Sleeps()
+        do {
+            _ = try await makeExecutorClient(retrying(offline, sleeps: offlineSleeps, maxDelay: 0.5))
+                .forAccount(accountId).projects.get(projectId: 1)
+            XCTFail("expected the network error")
+        } catch {}
+        XCTAssertEqual(offline.count, 1)
+        XCTAssertEqual(offlineSleeps.seconds, [])
+    }
+
+    /// The public call, real sleeps, with and without a staging executor.
+    func testThePublicCallPassesMaxDelayOn() async throws {
+        let inner = scripted([429, 200], headers: ["Retry-After": "60"])
+        let staging = StagingExecutor(answering: ExecutorResponse(status: 429, headers: ["Retry-After": "60"]))
+        let request = ExecutorRequest(
+            operation: OperationInfo(service: "Projects", operation: "GetProject", resourceType: "project",
+                                     isMutation: false, projectId: nil, resourceId: nil),
+            method: "GET", url: URL(string: "https://3.basecampapi.com/1/projects/1.json")!, idempotent: true,
+            retryPolicy: RetryConfig(maxAttempts: 3, baseDelayMs: 1000, backoff: .exponential, retryOn: [429]))
+        let started = Date()
+
+        for executor in [inner.retrying(maxDelay: 10), staging.retrying(maxDelay: 10) { _ in true }] {
+            let response = try await executor.execute(request)
+            XCTAssertEqual(response.status, 429)
+        }
+
+        XCTAssertEqual(inner.count, 1)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 30)
     }
 
     func testTheLastAttemptsAnswerIsReturned() async throws {
@@ -350,7 +437,7 @@ final class RetryingExecutorTests: XCTestCase {
 
     func testCancellingTheSleepEndsTheCall() async throws {
         let inner = scripted([503], headers: ["Retry-After": "30"])
-        let executor = inner.retrying()
+        let executor = inner.retrying(maxDelay: 30)
         let account = accountId
         let task = Task {
             try await makeExecutorClient(executor).forAccount(account).projects.get(projectId: 1)
