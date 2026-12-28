@@ -2453,6 +2453,7 @@ function generateExampleValue(
     const first = type.split("|")[0].trim();
     return first; // Already quoted
   }
+  if (name === "at") return '"now"';
   if (name === "content") return '"Hello world"';
   if (name === "name") return '"My example"';
   if (name === "description") return '"Details here"';

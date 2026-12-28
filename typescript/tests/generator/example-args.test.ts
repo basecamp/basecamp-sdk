@@ -61,4 +61,9 @@ describe("generateExampleArgs — a JSON body", () => {
     ];
     expect(generateExampleArgs(bodyOp(fields), true)).toBe('{ content: "Hello world" }');
   });
+
+  // Basecamp reads a bubble-up's `at` as a keyword or a date, and fails on any other text.
+  it("shows a time Basecamp accepts", () => {
+    expect(generateExampleArgs(bodyOp([{ name: "at", type: "string", required: false }]), true)).toBe('{ at: "now" }');
+  });
 });
