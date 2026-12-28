@@ -1502,11 +1502,7 @@ func vaultFromGenerated(gv generated.Vault) Vault {
 	}
 
 	if gv.Bucket.Id != 0 || gv.Bucket.Name != "" {
-		v.Bucket = &Bucket{
-			ID:   gv.Bucket.Id,
-			Name: gv.Bucket.Name,
-			Type: gv.Bucket.Type,
-		}
+		v.Bucket = bucketFromGenerated(gv.Bucket)
 	}
 
 	if gv.Creator.Id != 0 || gv.Creator.Name != "" {
@@ -1556,11 +1552,7 @@ func documentFromGenerated(gd generated.Document) Document {
 	}
 
 	if gd.Bucket.Id != 0 || gd.Bucket.Name != "" {
-		d.Bucket = &Bucket{
-			ID:   gd.Bucket.Id,
-			Name: gd.Bucket.Name,
-			Type: gd.Bucket.Type,
-		}
+		d.Bucket = bucketFromGenerated(gd.Bucket)
 	}
 
 	if gd.Creator.Id != 0 || gd.Creator.Name != "" {
@@ -1617,11 +1609,7 @@ func uploadFromGenerated(gu generated.Upload) Upload {
 	}
 
 	if gu.Bucket.Id != 0 || gu.Bucket.Name != "" {
-		u.Bucket = &Bucket{
-			ID:   gu.Bucket.Id,
-			Name: gu.Bucket.Name,
-			Type: gu.Bucket.Type,
-		}
+		u.Bucket = bucketFromGenerated(gu.Bucket)
 	}
 
 	if gu.Creator.Id != 0 || gu.Creator.Name != "" {

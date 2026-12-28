@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-28T00:19:04Z
+# Generated: 2026-12-28T01:11:58Z
 
 require "json"
 require "time"
@@ -2682,7 +2682,7 @@ module Basecamp
       #   @return [String, nil] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_download_url, :app_url, :attachable_sgid, :bookmark_url, :boosts_count, :boosts_url, :bucket, :byte_size, :color, :comments_count, :comments_url, :content, :content_attachments, :content_type, :content_version, :created_at, :creator, :description, :description_attachments, :download_url, :filename, :height, :id, :inherits_status, :parent, :position, :status, :subscription_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
+      attr_accessor :app_download_url, :app_url, :attachable_sgid, :bookmark_url, :boosts_count, :boosts_url, :bucket, :byte_size, :color, :comments_count, :comments_url, :content, :content_attachments, :content_type, :content_version, :created_at, :creator, :description, :description_attachments, :download_url, :filename, :height, :id, :inherits_status, :parent, :position, :preview_url, :previewable, :status, :subscription_url, :thumbnail_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
 
       def initialize(data = {})
         @app_download_url = data["app_download_url"]
@@ -2711,8 +2711,11 @@ module Basecamp
         @inherits_status = parse_boolean(data["inherits_status"])
         @parent = parse_type(data["parent"], "RecordingParent")
         @position = parse_integer(data["position"])
+        @preview_url = data["preview_url"]
+        @previewable = parse_boolean(data["previewable"])
         @status = data["status"]
         @subscription_url = data["subscription_url"]
+        @thumbnail_url = data["thumbnail_url"]
         @title = data["title"]
         @type = data["type"]
         @updated_at = parse_datetime(data["updated_at"])
@@ -2749,8 +2752,11 @@ module Basecamp
           "inherits_status" => @inherits_status,
           "parent" => @parent,
           "position" => @position,
+          "preview_url" => @preview_url,
+          "previewable" => @previewable,
           "status" => @status,
           "subscription_url" => @subscription_url,
+          "thumbnail_url" => @thumbnail_url,
           "title" => @title,
           "type" => @type,
           "updated_at" => @updated_at,
@@ -5991,7 +5997,7 @@ module Basecamp
     # RecordingBucket
     class RecordingBucket
       include TypeHelpers
-      attr_accessor :id, :name, :type
+      attr_accessor :id, :name, :type, :app_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6002,6 +6008,7 @@ module Basecamp
         @id = parse_integer(data["id"])
         @name = data["name"]
         @type = data["type"]
+        @app_url = data["app_url"]
       end
 
       def to_h
@@ -6009,6 +6016,7 @@ module Basecamp
           "id" => @id,
           "name" => @name,
           "type" => @type,
+          "app_url" => @app_url,
         }.compact
       end
 
@@ -6164,7 +6172,7 @@ module Basecamp
     # RichTextAttachment
     class RichTextAttachment
       include TypeHelpers
-      attr_accessor :byte_size, :content_type, :download_url, :filename, :id, :preview_url, :previewable, :sgid, :thumbnail_url, :height, :width
+      attr_accessor :byte_size, :content_type, :download_url, :filename, :id, :preview_url, :previewable, :sgid, :thumbnail_url, :caption, :height, :width
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6181,6 +6189,7 @@ module Basecamp
         @previewable = parse_boolean(data["previewable"])
         @sgid = data["sgid"]
         @thumbnail_url = data["thumbnail_url"]
+        @caption = data["caption"]
         @height = parse_integer(data["height"])
         @width = parse_integer(data["width"])
       end
@@ -6196,6 +6205,7 @@ module Basecamp
           "previewable" => @previewable,
           "sgid" => @sgid,
           "thumbnail_url" => @thumbnail_url,
+          "caption" => @caption,
           "height" => @height,
           "width" => @width,
         }.compact
@@ -7399,7 +7409,7 @@ module Basecamp
     # TodoBucket
     class TodoBucket
       include TypeHelpers
-      attr_accessor :id, :name, :type
+      attr_accessor :id, :name, :type, :app_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -7410,6 +7420,7 @@ module Basecamp
         @id = parse_integer(data["id"])
         @name = data["name"]
         @type = data["type"]
+        @app_url = data["app_url"]
       end
 
       def to_h
@@ -7417,6 +7428,7 @@ module Basecamp
           "id" => @id,
           "name" => @name,
           "type" => @type,
+          "app_url" => @app_url,
         }.compact
       end
 

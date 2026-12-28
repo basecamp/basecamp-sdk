@@ -60,8 +60,16 @@ public struct EverythingFile: Codable, Sendable {
     public var inheritsStatus: Bool?
     public var parent: RecordingParent?
     public var position: Int32?
+    /// URL of a full-size preview image of the file (attachment variant only).
+    public var previewUrl: String?
+    /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+    /// uploads and documents omit it.
+    public var previewable: Bool?
     public var status: RecordingStatus?
     public var subscriptionUrl: String?
+    /// URL of a thumbnail image of the file, sized for a card (attachment variant
+    /// only).
+    public var thumbnailUrl: String?
     public var title: String?
     /// "Upload", "Document", or "Attachment".
     public var type: String?
@@ -98,8 +106,11 @@ public struct EverythingFile: Codable, Sendable {
         inheritsStatus: Bool? = nil,
         parent: RecordingParent? = nil,
         position: Int32? = nil,
+        previewUrl: String? = nil,
+        previewable: Bool? = nil,
         status: RecordingStatus? = nil,
         subscriptionUrl: String? = nil,
+        thumbnailUrl: String? = nil,
         title: String? = nil,
         type: String? = nil,
         updatedAt: Date? = nil,
@@ -133,8 +144,11 @@ public struct EverythingFile: Codable, Sendable {
         self.inheritsStatus = inheritsStatus
         self.parent = parent
         self.position = position
+        self.previewUrl = previewUrl
+        self.previewable = previewable
         self.status = status
         self.subscriptionUrl = subscriptionUrl
+        self.thumbnailUrl = thumbnailUrl
         self.title = title
         self.type = type
         self.updatedAt = updatedAt
@@ -171,8 +185,11 @@ public struct EverythingFile: Codable, Sendable {
         self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: "inheritsStatus")
         self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: "parent")
         self.position = try container.decodeIfPresent(Int32.self, forKey: "position")
+        self.previewUrl = try container.decodeIfPresent(String.self, forKey: "previewUrl")
+        self.previewable = try container.decodeIfPresent(Bool.self, forKey: "previewable")
         self.status = try container.decodeIfPresent(RecordingStatus.self, forKey: "status")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
+        self.thumbnailUrl = try container.decodeIfPresent(String.self, forKey: "thumbnailUrl")
         self.title = try container.decodeIfPresent(String.self, forKey: "title")
         self.type = try container.decodeIfPresent(String.self, forKey: "type")
         self.updatedAt = try container.decodeWireInstantIfPresent(forKey: "updatedAt")
@@ -209,8 +226,11 @@ public struct EverythingFile: Codable, Sendable {
         try container.encodeIfPresent(self.inheritsStatus, forKey: "inheritsStatus")
         try container.encodeIfPresent(self.parent, forKey: "parent")
         try container.encodeIfPresent(self.position, forKey: "position")
+        try container.encodeIfPresent(self.previewUrl, forKey: "previewUrl")
+        try container.encodeIfPresent(self.previewable, forKey: "previewable")
         try container.encodeIfPresent(self.status, forKey: "status")
         try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")
+        try container.encodeIfPresent(self.thumbnailUrl, forKey: "thumbnailUrl")
         try container.encodeIfPresent(self.title, forKey: "title")
         try container.encodeIfPresent(self.type, forKey: "type")
         try container.encodeWireInstantIfPresent(self.updatedAt, forKey: "updatedAt")

@@ -186,8 +186,11 @@ type Parent struct {
 	Bucket *Bucket `json:"bucket,omitempty"`
 }
 
-// Bucket represents the project (bucket) containing a todo. A timeline
-// event's bucket carries URL and AppURL instead of Type.
+// Bucket represents the project (bucket) containing a recording. AppURL is
+// the project's page on the web: empty in an answer cached before Basecamp sent
+// one, from an older server, and on a bucket that only heads a list, such as a
+// group of to-dos.
+// A timeline event's bucket carries URL and AppURL instead of Type.
 type Bucket struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
@@ -223,6 +226,8 @@ type RichTextAttachment struct {
 	Previewable  bool   `json:"previewable"`
 	PreviewURL   string `json:"preview_url"`
 	ThumbnailURL string `json:"thumbnail_url"`
+	// Caption is the caption written under the file, nil when it has none.
+	Caption *string `json:"caption"`
 }
 
 // UnmarshalJSON decodes a RichTextAttachment from JSON, delegating through
@@ -1484,11 +1489,7 @@ func todoFromGenerated(gt generated.Todo) Todo {
 	}
 
 	if gt.Bucket.Id != 0 || gt.Bucket.Name != "" {
-		t.Bucket = &Bucket{
-			ID:   gt.Bucket.Id,
-			Name: gt.Bucket.Name,
-			Type: gt.Bucket.Type,
-		}
+		t.Bucket = bucketFromGenerated(gt.Bucket)
 	}
 
 	if gt.Creator.Id != 0 || gt.Creator.Name != "" {
@@ -1566,6 +1567,7 @@ func richTextAttachmentFromGenerated(ga generated.RichTextAttachment) RichTextAt
 		Previewable:  ga.Previewable,
 		PreviewURL:   ga.PreviewUrl,
 		ThumbnailURL: ga.ThumbnailUrl,
+		Caption:      ga.Caption,
 	}
 	if ga.Width != nil {
 		w := int32(*ga.Width)
@@ -1601,4 +1603,11 @@ func richTextAttachmentsPtrFromGenerated(gas []generated.RichTextAttachment) *[]
 	}
 	attachments := richTextAttachmentsFromGenerated(gas)
 	return &attachments
+}
+
+// bucketFromGenerated reads the project of any recording. The spec's two bucket
+// shapes, TodoBucket and RecordingBucket, have the same fields.
+func bucketFromGenerated[B generated.TodoBucket | generated.RecordingBucket](b B) *Bucket {
+	gb := generated.TodoBucket(b)
+	return &Bucket{ID: gb.Id, Name: gb.Name, Type: gb.Type, AppURL: deref(gb.AppUrl)}
 }

@@ -263,11 +263,7 @@ func clientReplyFromGenerated(gr generated.ClientReply) ClientReply {
 	}
 
 	if gr.Bucket.Id != 0 || gr.Bucket.Name != "" {
-		r.Bucket = &Bucket{
-			ID:   gr.Bucket.Id,
-			Name: gr.Bucket.Name,
-			Type: gr.Bucket.Type,
-		}
+		r.Bucket = bucketFromGenerated(gr.Bucket)
 	}
 
 	if gr.Creator.Id != 0 || gr.Creator.Name != "" {

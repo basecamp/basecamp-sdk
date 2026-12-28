@@ -38,6 +38,7 @@
           "bucket": {
             "id": 2085958499,
             "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958499",
             "type": "Project"
           },
           "creator": {
@@ -134,6 +135,11 @@
         "type": "responseBody",
         "path": "bucket.id",
         "expected": 2085958499
+      },
+      {
+        "type": "responseBody",
+        "path": "bucket.app_url",
+        "expected": "https://3.basecamp.com/195539477/buckets/2085958499"
       },
       {
         "type": "responseBody",
@@ -1305,6 +1311,7 @@
           "bucket": {
             "id": 2085958499,
             "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958499",
             "type": "Project"
           },
           "creator": {
@@ -1401,6 +1408,11 @@
         "type": "responseBody",
         "path": "bucket.id",
         "expected": 2085958499
+      },
+      {
+        "type": "responseBody",
+        "path": "bucket.app_url",
+        "expected": "https://3.basecamp.com/195539477/buckets/2085958499"
       },
       {
         "type": "responseBody",

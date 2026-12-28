@@ -27,6 +27,7 @@
   "bucket": {
     "id": 2085958500,
     "name": "The Leto Locator",
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958500",
     "type": "Project"
   },
   "creator": {
@@ -94,7 +95,8 @@
       "height": 768,
       "previewable": true,
       "preview_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMAY6BkVU--a1b2c3/previews/leto-schematic.png",
-      "thumbnail_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMAY6BkVU--a1b2c3/thumbnails/leto-schematic.png"
+      "thumbnail_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMAY6BkVU--a1b2c3/thumbnails/leto-schematic.png",
+      "caption": "The locator board, front side"
     },
     {
       "id": 1069480001,
@@ -107,7 +109,8 @@
       "height": null,
       "previewable": false,
       "preview_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMQY6BkVU--d4e5f6/previews/leto-spec.pdf",
-      "thumbnail_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMQY6BkVU--d4e5f6/thumbnails/leto-spec.pdf"
+      "thumbnail_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMQY6BkVU--d4e5f6/thumbnails/leto-spec.pdf",
+      "caption": null
     }
   ],
   "can_move": true,

@@ -3911,6 +3911,17 @@ pub struct EverythingFile {
     /// Present on a document (BC3 #15108): see `Document.content_version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_version: Option<String>,
+    /// Whether Basecamp can draw a preview of the file. Attachment variant only;
+    /// uploads and documents omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// URL of a full-size preview image of the file (attachment variant only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    /// URL of a thumbnail image of the file, sized for a card (attachment variant
+    /// only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_url: Option<String>,
 }
 
 impl EverythingFile {
@@ -8256,6 +8267,12 @@ pub struct RecordingBucket {
     pub name: String,
     /// `type`.
     pub r#type: String,
+    /// The project's page on the web. Every recording in a current answer has
+    /// it. It is absent from an answer cached before Basecamp sent it (December
+    /// 27, 2026), from an older server, and from a bucket that only heads a list,
+    /// such as a group of to-dos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 /// A message category (type) as rendered by the shared recordings/_category
@@ -9311,6 +9328,9 @@ pub struct RichTextAttachment {
     pub preview_url: String,
     /// `thumbnail_url`.
     pub thumbnail_url: String,
+    /// The caption written under the file, null when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
 }
 
 /// The `Schedule` shape of the Basecamp API.
@@ -10751,6 +10771,12 @@ pub struct TodoBucket {
     pub name: String,
     /// `type`.
     pub r#type: String,
+    /// The project's page on the web. Every recording in a current answer has
+    /// it. It is absent from an answer cached before Basecamp sent it (December
+    /// 27, 2026), from an older server, and from a bucket that only heads a list,
+    /// such as a group of to-dos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 /// The `TodoParent` shape of the Basecamp API.

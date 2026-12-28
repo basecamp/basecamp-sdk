@@ -5,7 +5,7 @@
 
 use basecamp_sdk::generated::types::{
     CampfireLine, CardColumn, CardTable, CloudFile, Comment, Document, EverythingFile,
-    GoogleDocument, Person, RecordingStatus, RecordingType, SearchResult, Upload, Vault,
+    GoogleDocument, Person, RecordingStatus, RecordingType, SearchResult, Todo, Upload, Vault,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -257,6 +257,39 @@ fn everything_files_carry_color() {
         serde_json::from_str(include_str!("../../../spec/fixtures/everything/files.json")).unwrap();
     let colors: Vec<_> = files.iter().map(|file| file.color.as_deref()).collect();
     assert_eq!(colors, [Some("orange"), None, None]);
+}
+
+#[test]
+fn an_attached_file_carries_its_previews() {
+    let files: Vec<EverythingFile> =
+        serde_json::from_str(include_str!("../../../spec/fixtures/everything/files.json")).unwrap();
+    let previews = |file: &EverythingFile| {
+        (
+            file.previewable,
+            file.preview_url.clone(),
+            file.thumbnail_url.clone(),
+        )
+    };
+    assert_eq!(previews(&files[0]), (None, None, None));
+    let url = |size| {
+        format!("https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/{size}")
+    };
+    assert_eq!(
+        previews(&files[2]),
+        (Some(true), Some(url("full")), Some(url("card")))
+    );
+}
+
+#[test]
+fn a_file_in_a_todos_notes_carries_its_caption() {
+    let todo: Todo =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todos/get.json")).unwrap();
+    let captions: Vec<_> = todo
+        .description_attachments
+        .iter()
+        .map(|file| file.caption.as_deref())
+        .collect();
+    assert_eq!(captions, [Some("The locator board, front side"), None]);
 }
 
 #[test]

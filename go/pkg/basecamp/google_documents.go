@@ -298,11 +298,7 @@ func googleDocumentFromGenerated(gg generated.GoogleDocument) GoogleDocument {
 	}
 
 	if gg.Bucket.Id != 0 || gg.Bucket.Name != "" {
-		g.Bucket = &Bucket{
-			ID:   gg.Bucket.Id,
-			Name: gg.Bucket.Name,
-			Type: gg.Bucket.Type,
-		}
+		g.Bucket = bucketFromGenerated(gg.Bucket)
 	}
 
 	if gg.Creator.Id != 0 || gg.Creator.Name != "" {

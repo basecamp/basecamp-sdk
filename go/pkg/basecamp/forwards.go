@@ -535,11 +535,7 @@ func inboxFromGenerated(gi generated.Inbox) Inbox {
 	}
 
 	if gi.Bucket.Id != 0 || gi.Bucket.Name != "" {
-		i.Bucket = &Bucket{
-			ID:   gi.Bucket.Id,
-			Name: gi.Bucket.Name,
-			Type: gi.Bucket.Type,
-		}
+		i.Bucket = bucketFromGenerated(gi.Bucket)
 	}
 
 	if gi.Creator.Id != 0 || gi.Creator.Name != "" {
@@ -586,11 +582,7 @@ func forwardFromGenerated(gf generated.Forward) Forward {
 	}
 
 	if gf.Bucket.Id != 0 || gf.Bucket.Name != "" {
-		f.Bucket = &Bucket{
-			ID:   gf.Bucket.Id,
-			Name: gf.Bucket.Name,
-			Type: gf.Bucket.Type,
-		}
+		f.Bucket = bucketFromGenerated(gf.Bucket)
 	}
 
 	if gf.Creator.Id != 0 || gf.Creator.Name != "" {
@@ -636,11 +628,7 @@ func forwardReplyFromGenerated(gr generated.ForwardReply) ForwardReply {
 	}
 
 	if gr.Bucket.Id != 0 || gr.Bucket.Name != "" {
-		r.Bucket = &Bucket{
-			ID:   gr.Bucket.Id,
-			Name: gr.Bucket.Name,
-			Type: gr.Bucket.Type,
-		}
+		r.Bucket = bucketFromGenerated(gr.Bucket)
 	}
 
 	if gr.Creator.Id != 0 || gr.Creator.Name != "" {

@@ -886,11 +886,7 @@ func recordingFromGenerated(gr generated.Recording) Recording {
 	}
 
 	if gr.Bucket.Id != 0 || gr.Bucket.Name != "" {
-		r.Bucket = &Bucket{
-			ID:   gr.Bucket.Id,
-			Name: gr.Bucket.Name,
-			Type: gr.Bucket.Type,
-		}
+		r.Bucket = bucketFromGenerated(gr.Bucket)
 	}
 
 	if gr.Creator.Id != 0 || gr.Creator.Name != "" {

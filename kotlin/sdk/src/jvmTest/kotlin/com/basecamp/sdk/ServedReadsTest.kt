@@ -14,6 +14,7 @@ import com.basecamp.sdk.generated.myNotifications
 import com.basecamp.sdk.generated.people
 import com.basecamp.sdk.generated.recordings
 import com.basecamp.sdk.generated.search
+import com.basecamp.sdk.generated.todos
 import com.basecamp.sdk.generated.uploads
 import com.basecamp.sdk.generated.vaults
 import io.ktor.client.engine.mock.MockEngine
@@ -166,6 +167,21 @@ class ServedReadsTest {
     fun everythingFilesCarryColor() = runTest {
         val files = serving(fixture("everything/files.json")) { it.everything.everythingFiles() }
         assertEquals(listOf("orange", null, null), files.map { it.color })
+    }
+
+    @Test
+    fun anAttachedFileCarriesItsPreviews() = runTest {
+        val (upload, _, attached) = serving(fixture("everything/files.json")) { it.everything.everythingFiles() }
+        assertEquals(listOf(null, null, null), listOf(upload.previewable, upload.previewUrl, upload.thumbnailUrl))
+        assertEquals(true, attached.previewable)
+        assertEquals("https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full", attached.previewUrl)
+        assertEquals("https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card", attached.thumbnailUrl)
+    }
+
+    @Test
+    fun aFileInATodosNotesCarriesItsCaption() = runTest {
+        val todo = serving(fixture("todos/get.json")) { it.todos.get(1) }
+        assertEquals(listOf("The locator board, front side", null), todo.descriptionAttachments.map { it.caption })
     }
 
     @Test

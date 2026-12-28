@@ -75,6 +75,25 @@ class ServedReadsTest < Minitest::Test
     assert_equal [ "orange", nil, nil ], files.map { |file| Basecamp::Types::EverythingFile.new(file).color }
   end
 
+  def test_an_attached_file_carries_its_previews
+    stub_get("/12345/files.json", response_body: load_fixture("everything/files.json"))
+
+    upload, _document, attached = @account.everything.get_everything_files.map { |file| Basecamp::Types::EverythingFile.new(file) }
+
+    assert_equal [ nil, nil, nil ], [ upload.previewable, upload.preview_url, upload.thumbnail_url ]
+    assert_equal \
+      [ true, "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full", "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card" ],
+      [ attached.previewable, attached.preview_url, attached.thumbnail_url ]
+  end
+
+  def test_a_file_in_a_todos_notes_carries_its_caption
+    stub_get("/12345/todos/1.json", response_body: load_fixture("todos/get.json"))
+
+    todo = Basecamp::Types::Todo.new(@account.todos.get(todo_id: 1))
+
+    assert_equal [ "The locator board, front side", nil ], todo.description_attachments.map(&:caption)
+  end
+
   def test_chat_lines_carry_sound_picture_and_language
     stub_get("/12345/chats/1/lines.json", response_body: load_fixture("campfires/play_and_code_lines.json"))
 

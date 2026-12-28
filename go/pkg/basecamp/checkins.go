@@ -1313,11 +1313,7 @@ func questionnaireFromGenerated(gq generated.Questionnaire) Questionnaire {
 	}
 
 	if gq.Bucket.Id != 0 || gq.Bucket.Name != "" {
-		q.Bucket = &Bucket{
-			ID:   gq.Bucket.Id,
-			Name: gq.Bucket.Name,
-			Type: gq.Bucket.Type,
-		}
+		q.Bucket = bucketFromGenerated(gq.Bucket)
 	}
 
 	if gq.Creator.Id != 0 || gq.Creator.Name != "" {
@@ -1388,11 +1384,7 @@ func questionFromGenerated(gq generated.Question) Question {
 	}
 
 	if gq.Bucket.Id != 0 || gq.Bucket.Name != "" {
-		q.Bucket = &Bucket{
-			ID:   gq.Bucket.Id,
-			Name: gq.Bucket.Name,
-			Type: gq.Bucket.Type,
-		}
+		q.Bucket = bucketFromGenerated(gq.Bucket)
 	}
 
 	if gq.Creator.Id != 0 || gq.Creator.Name != "" {
@@ -1444,11 +1436,7 @@ func questionAnswerFromGenerated(ga generated.QuestionAnswer) QuestionAnswer {
 	}
 
 	if ga.Bucket.Id != 0 || ga.Bucket.Name != "" {
-		a.Bucket = &Bucket{
-			ID:   ga.Bucket.Id,
-			Name: ga.Bucket.Name,
-			Type: ga.Bucket.Type,
-		}
+		a.Bucket = bucketFromGenerated(ga.Bucket)
 	}
 
 	if ga.Creator.Id != 0 || ga.Creator.Name != "" {
