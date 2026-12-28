@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
-import { BasecampError } from "../../src/errors.js";
+import { BasecampError, ContentVersionConflictError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
 import commentFixture from "../../../spec/fixtures/comments/get.json" with { type: "json" };
 
@@ -173,6 +173,22 @@ describe("CommentsService", () => {
         content: "<p>Updated comment</p>",
       });
       expect(comment.id).toBe(commentId);
+    });
+
+    it("sends the content version it is given and raises the conflict once", async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.put(`${BASE_URL}/comments/42.json`, async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json({ error: "Changed after you read it", content_version: "1069479412" }, { status: 409 });
+        })
+      );
+
+      const error = await client.comments.update(42, { content: "new", contentVersion: "1" }).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ContentVersionConflictError);
+      expect((error as ContentVersionConflictError).contentVersion).toBe("1069479412");
+      expect(bodies).toEqual([{ content: "new", content_version: "1" }]);
     });
   });
 });

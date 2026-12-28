@@ -866,6 +866,40 @@ header on non-idempotent POSTs, which they ignore, and one `GET
 /my/profile.json` after a create's ambiguous failure on a client that has had
 no 2xx yet. No create is resent, and errors are the ones they were.
 
+## Endpoints without a method
+
+When Basecamp has an endpoint this SDK doesn't have yet, write its service as
+the SDK writes its own: subclass `BaseService` and give each call a name. Your
+calls then get what every other call gets: sign-in, retries, errors, hooks,
+request options and your executor. A POST carries an
+[idempotency key](#idempotency-keys).
+
+```swift
+struct Widget: Decodable, Sendable { let id: Int; let createdAt: String }
+struct NewWidget: Encodable, Sendable { let name: String }
+
+final class WidgetsService: BaseService, @unchecked Sendable {
+    // nil when Basecamp answers 204, which has no body.
+    func current(requestOptions: RequestOptions = .init()) async throws -> Widget? {
+        try await request(
+            OperationInfo(service: "Widgets", operation: "GetCurrentWidget", resourceType: "widget", isMutation: false),
+            method: "GET", path: "/my/widget.json", requestOptions: requestOptions)
+    }
+
+    func create(_ widget: NewWidget, requestOptions: RequestOptions = .init()) async throws -> Widget {
+        try await request(
+            OperationInfo(service: "Widgets", operation: "CreateWidget", resourceType: "widget", isMutation: true),
+            method: "POST", path: "/widgets.json", body: widget, requestOptions: requestOptions)
+    }
+}
+
+let widget = try await WidgetsService(accountClient: account).create(NewWidget(name: "Lamp"))
+```
+
+Paths start after the account id. The SDK writes and reads JSON names in
+`snake_case`, so `createdAt` is `created_at`. For an endpoint that never answers
+with a body, use `requestVoid`.
+
 ## Per-Call Request Options
 
 An app that brings its own `Transport` often needs to tell it something about one
