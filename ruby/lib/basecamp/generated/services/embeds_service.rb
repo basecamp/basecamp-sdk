@@ -26,6 +26,16 @@ module Basecamp
           http_get("/embeds/#{path_segment(sgid)}.json", operation: "GetEmbed", request_options: request_options).json(operation: "GetEmbed")
         end
       end
+
+      # Get a web page's title, description and picture, or nothing if it has none.
+      # @param url [String] The address of the page.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash, nil] response data, or nil when there is none
+      def create_link_preview(url:, request_options: nil)
+        with_operation(service: "embeds", operation: "create_link_preview", is_mutation: true) do
+          http_post("/unfurl_link.json", body: compact_params(url: url), operation: "CreateLinkPreview", request_options: request_options).json(operation: "CreateLinkPreview", may_be_empty: true)
+        end
+      end
     end
   end
 end

@@ -298,4 +298,29 @@ class InternalServiceTest {
         assertEquals(2, calls)
         client.close()
     }
+
+    @Test
+    fun timeZoneSuggestionReadsTheZoneToOfferOrNull() = runTest {
+        val client = mockClient { request ->
+            assertEquals("/195539477/my/time_zone_suggestion.json", request.url.encodedPath)
+            if (request.url.parameters["device_time_zone_name"] == "Europe/London") {
+                respond(
+                    """{"time_zone_name": "London", "time_zone_label": "London", "current_time_zone_label": "UTC",
+                        "parts_on": "2027-03-28", "difference": 3600}""",
+                    HttpStatusCode.OK,
+                    jsonHeaders(),
+                )
+            } else {
+                respond("", HttpStatusCode.NoContent)
+            }
+        }
+        val internal = client.forAccount("195539477").internal
+
+        val suggestion = internal.timeZoneSuggestion("Europe/London")
+
+        assertEquals("London", suggestion?.timeZoneName)
+        assertEquals("2027-03-28", suggestion?.partsOn?.toString())
+        assertNull(internal.timeZoneSuggestion("Etc/UTC"))
+        client.close()
+    }
 }

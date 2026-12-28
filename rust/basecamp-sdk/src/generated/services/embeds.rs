@@ -54,6 +54,27 @@ impl<'a> EmbedsService<'a> {
         self.client.send(operation).await
     }
 
+    /// Get a web page's title, description and picture, or nothing if it has none.
+    ///
+    /// To show a pasted link as a card. A page has no preview when it can't be
+    /// read, or gives no title or no description. For content that plays in place,
+    /// such as a video, see CreateEmbed.
+    ///
+    /// Past 50 previews in an hour, asking for another answers `429` with no
+    /// Retry-After. That is a verdict for the rest of the hour, not throttling, so
+    /// this operation declares `retryOn: \[503\]` and the 429 surfaces on the first
+    /// attempt.
+    ///
+    /// `POST /unfurl_link.json` — idempotent; retries up to 3 attempt(s) on 503.
+    pub async fn create_link_preview(
+        &self,
+        body: &CreateLinkPreviewRequestContent,
+    ) -> Result<Option<CreateLinkPreviewResponseContent>, Error> {
+        let mut operation = self.client.operation(&routes::CREATE_LINK_PREVIEW, &[]);
+        operation.json(body)?;
+        self.client.send_if_any(operation).await
+    }
+
     /// Get an embed by its sgid.
     ///
     /// Answers `404 Not Found` for an sgid that does not name an embed.

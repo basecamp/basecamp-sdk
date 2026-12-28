@@ -615,6 +615,23 @@ pub static CREATE_LINEUP_MARKER: Route = Route {
     metadata: &metadata::CREATE_LINEUP_MARKER,
 };
 
+/// `POST /unfurl_link.json`.
+pub static CREATE_LINK_PREVIEW: Route = Route {
+    id: "CreateLinkPreview",
+    service: "Embeds",
+    method: Method::POST,
+    path: "/unfurl_link.json",
+    pattern: "/unfurl_link",
+    resource_type: "link_preview",
+    params: &[],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::CREATE_LINK_PREVIEW,
+};
+
 /// `POST /message_boards/{boardId}/messages.json`.
 pub static CREATE_MESSAGE: Route = Route {
     id: "CreateMessage",
@@ -3645,6 +3662,23 @@ pub static GET_TEMPLATIFICATION: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::GET_TEMPLATIFICATION,
+};
+
+/// `GET /my/time_zone_suggestion.json`.
+pub static GET_TIME_ZONE_SUGGESTION: Route = Route {
+    id: "GetTimeZoneSuggestion",
+    service: "Internal",
+    method: Method::GET,
+    path: "/my/time_zone_suggestion.json",
+    pattern: "/my/time_zone_suggestion",
+    resource_type: "time_zone_suggestion",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_TIME_ZONE_SUGGESTION,
 };
 
 /// `GET /timesheet_entries/{entryId}.json`.
@@ -7041,6 +7075,7 @@ pub static ROUTES: &[&Route] = &[
     &CREATE_GOOGLE_DOCUMENT,
     &CREATE_HILL_CHART_VERSION,
     &CREATE_LINEUP_MARKER,
+    &CREATE_LINK_PREVIEW,
     &CREATE_MESSAGE,
     &CREATE_MESSAGE_TYPE,
     &CREATE_PING,
@@ -7190,6 +7225,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_TEMPLATE_LIBRARY_COPY,
     &GET_TEMPLATE_LIBRARY_TODOLISTS,
     &GET_TEMPLATIFICATION,
+    &GET_TIME_ZONE_SUGGESTION,
     &GET_TIMESHEET_ENTRY,
     &GET_TIMESHEET_REPORT,
     &GET_TODO,

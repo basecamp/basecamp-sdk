@@ -29,14 +29,12 @@ export interface OperationMetadata {
 export interface MetadataOutput {
   $schema: string;
   version: string;
-  generated: string;
   operations: Record<string, OperationMetadata>;
 }
 
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-28T00:19:03.799Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -2263,6 +2261,17 @@ const metadata: MetadataOutput = {
         ]
       }
     },
+    "GetTimeZoneSuggestion": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "GetMyUnreads": {
       "retry": {
         "maxAttempts": 3,
@@ -4306,6 +4315,19 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "CreateLinkPreview": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
       }
     },
     "GetUpload": {

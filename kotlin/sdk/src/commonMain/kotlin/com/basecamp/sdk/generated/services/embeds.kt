@@ -32,6 +32,14 @@ interface EmbedsApi {
      */
     suspend fun get(sgid: String, requestOptions: RequestOptions = RequestOptions.Default): Embed =
         throw NotImplementedError("EmbedsApi.get is not faked: override it in your fake")
+
+    /**
+     * Get a web page's title, description and picture, or nothing if it has none.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createLinkPreview(body: CreateLinkPreviewBody, requestOptions: RequestOptions = RequestOptions.Default): LinkPreview? =
+        throw NotImplementedError("EmbedsApi.createLinkPreview is not faked: override it in your fake")
 }
 
 /**
@@ -82,6 +90,29 @@ class EmbedsService(client: AccountClient) : BaseService(client), EmbedsApi {
             httpGet("/embeds/${pathSegment(sgid)}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Embed>(body)
+        }
+    }
+
+    /**
+     * Get a web page's title, description and picture, or nothing if it has none.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun createLinkPreview(body: CreateLinkPreviewBody, requestOptions: RequestOptions): LinkPreview? {
+        val info = OperationInfo(
+            service = "Embeds",
+            operation = "CreateLinkPreview",
+            resourceType = "link_preview",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpPost("/unfurl_link.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
+            }), operationName = info.operation)
+        }) { body ->
+            if (body.isEmpty()) null else json.decodeFromString<LinkPreview>(body)
         }
     }
 }

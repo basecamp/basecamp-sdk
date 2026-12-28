@@ -2975,6 +2975,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/time_zone_suggestion.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the time zone to offer a device in another one, or nothing if none is.
+         *
+         *     Internal: Basecamp's own apps ask with their own alert, and change the zone
+         *     with UpdateMyPreferences. There is no zone to offer when the device's clock
+         *     agrees with the current user's for the coming year, or Basecamp doesn't know
+         *     the device's zone.
+         */
+        get: operations["GetTimeZoneSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/unreads.json": {
         parameters: {
             query?: never;
@@ -5285,6 +5309,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/unfurl_link.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Get a web page's title, description and picture, or nothing if it has none.
+         *
+         *     To show a pasted link as a card. A page has no preview when it can't be
+         *     read, or gives no title or no description. For content that plays in place,
+         *     such as a video, see CreateEmbed.
+         *
+         *     Past 50 previews in an hour, asking for another answers `429` with no
+         *     Retry-After. That is a verdict for the rest of the hour, not throttling, so
+         *     this operation declares `retryOn: [503]` and the 429 surfaces on the first
+         *     attempt.
+         */
+        post: operations["CreateLinkPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/uploads/{uploadId}.json": {
         parameters: {
             query?: never;
@@ -6621,6 +6673,11 @@ export interface components {
             date: string;
         };
         CreateLineupMarkerResponseContent: components["schemas"]["LineupMarker"];
+        CreateLinkPreviewRequestContent: {
+            /** @description The address of the page. */
+            url: string;
+        };
+        CreateLinkPreviewResponseContent: components["schemas"]["LinkPreview"];
         CreateMessageRequestContent: {
             subject: string;
             content?: string;
@@ -7982,6 +8039,7 @@ export interface components {
         GetTemplateLibraryTodolistsResponseContent: components["schemas"]["TemplateLibraryTodolists"];
         GetTemplateResponseContent: components["schemas"]["Template"];
         GetTemplatificationResponseContent: components["schemas"]["Templatification"];
+        GetTimeZoneSuggestionResponseContent: components["schemas"]["TimeZoneSuggestion"];
         GetTimesheetEntryResponseContent: components["schemas"]["TimesheetEntry"];
         GetTimesheetReportResponseContent: components["schemas"]["TimesheetEntry"][];
         GetTodoResponseContent: components["schemas"]["Todo"];
@@ -8224,6 +8282,18 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description What a web page says about itself. */
+        LinkPreview: {
+            title: string;
+            /**
+             * @description The page's own address for itself, or the one asked for when it gives no
+             *     valid one.
+             */
+            url: string;
+            description: string;
+            /** @description Null when the page names no picture. */
+            image?: string | null;
         };
         ListAnswersResponseContent: components["schemas"]["QuestionAnswer"][];
         ListAssignablePeopleResponseContent: components["schemas"]["Person"][];
@@ -10649,6 +10719,27 @@ export interface components {
             url: string;
             destination_todolist?: components["schemas"]["Todolist"];
             destination_card_table?: components["schemas"]["CardTable"];
+        };
+        /** @description A time zone to offer the current user in place of the one Basecamp has. */
+        TimeZoneSuggestion: {
+            /** @description The zone to offer, as UpdateMyPreferences takes it. */
+            time_zone_name: string;
+            /** @description The offered zone, to show. */
+            time_zone_label: string;
+            /** @description The zone Basecamp uses now, to show. */
+            current_time_zone_label: string;
+            /**
+             * Format: date
+             * @description The day the two clocks part, on the device's calendar. Null when they
+             *     differ already.
+             */
+            parts_on?: string | null;
+            /**
+             * Format: int32
+             * @description How many seconds apart the clocks will then be. Null when they differ
+             *     already.
+             */
+            difference?: number | null;
         };
         /**
          * @description A single timeline-event attachment. This is an optional-field superset over
@@ -23412,6 +23503,81 @@ export interface operations {
             };
         };
     };
+    GetTimeZoneSuggestion: {
+        parameters: {
+            query: {
+                /** @description The device's IANA time zone, such as `Asia/Tokyo`. */
+                device_time_zone_name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetTimeZoneSuggestion 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetTimeZoneSuggestionResponseContent"];
+                };
+            };
+            /** @description GetTimeZoneSuggestion 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     GetMyUnreads: {
         parameters: {
             query?: never;
@@ -33698,6 +33864,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    CreateLinkPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkPreviewRequestContent"];
+            };
+        };
+        responses: {
+            /** @description CreateLinkPreview 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateLinkPreviewResponseContent"];
+                };
+            };
+            /** @description CreateLinkPreview 204 response, with no body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

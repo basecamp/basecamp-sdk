@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-28T01:11:58Z
 
 require "json"
 require "time"
@@ -3801,6 +3800,37 @@ module Basecamp
       end
     end
 
+    # LinkPreview
+    class LinkPreview
+      include TypeHelpers
+      attr_accessor :description, :title, :url, :image
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[description title url].freeze
+      end
+
+      def initialize(data = {})
+        @description = data["description"]
+        @title = data["title"]
+        @url = data["url"]
+        @image = data["image"]
+      end
+
+      def to_h
+        {
+          "description" => @description,
+          "title" => @title,
+          "url" => @url,
+          "image" => @image,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
     # Message
     class Message
       include TypeHelpers
@@ -7012,6 +7042,41 @@ module Basecamp
           "url" => @url,
           "destination_card_table" => @destination_card_table,
           "destination_todolist" => @destination_todolist,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # TimeZoneSuggestion
+    class TimeZoneSuggestion
+      include TypeHelpers
+      # @!attribute [rw] parts_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      attr_accessor :current_time_zone_label, :time_zone_label, :time_zone_name, :difference, :parts_on
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[current_time_zone_label time_zone_label time_zone_name].freeze
+      end
+
+      def initialize(data = {})
+        @current_time_zone_label = data["current_time_zone_label"]
+        @time_zone_label = data["time_zone_label"]
+        @time_zone_name = data["time_zone_name"]
+        @difference = parse_integer(data["difference"])
+        @parts_on = data["parts_on"]
+      end
+
+      def to_h
+        {
+          "current_time_zone_label" => @current_time_zone_label,
+          "time_zone_label" => @time_zone_label,
+          "time_zone_name" => @time_zone_name,
+          "difference" => @difference,
+          "parts_on" => @parts_on,
         }.compact
       end
 

@@ -280,6 +280,7 @@ Type: `DraftsService`
 Type: `EmbedsService`
 
 - `create(body: CreateEmbedBody): Embed`: Create an embed for a URL, or return the one Basecamp already has for it.
+- `createLinkPreview(body: CreateLinkPreviewBody): LinkPreview?`: Get a web page's title, description and picture, or nothing if it has none.
 - `get(sgid: String): Embed`: Get an embed by its sgid.
 
 ### `account.eventFeed`
@@ -400,6 +401,7 @@ Type: `InternalService`
 - `device(deviceId: Long): Device`: Get one of the current user's registered devices. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationAssignments(): GetNavigationAssignmentsResponseContent`: Get the navigation menu's assignments: the current user's prioritized assignments and up to ten more that are due soon, recently due, or undated. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `navigationPings(options: GetNavigationPingsOptions? = null): GetNavigationPingsResponseContent`: Get the navigation menu's Pings: the current user's unread Pings and, when they have any, their most recently active Pings. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+- `timeZoneSuggestion(deviceTimeZoneName: String): TimeZoneSuggestion?`: Get the time zone to offer a device in another one, or nothing if none is. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 - `updateDevice(deviceId: Long, body: UpdateDeviceBody)`: Update one of the current user's registered devices: only the members sent change. Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 
 ### `account.lineup`
@@ -1246,6 +1248,12 @@ Request body for CreateHillChartVersion.
 Request body for CreateLineupMarker.
 
 `name: String`, `date: String`
+
+#### `CreateLinkPreviewBody`
+
+Request body for CreateLinkPreview.
+
+- `url: String`: The address of the page.
 
 #### `CreateMessageBody`
 
@@ -2256,6 +2264,15 @@ One addressed delivery. `addressing_id` is the item's own identity — the dedup
 #### `LineupMarker`
 
 `id: Long`, `name: String`, `date: CalendarDate`, `createdAt: Instant`, `updatedAt: Instant`
+
+#### `LinkPreview`
+
+What a web page says about itself.
+
+`title: String`, `description: String`
+
+- `url: String`: The page's own address for itself, or the one asked for when it gives no valid one.
+- `image: String?`: Null when the page names no picture.
 
 #### `ListAnswersOptions`
 
@@ -3768,6 +3785,16 @@ A server-provided `SubtaskCompletion` link (SPEC.md §24), holding the URL exact
 The record of templatifying a recording into the library. Carries no destination parent, unlike a copy: the destination is always the library.
 
 `id: Long`, `status: FilingStatus`, `sourceRecordingId: Long`, `url: String`, `destinationTodolist: Todolist?`, `destinationCardTable: CardTable?`
+
+#### `TimeZoneSuggestion`
+
+A time zone to offer the current user in place of the one Basecamp has.
+
+- `timeZoneName: String`: The zone to offer, as UpdateMyPreferences takes it.
+- `timeZoneLabel: String`: The offered zone, to show.
+- `currentTimeZoneLabel: String`: The zone Basecamp uses now, to show.
+- `partsOn: CalendarDate?`: The day the two clocks part, on the device's calendar. Null when they differ already.
+- `difference: Int?`: How many seconds apart the clocks will then be. Null when they differ already.
 
 #### `TimelineAttachment`
 

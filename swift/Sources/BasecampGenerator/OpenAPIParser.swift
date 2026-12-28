@@ -28,6 +28,9 @@ struct ParsedOperation {
     /// sibling. Defaulted so a memberwise construction that predates links
     /// still compiles.
     var linkAction: LinkAction? = nil
+    /// Marked x-basecamp-empty-answer: may succeed with no body, and returns
+    /// nil then.
+    var mayBeEmpty: Bool = false
     /// x-basecamp-write-semantics (SPEC §18, Explicit Clears): the body
     /// members, by wire name, the generated method sends cleared when the
     /// caller leaves them unset, and the source member each one takes its
@@ -290,6 +293,7 @@ func parseOperation(
         paginationKey: paginationKey,
         isInternal: isInternal,
         linkAction: parseLinkAction(operation, operationId: operationId),
+        mayBeEmpty: operation["x-basecamp-empty-answer"] != nil,
         explicitClears: writeSemantics.explicitClears,
         explicitClearDefaults: writeSemantics.explicitClearDefaults
     )

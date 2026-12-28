@@ -2263,6 +2263,24 @@ impl CreateLineupMarkerRequestContent {
 /// `CreateLineupMarkerResponseContent`.
 pub type CreateLineupMarkerResponseContent = LineupMarker;
 
+/// The `CreateLinkPreviewRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateLinkPreviewRequestContent {
+    /// The address of the page.
+    pub url: String,
+}
+
+impl CreateLinkPreviewRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>) -> Self {
+        Self { url: url.into() }
+    }
+}
+
+/// `CreateLinkPreviewResponseContent`.
+pub type CreateLinkPreviewResponseContent = LinkPreview;
+
 /// The `CreateMessageRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateMessageRequestContent {
@@ -5166,6 +5184,9 @@ pub type GetTemplateResponseContent = Template;
 /// `GetTemplatificationResponseContent`.
 pub type GetTemplatificationResponseContent = Templatification;
 
+/// `GetTimeZoneSuggestionResponseContent`.
+pub type GetTimeZoneSuggestionResponseContent = TimeZoneSuggestion;
+
 /// `GetTimesheetEntryResponseContent`.
 pub type GetTimesheetEntryResponseContent = TimesheetEntry;
 
@@ -5654,6 +5675,22 @@ pub struct LineupMarker {
     pub created_at: DateTime,
     /// `updated_at`.
     pub updated_at: DateTime,
+}
+
+/// What a web page says about itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct LinkPreview {
+    /// `title`.
+    pub title: String,
+    /// The page's own address for itself, or the one asked for when it gives no
+    /// valid one.
+    pub url: String,
+    /// `description`.
+    pub description: String,
+    /// Null when the page names no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 /// `ListAnswersResponseContent`.
@@ -10302,6 +10339,26 @@ pub struct Templatification {
     /// `destination_card_table`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_card_table: Option<CardTable>,
+}
+
+/// A time zone to offer the current user in place of the one Basecamp has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TimeZoneSuggestion {
+    /// The zone to offer, as UpdateMyPreferences takes it.
+    pub time_zone_name: String,
+    /// The offered zone, to show.
+    pub time_zone_label: String,
+    /// The zone Basecamp uses now, to show.
+    pub current_time_zone_label: String,
+    /// The day the two clocks part, on the device's calendar. Null when they
+    /// differ already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts_on: Option<Date>,
+    /// How many seconds apart the clocks will then be. Null when they differ
+    /// already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<i32>,
 }
 
 /// A single timeline-event attachment. This is an optional-field superset over

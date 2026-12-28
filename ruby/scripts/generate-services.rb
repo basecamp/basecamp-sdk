@@ -639,6 +639,7 @@ class ServiceGenerator
       has_multipart_body: !!has_multipart_body,
       multipart_field: multipart_field,
       returns_void: returns_void,
+      may_be_empty: operation.key?('x-basecamp-empty-answer'),
       returns_array: returns_array,
       returns_bare_array: returns_bare_array,
       is_mutation: http_method != 'GET',
@@ -1138,7 +1139,7 @@ class ServiceGenerator
       # overdue todo/card feeds. Returns the parsed JSON array, not a Hash.
       lines << '      # @return [Array<Hash>] response data'
     else
-      lines << '      # @return [Hash] response data'
+      lines << (op[:may_be_empty] ? '      # @return [Hash, nil] response data, or nil when there is none' : '      # @return [Hash] response data')
     end
 
     lines << "      def #{op[:method_name]}(#{params})"
@@ -1525,7 +1526,8 @@ class ServiceGenerator
     # channel from the retry keyword above: the typed person-id decode
     # (Basecamp::PersonIdSites) is keyed by operation id, and a mutation's
     # response carries people exactly as a read's does.
-    json_call = ".json(operation: \"#{op[:operation_id]}\")"
+    empty_arg = op[:may_be_empty] ? ', may_be_empty: true' : ''
+    json_call = ".json(operation: \"#{op[:operation_id]}\"#{empty_arg})"
 
     if op[:has_binary_body]
       # Binary upload - use raw body and set Content-Type header

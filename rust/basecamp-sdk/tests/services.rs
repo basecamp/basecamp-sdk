@@ -4209,3 +4209,48 @@ async fn recordings_list_backlinks_not_found() {
         .unwrap_err();
     assert_eq!(error.code(), basecamp_sdk::ErrorCode::NotFound);
 }
+
+#[tokio::test]
+async fn internal_time_zone_suggestion_is_none_when_there_is_none() {
+    let server = MockServer::start().await;
+    let suggestion: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my/time_zone_suggestion.json"
+    ))
+    .unwrap();
+    for (zone, answer) in [
+        (
+            "Europe/London",
+            ResponseTemplate::new(200).set_body_json(&suggestion),
+        ),
+        ("Etc/UTC", ResponseTemplate::new(204)),
+    ] {
+        Mock::given(method("GET"))
+            .and(path("/999/my/time_zone_suggestion.json"))
+            .and(wiremock::matchers::query_param(
+                "device_time_zone_name",
+                zone,
+            ))
+            .respond_with(answer)
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let account = account(&server);
+
+    let some = account
+        .internal()
+        .time_zone_suggestion("Europe/London")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(some.time_zone_name, "London");
+    assert_eq!(some.difference, Some(3600));
+    assert!(
+        account
+            .internal()
+            .time_zone_suggestion("Etc/UTC")
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

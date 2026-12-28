@@ -186,6 +186,7 @@ object Metadata {
         putAll(
             OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(503))),
             "CreateEmbed " +
+            "CreateLinkPreview " +
             "UpdateProjectClientAccess",
         )
         putAll(
@@ -288,6 +289,7 @@ object Metadata {
             "GetTemplateLibraryCopy " +
             "GetTemplateLibraryTodolists " +
             "GetTemplatification " +
+            "GetTimeZoneSuggestion " +
             "GetTimesheetEntry " +
             "GetTimesheetReport " +
             "GetTodo " +

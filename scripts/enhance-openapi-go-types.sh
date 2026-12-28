@@ -512,6 +512,8 @@ walk(
 #   TimelineEvent.target/summary_excerpt: timelines/events/_event.json.jbuilder
 #     writes what its helpers return, nil for an event kind they do not name or
 #     one with no recording.
+#   LinkPreview.image: the picture an unfurled page names, or nil.
+#   TimeZoneSuggestion.parts_on/difference: nil when the two clocks already differ.
 #   Recording.description: the door shape writes doors.description, nullable.
 #   Recording.excerpt/excerpt_highlight: recordings/backlinks/index.json.jbuilder
 #     writes both, nil when the link is not in the text of the recording.
@@ -555,6 +557,12 @@ walk(
 .components.schemas.TimelineEvent.properties.target += { "nullable": true }
 |
 .components.schemas.TimelineEvent.properties.summary_excerpt += { "nullable": true }
+|
+.components.schemas.LinkPreview.properties.image += { "nullable": true }
+|
+.components.schemas.TimeZoneSuggestion.properties.parts_on += { "nullable": true }
+|
+.components.schemas.TimeZoneSuggestion.properties.difference += { "nullable": true }
 |
 .components.schemas.Recording.properties.description += { "nullable": true }
 |
@@ -644,6 +652,15 @@ walk(
         else . end
       )
     else . end )
+)
+|
+# The answer with no body that x-basecamp-empty-answer names, as a response any
+# OpenAPI reader understands: Smithy models one success, the one with a body.
+walk(
+  if type == "object" and has("x-basecamp-empty-answer") and has("responses") then
+    (.["x-basecamp-empty-answer"].status | tostring) as $status
+    | .responses[$status] = { description: "\(.operationId) \($status) response, with no body" }
+  else . end
 )
 ' "$INPUT_FILE" > "${OUTPUT_FILE}.tmp"
 

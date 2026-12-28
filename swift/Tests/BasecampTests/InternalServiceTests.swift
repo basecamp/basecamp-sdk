@@ -125,6 +125,33 @@ final class InternalServiceTests: XCTestCase {
         }
     }
 
+    // MARK: - TimeZoneSuggestion
+
+    func testTimeZoneSuggestionReadsTheZoneToOffer() async throws {
+        let transport = MockTransport(
+            statusCode: 200,
+            data: Data(#"""
+                {"time_zone_name": "London", "time_zone_label": "London", "current_time_zone_label": "UTC",
+                 "parts_on": "2027-03-28", "difference": 3600}
+                """#.utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        let suggestion = try await account.internal.timeZoneSuggestion(deviceTimeZoneName: "Europe/London")
+
+        XCTAssertEqual(suggestion?.timeZoneName, "London")
+        XCTAssertEqual(suggestion?.difference, 3600)
+        XCTAssertEqual(url(transport)?.path, "/999999999/my/time_zone_suggestion.json")
+        XCTAssertEqual(url(transport)?.query, "device_time_zone_name=Europe/London")
+    }
+
+    func testTimeZoneSuggestionIsNilWhenThereIsNone() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 204, data: Data()))
+
+        let suggestion = try await account.internal.timeZoneSuggestion(deviceTimeZoneName: "Etc/UTC")
+
+        XCTAssertNil(suggestion)
+    }
+
     // MARK: - Devices
     //
     // Device registration (Internal::DevicesController). Unlike the navigation

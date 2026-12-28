@@ -244,6 +244,7 @@ not_grouped:
   - CreateDirectUpload
   - CreateDoor
   - CreateEmbed
+  - CreateLinkPreview
   - CreateEventBoost
   - CreateFolder
   - CreateGaugeNeedle
@@ -368,6 +369,7 @@ not_grouped:
   - GetSearchMetadata
   - GetSubscription
   - GetSubtask
+  - GetTimeZoneSuggestion
   - GetTimesheetEntry
   - GetTimesheetReport
   - GetTodolistOrGroup
