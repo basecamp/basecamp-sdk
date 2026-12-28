@@ -142,6 +142,26 @@ class RecordingsService(BaseService):
             request_options=request_options,
         )
 
+    def list_backlinks(self, *, recording_id: int, request_options: RequestOptions | None = None) -> ListResult:
+        """List the recordings that link to a recording, newest first, up to 20.
+
+        Each is the recording holding the link, with `referenced_at`, `excerpt` and
+        `excerpt_highlight` about the link itself, and `ping_title` when it is in a
+        Ping. Only recordings the current user can see are listed. This endpoint is
+        not paginated.
+
+        Args:
+            recording_id: The recording id.
+        """
+        return self._request_list(
+            OperationInfo(
+                service="recordings", operation="list_backlinks", is_mutation=False, resource_id=recording_id
+            ),
+            f"/recordings/{recording_id}/backlinks.json",
+            operation="ListBacklinks",
+            request_options=request_options,
+        )
+
     def copy(
         self,
         *,
@@ -522,6 +542,26 @@ class AsyncRecordingsService(AsyncBaseService):
             "GET",
             f"/recordings/{recording_id}.json",
             operation="GetRecording",
+            request_options=request_options,
+        )
+
+    async def list_backlinks(self, *, recording_id: int, request_options: RequestOptions | None = None) -> ListResult:
+        """List the recordings that link to a recording, newest first, up to 20.
+
+        Each is the recording holding the link, with `referenced_at`, `excerpt` and
+        `excerpt_highlight` about the link itself, and `ping_title` when it is in a
+        Ping. Only recordings the current user can see are listed. This endpoint is
+        not paginated.
+
+        Args:
+            recording_id: The recording id.
+        """
+        return await self._request_list(
+            OperationInfo(
+                service="recordings", operation="list_backlinks", is_mutation=False, resource_id=recording_id
+            ),
+            f"/recordings/{recording_id}/backlinks.json",
+            operation="ListBacklinks",
             request_options=request_options,
         )
 

@@ -348,6 +348,7 @@ not_grouped:
   - GetMyNotificationSettings
   - GetMyNotifications
   - GetMyPreferences
+  - GetMyUnreads
   - GetMyUpcomingSchedule
   - GetNavigationAssignments
   - GetNavigationPings
@@ -375,6 +376,7 @@ not_grouped:
   - GetUpcomingSchedule
   - ListAnswers
   - ListAssignablePeople
+  - ListBacklinks
   - ListCampfireLines
   - ListCampfireUploads
   - ListChatbots

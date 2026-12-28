@@ -191,6 +191,19 @@ class MyNotificationsService(BaseService):
             request_options=request_options,
         )
 
+    def get_my_unreads(self, *, request_options: RequestOptions | None = None) -> ListResult:
+        """Get what is unread for the current user, one short entry each: enough to
+        badge or clear items an app already shows, where GetMyNotifications carries
+        everything a notifications menu shows. All of it is answered at once; this
+        endpoint is not paginated.
+        """
+        return self._request_list(
+            OperationInfo(service="mynotifications", operation="get_my_unreads", is_mutation=False),
+            "/my/unreads.json",
+            operation="GetMyUnreads",
+            request_options=request_options,
+        )
+
     def mark_as_read(self, *, readables: list[str], request_options: RequestOptions | None = None) -> None:
         """Mark specified items as read.
 
@@ -469,6 +482,19 @@ class AsyncMyNotificationsService(AsyncBaseService):
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetBubbleUps",
+            request_options=request_options,
+        )
+
+    async def get_my_unreads(self, *, request_options: RequestOptions | None = None) -> ListResult:
+        """Get what is unread for the current user, one short entry each: enough to
+        badge or clear items an app already shows, where GetMyNotifications carries
+        everything a notifications menu shows. All of it is answered at once; this
+        endpoint is not paginated.
+        """
+        return await self._request_list(
+            OperationInfo(service="mynotifications", operation="get_my_unreads", is_mutation=False),
+            "/my/unreads.json",
+            operation="GetMyUnreads",
             request_options=request_options,
         )
 

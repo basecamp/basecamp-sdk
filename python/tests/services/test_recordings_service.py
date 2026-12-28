@@ -358,3 +358,28 @@ class TestAsyncRecordingMovesAndCopies:
         await client.close()
 
         assert route.call_count == 1
+
+
+class TestBacklinks:
+    @respx.mock
+    def test_lists_the_recordings_that_link_here(self):
+        respx.get(f"{BASE}/recordings/456/backlinks.json").mock(
+            return_value=httpx.Response(200, json=load_fixture("backlinks.json"))
+        )
+
+        client, account = make_account()
+        todo, line = account.recordings.list_backlinks(recording_id=456)
+        client.close()
+
+        assert (todo["type"], todo["excerpt_highlight"]) == ("Todo", "Research findings")
+        assert "ping_title" not in todo
+        assert (line["excerpt"], line["ping_title"]) == (None, "Annie B.")
+
+    @respx.mock
+    def test_not_found(self):
+        respx.get(f"{BASE}/recordings/999/backlinks.json").mock(return_value=httpx.Response(404))
+
+        client, account = make_account()
+        with pytest.raises(NotFoundError):
+            account.recordings.list_backlinks(recording_id=999)
+        client.close()

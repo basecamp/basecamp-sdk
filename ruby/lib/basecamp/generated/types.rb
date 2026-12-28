@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-28T00:18:09Z
+# Generated: 2026-12-28T01:14:17Z
 
 require "json"
 require "time"
@@ -5886,7 +5886,9 @@ module Basecamp
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] group_on
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :category, :comments_count, :comments_url, :content, :content_attachments, :content_version, :description, :description_attachments, :from, :group_on, :parent, :position, :replies_count, :replies_url, :service, :subject, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
+      # @!attribute [rw] referenced_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :category, :comments_count, :comments_url, :content, :content_attachments, :content_version, :description, :description_attachments, :excerpt, :excerpt_highlight, :from, :group_on, :parent, :ping_title, :position, :referenced_at, :replies_count, :replies_url, :service, :subject, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -5918,10 +5920,14 @@ module Basecamp
         @content_version = data["content_version"]
         @description = data["description"]
         @description_attachments = parse_array(data["description_attachments"], "RichTextAttachment")
+        @excerpt = data["excerpt"]
+        @excerpt_highlight = data["excerpt_highlight"]
         @from = data["from"]
         @group_on = data["group_on"]
         @parent = parse_type(data["parent"], "RecordingParent")
+        @ping_title = data["ping_title"]
         @position = parse_integer(data["position"])
+        @referenced_at = parse_datetime(data["referenced_at"])
         @replies_count = parse_integer(data["replies_count"])
         @replies_url = data["replies_url"]
         @service = parse_type(data["service"], "DoorService")
@@ -5958,10 +5964,14 @@ module Basecamp
           "content_version" => @content_version,
           "description" => @description,
           "description_attachments" => @description_attachments,
+          "excerpt" => @excerpt,
+          "excerpt_highlight" => @excerpt_highlight,
           "from" => @from,
           "group_on" => @group_on,
           "parent" => @parent,
+          "ping_title" => @ping_title,
           "position" => @position,
+          "referenced_at" => @referenced_at,
           "replies_count" => @replies_count,
           "replies_url" => @replies_url,
           "service" => @service,
@@ -7812,6 +7822,35 @@ module Basecamp
           "status" => @status,
           "subscription_url" => @subscription_url,
           "url" => @url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # Unread
+    class Unread
+      include TypeHelpers
+      attr_accessor :identifier, :readable, :section
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[identifier readable section].freeze
+      end
+
+      def initialize(data = {})
+        @identifier = data["identifier"]
+        @readable = data["readable"]
+        @section = data["section"]
+      end
+
+      def to_h
+        {
+          "identifier" => @identifier,
+          "readable" => @readable,
+          "section" => @section,
         }.compact
       end
 

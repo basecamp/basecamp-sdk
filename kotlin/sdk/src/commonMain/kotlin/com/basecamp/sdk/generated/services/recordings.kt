@@ -65,6 +65,14 @@ interface RecordingsApi {
         throw NotImplementedError("RecordingsApi.get is not faked: override it in your fake")
 
     /**
+     * List the recordings that link to a recording, newest first, up to 20.
+     * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listBacklinks(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): List<Recording> =
+        throw NotImplementedError("RecordingsApi.listBacklinks is not faked: override it in your fake")
+
+    /**
      * Start copying a recording into another project; poll GetFiling for the result.
      * @param recordingId The recording ID
      * @param body Request body
@@ -252,6 +260,27 @@ open class RecordingsService(client: AccountClient) : BaseService(client), Recor
             httpGet("/recordings/${recordingId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Recording>(body)
+        }
+    }
+
+    /**
+     * List the recordings that link to a recording, newest first, up to 20.
+     * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    final override suspend fun listBacklinks(recordingId: Long, requestOptions: RequestOptions): List<Recording> {
+        val info = OperationInfo(
+            service = "Recordings",
+            operation = "ListBacklinks",
+            resourceType = "backlink",
+            isMutation = false,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        return request(info, requestOptions, {
+            httpGet("/recordings/${recordingId}/backlinks.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Recording>>(body)
         }
     }
 

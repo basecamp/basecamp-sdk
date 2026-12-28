@@ -215,7 +215,7 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # Notification snooze (+1 op): SnoozeMyNotifications' PUT sets one snooze, so a
 # repeat leaves one, ending that much later (+1 each).
 expected_idempotent=122
-expected_union=282
+expected_union=284
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

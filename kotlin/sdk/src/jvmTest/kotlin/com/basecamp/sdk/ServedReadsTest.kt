@@ -10,7 +10,9 @@ import com.basecamp.sdk.generated.googleDocuments
 import com.basecamp.sdk.generated.models.Comment
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
+import com.basecamp.sdk.generated.myNotifications
 import com.basecamp.sdk.generated.people
+import com.basecamp.sdk.generated.recordings
 import com.basecamp.sdk.generated.search
 import com.basecamp.sdk.generated.uploads
 import com.basecamp.sdk.generated.vaults
@@ -197,5 +199,21 @@ class ServedReadsTest {
     fun aCardTableCarriesItsStreamName() = runTest {
         val table = serving(fixture("cards/card_table.json")) { it.cardTables.get(1) }
         assertEquals("InNhbXBsZS1jYXJkLXRhYmxlLXN0cmVhbSI=--sample-signature", table.signedStreamName)
+    }
+
+    @Test
+    fun backlinksCarryTheTextAroundTheLink() = runTest {
+        val (todo, line) = serving(fixture("recordings/backlinks.json")) { it.recordings.listBacklinks(1) }
+        assertEquals(RecordingType.TODO, todo.type)
+        assertEquals("Research findings", todo.excerptHighlight)
+        assertNotNull(todo.referencedAt)
+        assertNull(todo.pingTitle)
+        assertEquals(listOf(null, null, "Annie B."), listOf(line.excerpt, line.excerptHighlight, line.pingTitle))
+    }
+
+    @Test
+    fun unreadsNameWhatIsUnread() = runTest {
+        val unreads = serving(fixture("my_notifications/unreads.json")) { it.myNotifications.myUnreads() }
+        assertEquals(listOf("inbox", "pings"), unreads.map { it.section })
     }
 }

@@ -120,6 +120,17 @@ sdk_routes_absent_from_bc3_docs:
       spec/api-gaps/notifications-sort-pings-first.md. Read at bc3 master
       950b677d62.
 
+  - method: GET
+    path: /my/unreads
+    reason: >-
+      GetMyUnreads. Drawn in bc3 at config/routes.rb:715 (resources :unreads,
+      only: :index, in the readings module of namespace "my") and served by
+      My::Readings::UnreadsController, which declares serves_api_requests and
+      renders the list inline (Reading#as_json: section, readable, identifier).
+      doc/api documents only marking read on the same path, PUT
+      /my/unreads.json. Read at bc3 master 14b85bf273; delete this entry once
+      bc3 documents the list.
+
   - method: PUT
     path: /my/notifications
     reason: >-
@@ -689,10 +700,6 @@ bc3_routes_not_modeled:
   #
   # Direction 2 collapses bucket scoping, so the one entry per resource covers
   # the documented "Legacy project-scoped routes" alias as well.
-
-  - method: GET
-    path: /recordings/:id/backlinks
-    registry: spec/api-gaps/recording-backlinks.md
 
   - method: POST
     path: /account/enrollments/people

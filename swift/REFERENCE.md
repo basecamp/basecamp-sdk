@@ -481,6 +481,7 @@ Type: `MyNotificationsService`
 - `markReadableUnreadByLink(_ link: UnreadLink)`: `MarkReadableUnread` sent to a server-provided `UnreadLink` (SPEC §24).
 - `myNotificationSettings() -> NotificationSettings`: Get the current user's notification settings: whether notifications are on, and how they are shown.
 - `myNotifications(options: MyNotificationsMyNotificationOptions? = nil) -> GetMyNotificationsResponseContent`: Get the current user's notifications (the "Hey!" menu in Basecamp 4).
+- `myUnreads() -> [Unread]`: Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows.
 - `snoozeMyNotifications(req: SnoozeMyNotificationsRequest) -> NotificationSettings`: Snooze the current user's notifications for `duration` seconds.
 - `updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest) -> NotificationSettings`: Choose whether Pings come first among the current user's notifications.
 
@@ -558,6 +559,7 @@ Type: `RecordingsService`
 - `get(recordingId: Int) -> Recording`: Get any recording by its id, without knowing its type.
 - `getFiling(filingId: Int) -> Filing`: Get the state of a move or copy started by MoveRecording or CopyRecording.
 - `list(type: String, options: ListRecordingOptions? = nil) -> ListResult<Recording>`: List recordings of a given type across projects
+- `listBacklinks(recordingId: Int) -> [Recording]`: List the recordings that link to a recording, newest first, up to 20.
 - `listPage(type: String? = nil, options: ListPageRecordingOptions? = nil, continuation: String? = nil) -> Page<Recording>`: Reads one page of `list` in exactly one request (SPEC section 8, Single-Page Reads).
 - `move(recordingId: Int, req: MoveRecordingRequest) -> Filing`: Start moving a recording into another project; poll GetFiling for the result.
 - `moveAndWait(recordingId: Int, req: MoveRecordingRequest, timeout: TimeInterval? = nil) -> Filing`: Starts a move once, as `move(recordingId:req:)` does, and waits for Basecamp to finish it, polling `getFiling(filingId:)` with backoff.
@@ -3042,9 +3044,13 @@ The schedule a question is created or updated with. BC3 reads the time of day as
 - `contentVersion: String?`: Present on a message, document or comment (BC3 #15108, #15264): see `Message.content_version`, `Document.content_version` and `Comment.content_version`.
 - `description: String?`: Rich-text (HTML) description shown beneath an external link. Present only on `Door` recordings returned by the `type=Door` recordings query (the only endpoint that returns the full door shape). The external destination address is `url` (not this field); `app_url` is the Basecamp redirector. See `spec/api-gaps/external-links-doors.md`.
 - `descriptionAttachments: [RichTextAttachment]?`: See `content_attachments` — the description-attribute companion array.
+- `excerpt: String?`: Backlinks only: plain text around the link, up to ten words on each side, with `…` where it was cut. Null when the link's text isn't in the recording's text.
+- `excerptHighlight: String?`: Backlinks only: the link's text, to highlight in `excerpt`. Match it without regard to case. Null when `excerpt` is.
 - `from: String?`: Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably the `/forwards.json` aggregate feed, whose forward partial renders `from`.
 - `groupOn: CalendarDate?`: Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer (`Question::Answer`) recordings — notably the `/checkins.json` aggregate feed, whose answer partial renders `group_on`.
+- `pingTitle: String?`: Backlinks only: the Ping's name, when this recording is in a Ping. An unnamed Ping is named for the other people in it.
 - `position: Int32?`: Ordinal position within the project's External links section. Present on `Door` (external-link) recordings.
+- `referencedAt: Date?`: Backlinks only: when this recording was last saved with the link in it.
 - `repliesCount: Int32?`: Reply count/URL for an inbox forward. Present on `Inbox::Forward` recordings — notably the `/forwards.json` aggregate feed.
 - `subject: String?`: Message subject. Present on `Message` recordings — notably the account-wide `/messages.json` aggregate feed, whose message partial renders `subject`.
 - `subtasksCount: Int32?`: Subtask count/URL. Carried on subtaskable recordings — to-dos and cards, whose type-specific partials render with `subtaskable: true` (BC3 #12659). Optional (absent on every other recording type and on the base/webhook partial).
@@ -3675,6 +3681,14 @@ A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
 #### `UngroupTodolistGroupTodolistGroupOptions`
 
 - `parentId: Int?`: Another to-do list, or a group, in the same project to move the to-dos into instead of the list that holds the group. BC3 looks it up among the project's to-do lists, groups included, and answers 404 when it isn't one.
+
+#### `Unread`
+
+One thing that is unread for the current user.
+
+- `identifier: String`: Names what is unread, the same value as `Notification.readable_identifier`.
+- `readable: String`: Its signed global id, the same value as `Notification.readable_sgid`. Pass it to MarkAsRead or MarkReadableRead.
+- `section: String`: The part of the notifications menu it belongs to, as `Notification.section`.
 
 #### `UnresolvedRecording`
 

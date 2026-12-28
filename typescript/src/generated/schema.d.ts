@@ -2982,7 +2982,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description Get what is unread for the current user, one short entry each: enough to
+         *     badge or clear items an app already shows, where GetMyNotifications carries
+         *     everything a notifications menu shows. All of it is answered at once; this
+         *     endpoint is not paginated.
+         */
+        get: operations["GetMyUnreads"];
         /**
          * @description Mark specified items as read
          *
@@ -3700,6 +3706,30 @@ export interface paths {
          *     own. 403 when the caller is not on the project but could ask to join it.
          */
         get: operations["GetRecording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recordings/{recordingId}/backlinks.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the recordings that link to a recording, newest first, up to 20.
+         *
+         *     Each is the recording holding the link, with `referenced_at`, `excerpt` and
+         *     `excerpt_highlight` about the link itself, and `ping_title` when it is in a
+         *     Ping. Only recordings the current user can see are listed. This endpoint is
+         *     not paginated.
+         */
+        get: operations["ListBacklinks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7887,6 +7917,7 @@ export interface components {
         };
         GetMyPreferencesResponseContent: components["schemas"]["Preferences"];
         GetMyProfileResponseContent: components["schemas"]["Person"];
+        GetMyUnreadsResponseContent: components["schemas"]["Unread"][];
         /** @description Identical to GetUpcomingScheduleOutput, member for member. */
         GetMyUpcomingScheduleResponseContent: {
             /**
@@ -8195,6 +8226,7 @@ export interface components {
         };
         ListAnswersResponseContent: components["schemas"]["QuestionAnswer"][];
         ListAssignablePeopleResponseContent: components["schemas"]["Person"][];
+        ListBacklinksResponseContent: components["schemas"]["Recording"][];
         ListCampfireLinesResponseContent: components["schemas"]["CampfireLine"][];
         ListCampfireUploadsResponseContent: components["schemas"]["CampfireLine"][];
         ListCampfiresResponseContent: components["schemas"]["Campfire"][];
@@ -9624,6 +9656,27 @@ export interface components {
              *     `Comment.content_version`.
              */
             content_version?: string;
+            /**
+             * Format: date-time
+             * @description Backlinks only: when this recording was last saved with the link in it.
+             */
+            referenced_at?: string;
+            /**
+             * @description Backlinks only: plain text around the link, up to ten words on each side,
+             *     with `…` where it was cut. Null when the link's text isn't in the
+             *     recording's text.
+             */
+            excerpt?: string | null;
+            /**
+             * @description Backlinks only: the link's text, to highlight in `excerpt`. Match it
+             *     without regard to case. Null when `excerpt` is.
+             */
+            excerpt_highlight?: string | null;
+            /**
+             * @description Backlinks only: the Ping's name, when this recording is in a Ping. An
+             *     unnamed Ping is named for the other people in it.
+             */
+            ping_title?: string;
         };
         RecordingBucket: {
             /** Format: int64 */
@@ -11309,6 +11362,18 @@ export interface components {
         UnauthorizedErrorResponseContent: {
             error: string;
             message?: string;
+        };
+        /** @description One thing that is unread for the current user. */
+        Unread: {
+            /** @description The part of the notifications menu it belongs to, as `Notification.section`. */
+            section: string;
+            /**
+             * @description Its signed global id, the same value as `Notification.readable_sgid`. Pass
+             *     it to MarkAsRead or MarkReadableRead.
+             */
+            readable: string;
+            /** @description Names what is unread, the same value as `Notification.readable_identifier`. */
+            identifier: string;
         };
         /**
          * @description A dated to-do, card or step as the upcoming-schedule report renders it.
@@ -23366,6 +23431,62 @@ export interface operations {
             };
         };
     };
+    GetMyUnreads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetMyUnreads 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMyUnreadsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     MarkAsRead: {
         parameters: {
             query?: never;
@@ -26558,6 +26679,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetRecordingResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListBacklinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recordingId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListBacklinks 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListBacklinksResponseContent"];
                 };
             };
             /** @description UnauthorizedError 401 response */
