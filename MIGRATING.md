@@ -30,7 +30,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.65.0
 
 **What no compiler will tell you:**
 
