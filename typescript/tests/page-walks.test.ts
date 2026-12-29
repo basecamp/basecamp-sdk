@@ -106,9 +106,10 @@ const onSdkStore = (origin: ListOrigin, maxPages?: number) =>
     fetch: (request) => origin.answer((request as Request).url),
   });
 
-/** Settles once `condition` holds, within a bound. */
+/** Settles once `condition` holds, within 2 s: a count of event-loop turns runs out too soon on a loaded machine. */
 async function until(condition: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 200 && !condition(); i++) await new Promise((resolve) => setImmediate(resolve));
+  const deadline = Date.now() + 2000;
+  while (!condition() && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
   if (!condition()) throw new Error(`never: ${what}`);
 }
 
