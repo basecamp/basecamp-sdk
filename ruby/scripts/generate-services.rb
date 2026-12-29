@@ -119,8 +119,8 @@ class ServiceGenerator
       'Uploads' => %w[GetUpload UpdateUpload ListUploads CreateUpload ListUploadVersions CreateUploadVersion],
       'Vaults' => %w[GetVault UpdateVault ListVaults CreateVault],
       'Documents' => %w[GetDocument ReplaceDocument ListDocuments CreateDocument],
-      'CloudFiles' => %w[GetCloudFile CreateCloudFile UpdateCloudFile],
-      'GoogleDocuments' => %w[GetGoogleDocument CreateGoogleDocument UpdateGoogleDocument]
+      'CloudFiles' => %w[GetCloudFile ListCloudFiles CreateCloudFile UpdateCloudFile],
+      'GoogleDocuments' => %w[GetGoogleDocument ListGoogleDocuments CreateGoogleDocument UpdateGoogleDocument]
     },
     'Dock' => {
       'Tools' => %w[GetTool UpdateTool DeleteTool CreateTool EnableTool DisableTool RepositionTool],

@@ -248,8 +248,8 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
     Uploads: ["GetUpload", "UpdateUpload", "ListUploads", "CreateUpload", "ListUploadVersions", "CreateUploadVersion"],
     Vaults: ["GetVault", "UpdateVault", "ListVaults", "CreateVault"],
     Documents: ["GetDocument", "ReplaceDocument", "ListDocuments", "CreateDocument"],
-    CloudFiles: ["GetCloudFile", "CreateCloudFile", "UpdateCloudFile"],
-    GoogleDocuments: ["GetGoogleDocument", "CreateGoogleDocument", "UpdateGoogleDocument"],
+    CloudFiles: ["GetCloudFile", "ListCloudFiles", "CreateCloudFile", "UpdateCloudFile"],
+    GoogleDocuments: ["GetGoogleDocument", "ListGoogleDocuments", "CreateGoogleDocument", "UpdateGoogleDocument"],
   },
   Dock: {
     Tools: ["GetTool", "UpdateTool", "DeleteTool", "CreateTool", "EnableTool", "DisableTool", "RepositionTool"],

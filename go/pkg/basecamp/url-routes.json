@@ -3748,11 +3748,45 @@
       }
     },
     {
+      "pattern": "/{accountId}/vaults/{vaultId}/cloud_files",
+      "resource": "Files",
+      "operations": {
+        "GET": "ListCloudFiles"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "vaultId": {
+          "role": "parent",
+          "type": "int64"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/vaults/{vaultId}/documents",
       "resource": "Files",
       "operations": {
         "GET": "ListDocuments",
         "POST": "CreateDocument"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "vaultId": {
+          "role": "parent",
+          "type": "int64"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/vaults/{vaultId}/google_documents",
+      "resource": "Files",
+      "operations": {
+        "GET": "ListGoogleDocuments"
       },
       "params": {
         "accountId": {

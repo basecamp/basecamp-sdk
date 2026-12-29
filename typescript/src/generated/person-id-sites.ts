@@ -938,6 +938,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
   "ListClientReplies": [
     "[].creator"
   ],
+  "ListCloudFiles": [
+    "[].creator"
+  ],
   "ListComments": [
     "[].boosts.[].booster",
     "[].creator",
@@ -966,6 +969,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "[].creator"
   ],
   "ListGauges": [
+    "[].creator"
+  ],
+  "ListGoogleDocuments": [
     "[].creator"
   ],
   "ListHillChartVersions": [

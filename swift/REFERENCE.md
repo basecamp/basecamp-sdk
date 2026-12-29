@@ -233,6 +233,8 @@ Type: `CloudFilesService`
 
 - `cloudFile(cloudFileId: Int) -> CloudFile`: Get a single cloud file by id
 - `createCloudFile(bucketId: Int, vaultId: Int, req: CreateCloudFileRequest) -> CloudFile`: Create a new cloud file in a vault.
+- `listCloudFiles(vaultId: Int, options: ListCloudFilesCloudFileOptions? = nil) -> ListResult<CloudFile>`: List cloud files in a vault
+- `listCloudFilesPage(vaultId: Int, options: ListCloudFilesPageCloudFileOptions? = nil, continuation: String? = nil) -> Page<CloudFile>`: Reads one page of `listCloudFiles` in exactly one request (SPEC section 8, Single-Page Reads).
 - `updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest) -> CloudFile`: Update a cloud file.
 
 ### `account.comments`
@@ -376,6 +378,8 @@ Type: `GoogleDocumentsService`
 
 - `createGoogleDocument(bucketId: Int, vaultId: Int, req: CreateGoogleDocumentRequest) -> GoogleDocument`: Create a new Google document in a vault.
 - `googleDocument(googleDocumentId: Int) -> GoogleDocument`: Get a single Google document by id
+- `listGoogleDocuments(vaultId: Int, options: ListGoogleDocumentsGoogleDocumentOptions? = nil) -> ListResult<GoogleDocument>`: List Google documents in a vault
+- `listGoogleDocumentsPage(vaultId: Int, options: ListGoogleDocumentsPageGoogleDocumentOptions? = nil, continuation: String? = nil) -> Page<GoogleDocument>`: Reads one page of `listGoogleDocuments` in exactly one request (SPEC section 8, Single-Page Reads).
 - `updateGoogleDocument(googleDocumentId: Int, req: UpdateGoogleDocumentRequest) -> GoogleDocument`: Update a Google document.
 
 ### `account.hillCharts`
@@ -2073,6 +2077,16 @@ What a web page says about itself.
 
 - `page: Int?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 
+#### `ListCloudFilesCloudFileOptions`
+
+`maxItems: Int?`
+
+- `page: Int?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `ListCloudFilesPageCloudFileOptions`
+
+- `page: Int?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
 #### `ListCommentOptions`
 
 `maxItems: Int?`
@@ -2161,6 +2175,16 @@ What a web page says about itself.
 #### `ListGaugesPageGaugeOptions`
 
 - `bucketIds: String?`: Comma-separated list of project IDs. When provided, results are returned in the order specified instead of by risk level.
+- `page: Int?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `ListGoogleDocumentsGoogleDocumentOptions`
+
+`maxItems: Int?`
+
+- `page: Int?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `ListGoogleDocumentsPageGoogleDocumentOptions`
+
 - `page: Int?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 
 #### `ListLinesCampfireOptions`

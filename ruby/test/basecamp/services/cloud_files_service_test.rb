@@ -119,4 +119,25 @@ class CloudFilesServiceTest < Minitest::Test
       )
     end
   end
+
+  def test_list_cloud_files_walks_the_vaults_pages
+    url = "https://3.basecampapi.com/12345/vaults/200/cloud_files.json"
+    stub_request(:get, url)
+      .to_return(status: 200, body: [ cloud_file ].to_json,
+                 headers: { "Content-Type" => "application/json", "X-Total-Count" => "2", "Link" => %(<#{url}?page=2>; rel="next") })
+    stub_request(:get, "#{url}?page=2")
+      .to_return(status: 200, body: [ cloud_file.merge("id" => 2002) ].to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.cloud_files.list_cloud_files(vault_id: 200).to_a
+
+    assert_equal [ cloud_file["id"], 2002 ], result.map { |item| item["id"] }
+    assert_equal cloud_file["url"], result.first["url"]
+  end
+
+  def test_list_cloud_files_raises_not_found_for_an_unknown_vault
+    stub_request(:get, "https://3.basecampapi.com/12345/vaults/9999/cloud_files.json")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.cloud_files.list_cloud_files(vault_id: 9999).to_a }
+  end
 end

@@ -401,6 +401,27 @@ sdk_routes_absent_from_bc3_docs:
       test/api/my/assignings/completed_controller_api_test.rb. Delete this entry
       at the repin that absorbs #14807.
 
+  # Served only by BC3 #15309 (open when these were absorbed), registered in
+  # spec/api-gaps/recordable-subtypes-doc.md. Its doc/api documents both, so these
+  # entries go stale at the repin past its merge.
+  - method: GET
+    path: /vaults/:id/cloud_files
+    reason: >-
+      ListCloudFiles. Not at the pinned bc3 revision: served by BC3 #15309, which draws
+      `resources :cloud_files, only: :index` in the flat `resources :vaults`, adds
+      CloudFilesController#index with its API view, documents it in doc/api/sections/cloud_files.md
+      and covers it in test/api/cloud_files_controller_api_test.rb. Remove this entry at the
+      repin past that merge.
+
+  - method: GET
+    path: /vaults/:id/google_documents
+    reason: >-
+      ListGoogleDocuments. Not at the pinned bc3 revision: served by BC3 #15309, which draws
+      `resources :google_documents, only: :index` in the flat `resources :vaults`, adds
+      GoogleDocumentsController#index with its API view, documents it in doc/api/sections/google_documents.md
+      and covers it in test/api/google_documents_controller_api_test.rb. Remove this entry at the
+      repin past that merge.
+
   # Served only by BC3 #14803 (branch sdk-internal-endpoints), merged 2026-12-05 as
   # b3bce3c1, after the revision spec/api-provenance.json pins. Its doc/api
   # documents all but the two navigation reads; these entries go stale at the

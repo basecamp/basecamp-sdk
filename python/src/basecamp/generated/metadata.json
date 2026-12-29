@@ -2268,6 +2268,17 @@
       ]
     }
   },
+  "ListCloudFiles": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "ListComments": {
     "retry": {
       "backoff": "exponential",
@@ -2368,6 +2379,17 @@
     }
   },
   "ListGauges": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "ListGoogleDocuments": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,

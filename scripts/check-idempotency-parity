@@ -171,6 +171,8 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # External links (+5 ops): ListDoors and GetDoor are readonly (+2 union only);
 # UpdateDoor (a partial PUT) and DeleteDoor are naturally idempotent (+2 each);
 # CreateDoor adds another link on every call, so it is neither.
+# Folder lists of cloud files and Google documents (+2 ops): ListCloudFiles and
+# ListGoogleDocuments are readonly (+2 union only).
 # My avatar (+2 ops): UpdateMyAvatar's PUT replaces the image whole and
 # DeleteMyAvatar's DELETE converges on initials, as with the project logo;
 # neither is readonly.
@@ -215,7 +217,7 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # Notification snooze (+1 op): SnoozeMyNotifications' PUT sets one snooze, so a
 # repeat leaves one, ending that much later (+1 each).
 expected_idempotent=123
-expected_union=286
+expected_union=288
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

@@ -55,6 +55,39 @@ module Basecamp
           http_put("/cloud_files/#{cloud_file_id}.json", body: compact_params(url: url, service: service, title: title, description: description, subscriptions: subscriptions), operation: "UpdateCloudFile", request_options: request_options).json(operation: "UpdateCloudFile")
         end
       end
+
+      # List cloud files in a vault
+      # @param vault_id [Integer] vault id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_cloud_files(vault_id:, page: nil, max_items: nil, request_options: nil)
+        wrap_paginated(service: "cloudfiles", operation: "list_cloud_files", is_mutation: false, resource_id: vault_id) do
+          params = compact_query_params(page: page)
+          paginate("/vaults/#{vault_id}/cloud_files.json", params: params, operation: "ListCloudFiles", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List cloud files in a vault
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param vault_id [Integer] vault id ID
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_cloud_files_page(vault_id:, page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "cloudfiles", operation: "list_cloud_files", is_mutation: false, resource_id: vault_id) do
+          params = compact_query_params(page: page)
+          read_page("/vaults/#{vault_id}/cloud_files.json", params: params, operation: "ListCloudFiles", continuation: continuation, request_options: request_options)
+        end
+      end
     end
   end
 end

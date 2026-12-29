@@ -385,6 +385,7 @@ not_grouped:
   - ListClientApprovals
   - ListClientCorrespondences
   - ListClientReplies
+  - ListCloudFiles
   - ListDoors
   - ListEventBoosts
   - ListFolders
@@ -392,6 +393,7 @@ not_grouped:
   - ListForwards
   - ListGaugeNeedles
   - ListGauges
+  - ListGoogleDocuments
   - ListHillChartVersions
   - ListLineupMarkers
   - ListMessageTypes

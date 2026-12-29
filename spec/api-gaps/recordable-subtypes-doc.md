@@ -5,11 +5,13 @@ detected: 2026-05-01
 sdk_demand: medium
 smithy_refs:
   - "GetCloudFile operation"
+  - "ListCloudFiles operation"
   - "CreateCloudFile operation"
   - "UpdateCloudFile operation"
   - "CloudFile structure"
   - "CloudFileService structure"
   - "GetGoogleDocument operation"
+  - "ListGoogleDocuments operation"
   - "CreateGoogleDocument operation"
   - "UpdateGoogleDocument operation"
   - "GoogleDocument structure"
@@ -20,6 +22,8 @@ bc3_refs:
     - "GET /:account_id/cloud_files/:id.json (absorbed — GetCloudFile)"
     - "PUT /:account_id/cloud_files/:id.json (absorbed — UpdateCloudFile)"
     - "POST /:account_id/buckets/:bucket_id/vaults/:vault_id/cloud_files.json (absorbed — CreateCloudFile)"
+    - "GET /:account_id/vaults/:vault_id/cloud_files.json (absorbed ahead of BC3 #15309 — ListCloudFiles)"
+    - "GET /:account_id/vaults/:vault_id/google_documents.json (absorbed ahead of BC3 #15309 — ListGoogleDocuments)"
     - "GET /:account_id/google_documents/:id.json (absorbed — GetGoogleDocument)"
     - "PUT /:account_id/google_documents/:id.json (absorbed — UpdateGoogleDocument)"
     - "POST /:account_id/buckets/:bucket_id/vaults/:vault_id/google_documents.json (absorbed — CreateGoogleDocument)"
@@ -57,6 +61,13 @@ brief (no split into per-subtype briefs):
   get/update pair, by contrast, is flat and unscoped
   (`resources :cloud_files, only: %i[ show update ]`), with the bucket-scoped
   spelling accepted as a documented legacy alias.
+- **Absorbed ahead of bc3:** the per-folder lists. #12320 left listing out, "by
+  design: listing stays on the vault endpoints", but those return only documents,
+  uploads and subfolders, so no API read listed either type. BC3 **#15309** adds
+  `GET /vaults/:vault_id/cloud_files.json` and
+  `GET /vaults/:vault_id/google_documents.json`, paginated like the documents
+  list. The SDK models them as `ListCloudFiles` and `ListGoogleDocuments`. Both
+  answer 404 until that PR deploys, and the provenance pin is not moved for them.
 - **Did NOT ship:** `Journal` and `Journal::Entry`. BC3 **#11629**'s "Drop
   journal doc generation" commit removed the journal JSON API coverage from
   the train — no product surface, no traffic. The journal routes remain

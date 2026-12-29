@@ -2,7 +2,9 @@ package basecamp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -114,6 +116,27 @@ type UpdateGoogleDocumentRequest struct {
 	Subscriptions *[]int64 `json:"subscriptions,omitempty"`
 }
 
+// GoogleDocumentListOptions specifies options for listing Google documents.
+type GoogleDocumentListOptions struct {
+	// Limit is the maximum number of Google documents to return.
+	// If 0 (default), returns all Google documents. Use a positive value to cap results.
+	Limit int
+
+	// Page, if positive, fetches only that page and disables auto-pagination:
+	// exactly one request, no Link rel="next" follow (SPEC §8). A positive
+	// Limit still trims that page; the per-operation default limit does not
+	// apply to it. Use 0 to paginate through all results up to Limit.
+	Page int
+}
+
+// GoogleDocumentListResult contains the results from listing Google documents.
+type GoogleDocumentListResult struct {
+	// GoogleDocuments is the list of Google documents returned.
+	GoogleDocuments []GoogleDocument `json:"google_documents"`
+	// Meta contains pagination metadata (total count, etc.).
+	Meta ListMeta `json:"meta"`
+}
+
 // GoogleDocumentsService handles Google document operations.
 type GoogleDocumentsService struct {
 	client *AccountClient
@@ -154,6 +177,137 @@ func (s *GoogleDocumentsService) Get(ctx context.Context, googleDocumentID int64
 
 	googleDocument := googleDocumentFromGenerated(*resp.JSON200)
 	return &googleDocument, nil
+}
+
+// List returns all Google documents in a vault.
+//
+// By default, returns all Google documents (no limit). Use Limit to cap results.
+//
+// Pagination options:
+//   - Limit: maximum number of Google documents to return (0 = all)
+//   - Page: if positive, fetches only that page and disables auto-pagination
+//
+// The returned GoogleDocumentListResult includes pagination metadata (TotalCount from
+// X-Total-Count header) when available.
+func (s *GoogleDocumentsService) List(ctx context.Context, vaultID int64, opts *GoogleDocumentListOptions) (result *GoogleDocumentListResult, err error) {
+	op := OperationInfo{
+		Service: "GoogleDocuments", Operation: "List",
+		ResourceType: "google_document", IsMutation: false,
+		ResourceID: vaultID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	// Capture total count from X-Total-Count header (first page only)
+	totalCount := parseTotalCount(resp.HTTPResponse)
+
+	// Parse first page
+	googleDocuments := []GoogleDocument{}
+	if resp.JSON200 != nil {
+		for _, gg := range *resp.JSON200 {
+			googleDocuments = append(googleDocuments, googleDocumentFromGenerated(gg))
+		}
+	}
+
+	// Handle single page fetch (--page flag)
+	if opts != nil && opts.Page > 0 {
+		keep, truncated := pageCap(len(googleDocuments), opts.Limit, resp.HTTPResponse)
+		return &GoogleDocumentListResult{GoogleDocuments: googleDocuments[:keep], Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+	}
+
+	// Determine limit: 0 = all (default for Google documents), >0 = specific limit
+	limit := 0 // default to all for Google documents
+	if opts != nil && opts.Limit > 0 {
+		limit = opts.Limit
+	}
+
+	// Check if we already have enough items
+	if limit > 0 && len(googleDocuments) >= limit {
+		return &GoogleDocumentListResult{GoogleDocuments: googleDocuments[:limit], Meta: ListMeta{TotalCount: totalCount, Truncated: isFirstPageTruncated(resp.HTTPResponse, len(googleDocuments), limit)}}, nil
+	}
+
+	// Follow pagination via Link headers (uses absolute URLs from API, no path construction)
+	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(googleDocuments), limit)
+	if err != nil {
+		return nil, err
+	}
+
+	// Parse additional pages
+	for _, raw := range rawMore {
+		var gg generated.GoogleDocument
+		if err := json.Unmarshal(raw, &gg); err != nil {
+			return nil, fmt.Errorf("failed to parse Google document: %w", err)
+		}
+		googleDocuments = append(googleDocuments, googleDocumentFromGenerated(gg))
+	}
+
+	return &GoogleDocumentListResult{GoogleDocuments: googleDocuments, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *GoogleDocumentsService) ListPage(ctx context.Context, vaultID int64, opts *GoogleDocumentListOptions, continuation string) (result *Page[GoogleDocument], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "GoogleDocuments", Operation: "List",
+		ResourceType: "google_document", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []GoogleDocument, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, googleDocumentFromGenerated), nil
+	}, decodeList(googleDocumentFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *GoogleDocumentsService) listFirst(ctx context.Context, vaultID int64, opts *GoogleDocumentListOptions) (*generated.ListGoogleDocumentsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListGoogleDocumentsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListGoogleDocumentsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListGoogleDocumentsWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Create creates a new Google document in a vault.

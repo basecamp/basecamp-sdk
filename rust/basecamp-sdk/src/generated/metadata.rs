@@ -614,6 +614,9 @@ pub static LIST_CLIENT_CORRESPONDENCES: OperationMetadata = OperationMetadata { 
 /// `ListClientReplies`.
 #[rustfmt::skip]
 pub static LIST_CLIENT_REPLIES: OperationMetadata = OperationMetadata { operation: "ListClientReplies", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListCloudFiles`.
+#[rustfmt::skip]
+pub static LIST_CLOUD_FILES: OperationMetadata = OperationMetadata { operation: "ListCloudFiles", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListComments`.
 #[rustfmt::skip]
 pub static LIST_COMMENTS: OperationMetadata = OperationMetadata { operation: "ListComments", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -644,6 +647,9 @@ pub static LIST_GAUGE_NEEDLES: OperationMetadata = OperationMetadata { operation
 /// `ListGauges`.
 #[rustfmt::skip]
 pub static LIST_GAUGES: OperationMetadata = OperationMetadata { operation: "ListGauges", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListGoogleDocuments`.
+#[rustfmt::skip]
+pub static LIST_GOOGLE_DOCUMENTS: OperationMetadata = OperationMetadata { operation: "ListGoogleDocuments", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListHillChartVersions`.
 #[rustfmt::skip]
 pub static LIST_HILL_CHART_VERSIONS: OperationMetadata = OperationMetadata { operation: "ListHillChartVersions", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1240,6 +1246,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_CLIENT_APPROVALS,
     &LIST_CLIENT_CORRESPONDENCES,
     &LIST_CLIENT_REPLIES,
+    &LIST_CLOUD_FILES,
     &LIST_COMMENTS,
     &LIST_DOCUMENTS,
     &LIST_DOORS,
@@ -1250,6 +1257,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_FORWARDS,
     &LIST_GAUGE_NEEDLES,
     &LIST_GAUGES,
+    &LIST_GOOGLE_DOCUMENTS,
     &LIST_HILL_CHART_VERSIONS,
     &LIST_LINEUP_MARKERS,
     &LIST_MESSAGE_TYPES,

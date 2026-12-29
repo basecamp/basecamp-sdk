@@ -600,6 +600,24 @@ var pageSiblingParityCases = []pageParityCase{
 			_, err := ac.Documents().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
+	{"CloudFiles.List", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.CloudFiles().List(ctx, 7, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.CloudFiles().ListPage(ctx, 7, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"GoogleDocuments.List", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.GoogleDocuments().List(ctx, 7, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.GoogleDocuments().ListPage(ctx, 7, nil, continuationFrom(ctx))
+			return err
+		}},
 	{"Uploads.List", `[]`,
 		func(ctx context.Context, ac *AccountClient) error {
 			_, err := ac.Uploads().List(ctx, 7, nil)

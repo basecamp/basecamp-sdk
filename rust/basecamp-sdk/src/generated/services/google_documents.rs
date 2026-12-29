@@ -13,6 +13,14 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::pagination::{Page, PageRead};
+
+/// Optional query parameters for `ListGoogleDocuments`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListGoogleDocumentsParams {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    pub page: Option<i32>,
+}
 
 /// `GoogleDocuments` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
@@ -61,6 +69,49 @@ impl<'a> GoogleDocumentsService<'a> {
             .client
             .operation(&routes::GET_GOOGLE_DOCUMENT, &[&google_document_id]);
         self.client.send(operation).await
+    }
+
+    /// List Google documents in a vault
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+    /// to fetch additional pages. X-Total-Count header provides total count.
+    ///
+    /// `GET /vaults/{vaultId}/google_documents.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_google_documents(
+        &self,
+        vault_id: i64,
+        params: &ListGoogleDocumentsParams,
+    ) -> Result<Page<ListGoogleDocumentsResponseContent>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_GOOGLE_DOCUMENTS, &[&vault_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_google_documents`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_google_documents`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_google_documents_page(
+        &self,
+        vault_id: i64,
+        params: &ListGoogleDocumentsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<GoogleDocument>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_GOOGLE_DOCUMENTS, &[&vault_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListGoogleDocumentsResponseContent>(operation, continuation)
+            .await
     }
 
     /// Update a Google document.

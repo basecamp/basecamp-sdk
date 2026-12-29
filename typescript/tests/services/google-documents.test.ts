@@ -79,6 +79,37 @@ describe("GoogleDocumentsService", () => {
     });
   });
 
+  describe("listGoogleDocuments", () => {
+    it("walks the vault's pages", async () => {
+      const url = `${BASE_URL}/vaults/200/google_documents.json`;
+      server.use(
+        http.get(url, ({ request }) =>
+          new URL(request.url).searchParams.get("page") === "2"
+            ? HttpResponse.json([{ ...googleDocument, id: 2002 }])
+            : HttpResponse.json([googleDocument], {
+                headers: { "X-Total-Count": "2", Link: `<${url}?page=2>; rel="next"` },
+              }),
+        ),
+      );
+
+      const result = await service.listGoogleDocuments(200);
+
+      expect(result.map((item) => item.id)).toEqual([googleDocument.id, 2002]);
+      expect(result[0]!.url).toBe(googleDocument.url);
+      expect(result.meta.totalCount).toBe(2);
+    });
+
+    it("throws not_found for an unknown vault", async () => {
+      server.use(
+        http.get(`${BASE_URL}/vaults/9999/google_documents.json`, () =>
+          HttpResponse.json({ error: "Not found" }, { status: 404 }),
+        ),
+      );
+
+      await expect(service.listGoogleDocuments(9999)).rejects.toMatchObject({ code: "not_found" });
+    });
+  });
+
   describe("createGoogleDocument", () => {
     it("posts to the bucket-scoped, vault-nested path", async () => {
       let received: Record<string, unknown> | undefined;
