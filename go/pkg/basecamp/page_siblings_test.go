@@ -20,7 +20,7 @@ func continuationFrom(ctx context.Context) string {
 }
 
 // pageSiblingParityCases lists every page sibling beyond the two
-// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 70
+// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 72
 // link-paginated operations are checked for one request, the walk's first
 // request, and the walk's OperationInfo.
 var pageSiblingParityCases = []pageParityCase{
