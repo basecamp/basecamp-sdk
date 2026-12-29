@@ -1635,6 +1635,17 @@ type CreateCloudFileResponseContent = CloudFile
 // CreateCommentRequestContent defines model for CreateCommentRequestContent.
 type CreateCommentRequestContent struct {
 	Content string `json:"content"`
+
+	// Excerpt The part of the original comment being replied to, as plain text, kept
+	// with the reply and shown instead of the whole original. Basecamp stores it
+	// as sent, without checking that the original contains it. Only used with
+	// `original_id`.
+	Excerpt *string `json:"excerpt,omitempty"`
+
+	// OriginalId The ID of the comment this one replies to. It must be another comment on
+	// the same recording that is not trashed or deleted, or the create answers
+	// 404 and posts nothing (BC3 #14768).
+	OriginalId *int64 `json:"original_id,omitempty"`
 }
 
 // CreateCommentResponseContent defines model for CreateCommentResponseContent.
@@ -47239,6 +47250,7 @@ type CreateCommentResponse struct {
 	JSON201      *CreateCommentResponseContent
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
 	JSON422      *ValidationErrorResponseContent
 	JSON429      *RateLimitErrorResponseContent
 	JSON500      *InternalServerErrorResponseContent
@@ -67636,6 +67648,12 @@ func ParseCreateCommentResponse(rsp *http.Response) (*CreateCommentResponse, err
 		var dest ForbiddenErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:

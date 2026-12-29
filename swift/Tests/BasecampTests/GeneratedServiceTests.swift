@@ -481,6 +481,24 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(sentReq.httpMethod, "PUT")
     }
 
+    func testCreateReplySendsTheOriginalAndTheExcerpt() async throws {
+        let transport = MockTransport(statusCode: 404, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.comments.create(
+                recordingId: 100,
+                req: CreateCommentRequest(content: "Agreed", excerpt: "ship it", originalId: 10))
+            XCTFail("Expected not found")
+        } catch BasecampError.notFound {
+        }
+
+        let sent = try XCTUnwrap(transport.lastRequest?.request.httpBody)
+        XCTAssertEqual(
+            try JSONSerialization.jsonObject(with: sent) as? NSDictionary,
+            ["content": "Agreed", "excerpt": "ship it", "original_id": 10])
+    }
+
     func testUpdateCommentSendsTheVersionAndThrowsTheConflictOnce() async throws {
         let transport = MockTransport(
             statusCode: 409, data: Data(#"{"error":"It changed.","content_version":"1069479412"}"#.utf8))

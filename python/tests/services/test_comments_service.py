@@ -1,4 +1,4 @@
-"""Tests for the generated comments service's content version."""
+"""Tests for the generated comments service: content versions and replies."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import httpx
 import pytest
 import respx
 
-from basecamp import AsyncClient, Client, ContentVersionConflictError
+from basecamp import AsyncClient, Client, ContentVersionConflictError, NotFoundError
 
 URL = "https://3.basecampapi.com/12345/comments/200.json"
 STALE = {"error": "It changed.", "content_version": "1069479412"}
@@ -41,3 +41,27 @@ async def test_async_twin():
         )
 
     assert put.call_count == 1
+
+
+REPLIES_URL = "https://3.basecampapi.com/12345/recordings/100/comments.json"
+REPLY = {"content": "Agreed", "original_id": 200, "excerpt": "ship it"}
+
+
+@respx.mock
+def test_a_reply_sends_the_original_and_the_excerpt():
+    post = respx.post(REPLIES_URL).mock(return_value=httpx.Response(201, json={"id": 201, **REPLY}))
+
+    comment = Client(access_token="test-token").for_account("12345").comments.create(recording_id=100, **REPLY)
+
+    assert comment["original_id"] == 200
+    assert json.loads(post.calls[0].request.content) == REPLY
+
+
+@respx.mock
+def test_a_reply_to_a_missing_comment_raises_not_found():
+    respx.post(REPLIES_URL).mock(return_value=httpx.Response(404))
+
+    with pytest.raises(NotFoundError):
+        Client(access_token="test-token").for_account("12345").comments.create(
+            recording_id=100, content="Agreed", original_id=200
+        )

@@ -1914,14 +1914,28 @@ pub type CreateCloudFileResponseContent = CloudFile;
 pub struct CreateCommentRequestContent {
     /// `content`.
     pub content: String,
+    /// The ID of the comment this one replies to. It must be another comment on
+    /// the same recording that is not trashed or deleted, or the create answers
+    /// 404 and posts nothing (BC3 #14768).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// The part of the original comment being replied to, as plain text, kept
+    /// with the reply and shown instead of the whole original. Basecamp stores it
+    /// as sent, without checking that the original contains it. Only used with
+    /// `original_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
 }
 
 impl CreateCommentRequestContent {
     /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     /// A `String` member accepts anything `Into<String>`.
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
+            original_id: None,
+            excerpt: None,
         }
     }
 }

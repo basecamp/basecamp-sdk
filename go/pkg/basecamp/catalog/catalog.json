@@ -998,7 +998,7 @@
       "tag": "Messages",
       "method": "POST",
       "path": "/{accountId}/recordings/{recordingId}/comments.json",
-      "doc": "Create a new comment on a recording",
+      "doc": "Create a new comment on a recording, optionally as a reply to another one",
       "readonly": false,
       "idempotent": false,
       "retry": {
@@ -1036,6 +1036,15 @@
         "properties": {
           "content": {
             "type": "string"
+          },
+          "excerpt": {
+            "description": "The part of the original comment being replied to, as plain text, kept\nwith the reply and shown instead of the whole original. Basecamp stores it\nas sent, without checking that the original contains it. Only used with\n`original_id`.",
+            "type": "string"
+          },
+          "original_id": {
+            "description": "The ID of the comment this one replies to. It must be another comment on\nthe same recording that is not trashed or deleted, or the create answers\n404 and posts nothing (BC3 #14768).",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [

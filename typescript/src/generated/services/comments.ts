@@ -54,6 +54,15 @@ export interface ListPageCommentOptions extends Omit<ListCommentOptions, "maxIte
 export interface CreateCommentRequest {
   /** Text content */
   content: string;
+  /** The ID of the comment this one replies to. It must be another comment on
+the same recording that is not trashed or deleted, or the create answers
+404 and posts nothing (BC3 #14768). */
+  originalId?: number;
+  /** The part of the original comment being replied to, as plain text, kept
+with the reply and shown instead of the whole original. Basecamp stores it
+as sent, without checking that the original contains it. Only used with
+`original_id`. */
+  excerpt?: string;
 }
 
 
@@ -223,7 +232,7 @@ export class CommentsService extends BaseService {
   }
 
   /**
-   * Create a new comment on a recording
+   * Create a new comment on a recording, optionally as a reply to another one
    * @param recordingId - The recording ID
    * @param req - Comment creation parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -255,6 +264,8 @@ export class CommentsService extends BaseService {
           },
           body: {
             content: req.content,
+            original_id: req.originalId,
+            excerpt: req.excerpt,
           },
         })
       , requestOptions

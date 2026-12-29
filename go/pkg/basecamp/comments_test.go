@@ -1,9 +1,12 @@
 package basecamp
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -282,5 +285,35 @@ func TestComment_UnmarshalCreate(t *testing.T) {
 	}
 	if comment.Parent.ID != 1069479351 {
 		t.Errorf("expected Parent.ID 1069479351, got %d", comment.Parent.ID)
+	}
+}
+
+func TestCommentsService_CreateReply(t *testing.T) {
+	account, seen := contentVersionServer(t, nil, 201, `{"id":3,"content":"Agreed","original_id":2,"excerpt":"ship it"}`)
+	ctx := context.Background()
+
+	reply, err := account.Comments().Create(ctx, 1, &CreateCommentRequest{Content: "Agreed", OriginalID: 2, Excerpt: "ship it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply.OriginalID != 2 || reply.Excerpt != "ship it" {
+		t.Errorf("OriginalID = %d, Excerpt = %q", reply.OriginalID, reply.Excerpt)
+	}
+	if _, err = account.Comments().Create(ctx, 1, &CreateCommentRequest{Content: "Hi"}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{`POST {"content":"Agreed","excerpt":"ship it","original_id":2}`, `POST {"content":"Hi"}`}
+	if strings.Join(*seen, "\n") != strings.Join(want, "\n") {
+		t.Errorf("requests = %q, want %q", *seen, want)
+	}
+}
+
+func TestCommentsService_CreateReplyToAMissingComment(t *testing.T) {
+	account, _ := contentVersionServer(t, nil, 404, "")
+
+	_, err := account.Comments().Create(context.Background(), 1, &CreateCommentRequest{Content: "Agreed", OriginalID: 2})
+	if e, ok := errors.AsType[*Error](err); !ok || e.Code != CodeNotFound {
+		t.Errorf("expected not_found, got %v", err)
 	}
 }

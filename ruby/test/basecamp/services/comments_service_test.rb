@@ -54,6 +54,26 @@ class CommentsServiceTest < Minitest::Test
     assert_equal "<p>New comment</p>", comment["content"]
   end
 
+  def test_create_a_reply_sends_the_original_and_the_excerpt
+    post = stub_request(:post, "https://3.basecampapi.com/12345/recordings/200/comments.json")
+      .with(body: { content: "Agreed", original_id: 199, excerpt: "ship it" }.to_json)
+      .to_return(status: 201, body: sample_comment(id: 999).merge("original_id" => 199, "excerpt" => "ship it").to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    comment = @account.comments.create(recording_id: 200, content: "Agreed", original_id: 199, excerpt: "ship it")
+
+    assert_equal [ 199, "ship it" ], comment.values_at("original_id", "excerpt")
+    assert_requested post, times: 1
+  end
+
+  def test_create_a_reply_to_a_missing_comment_raises_not_found
+    stub_request(:post, "https://3.basecampapi.com/12345/recordings/200/comments.json").to_return(status: 404)
+
+    assert_raises(Basecamp::NotFoundError) do
+      @account.comments.create(recording_id: 200, content: "Agreed", original_id: 199)
+    end
+  end
+
   def test_update_comment
     # Generated service: /comments/{id}.json
     updated_comment = sample_comment(id: 200, content: "<p>Updated comment</p>")

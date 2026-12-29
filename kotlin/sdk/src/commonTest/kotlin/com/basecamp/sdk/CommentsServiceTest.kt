@@ -131,6 +131,39 @@ class CommentsServiceTest {
     }
 
     @Test
+    fun createReplySendsTheOriginalAndTheExcerpt() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = mockClient { request ->
+            bodies += request.body.toByteArray().decodeToString()
+            respond(
+                content = commentJson(20, "Agreed"),
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        client.forAccount("12345").comments.create(
+            recordingId = 100,
+            body = CreateCommentBody(content = "Agreed", originalId = 10, excerpt = "ship it"),
+        )
+
+        assertEquals(listOf("""{"content":"Agreed","original_id":10,"excerpt":"ship it"}"""), bodies)
+
+        client.close()
+    }
+
+    @Test
+    fun aReplyToAMissingCommentThrowsNotFound() = runTest {
+        val client = mockClient { _ -> respond(content = "", status = HttpStatusCode.NotFound) }
+
+        assertFailsWith<BasecampException.NotFound> {
+            client.forAccount("12345").comments.create(100, CreateCommentBody(content = "Agreed", originalId = 10))
+        }
+
+        client.close()
+    }
+
+    @Test
     fun updateComment() = runTest {
         var capturedMethod: HttpMethod? = null
         var capturedBody: String? = null

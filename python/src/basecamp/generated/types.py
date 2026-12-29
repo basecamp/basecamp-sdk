@@ -853,6 +853,8 @@ class CreateCloudFileRequestContent(TypedDict):
 
 class CreateCommentRequestContent(TypedDict):
     content: str
+    excerpt: NotRequired[str]
+    original_id: NotRequired[int]
 
 
 class CreateDeviceRequestContent(TypedDict):

@@ -3895,7 +3895,7 @@ export interface paths {
          */
         get: operations["ListComments"];
         put?: never;
-        /** @description Create a new comment on a recording */
+        /** @description Create a new comment on a recording, optionally as a reply to another one */
         post: operations["CreateComment"];
         delete?: never;
         options?: never;
@@ -6621,6 +6621,20 @@ export interface components {
         CreateCloudFileResponseContent: components["schemas"]["CloudFile"];
         CreateCommentRequestContent: {
             content: string;
+            /**
+             * Format: int64
+             * @description The ID of the comment this one replies to. It must be another comment on
+             *     the same recording that is not trashed or deleted, or the create answers
+             *     404 and posts nothing (BC3 #14768).
+             */
+            original_id?: number;
+            /**
+             * @description The part of the original comment being replied to, as plain text, kept
+             *     with the reply and shown instead of the whole original. Basecamp stores it
+             *     as sent, without checking that the original contains it. Only used with
+             *     `original_id`.
+             */
+            excerpt?: string;
         };
         CreateCommentResponseContent: components["schemas"]["Comment"];
         CreateDeviceRequestContent: {
@@ -27790,6 +27804,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description ValidationError 422 response */

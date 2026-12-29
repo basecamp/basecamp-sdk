@@ -77,10 +77,7 @@ impl CommentsService<'_> {
             return Err(Error::usage("comment content is required"));
         }
         let expanded = self.expand_mentions(content, person_ids).await?;
-        self.create(
-            recording_id,
-            &CreateCommentRequestContent { content: expanded },
-        )
-        .await
+        self.create(recording_id, &CreateCommentRequestContent::new(expanded))
+            .await
     }
 }
