@@ -3525,7 +3525,10 @@ error_case!(
 error_case!(
     cloud_files_list_cloud_files_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move {
-        account.cloud_files().list_cloud_files(100, &Default::default()).await
+        account
+            .cloud_files()
+            .list_cloud_files(100, &Default::default())
+            .await
     }
 );
 
@@ -3593,7 +3596,10 @@ error_case!(
 error_case!(
     google_documents_list_google_documents_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move {
-        account.google_documents().list_google_documents(100, &Default::default()).await
+        account
+            .google_documents()
+            .list_google_documents(100, &Default::default())
+            .await
     }
 );
 
