@@ -8,11 +8,11 @@
 mod support;
 
 use basecamp_sdk::models::{
-    CopyRecordingRequestContent, CreateDoorPayload, CreateDoorRequestContent,
-    CreateHillChartVersionRequestContent, HillChartDotPosition, MoveRecordingRequestContent,
-    RecordingType, SetClientVisibilityRequestContent, UpdateCardRequestContent,
-    UpdateCardStepRequestContent, UpdateCommentRequestContent, UpdateDoorRequestContent,
-    UpdateMessageRequestContent, UpdateSubtaskRequestContent,
+    CopyRecordingRequestContent, CreateCommentRequestContent, CreateDoorPayload,
+    CreateDoorRequestContent, CreateHillChartVersionRequestContent, HillChartDotPosition,
+    MoveRecordingRequestContent, RecordingType, SetClientVisibilityRequestContent,
+    UpdateCardRequestContent, UpdateCardStepRequestContent, UpdateCommentRequestContent,
+    UpdateDoorRequestContent, UpdateMessageRequestContent, UpdateSubtaskRequestContent,
 };
 use basecamp_sdk::services::subscriptions::GetSubscriptionParams;
 use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
@@ -755,6 +755,31 @@ async fn comments_get_reaches_the_wire() {
         .mount(&server)
         .await;
     account(&server).comments().get(100).await.unwrap();
+}
+
+#[tokio::test]
+async fn comments_create_sends_a_reply_and_reports_a_missing_original() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/recordings/200/comments.json"))
+        .and(body_json(serde_json::json!({
+            "content": "Agreed", "original_id": 100, "excerpt": "ship it"
+        })))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request = CreateCommentRequestContent {
+        content: "Agreed".to_string(),
+        original_id: Some(100),
+        excerpt: Some("ship it".to_string()),
+    };
+    let error = account(&server)
+        .comments()
+        .create(200, &request)
+        .await
+        .unwrap_err();
+    assert_eq!(error.http_status(), Some(404));
 }
 
 #[tokio::test]

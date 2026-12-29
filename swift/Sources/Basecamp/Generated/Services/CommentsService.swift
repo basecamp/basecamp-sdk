@@ -107,7 +107,7 @@ extension CommentsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CommentsService: BaseService, @unchecked Sendable {
-    /// Create a new comment on a recording
+    /// Create a new comment on a recording, optionally as a reply to another one
     public func create(recordingId: Int, req: CreateCommentRequest, requestOptions: RequestOptions = .init()) async throws -> Comment {
         return try await request(
             OperationInfo(service: "Comments", operation: "CreateComment", resourceType: "comment", isMutation: true, resourceId: recordingId),

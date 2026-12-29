@@ -38,7 +38,7 @@ impl<'a> CommentsService<'a> {
         self.client
     }
 
-    /// Create a new comment on a recording
+    /// Create a new comment on a recording, optionally as a reply to another one
     ///
     /// `POST /recordings/{recordingId}/comments.json` — not idempotent, sent exactly once.
     pub async fn create(

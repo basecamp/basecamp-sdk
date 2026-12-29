@@ -157,6 +157,34 @@ describe("CommentsService", () => {
     });
   });
 
+  describe("create a reply", () => {
+    it("sends the original comment and the excerpt", async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.post(`${BASE_URL}/recordings/200/comments.json`, async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json({ ...sampleComment(99), original_id: 42, excerpt: "ship it" }, { status: 201 });
+        })
+      );
+
+      const comment = await client.comments.create(200, { content: "Agreed", originalId: 42, excerpt: "ship it" });
+
+      expect(comment.original_id).toBe(42);
+      expect(comment.excerpt).toBe("ship it");
+      expect(bodies).toEqual([{ content: "Agreed", original_id: 42, excerpt: "ship it" }]);
+    });
+
+    it("raises not_found when the original comment is gone", async () => {
+      server.use(
+        http.post(`${BASE_URL}/recordings/200/comments.json`, () => new HttpResponse(null, { status: 404 }))
+      );
+
+      await expect(client.comments.create(200, { content: "Agreed", originalId: 42 })).rejects.toMatchObject({
+        code: "not_found",
+      });
+    });
+  });
+
   describe("update", () => {
     it("should update a comment", async () => {
       const commentId = 42;

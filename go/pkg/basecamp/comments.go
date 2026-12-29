@@ -85,6 +85,16 @@ type CommentOriginal struct {
 type CreateCommentRequest struct {
 	// Content is the comment text in HTML (required).
 	Content string `json:"content"`
+	// OriginalID is the ID of the comment this one replies to; 0 posts a comment
+	// that is not a reply. It must be another comment on the same recording that
+	// is not trashed or deleted, or the create fails with a not_found error and
+	// posts nothing.
+	OriginalID int64 `json:"original_id,omitempty"`
+	// Excerpt is the part of the original comment being replied to, as plain
+	// text, kept with the reply and shown instead of the whole original. Basecamp
+	// stores it as sent, without checking that the original contains it. Only
+	// used with OriginalID.
+	Excerpt string `json:"excerpt,omitempty"`
 }
 
 // UpdateCommentRequest specifies the parameters for updating a comment.
@@ -321,7 +331,9 @@ func (s *CommentsService) Create(ctx context.Context, recordingID int64, req *Cr
 	}
 
 	body := generated.CreateCommentJSONRequestBody{
-		Content: req.Content,
+		Content:    req.Content,
+		OriginalId: omitzero(req.OriginalID),
+		Excerpt:    optionalString(req.Excerpt),
 	}
 
 	resp, err := s.client.parent.gen.CreateCommentWithResponse(ctx, s.client.accountID, recordingID, body)
@@ -531,7 +543,8 @@ func (s *CommentsService) ExpandMentions(ctx context.Context, content string, pe
 
 // CreateWithMentions creates a comment on a recording whose content mentions
 // the given people: ExpandMentions, then Create. The mention reads happen
-// before the write, so a failed lookup posts nothing.
+// before the write, so a failed lookup posts nothing. For a reply that mentions
+// people, call ExpandMentions, then Create with an OriginalID.
 func (s *CommentsService) CreateWithMentions(ctx context.Context, recordingID int64, content string, personIDs []int64) (*Comment, error) {
 	if content == "" {
 		return nil, ErrUsage("comment content is required")

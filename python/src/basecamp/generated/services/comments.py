@@ -118,19 +118,31 @@ class CommentsService(BaseService):
         )
 
     def create(
-        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+        self,
+        *,
+        recording_id: int,
+        content: str,
+        original_id: int | None = None,
+        excerpt: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Create a new comment on a recording.
+        """Create a new comment on a recording, optionally as a reply to another one.
 
         Args:
             recording_id: The recording id.
             content: The content.
+            original_id: The ID of the comment this one replies to. It must be another comment on
+                the same recording that is not trashed or deleted, or the create answers 404 and
+                posts nothing (BC3 #14768).
+            excerpt: The part of the original comment being replied to, as plain text, kept with the
+                reply and shown instead of the whole original. Basecamp stores it as sent, without
+                checking that the original contains it. Only used with `original_id`.
         """
         return self._request(
             OperationInfo(service="comments", operation="create", is_mutation=True, resource_id=recording_id),
             "POST",
             f"/recordings/{recording_id}/comments.json",
-            json_body=self._compact(content=content),
+            json_body=self._compact(content=content, original_id=original_id, excerpt=excerpt),
             operation="CreateComment",
             request_options=request_options,
         )
@@ -243,19 +255,31 @@ class AsyncCommentsService(AsyncBaseService):
         )
 
     async def create(
-        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+        self,
+        *,
+        recording_id: int,
+        content: str,
+        original_id: int | None = None,
+        excerpt: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Create a new comment on a recording.
+        """Create a new comment on a recording, optionally as a reply to another one.
 
         Args:
             recording_id: The recording id.
             content: The content.
+            original_id: The ID of the comment this one replies to. It must be another comment on
+                the same recording that is not trashed or deleted, or the create answers 404 and
+                posts nothing (BC3 #14768).
+            excerpt: The part of the original comment being replied to, as plain text, kept with the
+                reply and shown instead of the whole original. Basecamp stores it as sent, without
+                checking that the original contains it. Only used with `original_id`.
         """
         return await self._request(
             OperationInfo(service="comments", operation="create", is_mutation=True, resource_id=recording_id),
             "POST",
             f"/recordings/{recording_id}/comments.json",
-            json_body=self._compact(content=content),
+            json_body=self._compact(content=content, original_id=original_id, excerpt=excerpt),
             operation="CreateComment",
             request_options=request_options,
         )

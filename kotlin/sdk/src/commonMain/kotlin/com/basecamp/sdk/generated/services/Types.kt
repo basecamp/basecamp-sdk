@@ -633,7 +633,20 @@ data class ListCommentsPageOptions(
 
 /** Request body for CreateComment. */
 data class CreateCommentBody(
-    val content: String
+    val content: String,
+    /**
+     * The ID of the comment this one replies to. It must be another comment on
+     * the same recording that is not trashed or deleted, or the create answers
+     * 404 and posts nothing (BC3 #14768).
+     */
+    val originalId: Long? = null,
+    /**
+     * The part of the original comment being replied to, as plain text, kept
+     * with the reply and shown instead of the whole original. Basecamp stores it
+     * as sent, without checking that the original contains it. Only used with
+     * `original_id`.
+     */
+    val excerpt: String? = null
 )
 
 /** Request body for ReplaceDocument. */

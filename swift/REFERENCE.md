@@ -241,7 +241,7 @@ Type: `CloudFilesService`
 
 Type: `CommentsService`
 
-- `create(recordingId: Int, req: CreateCommentRequest) -> Comment`: Create a new comment on a recording
+- `create(recordingId: Int, req: CreateCommentRequest) -> Comment`: Create a new comment on a recording, optionally as a reply to another one
 - `createWithMentions(recordingId: Int, content: String, mentions personIds: [Int]) -> Comment`: Creates a comment on a recording whose content mentions the given people: `expandMentions(_:mentioning:)`, then `create`.
 - `expandMentions(_ content: String, mentioning personIds: [Int]) -> String`: Returns content that mentions each of the given people, for posting as a comment — or, since the markup is the same, as a rich-text Campfire line.
 - `get(commentId: Int) -> Comment`: Get a single comment by id
@@ -1178,6 +1178,9 @@ A new client to invite. Unlike CreatePersonRequest, only the address is required
 #### `CreateCommentRequest`
 
 `content: String`
+
+- `excerpt: String?`: The part of the original comment being replied to, as plain text, kept with the reply and shown instead of the whole original. Basecamp stores it as sent, without checking that the original contains it. Only used with `original_id`.
+- `originalId: Int?`: The ID of the comment this one replies to. It must be another comment on the same recording that is not trashed or deleted, or the create answers 404 and posts nothing (BC3 #14768).
 
 #### `CreateDeviceRequest`
 

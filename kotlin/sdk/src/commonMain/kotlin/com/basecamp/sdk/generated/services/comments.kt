@@ -78,7 +78,7 @@ interface CommentsApi {
         throw NotImplementedError("CommentsApi.listPage is not faked: override it in your fake")
 
     /**
-     * Create a new comment on a recording
+     * Create a new comment on a recording, optionally as a reply to another one
      * @param recordingId The recording ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -216,7 +216,7 @@ open class CommentsService(client: AccountClient) : BaseService(client), Comment
     }
 
     /**
-     * Create a new comment on a recording
+     * Create a new comment on a recording, optionally as a reply to another one
      * @param recordingId The recording ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -233,6 +233,8 @@ open class CommentsService(client: AccountClient) : BaseService(client), Comment
         return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/comments.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
+                body.originalId?.let { put("original_id", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.excerpt?.let { put("excerpt", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Comment>(body)

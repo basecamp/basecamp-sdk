@@ -3381,13 +3381,13 @@ structure GetCommentOutput {
   comment: Comment
 }
 
-/// Create a new comment on a recording
+/// Create a new comment on a recording, optionally as a reply to another one
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "POST", uri: "/{accountId}/recordings/{recordingId}/comments.json", code: 201)
 operation CreateComment {
   input: CreateCommentInput
   output: CreateCommentOutput
-  errors: [ValidationError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
 structure CreateCommentInput {
@@ -3401,6 +3401,17 @@ structure CreateCommentInput {
 
   @required
   content: CommentContent
+
+  /// The ID of the comment this one replies to. It must be another comment on
+  /// the same recording that is not trashed or deleted, or the create answers
+  /// 404 and posts nothing (BC3 #14768).
+  original_id: CommentId
+
+  /// The part of the original comment being replied to, as plain text, kept
+  /// with the reply and shown instead of the whole original. Basecamp stores it
+  /// as sent, without checking that the original contains it. Only used with
+  /// `original_id`.
+  excerpt: String
 }
 
 structure CreateCommentOutput {

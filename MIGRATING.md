@@ -30,6 +30,26 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Post a comment as a reply to another comment (every SDK)
+
+`comments.create` takes the ID of the comment being answered, and optionally the
+part of it to quote (basecamp/bc3#14768). Basecamp then shows the new comment as
+a reply, as it does on the web. If that comment is in the trash or on another
+recording, Basecamp answers 404 and posts nothing.
+
+What to change: nothing, unless you build the request by hand.
+
+- **Rust**: `CreateCommentRequestContent` has new `original_id` and `excerpt`
+  fields, so a struct literal needs them. For a comment that isn't a reply, use
+  `CreateCommentRequestContent::new(content)` or add `original_id: None` and
+  `excerpt: None`.
+- **Go**: `CreateCommentRequest` has new `OriginalID` and `Excerpt` fields, as
+  does its `generated` counterpart. A literal without field names, such as
+  `basecamp.CreateCommentRequest{"new"}`, stops compiling: name the field, as in
+  `basecamp.CreateCommentRequest{Content: "new"}`.
+
 # v0.65.0
 
 **What no compiler will tell you:**
