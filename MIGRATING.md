@@ -30,7 +30,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.66.0
 
 ### Post a comment as a reply to another comment (every SDK)
 
