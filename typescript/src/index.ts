@@ -498,6 +498,8 @@ export {
 export {
   CloudFilesService,
   type CloudFile,
+  type ListCloudFilesCloudFileOptions,
+  type ListCloudFilesPageCloudFileOptions,
   type CreateCloudFileCloudFileRequest,
   type UpdateCloudFileCloudFileRequest,
 } from "./generated/services/cloud-files.js";
@@ -505,6 +507,8 @@ export {
 export {
   GoogleDocumentsService,
   type GoogleDocument,
+  type ListGoogleDocumentsGoogleDocumentOptions,
+  type ListGoogleDocumentsPageGoogleDocumentOptions,
   type CreateGoogleDocumentGoogleDocumentRequest,
   type UpdateGoogleDocumentGoogleDocumentRequest,
 } from "./generated/services/google-documents.js";
