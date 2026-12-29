@@ -132,6 +132,35 @@ class TestGoogleDocuments:
                 document_type="doc",
             )
 
+    @respx.mock
+    def test_list_walks_the_vaults_pages(self):
+        url = f"{BASE}/vaults/200/google_documents.json"
+        respx.get(url, params={"page": "2"}).mock(
+            return_value=httpx.Response(200, json=[{**_google_document(), "id": 2002}])
+        )
+        respx.get(url, params={}).mock(
+            return_value=httpx.Response(
+                200,
+                json=[_google_document()],
+                headers={"X-Total-Count": "2", "Link": f'<{url}?page=2>; rel="next"'},
+            )
+        )
+
+        result = _google_documents().list_google_documents(vault_id=200)
+
+        assert [item["id"] for item in result] == [_google_document()["id"], 2002]
+        assert result[0]["url"] == _google_document()["url"]
+        assert result.meta.total_count == 2
+
+    @respx.mock
+    def test_list_raises_not_found_for_an_unknown_vault(self):
+        respx.get(f"{BASE}/vaults/9999/google_documents.json").mock(
+            return_value=httpx.Response(404, json={"error": "Not found"})
+        )
+
+        with pytest.raises(NotFoundError):
+            _google_documents().list_google_documents(vault_id=9999)
+
 
 class TestAsyncGoogleDocuments:
     """The async account client must expose the same service."""

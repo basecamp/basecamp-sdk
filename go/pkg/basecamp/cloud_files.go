@@ -2,7 +2,9 @@ package basecamp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -130,6 +132,27 @@ type UpdateCloudFileRequest struct {
 	Subscriptions *[]int64 `json:"subscriptions,omitempty"`
 }
 
+// CloudFileListOptions specifies options for listing cloud files.
+type CloudFileListOptions struct {
+	// Limit is the maximum number of cloud files to return.
+	// If 0 (default), returns all cloud files. Use a positive value to cap results.
+	Limit int
+
+	// Page, if positive, fetches only that page and disables auto-pagination:
+	// exactly one request, no Link rel="next" follow (SPEC §8). A positive
+	// Limit still trims that page; the per-operation default limit does not
+	// apply to it. Use 0 to paginate through all results up to Limit.
+	Page int
+}
+
+// CloudFileListResult contains the results from listing cloud files.
+type CloudFileListResult struct {
+	// CloudFiles is the list of cloud files returned.
+	CloudFiles []CloudFile `json:"cloud_files"`
+	// Meta contains pagination metadata (total count, etc.).
+	Meta ListMeta `json:"meta"`
+}
+
 // CloudFilesService handles cloud file operations.
 type CloudFilesService struct {
 	client *AccountClient
@@ -170,6 +193,137 @@ func (s *CloudFilesService) Get(ctx context.Context, cloudFileID int64) (result 
 
 	cloudFile := cloudFileFromGenerated(*resp.JSON200)
 	return &cloudFile, nil
+}
+
+// List returns all cloud files in a vault.
+//
+// By default, returns all cloud files (no limit). Use Limit to cap results.
+//
+// Pagination options:
+//   - Limit: maximum number of cloud files to return (0 = all)
+//   - Page: if positive, fetches only that page and disables auto-pagination
+//
+// The returned CloudFileListResult includes pagination metadata (TotalCount from
+// X-Total-Count header) when available.
+func (s *CloudFilesService) List(ctx context.Context, vaultID int64, opts *CloudFileListOptions) (result *CloudFileListResult, err error) {
+	op := OperationInfo{
+		Service: "CloudFiles", Operation: "List",
+		ResourceType: "cloud_file", IsMutation: false,
+		ResourceID: vaultID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	// Capture total count from X-Total-Count header (first page only)
+	totalCount := parseTotalCount(resp.HTTPResponse)
+
+	// Parse first page
+	cloudFiles := []CloudFile{}
+	if resp.JSON200 != nil {
+		for _, gc := range *resp.JSON200 {
+			cloudFiles = append(cloudFiles, cloudFileFromGenerated(gc))
+		}
+	}
+
+	// Handle single page fetch (--page flag)
+	if opts != nil && opts.Page > 0 {
+		keep, truncated := pageCap(len(cloudFiles), opts.Limit, resp.HTTPResponse)
+		return &CloudFileListResult{CloudFiles: cloudFiles[:keep], Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+	}
+
+	// Determine limit: 0 = all (default for cloud files), >0 = specific limit
+	limit := 0 // default to all for cloud files
+	if opts != nil && opts.Limit > 0 {
+		limit = opts.Limit
+	}
+
+	// Check if we already have enough items
+	if limit > 0 && len(cloudFiles) >= limit {
+		return &CloudFileListResult{CloudFiles: cloudFiles[:limit], Meta: ListMeta{TotalCount: totalCount, Truncated: isFirstPageTruncated(resp.HTTPResponse, len(cloudFiles), limit)}}, nil
+	}
+
+	// Follow pagination via Link headers (uses absolute URLs from API, no path construction)
+	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(cloudFiles), limit)
+	if err != nil {
+		return nil, err
+	}
+
+	// Parse additional pages
+	for _, raw := range rawMore {
+		var gc generated.CloudFile
+		if err := json.Unmarshal(raw, &gc); err != nil {
+			return nil, fmt.Errorf("failed to parse cloud file: %w", err)
+		}
+		cloudFiles = append(cloudFiles, cloudFileFromGenerated(gc))
+	}
+
+	return &CloudFileListResult{CloudFiles: cloudFiles, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *CloudFilesService) ListPage(ctx context.Context, vaultID int64, opts *CloudFileListOptions, continuation string) (result *Page[CloudFile], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "CloudFiles", Operation: "List",
+		ResourceType: "cloud_file", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []CloudFile, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, cloudFileFromGenerated), nil
+	}, decodeList(cloudFileFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *CloudFilesService) listFirst(ctx context.Context, vaultID int64, opts *CloudFileListOptions) (*generated.ListCloudFilesResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListCloudFilesParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListCloudFilesParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListCloudFilesWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Create creates a new cloud file in a vault.

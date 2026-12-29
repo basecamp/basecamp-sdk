@@ -724,6 +724,25 @@ async fn cloud_files_cloud_file_reaches_the_wire() {
 }
 
 #[tokio::test]
+async fn cloud_files_list_cloud_files_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/vaults/100/cloud_files.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .and(header("Accept", "application/json"))
+        .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([{"app_url": "x", "bucket": {"id": 1, "name": "x", "type": "x"}, "created_at": "2025-01-01T00:00:00Z", "creator": {"id": 1, "name": "x"}, "description_attachments": [], "id": 1, "inherits_status": false, "parent": {"app_url": "x", "id": 1, "title": "x", "type": "x", "url": "x"}, "service": {"code": "x", "example_url": "x", "name": "x", "valid_patterns": []}, "status": "x", "title": "x", "type": "x", "updated_at": "2025-01-01T00:00:00Z", "url": "x", "visible_to_clients": false}])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .cloud_files()
+        .list_cloud_files(100, &Default::default())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn comments_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -1029,6 +1048,25 @@ async fn google_documents_google_document_reaches_the_wire() {
     account(&server)
         .google_documents()
         .google_document(100)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn google_documents_list_google_documents_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/vaults/100/google_documents.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .and(header("Accept", "application/json"))
+        .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([{"app_url": "x", "bucket": {"id": 1, "name": "x", "type": "x"}, "created_at": "2025-01-01T00:00:00Z", "creator": {"id": 1, "name": "x"}, "description_attachments": [], "document_type": "x", "id": 1, "inherits_status": false, "parent": {"app_url": "x", "id": 1, "title": "x", "type": "x", "url": "x"}, "status": "x", "title": "x", "type": "x", "updated_at": "2025-01-01T00:00:00Z", "url": "x", "visible_to_clients": false}])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .google_documents()
+        .list_google_documents(100, &Default::default())
         .await
         .unwrap();
 }
@@ -3485,6 +3523,16 @@ error_case!(
 );
 
 error_case!(
+    cloud_files_list_cloud_files_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .cloud_files()
+            .list_cloud_files(100, &Default::default())
+            .await
+    }
+);
+
+error_case!(
     comments_get_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move { account.comments().get(100).await }
 );
@@ -3542,6 +3590,16 @@ error_case!(
     google_documents_google_document_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move {
         account.google_documents().google_document(100).await
+    }
+);
+
+error_case!(
+    google_documents_list_google_documents_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .google_documents()
+            .list_google_documents(100, &Default::default())
+            .await
     }
 );
 

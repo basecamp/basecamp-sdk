@@ -376,3 +376,101 @@ func TestGoogleDocumentsService_RequiredFieldsAreRefusedLocally(t *testing.T) {
 		})
 	}
 }
+
+// TestCloudFilesService_ListWalksTheVault: the list is flat, under the vault
+// (GET /vaults/:id/cloud_files.json), and follows its Link header.
+func TestCloudFilesService_ListWalksTheVault(t *testing.T) {
+	fixture := loadSharedFixture(t, "cloud_files")
+	var paths []string
+	svc := testCloudFilesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path+"?"+r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Total-Count", "2")
+		if r.URL.Query().Get("page") == "" {
+			w.Header().Set("Link", `<http://`+r.Host+r.URL.Path+`?page=2>; rel="next"`)
+		}
+		_, _ = w.Write([]byte("[" + string(fixture) + "]"))
+	})
+
+	result, err := svc.List(context.Background(), 200, nil)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	want := []string{"/99999/vaults/200/cloud_files.json?", "/99999/vaults/200/cloud_files.json?page=2"}
+	if len(paths) != 2 || paths[0] != want[0] || paths[1] != want[1] {
+		t.Errorf("requests = %v, want %v", paths, want)
+	}
+	if len(result.CloudFiles) != 2 || result.Meta.TotalCount != 2 || result.Meta.Truncated {
+		t.Fatalf("got %d items, meta %+v", len(result.CloudFiles), result.Meta)
+	}
+	if result.CloudFiles[0].ID == 0 || result.CloudFiles[1].Type != "CloudFile" {
+		t.Errorf("items did not decode: %+v", result.CloudFiles)
+	}
+
+	paths = nil
+	result, err = svc.List(context.Background(), 200, &CloudFileListOptions{Limit: 1})
+	if err != nil {
+		t.Fatalf("List with a limit: %v", err)
+	}
+	if len(paths) != 1 || len(result.CloudFiles) != 1 || !result.Meta.Truncated {
+		t.Errorf("limit 1: %d requests, %d items, meta %+v", len(paths), len(result.CloudFiles), result.Meta)
+	}
+}
+
+func TestCloudFilesService_ListReportsAnUnknownVault(t *testing.T) {
+	svc := testCloudFilesServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	if _, err := svc.List(context.Background(), 200, nil); AsError(err).Code != CodeNotFound {
+		t.Errorf("err = %v, want not found", err)
+	}
+}
+
+// TestGoogleDocumentsService_ListWalksTheVault: the list is flat, under the vault
+// (GET /vaults/:id/google_documents.json), and follows its Link header.
+func TestGoogleDocumentsService_ListWalksTheVault(t *testing.T) {
+	fixture := loadSharedFixture(t, "google_documents")
+	var paths []string
+	svc := testGoogleDocumentsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path+"?"+r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Total-Count", "2")
+		if r.URL.Query().Get("page") == "" {
+			w.Header().Set("Link", `<http://`+r.Host+r.URL.Path+`?page=2>; rel="next"`)
+		}
+		_, _ = w.Write([]byte("[" + string(fixture) + "]"))
+	})
+
+	result, err := svc.List(context.Background(), 200, nil)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	want := []string{"/99999/vaults/200/google_documents.json?", "/99999/vaults/200/google_documents.json?page=2"}
+	if len(paths) != 2 || paths[0] != want[0] || paths[1] != want[1] {
+		t.Errorf("requests = %v, want %v", paths, want)
+	}
+	if len(result.GoogleDocuments) != 2 || result.Meta.TotalCount != 2 || result.Meta.Truncated {
+		t.Fatalf("got %d items, meta %+v", len(result.GoogleDocuments), result.Meta)
+	}
+	if result.GoogleDocuments[0].ID == 0 || result.GoogleDocuments[1].Type != "GoogleDocument" {
+		t.Errorf("items did not decode: %+v", result.GoogleDocuments)
+	}
+
+	paths = nil
+	result, err = svc.List(context.Background(), 200, &GoogleDocumentListOptions{Limit: 1})
+	if err != nil {
+		t.Fatalf("List with a limit: %v", err)
+	}
+	if len(paths) != 1 || len(result.GoogleDocuments) != 1 || !result.Meta.Truncated {
+		t.Errorf("limit 1: %d requests, %d items, meta %+v", len(paths), len(result.GoogleDocuments), result.Meta)
+	}
+}
+
+func TestGoogleDocumentsService_ListReportsAnUnknownVault(t *testing.T) {
+	svc := testGoogleDocumentsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	if _, err := svc.List(context.Background(), 200, nil); AsError(err).Code != CodeNotFound {
+		t.Errorf("err = %v, want not found", err)
+	}
+}

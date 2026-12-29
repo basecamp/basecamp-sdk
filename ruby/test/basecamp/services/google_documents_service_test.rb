@@ -114,4 +114,25 @@ class GoogleDocumentsServiceTest < Minitest::Test
       )
     end
   end
+
+  def test_list_google_documents_walks_the_vaults_pages
+    url = "https://3.basecampapi.com/12345/vaults/200/google_documents.json"
+    stub_request(:get, url)
+      .to_return(status: 200, body: [ google_document ].to_json,
+                 headers: { "Content-Type" => "application/json", "X-Total-Count" => "2", "Link" => %(<#{url}?page=2>; rel="next") })
+    stub_request(:get, "#{url}?page=2")
+      .to_return(status: 200, body: [ google_document.merge("id" => 2002) ].to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.google_documents.list_google_documents(vault_id: 200).to_a
+
+    assert_equal [ google_document["id"], 2002 ], result.map { |item| item["id"] }
+    assert_equal google_document["url"], result.first["url"]
+  end
+
+  def test_list_google_documents_raises_not_found_for_an_unknown_vault
+    stub_request(:get, "https://3.basecampapi.com/12345/vaults/9999/google_documents.json")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.google_documents.list_google_documents(vault_id: 9999).to_a }
+  end
 end

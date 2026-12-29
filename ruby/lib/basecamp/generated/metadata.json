@@ -4370,6 +4370,22 @@
         "natural": true
       }
     },
+    "ListCloudFiles": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 50
+      }
+    },
     "ListDocuments": {
       "retry": {
         "maxAttempts": 3,
@@ -4395,6 +4411,22 @@
           429,
           503
         ]
+      }
+    },
+    "ListGoogleDocuments": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 50
       }
     },
     "ListUploads": {
@@ -5425,6 +5457,9 @@
     "ListClientReplies": [
       "[].creator"
     ],
+    "ListCloudFiles": [
+      "[].creator"
+    ],
     "ListComments": [
       "[].boosts.[].booster",
       "[].creator",
@@ -5453,6 +5488,9 @@
       "[].creator"
     ],
     "ListGauges": [
+      "[].creator"
+    ],
+    "ListGoogleDocuments": [
       "[].creator"
     ],
     "ListHillChartVersions": [

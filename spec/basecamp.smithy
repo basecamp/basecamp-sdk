@@ -148,9 +148,11 @@ service Basecamp {
     ListUploadVersions,
     CreateUploadVersion,
     GetCloudFile,
+    ListCloudFiles,
     CreateCloudFile,
     UpdateCloudFile,
     GetGoogleDocument,
+    ListGoogleDocuments,
     CreateGoogleDocument,
     UpdateGoogleDocument,
     CreateAttachment,
@@ -4313,6 +4315,39 @@ structure ListUploadVersionsOutput {
 
 // ===== Cloud File Operations =====
 
+/// List cloud files in a vault
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+/// to fetch additional pages. X-Total-Count header provides total count.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
+@http(method: "GET", uri: "/{accountId}/vaults/{vaultId}/cloud_files.json")
+operation ListCloudFiles {
+  input: ListCloudFilesInput
+  output: ListCloudFilesOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListCloudFilesInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  vaultId: VaultId
+
+  /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+  @httpQuery("page")
+  page: Integer
+}
+
+structure ListCloudFilesOutput {
+
+  cloud_files: CloudFileList
+}
+
 /// Get a single cloud file by id
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
@@ -4440,6 +4475,39 @@ structure UpdateCloudFileOutput {
 // Note: Use TrashRecording to trash cloud files
 
 // ===== Google Document Operations =====
+
+/// List Google documents in a vault
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+/// to fetch additional pages. X-Total-Count header provides total count.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
+@http(method: "GET", uri: "/{accountId}/vaults/{vaultId}/google_documents.json")
+operation ListGoogleDocuments {
+  input: ListGoogleDocumentsInput
+  output: ListGoogleDocumentsOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListGoogleDocumentsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  vaultId: VaultId
+
+  /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+  @httpQuery("page")
+  page: Integer
+}
+
+structure ListGoogleDocumentsOutput {
+
+  google_documents: GoogleDocumentList
+}
 
 /// Get a single Google document by id
 @readonly
@@ -5922,6 +5990,10 @@ string CloudFileDescription
 /// is always present. `other` accepts any well-formed HTTPS URL.
 string CloudFileServiceCode
 
+list CloudFileList {
+  member: CloudFile
+}
+
 list CloudFileServicePatternList {
   member: String
 }
@@ -6011,6 +6083,10 @@ structure CloudFile {
 long GoogleDocumentId
 string GoogleDocumentTitle
 string GoogleDocumentDescription
+
+list GoogleDocumentList {
+  member: GoogleDocument
+}
 
 /// One of "doc", "sheet", "slide", "other". Values from bc3
 /// app/models/google_document.rb (`enum :document_type`). On the way in an

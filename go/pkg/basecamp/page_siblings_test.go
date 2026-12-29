@@ -20,7 +20,7 @@ func continuationFrom(ctx context.Context) string {
 }
 
 // pageSiblingParityCases lists every page sibling beyond the two
-// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 70
+// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 72
 // link-paginated operations are checked for one request, the walk's first
 // request, and the walk's OperationInfo.
 var pageSiblingParityCases = []pageParityCase{
@@ -598,6 +598,24 @@ var pageSiblingParityCases = []pageParityCase{
 		},
 		func(ctx context.Context, ac *AccountClient) error {
 			_, err := ac.Documents().ListPage(ctx, 7, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"CloudFiles.List", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.CloudFiles().List(ctx, 7, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.CloudFiles().ListPage(ctx, 7, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"GoogleDocuments.List", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.GoogleDocuments().List(ctx, 7, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.GoogleDocuments().ListPage(ctx, 7, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Uploads.List", `[]`,

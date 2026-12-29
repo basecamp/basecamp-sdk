@@ -229,6 +229,8 @@ Type: `CloudFilesService`
 
 - `cloudFile(cloudFileId: Long): CloudFile`: Get a single cloud file by id
 - `createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody): CloudFile`: Create a new cloud file in a vault.
+- `listCloudFiles(vaultId: Long, options: ListCloudFilesOptions? = null): ListResult<CloudFile>`: List cloud files in a vault
+- `listCloudFilesPage(vaultId: Long, options: ListCloudFilesPageOptions? = null, continuation: String? = null): Page<CloudFile>`: List cloud files in a vault — one page.
 - `updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody): CloudFile`: Update a cloud file.
 
 ### `account.comments`
@@ -378,6 +380,8 @@ Type: `GoogleDocumentsService`
 
 - `createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody): GoogleDocument`: Create a new Google document in a vault.
 - `googleDocument(googleDocumentId: Long): GoogleDocument`: Get a single Google document by id
+- `listGoogleDocuments(vaultId: Long, options: ListGoogleDocumentsOptions? = null): ListResult<GoogleDocument>`: List Google documents in a vault
+- `listGoogleDocumentsPage(vaultId: Long, options: ListGoogleDocumentsPageOptions? = null, continuation: String? = null): Page<GoogleDocument>`: List Google documents in a vault — one page.
 - `updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody): GoogleDocument`: Update a Google document.
 
 ### `account.hillCharts`
@@ -2423,6 +2427,20 @@ Options for the page sibling of ListClientReplies: its query parameters, with no
 
 - `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 
+#### `ListCloudFilesOptions`
+
+Options for ListCloudFiles.
+
+`maxItems: Int?`, `fun toPaginationOptions(): PaginationOptions`
+
+- `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `ListCloudFilesPageOptions`
+
+Options for the page sibling of ListCloudFiles: its query parameters, with no item cap.
+
+- `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
 #### `ListCommentsOptions`
 
 Options for ListComments.
@@ -2539,6 +2557,20 @@ Options for ListGauges.
 Options for the page sibling of ListGauges: its query parameters, with no item cap.
 
 - `bucketIds: String?`: Comma-separated list of project IDs. When provided, results are returned in the order specified instead of by risk level.
+- `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `ListGoogleDocumentsOptions`
+
+Options for ListGoogleDocuments.
+
+`maxItems: Int?`, `fun toPaginationOptions(): PaginationOptions`
+
+- `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+
+#### `ListGoogleDocumentsPageOptions`
+
+Options for the page sibling of ListGoogleDocuments: its query parameters, with no item cap.
+
 - `page: Long?`: Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 
 #### `ListHillChartVersionsOptions`

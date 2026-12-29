@@ -859,6 +859,7 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "ListClientCorrespondences": (("[]", "creator"),),
     "ListClientReplies": (("[]", "creator"),),
+    "ListCloudFiles": (("[]", "creator"),),
     "ListComments": (
         ("[]", "boosts", "[]", "booster"),
         ("[]", "creator"),
@@ -875,6 +876,7 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     "ListForwards": (("[]", "creator"),),
     "ListGaugeNeedles": (("[]", "creator"),),
     "ListGauges": (("[]", "creator"),),
+    "ListGoogleDocuments": (("[]", "creator"),),
     "ListHillChartVersions": (("[]", "creator"),),
     "ListMessages": (("[]", "creator"),),
     "ListMyBookmarks": (("[]", "recording", "creator"),),

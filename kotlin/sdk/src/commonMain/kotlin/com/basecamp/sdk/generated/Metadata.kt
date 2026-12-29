@@ -312,6 +312,7 @@ object Metadata {
             "ListClientApprovals " +
             "ListClientCorrespondences " +
             "ListClientReplies " +
+            "ListCloudFiles " +
             "ListComments " +
             "ListDocuments " +
             "ListDoors " +
@@ -322,6 +323,7 @@ object Metadata {
             "ListForwards " +
             "ListGaugeNeedles " +
             "ListGauges " +
+            "ListGoogleDocuments " +
             "ListHillChartVersions " +
             "ListLineupMarkers " +
             "ListMessageTypes " +

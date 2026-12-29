@@ -84,6 +84,37 @@ describe("CloudFilesService", () => {
     });
   });
 
+  describe("listCloudFiles", () => {
+    it("walks the vault's pages", async () => {
+      const url = `${BASE_URL}/vaults/200/cloud_files.json`;
+      server.use(
+        http.get(url, ({ request }) =>
+          new URL(request.url).searchParams.get("page") === "2"
+            ? HttpResponse.json([{ ...cloudFile, id: 2002 }])
+            : HttpResponse.json([cloudFile], {
+                headers: { "X-Total-Count": "2", Link: `<${url}?page=2>; rel="next"` },
+              }),
+        ),
+      );
+
+      const result = await service.listCloudFiles(200);
+
+      expect(result.map((item) => item.id)).toEqual([cloudFile.id, 2002]);
+      expect(result[0]!.url).toBe(cloudFile.url);
+      expect(result.meta.totalCount).toBe(2);
+    });
+
+    it("throws not_found for an unknown vault", async () => {
+      server.use(
+        http.get(`${BASE_URL}/vaults/9999/cloud_files.json`, () =>
+          HttpResponse.json({ error: "Not found" }, { status: 404 }),
+        ),
+      );
+
+      await expect(service.listCloudFiles(9999)).rejects.toMatchObject({ code: "not_found" });
+    });
+  });
+
   describe("createCloudFile", () => {
     it("posts to the bucket-scoped, vault-nested path", async () => {
       let received: Record<string, unknown> | undefined;

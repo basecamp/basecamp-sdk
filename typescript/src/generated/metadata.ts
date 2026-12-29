@@ -4407,6 +4407,22 @@ const metadata: MetadataOutput = {
         "natural": true
       }
     },
+    "ListCloudFiles": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 50
+      }
+    },
     "ListDocuments": {
       "retry": {
         "maxAttempts": 3,
@@ -4432,6 +4448,22 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "ListGoogleDocuments": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 50
       }
     },
     "ListUploads": {

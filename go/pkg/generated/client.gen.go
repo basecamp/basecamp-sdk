@@ -3937,6 +3937,9 @@ type ListClientCorrespondencesResponseContent = []ClientCorrespondence
 // ListClientRepliesResponseContent defines model for ListClientRepliesResponseContent.
 type ListClientRepliesResponseContent = []ClientReply
 
+// ListCloudFilesResponseContent defines model for ListCloudFilesResponseContent.
+type ListCloudFilesResponseContent = []CloudFile
+
 // ListCommentsResponseContent defines model for ListCommentsResponseContent.
 type ListCommentsResponseContent = []Comment
 
@@ -3966,6 +3969,9 @@ type ListGaugeNeedlesResponseContent = []GaugeNeedle
 
 // ListGaugesResponseContent defines model for ListGaugesResponseContent.
 type ListGaugesResponseContent = []Gauge
+
+// ListGoogleDocumentsResponseContent defines model for ListGoogleDocumentsResponseContent.
+type ListGoogleDocumentsResponseContent = []GoogleDocument
 
 // ListHillChartVersionsResponseContent defines model for ListHillChartVersionsResponseContent.
 type ListHillChartVersionsResponseContent = []HillChartVersion
@@ -9203,8 +9209,20 @@ type ListTodolistsParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// ListCloudFilesParams defines parameters for ListCloudFiles.
+type ListCloudFilesParams struct {
+	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
 // ListDocumentsParams defines parameters for ListDocuments.
 type ListDocumentsParams struct {
+	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// ListGoogleDocumentsParams defines parameters for ListGoogleDocuments.
+type ListGoogleDocumentsParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
@@ -11541,6 +11559,9 @@ type ClientInterface interface {
 
 	UpdateVault(ctx context.Context, accountId string, vaultId int64, body UpdateVaultJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListCloudFiles request
+	ListCloudFiles(ctx context.Context, accountId string, vaultId int64, params *ListCloudFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListDocuments request
 	ListDocuments(ctx context.Context, accountId string, vaultId int64, params *ListDocumentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -11548,6 +11569,9 @@ type ClientInterface interface {
 	CreateDocumentWithBody(ctx context.Context, accountId string, vaultId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateDocument(ctx context.Context, accountId string, vaultId int64, body CreateDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGoogleDocuments request
+	ListGoogleDocuments(ctx context.Context, accountId string, vaultId int64, params *ListGoogleDocumentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUploads request
 	ListUploads(ctx context.Context, accountId string, vaultId int64, params *ListUploadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -15781,6 +15805,16 @@ func (c *Client) UpdateVault(ctx context.Context, accountId string, vaultId int6
 
 }
 
+// ListCloudFiles is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListCloudFiles(ctx context.Context, accountId string, vaultId int64, params *ListCloudFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListCloudFilesRequest(c.Server, accountId, vaultId, params)
+	}, true, "ListCloudFiles", reqEditors...)
+
+}
+
 // ListDocuments is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) ListDocuments(ctx context.Context, accountId string, vaultId int64, params *ListDocumentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15806,6 +15840,16 @@ func (c *Client) CreateDocument(ctx context.Context, accountId string, vaultId i
 	return c.doGatedPost(ctx, func() (*http.Request, error) {
 		return NewCreateDocumentRequest(c.Server, accountId, vaultId, body)
 	}, "CreateDocument", reqEditors...)
+
+}
+
+// ListGoogleDocuments is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListGoogleDocuments(ctx context.Context, accountId string, vaultId int64, params *ListGoogleDocumentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListGoogleDocumentsRequest(c.Server, accountId, vaultId, params)
+	}, true, "ListGoogleDocuments", reqEditors...)
 
 }
 
@@ -33855,6 +33899,69 @@ func NewUpdateVaultRequestWithBody(server string, accountId string, vaultId int6
 	return req, nil
 }
 
+// NewListCloudFilesRequest generates requests for ListCloudFiles
+func NewListCloudFilesRequest(server string, accountId string, vaultId int64, params *ListCloudFilesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "vaultId", runtime.ParamLocationPath, vaultId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/cloud_files.json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListDocumentsRequest generates requests for ListDocuments
 func NewListDocumentsRequest(server string, accountId string, vaultId int64, params *ListDocumentsParams) (*http.Request, error) {
 	var err error
@@ -33968,6 +34075,69 @@ func NewCreateDocumentRequestWithBody(server string, accountId string, vaultId i
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListGoogleDocumentsRequest generates requests for ListGoogleDocuments
+func NewListGoogleDocumentsRequest(server string, accountId string, vaultId int64, params *ListGoogleDocumentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "vaultId", runtime.ParamLocationPath, vaultId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/vaults/" + pathParam1 + "/google_documents.json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -35361,8 +35531,10 @@ var operationMetadata = map[string]OperationMetadata{
 	"CreateUploadVersion":                {Idempotent: false, HasSensitiveParams: false},
 	"GetVault":                           {Idempotent: true, HasSensitiveParams: false},
 	"UpdateVault":                        {Idempotent: true, HasSensitiveParams: false},
+	"ListCloudFiles":                     {Idempotent: true, HasSensitiveParams: false},
 	"ListDocuments":                      {Idempotent: true, HasSensitiveParams: false},
 	"CreateDocument":                     {Idempotent: false, HasSensitiveParams: false},
+	"ListGoogleDocuments":                {Idempotent: true, HasSensitiveParams: false},
 	"ListUploads":                        {Idempotent: true, HasSensitiveParams: false},
 	"CreateUpload":                       {Idempotent: false, HasSensitiveParams: false},
 	"ListVaults":                         {Idempotent: true, HasSensitiveParams: false},
@@ -35713,8 +35885,10 @@ var operationRetryMax = map[string]int{
 	"CreateUploadVersion":                2,
 	"GetVault":                           3,
 	"UpdateVault":                        3,
+	"ListCloudFiles":                     3,
 	"ListDocuments":                      3,
 	"CreateDocument":                     2,
+	"ListGoogleDocuments":                3,
 	"ListUploads":                        3,
 	"CreateUpload":                       2,
 	"ListVaults":                         3,
@@ -36063,8 +36237,10 @@ var operationRetryOn = map[string][]int{
 	"CreateUploadVersion":                {429, 503},
 	"GetVault":                           {429, 503},
 	"UpdateVault":                        {429, 503},
+	"ListCloudFiles":                     {429, 503},
 	"ListDocuments":                      {429, 503},
 	"CreateDocument":                     {429, 503},
+	"ListGoogleDocuments":                {429, 503},
 	"ListUploads":                        {429, 503},
 	"CreateUpload":                       {429, 503},
 	"ListVaults":                         {429, 503},
@@ -36415,8 +36591,10 @@ var operationRetryDelay = map[string]struct {
 	"CreateUploadVersion":                {baseDelayMs: 1000, backoff: "exponential"},
 	"GetVault":                           {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateVault":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCloudFiles":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"ListDocuments":                      {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateDocument":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListGoogleDocuments":                {baseDelayMs: 1000, backoff: "exponential"},
 	"ListUploads":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateUpload":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"ListVaults":                         {baseDelayMs: 1000, backoff: "exponential"},
@@ -38999,6 +39177,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateVaultWithResponse(ctx context.Context, accountId string, vaultId int64, body UpdateVaultJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateVaultResponse, error)
 
+	// ListCloudFilesWithResponse request
+	ListCloudFilesWithResponse(ctx context.Context, accountId string, vaultId int64, params *ListCloudFilesParams, reqEditors ...RequestEditorFn) (*ListCloudFilesResponse, error)
+
 	// ListDocumentsWithResponse request
 	ListDocumentsWithResponse(ctx context.Context, accountId string, vaultId int64, params *ListDocumentsParams, reqEditors ...RequestEditorFn) (*ListDocumentsResponse, error)
 
@@ -39006,6 +39187,9 @@ type ClientWithResponsesInterface interface {
 	CreateDocumentWithBodyWithResponse(ctx context.Context, accountId string, vaultId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDocumentResponse, error)
 
 	CreateDocumentWithResponse(ctx context.Context, accountId string, vaultId int64, body CreateDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDocumentResponse, error)
+
+	// ListGoogleDocumentsWithResponse request
+	ListGoogleDocumentsWithResponse(ctx context.Context, accountId string, vaultId int64, params *ListGoogleDocumentsParams, reqEditors ...RequestEditorFn) (*ListGoogleDocumentsResponse, error)
 
 	// ListUploadsWithResponse request
 	ListUploadsWithResponse(ctx context.Context, accountId string, vaultId int64, params *ListUploadsParams, reqEditors ...RequestEditorFn) (*ListUploadsResponse, error)
@@ -50527,6 +50711,41 @@ func (r UpdateVaultResponse) ContentType() string {
 	return ""
 }
 
+type ListCloudFilesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListCloudFilesResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCloudFilesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCloudFilesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCloudFilesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListDocumentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -50590,6 +50809,41 @@ func (r CreateDocumentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateDocumentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListGoogleDocumentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListGoogleDocumentsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGoogleDocumentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGoogleDocumentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGoogleDocumentsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -54709,6 +54963,15 @@ func (c *ClientWithResponses) UpdateVaultWithResponse(ctx context.Context, accou
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseUpdateVaultResponse)
 }
 
+// ListCloudFilesWithResponse request returning *ListCloudFilesResponse
+func (c *ClientWithResponses) ListCloudFilesWithResponse(ctx context.Context, accountId string, vaultId int64, params *ListCloudFilesParams, reqEditors ...RequestEditorFn) (*ListCloudFilesResponse, error) {
+	rsp, err := c.ListCloudFiles(ctx, accountId, vaultId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListCloudFilesResponse)
+}
+
 // ListDocumentsWithResponse request returning *ListDocumentsResponse
 func (c *ClientWithResponses) ListDocumentsWithResponse(ctx context.Context, accountId string, vaultId int64, params *ListDocumentsParams, reqEditors ...RequestEditorFn) (*ListDocumentsResponse, error) {
 	rsp, err := c.ListDocuments(ctx, accountId, vaultId, params, reqEditors...)
@@ -54733,6 +54996,15 @@ func (c *ClientWithResponses) CreateDocumentWithResponse(ctx context.Context, ac
 		return nil, err
 	}
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseCreateDocumentResponse)
+}
+
+// ListGoogleDocumentsWithResponse request returning *ListGoogleDocumentsResponse
+func (c *ClientWithResponses) ListGoogleDocumentsWithResponse(ctx context.Context, accountId string, vaultId int64, params *ListGoogleDocumentsParams, reqEditors ...RequestEditorFn) (*ListGoogleDocumentsResponse, error) {
+	rsp, err := c.ListGoogleDocuments(ctx, accountId, vaultId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseListGoogleDocumentsResponse)
 }
 
 // ListUploadsWithResponse request returning *ListUploadsResponse
@@ -72706,6 +72978,62 @@ func ParseUpdateVaultResponse(rsp *http.Response) (*UpdateVaultResponse, error) 
 	return response, nil
 }
 
+// ParseListCloudFilesResponse parses an HTTP response from a ListCloudFilesWithResponse call
+func ParseListCloudFilesResponse(rsp *http.Response) (*ListCloudFilesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCloudFilesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListCloudFilesResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseListDocumentsResponse parses an HTTP response from a ListDocumentsWithResponse call
 func ParseListDocumentsResponse(rsp *http.Response) (*ListDocumentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -72793,6 +73121,62 @@ func ParseCreateDocumentResponse(rsp *http.Response) (*CreateDocumentResponse, e
 		var dest ValidationErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListGoogleDocumentsResponse parses an HTTP response from a ListGoogleDocumentsWithResponse call
+func ParseListGoogleDocumentsResponse(rsp *http.Response) (*ListGoogleDocumentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGoogleDocumentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListGoogleDocumentsResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:

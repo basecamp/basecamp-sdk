@@ -585,6 +585,22 @@ data class UpdateCloudFileBody(
     val subscriptions: List<Long>? = null
 )
 
+/** Options for ListCloudFiles. */
+data class ListCloudFilesOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null,
+    val maxItems: Int? = null
+) {
+    fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListCloudFiles: its query parameters, with no item cap. */
+data class ListCloudFilesPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for UpdateComment. */
 data class UpdateCommentBody(
     val content: String,
@@ -1250,6 +1266,22 @@ data class UpdateGoogleDocumentBody(
     val status: String? = null,
     val subscriptions: List<Long>? = null
 )
+
+/** Options for ListGoogleDocuments. */
+data class ListGoogleDocumentsOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null,
+    val maxItems: Int? = null
+) {
+    fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListGoogleDocuments: its query parameters, with no item cap. */
+data class ListGoogleDocumentsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
 
 /** Request body for UpdateHillChartSettings. */
 data class UpdateHillChartSettingsBody(

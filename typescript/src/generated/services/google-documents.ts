@@ -7,6 +7,9 @@
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
 import type { RequestOptions } from "../../request-options.js";
+import { ListResult } from "../../pagination.js";
+import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -68,6 +71,20 @@ keeps its exact string, and is sent back unchanged. */
   /** Subscriptions */
   subscriptions?: number[];
 }
+
+/**
+ * Options for listGoogleDocuments.
+ */
+export interface ListGoogleDocumentsGoogleDocumentOptions extends PaginationOptions {
+  /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+  page?: number;
+}
+
+/**
+ * Options for listGoogleDocumentsPage: those of listGoogleDocuments without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListGoogleDocumentsPageGoogleDocumentOptions extends Omit<ListGoogleDocumentsGoogleDocumentOptions, "maxItems">, PageReadOptions {}
 
 
 // =============================================================================
@@ -208,5 +225,87 @@ export class GoogleDocumentsService extends BaseService {
       , requestOptions
     );
     return response;
+  }
+
+  /**
+   * List Google documents in a vault
+   * @param vaultId - The vault ID
+   * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Every GoogleDocument across all pages, with .meta.totalCount
+   *
+   * @example
+   * ```ts
+   * const result = await client.googleDocuments.listGoogleDocuments(123);
+   *
+   * // With options
+   * const filtered = await client.googleDocuments.listGoogleDocuments(123, { page: 1 });
+   * ```
+   */
+  async listGoogleDocuments(vaultId: number, options?: ListGoogleDocumentsGoogleDocumentOptions, requestOptions?: RequestOptions): Promise<ListResult<GoogleDocument>> {
+    return this.requestPaginated<GoogleDocument>(
+      {
+        service: "GoogleDocuments",
+        operation: "ListGoogleDocuments",
+        resourceType: "google_document",
+        isMutation: false,
+        resourceId: vaultId,
+      },
+      (init) =>
+        this.client.GET("/vaults/{vaultId}/google_documents.json", {
+          ...init,
+          params: {
+            path: { vaultId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List Google documents in a vault — one page.
+   *
+   * The single-page read of {@link listGoogleDocuments}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param vaultId - The vault ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.googleDocuments.listGoogleDocumentsPage(123);
+   * if (first.next) {
+   *   const second = await client.googleDocuments.listGoogleDocumentsPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listGoogleDocumentsPage(vaultId: number, options?: ListGoogleDocumentsPageGoogleDocumentOptions, requestOptions?: RequestOptions): Promise<Page<GoogleDocument>> {
+    return this.requestPage<GoogleDocument>(
+      {
+        service: "GoogleDocuments",
+        operation: "ListGoogleDocuments",
+        resourceType: "google_document",
+        isMutation: false,
+        resourceId: vaultId,
+      },
+      (init) =>
+        this.client.GET("/vaults/{vaultId}/google_documents.json", {
+          ...init,
+          params: {
+            path: { vaultId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/vaults/{vaultId}/google_documents.json", params: { vaultId } }, requestOptions
+    );
   }
 }

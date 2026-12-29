@@ -5737,6 +5737,9 @@ pub type ListClientCorrespondencesResponseContent = Vec<ClientCorrespondence>;
 /// `ListClientRepliesResponseContent`.
 pub type ListClientRepliesResponseContent = Vec<ClientReply>;
 
+/// `ListCloudFilesResponseContent`.
+pub type ListCloudFilesResponseContent = Vec<CloudFile>;
+
 /// `ListCommentsResponseContent`.
 pub type ListCommentsResponseContent = Vec<Comment>;
 
@@ -5766,6 +5769,9 @@ pub type ListGaugeNeedlesResponseContent = Vec<GaugeNeedle>;
 
 /// `ListGaugesResponseContent`.
 pub type ListGaugesResponseContent = Vec<Gauge>;
+
+/// `ListGoogleDocumentsResponseContent`.
+pub type ListGoogleDocumentsResponseContent = Vec<GoogleDocument>;
 
 /// `ListHillChartVersionsResponseContent`.
 pub type ListHillChartVersionsResponseContent = Vec<HillChartVersion>;

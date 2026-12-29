@@ -4148,6 +4148,29 @@ pub static LIST_CLIENT_REPLIES: Route = Route {
     metadata: &metadata::LIST_CLIENT_REPLIES,
 };
 
+/// `GET /vaults/{vaultId}/cloud_files.json`.
+pub static LIST_CLOUD_FILES: Route = Route {
+    id: "ListCloudFiles",
+    service: "CloudFiles",
+    method: Method::GET,
+    path: "/vaults/{vaultId}/cloud_files.json",
+    pattern: "/vaults/{vaultId}/cloud_files",
+    resource_type: "cloud_file",
+    params: &[RouteParam {
+        name: "vaultId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: Some("X-Total-Count"),
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_CLOUD_FILES,
+};
+
 /// `GET /recordings/{recordingId}/comments.json`.
 pub static LIST_COMMENTS: Route = Route {
     id: "ListComments",
@@ -4370,6 +4393,29 @@ pub static LIST_GAUGES: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::LIST_GAUGES,
+};
+
+/// `GET /vaults/{vaultId}/google_documents.json`.
+pub static LIST_GOOGLE_DOCUMENTS: Route = Route {
+    id: "ListGoogleDocuments",
+    service: "GoogleDocuments",
+    method: Method::GET,
+    path: "/vaults/{vaultId}/google_documents.json",
+    pattern: "/vaults/{vaultId}/google_documents",
+    resource_type: "google_document",
+    params: &[RouteParam {
+        name: "vaultId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: Some("X-Total-Count"),
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_GOOGLE_DOCUMENTS,
 };
 
 /// `GET /todosets/{todosetId}/hills/versions.json`.
@@ -7248,6 +7294,7 @@ pub static ROUTES: &[&Route] = &[
     &LIST_CLIENT_APPROVALS,
     &LIST_CLIENT_CORRESPONDENCES,
     &LIST_CLIENT_REPLIES,
+    &LIST_CLOUD_FILES,
     &LIST_COMMENTS,
     &LIST_DOCUMENTS,
     &LIST_DOORS,
@@ -7258,6 +7305,7 @@ pub static ROUTES: &[&Route] = &[
     &LIST_FORWARDS,
     &LIST_GAUGE_NEEDLES,
     &LIST_GAUGES,
+    &LIST_GOOGLE_DOCUMENTS,
     &LIST_HILL_CHART_VERSIONS,
     &LIST_LINEUP_MARKERS,
     &LIST_MESSAGE_TYPES,

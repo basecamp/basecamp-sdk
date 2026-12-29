@@ -43,6 +43,36 @@ interface GoogleDocumentsApi {
      */
     suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): GoogleDocument =
         throw NotImplementedError("GoogleDocumentsApi.updateGoogleDocument is not faked: override it in your fake")
+
+    /**
+     * List Google documents in a vault
+     * @param vaultId The vault ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listGoogleDocuments(vaultId: Long, options: ListGoogleDocumentsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<GoogleDocument> =
+        throw NotImplementedError("GoogleDocumentsApi.listGoogleDocuments is not faked: override it in your fake")
+
+    /**
+     * List Google documents in a vault — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listGoogleDocuments] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param vaultId The vault ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listGoogleDocumentsPage(vaultId: Long, options: ListGoogleDocumentsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<GoogleDocument> =
+        throw NotImplementedError("GoogleDocumentsApi.listGoogleDocumentsPage is not faked: override it in your fake")
 }
 
 /**
@@ -130,6 +160,68 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<GoogleDocument>(body)
+        }
+    }
+
+    /**
+     * List Google documents in a vault
+     * @param vaultId The vault ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun listGoogleDocuments(vaultId: Long, options: ListGoogleDocumentsOptions?, requestOptions: RequestOptions): ListResult<GoogleDocument> {
+        val info = OperationInfo(
+            service = "GoogleDocuments",
+            operation = "ListGoogleDocuments",
+            resourceType = "google_document",
+            isMutation = false,
+            projectId = null,
+            resourceId = vaultId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
+            httpGet("/vaults/${vaultId}/google_documents.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<GoogleDocument>>(body)
+        }
+    }
+
+    /**
+     * List Google documents in a vault — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [listGoogleDocuments] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param vaultId The vault ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    override suspend fun listGoogleDocumentsPage(vaultId: Long, options: ListGoogleDocumentsPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<GoogleDocument> {
+        val info = OperationInfo(
+            service = "GoogleDocuments",
+            operation = "ListGoogleDocuments",
+            resourceType = "google_document",
+            isMutation = false,
+            projectId = null,
+            resourceId = vaultId,
+        )
+        val qs = buildQueryString(
+            "page" to options?.page?.takeIf { it > 0 },
+        )
+        return requestPage(info, continuation, "/vaults/${vaultId}/google_documents.json", requestOptions, {
+            httpGet("/vaults/${vaultId}/google_documents.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<GoogleDocument>>(body)
         }
     }
 }
