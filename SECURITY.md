@@ -203,8 +203,8 @@ tracing::info!(?safe, "response headers");
 ## Retry Behavior
 
 Retry eligibility is decided per *operation*, not per HTTP method. `behavior-model.json` classifies
-all `346` operations: the 165 GETs are retryable by method, and 123 mutations are flagged <!-- @operation-count -->
-`idempotent: true` — all 66 PUTs, all 38 DELETEs, and 19 POSTs (`CompleteTodo`, `PauseQuestion`,
+all `346` operations: the 165 GETs are retryable by method, and 124 mutations are flagged <!-- @operation-count -->
+`idempotent: true` — all 67 PUTs, all 38 DELETEs, and 19 POSTs (`CompleteTodo`, `PauseQuestion`,
 `SubscribeToCardColumn`, `Subscribe`, `EnableCardColumnOnHold`, `CreateBookmark`, `PrioritizeAssignment`,
 `SpotlightRecording`, `RecordProjectVisit`, `CreateBubbleUp`, `EnableProjectClients`, `EnableMyNotifications`, `CreateStreamTicket`, `CompleteSubtask`,
 `CreateEmbed`, `CreateLinkPreview`, `MarkReadableUnread`, `StarBucket`, `AssignCard`). The other 57 POSTs are attempted exactly once. SPEC.md §7 specifies the
@@ -218,6 +218,8 @@ three-gate algorithm and the per-SDK divergences.
   than throttling: `UpdateProjectClientAccess` (the account seat limit), and `CreateEmbed` and
   `CreateLinkPreview` (new embeds or previews refused for the rest of the hour). That 429 surfaces on the first attempt in every SDK
   (SPEC.md §7 Gate 3).
+  `ReplaceScheduleEntryOccurrence` is a flagged PUT that is attempted exactly once: a saved change has
+  already split the recurring series, so a resend could split it again and duplicate the event (SPEC.md §7).
   **Ruby is the sole exception** — its transport retries GET only.
   Go's separate hand-written `pkg/basecamp` HTTP helper is also GET-only.
 - **Non-idempotent POSTs**: never retried on 429/503 or network failure, in any SDK — a retry could create a duplicate resource. This does **not** mean such a POST is always attempted exactly once: a 401 that triggers a successful token refresh replays the request once regardless of idempotency, in Ruby and both Python transports (see the 401 table below). Ruby's **raw upload** path (`post_raw`/`put_raw` through `single_request_raw`, for attachments, campfire uploads and the direct upload's PUT) follows the same rule and goes further: it never retries on 429/503 or network failure, even for the idempotent PUT, and replays only once after a refreshed 401, reopening the body from its first byte.

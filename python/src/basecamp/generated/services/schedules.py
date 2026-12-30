@@ -203,7 +203,7 @@ class SchedulesService(BaseService):
         recurs_until: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Change one date of a recurring schedule entry, or that date and every one after it.
+        """Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ.
 
         This is how a recurring entry is changed: ReplaceScheduleEntry serves
         entries that don't recur. The date is the one an occurrence falls on, and
@@ -252,13 +252,14 @@ class SchedulesService(BaseService):
             highlighted: Whether it is highlighted on the schedule. Left out, it is false.
             apply_edits_to_future: Apply the change to every later occurrence too. Defaults to this
                 one alone. Send recurrence_schedule with it, or the series stops recurring here.
-            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
-                permits exactly these five keys
+            recurrence_schedule: The recurrence pattern a schedule entry is created with, or that a
+                series takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+                only with apply_edits_to_future. BC3 permits exactly these five keys
                 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
                 start date, duration and end date are derived from starts_at, ends_at and
                 recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
-                one with fewer than two occurrences before recurs_until, and still answers 201 with
-                a non-recurring entry. Check the response's recurrence_schedule.
+                one with fewer than two occurrences before recurs_until, and still answers with
+                success and a non-recurring entry. Check the response's recurrence_schedule.
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Used only with
                 recurrence_schedule. Left out, the series recurs indefinitely, also when it had an
                 end date before.
@@ -451,13 +452,14 @@ class SchedulesService(BaseService):
                 schedule-entry drafts are not listed by GetMyDrafts.
             subscriptions: The subscriptions.
             visible_to_clients: The visible to clients.
-            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
-                permits exactly these five keys
+            recurrence_schedule: The recurrence pattern a schedule entry is created with, or that a
+                series takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+                only with apply_edits_to_future. BC3 permits exactly these five keys
                 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
                 start date, duration and end date are derived from starts_at, ends_at and
                 recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
-                one with fewer than two occurrences before recurs_until, and still answers 201 with
-                a non-recurring entry. Check the response's recurrence_schedule.
+                one with fewer than two occurrences before recurs_until, and still answers with
+                success and a non-recurring entry. Check the response's recurrence_schedule.
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
                 indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
                 it reads back as `recurrence_schedule.end_date`.
@@ -694,7 +696,7 @@ class AsyncSchedulesService(AsyncBaseService):
         recurs_until: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Change one date of a recurring schedule entry, or that date and every one after it.
+        """Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ.
 
         This is how a recurring entry is changed: ReplaceScheduleEntry serves
         entries that don't recur. The date is the one an occurrence falls on, and
@@ -743,13 +745,14 @@ class AsyncSchedulesService(AsyncBaseService):
             highlighted: Whether it is highlighted on the schedule. Left out, it is false.
             apply_edits_to_future: Apply the change to every later occurrence too. Defaults to this
                 one alone. Send recurrence_schedule with it, or the series stops recurring here.
-            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
-                permits exactly these five keys
+            recurrence_schedule: The recurrence pattern a schedule entry is created with, or that a
+                series takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+                only with apply_edits_to_future. BC3 permits exactly these five keys
                 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
                 start date, duration and end date are derived from starts_at, ends_at and
                 recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
-                one with fewer than two occurrences before recurs_until, and still answers 201 with
-                a non-recurring entry. Check the response's recurrence_schedule.
+                one with fewer than two occurrences before recurs_until, and still answers with
+                success and a non-recurring entry. Check the response's recurrence_schedule.
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Used only with
                 recurrence_schedule. Left out, the series recurs indefinitely, also when it had an
                 end date before.
@@ -942,13 +945,14 @@ class AsyncSchedulesService(AsyncBaseService):
                 schedule-entry drafts are not listed by GetMyDrafts.
             subscriptions: The subscriptions.
             visible_to_clients: The visible to clients.
-            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
-                permits exactly these five keys
+            recurrence_schedule: The recurrence pattern a schedule entry is created with, or that a
+                series takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+                only with apply_edits_to_future. BC3 permits exactly these five keys
                 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
                 start date, duration and end date are derived from starts_at, ends_at and
                 recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
-                one with fewer than two occurrences before recurs_until, and still answers 201 with
-                a non-recurring entry. Check the response's recurrence_schedule.
+                one with fewer than two occurrences before recurs_until, and still answers with
+                success and a non-recurring entry. Check the response's recurrence_schedule.
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
                 indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
                 it reads back as `recurrence_schedule.end_date`.

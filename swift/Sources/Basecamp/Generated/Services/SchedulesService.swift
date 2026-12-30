@@ -280,7 +280,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
-    /// Change one date of a recurring schedule entry, or that date and every one after it.
+    /// Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
     public func replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "ReplaceScheduleEntryOccurrence", resourceType: "schedule_entry_occurrence", isMutation: true, resourceId: entryId),

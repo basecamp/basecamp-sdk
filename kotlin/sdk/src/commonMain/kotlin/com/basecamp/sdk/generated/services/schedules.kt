@@ -44,7 +44,7 @@ interface SchedulesApi {
         throw NotImplementedError("SchedulesApi.getEntryOccurrence is not faked: override it in your fake")
 
     /**
-     * Change one date of a recurring schedule entry, or that date and every one after it.
+     * Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
      * @param entryId The entry ID
      * @param date The date the occurrence falls on now, before the change.
      * @param body Request body
@@ -223,7 +223,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
     }
 
     /**
-     * Change one date of a recurring schedule entry, or that date and every one after it.
+     * Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
      * @param entryId The entry ID
      * @param date The date the occurrence falls on now, before the change.
      * @param body Request body

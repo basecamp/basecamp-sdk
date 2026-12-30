@@ -603,7 +603,7 @@ Type: `SchedulesService`
 - `listEntries(scheduleId: Int, options: ListEntriesScheduleOptions? = nil) -> ListResult<ScheduleEntry>`: List entries on a schedule
 - `listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions? = nil, continuation: String? = nil) -> Page<ScheduleEntry>`: Reads one page of `listEntries` in exactly one request (SPEC section 8, Single-Page Reads).
 - `replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest) -> ScheduleEntry`: Replace a schedule entry with a new complete representation.
-- `replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest) -> ScheduleEntry`: Change one date of a recurring schedule entry, or that date and every one after it.
+- `replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest) -> ScheduleEntry`: Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
 - `updateEntry(entryId: Int, req: UpdateScheduleEntryRequest) -> ScheduleEntry`: Sets the given fields on a schedule entry in one PUT.
 - `updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest) -> Schedule`: Update schedule settings
 
@@ -3367,7 +3367,7 @@ A schedule entry's writable state as read, handed to the `SchedulesService/editE
 
 #### `ScheduleEntryRecurrence`
 
-The recurrence pattern a schedule entry is created with.
+The recurrence pattern a schedule entry is created with, or that a series takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it only with apply_edits_to_future.
 
 `frequency: RecurrenceFrequency`
 

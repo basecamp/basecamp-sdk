@@ -9672,7 +9672,9 @@ impl ScheduleEntry {
     }
 }
 
-/// The recurrence pattern a schedule entry is created with.
+/// The recurrence pattern a schedule entry is created with, or that a series
+/// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+/// only with apply_edits_to_future.
 ///
 /// BC3 permits exactly these five keys
 /// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -9680,8 +9682,8 @@ impl ScheduleEntry {
 /// starts_at, ends_at and recurs_until; they appear only in the response.
 ///
 /// BC3 discards an invalid pattern, or one with fewer than two occurrences
-/// before recurs_until, and still answers 201 with a non-recurring entry.
-/// Check the response's recurrence_schedule.
+/// before recurs_until, and still answers with success and a non-recurring
+/// entry. Check the response's recurrence_schedule.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScheduleEntryRecurrence {
     /// `frequency`.

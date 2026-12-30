@@ -129,7 +129,7 @@ module Basecamp
         end
       end
 
-      # Change one date of a recurring schedule entry, or that date and every one after it.
+      # Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
       # @param entry_id [Integer] entry id ID
       # @param date [String] The date the occurrence falls on now, before the change.
       # @param summary [String, nil] Left out, it is cleared, and the entry reads back as "Untitled".
@@ -147,7 +147,9 @@ module Basecamp
       # @param highlighted [Boolean, nil] Whether it is highlighted on the schedule. Left out, it is false.
       # @param apply_edits_to_future [Boolean, nil] Apply the change to every later occurrence too. Defaults to this one alone.
       #   Send recurrence_schedule with it, or the series stops recurring here.
-      # @param recurrence_schedule [Hash, nil] The recurrence pattern a schedule entry is created with.
+      # @param recurrence_schedule [Hash, nil] The recurrence pattern a schedule entry is created with, or that a series
+      #   takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+      #   only with apply_edits_to_future.
       #
       #   BC3 permits exactly these five keys
       #   (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -155,8 +157,8 @@ module Basecamp
       #   starts_at, ends_at and recurs_until; they appear only in the response.
       #
       #   BC3 discards an invalid pattern, or one with fewer than two occurrences
-      #   before recurs_until, and still answers 201 with a non-recurring entry.
-      #   Check the response's recurrence_schedule.
+      #   before recurs_until, and still answers with success and a non-recurring
+      #   entry. Check the response's recurrence_schedule.
       # @param recurs_until [String, nil] The date the recurrence ends, as `YYYY-MM-DD`. Used only with
       #   recurrence_schedule. Left out, the series recurs indefinitely, also when
       #   it had an end date before. (YYYY-MM-DD)
@@ -281,7 +283,9 @@ module Basecamp
       #   GetMyDrafts.
       # @param subscriptions [Array, nil] subscriptions
       # @param visible_to_clients [Boolean, nil] visible to clients
-      # @param recurrence_schedule [Hash, nil] The recurrence pattern a schedule entry is created with.
+      # @param recurrence_schedule [Hash, nil] The recurrence pattern a schedule entry is created with, or that a series
+      #   takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+      #   only with apply_edits_to_future.
       #
       #   BC3 permits exactly these five keys
       #   (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -289,8 +293,8 @@ module Basecamp
       #   starts_at, ends_at and recurs_until; they appear only in the response.
       #
       #   BC3 discards an invalid pattern, or one with fewer than two occurrences
-      #   before recurs_until, and still answers 201 with a non-recurring entry.
-      #   Check the response's recurrence_schedule.
+      #   before recurs_until, and still answers with success and a non-recurring
+      #   entry. Check the response's recurrence_schedule.
       # @param recurs_until [String, nil] The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
       #   recur indefinitely. A top-level parameter beside recurrence_schedule, not
       #   a member of it; it reads back as `recurrence_schedule.end_date`. (YYYY-MM-DD)

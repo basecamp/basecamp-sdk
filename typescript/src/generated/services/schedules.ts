@@ -104,7 +104,9 @@ cleared. */
   /** Apply the change to every later occurrence too. Defaults to this one alone.
 Send recurrence_schedule with it, or the series stops recurring here. */
   applyEditsToFuture?: boolean;
-  /** The recurrence pattern a schedule entry is created with.
+  /** The recurrence pattern a schedule entry is created with, or that a series
+takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+only with apply_edits_to_future.
 
 BC3 permits exactly these five keys
 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -112,8 +114,8 @@ time of day, start date, duration and end date are derived from
 starts_at, ends_at and recurs_until; they appear only in the response.
 
 BC3 discards an invalid pattern, or one with fewer than two occurrences
-before recurs_until, and still answers 201 with a non-recurring entry.
-Check the response's recurrence_schedule. */
+before recurs_until, and still answers with success and a non-recurring
+entry. Check the response's recurrence_schedule. */
   recurrenceSchedule?: components["schemas"]["ScheduleEntryRecurrence"];
   /** The date the recurrence ends, as `YYYY-MM-DD`. Used only with
 recurrence_schedule. Left out, the series recurs indefinitely, also when
@@ -216,7 +218,9 @@ GetMyDrafts. */
   subscriptions?: number[];
   /** Visible to clients */
   visibleToClients?: boolean;
-  /** The recurrence pattern a schedule entry is created with.
+  /** The recurrence pattern a schedule entry is created with, or that a series
+takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+only with apply_edits_to_future.
 
 BC3 permits exactly these five keys
 (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -224,8 +228,8 @@ time of day, start date, duration and end date are derived from
 starts_at, ends_at and recurs_until; they appear only in the response.
 
 BC3 discards an invalid pattern, or one with fewer than two occurrences
-before recurs_until, and still answers 201 with a non-recurring entry.
-Check the response's recurrence_schedule. */
+before recurs_until, and still answers with success and a non-recurring
+entry. Check the response's recurrence_schedule. */
   recurrenceSchedule?: components["schemas"]["ScheduleEntryRecurrence"];
   /** The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
 recur indefinitely. A top-level parameter beside recurrence_schedule, not
@@ -437,7 +441,7 @@ export class SchedulesService extends BaseService {
   }
 
   /**
-   * Change one date of a recurring schedule entry, or that date and every one after it.
+   * Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
    * @param entryId - The entry ID
    * @param date - The date the occurrence falls on now, before the change.
    * @param req - Schedule_entry_occurrence request parameters

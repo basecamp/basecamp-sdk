@@ -5142,7 +5142,9 @@ structure CreateScheduleEntryInput {
   time_zone_name: String
 }
 
-/// The recurrence pattern a schedule entry is created with.
+/// The recurrence pattern a schedule entry is created with, or that a series
+/// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+/// only with apply_edits_to_future.
 ///
 /// BC3 permits exactly these five keys
 /// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -5150,8 +5152,8 @@ structure CreateScheduleEntryInput {
 /// starts_at, ends_at and recurs_until; they appear only in the response.
 ///
 /// BC3 discards an invalid pattern, or one with fewer than two occurrences
-/// before recurs_until, and still answers 201 with a non-recurring entry.
-/// Check the response's recurrence_schedule.
+/// before recurs_until, and still answers with success and a non-recurring
+/// entry. Check the response's recurrence_schedule.
 structure ScheduleEntryRecurrence {
   @required
   frequency: RecurrenceFrequency
@@ -5338,7 +5340,7 @@ structure ReplaceScheduleEntryOutput {
   entry: ScheduleEntry
 }
 
-/// Change one date of a recurring schedule entry, or that date and every one after it.
+/// Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
 ///
 /// This is how a recurring entry is changed: ReplaceScheduleEntry serves
 /// entries that don't recur. The date is the one an occurrence falls on, and

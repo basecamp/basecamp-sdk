@@ -199,7 +199,7 @@ impl<'a> SchedulesService<'a> {
         self.client.send(operation).await
     }
 
-    /// Change one date of a recurring schedule entry, or that date and every one after it.
+    /// Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
     ///
     /// This is how a recurring entry is changed: ReplaceScheduleEntry serves
     /// entries that don't recur. The date is the one an occurrence falls on, and

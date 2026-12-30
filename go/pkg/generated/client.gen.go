@@ -2014,7 +2014,9 @@ type CreateScheduleEntryRequestContent struct {
 	Notify         *bool    `json:"notify,omitempty"`
 	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
 
-	// RecurrenceSchedule The recurrence pattern a schedule entry is created with.
+	// RecurrenceSchedule The recurrence pattern a schedule entry is created with, or that a series
+	// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+	// only with apply_edits_to_future.
 	//
 	// BC3 permits exactly these five keys
 	// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -2022,8 +2024,8 @@ type CreateScheduleEntryRequestContent struct {
 	// starts_at, ends_at and recurs_until; they appear only in the response.
 	//
 	// BC3 discards an invalid pattern, or one with fewer than two occurrences
-	// before recurs_until, and still answers 201 with a non-recurring entry.
-	// Check the response's recurrence_schedule.
+	// before recurs_until, and still answers with success and a non-recurring
+	// entry. Check the response's recurrence_schedule.
 	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
 
 	// RecursUntil The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
@@ -5615,7 +5617,9 @@ type ReplaceScheduleEntryOccurrenceRequestContent struct {
 	// only subscribers.
 	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
 
-	// RecurrenceSchedule The recurrence pattern a schedule entry is created with.
+	// RecurrenceSchedule The recurrence pattern a schedule entry is created with, or that a series
+	// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+	// only with apply_edits_to_future.
 	//
 	// BC3 permits exactly these five keys
 	// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -5623,8 +5627,8 @@ type ReplaceScheduleEntryOccurrenceRequestContent struct {
 	// starts_at, ends_at and recurs_until; they appear only in the response.
 	//
 	// BC3 discards an invalid pattern, or one with fewer than two occurrences
-	// before recurs_until, and still answers 201 with a non-recurring entry.
-	// Check the response's recurrence_schedule.
+	// before recurs_until, and still answers with success and a non-recurring
+	// entry. Check the response's recurrence_schedule.
 	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
 
 	// RecursUntil The date the recurrence ends, as `YYYY-MM-DD`. Used only with
@@ -5979,7 +5983,9 @@ type ScheduleEntry struct {
 	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
-// ScheduleEntryRecurrence The recurrence pattern a schedule entry is created with.
+// ScheduleEntryRecurrence The recurrence pattern a schedule entry is created with, or that a series
+// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+// only with apply_edits_to_future.
 //
 // BC3 permits exactly these five keys
 // (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -5987,8 +5993,8 @@ type ScheduleEntry struct {
 // starts_at, ends_at and recurs_until; they appear only in the response.
 //
 // BC3 discards an invalid pattern, or one with fewer than two occurrences
-// before recurs_until, and still answers 201 with a non-recurring entry.
-// Check the response's recurrence_schedule.
+// before recurs_until, and still answers with success and a non-recurring
+// entry. Check the response's recurrence_schedule.
 type ScheduleEntryRecurrence struct {
 	// Days For `every_day`: up to seven days of the week, 0 (Sunday) through 6
 	// (Saturday); omit to recur every day. For `custom_month` without

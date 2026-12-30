@@ -610,7 +610,7 @@ Type: `SchedulesService`
 - `listEntries(scheduleId: Long, options: ListScheduleEntriesOptions? = null): ListResult<ScheduleEntry>`: List entries on a schedule
 - `listEntriesPage(scheduleId: Long, options: ListScheduleEntriesPageOptions? = null, continuation: String? = null): Page<ScheduleEntry>`: List entries on a schedule — one page.
 - `replaceEntry(entryId: Long, body: ReplaceScheduleEntryBody): ScheduleEntry`: Replace a schedule entry with a new complete representation.
-- `replaceEntryOccurrence(entryId: Long, date: String, body: ReplaceScheduleEntryOccurrenceBody): ScheduleEntry`: Change one date of a recurring schedule entry, or that date and every one after it.
+- `replaceEntryOccurrence(entryId: Long, date: String, body: ReplaceScheduleEntryOccurrenceBody): ScheduleEntry`: Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
 - `updateEntry(entryId: Long, summary: String? = null, startsAt: String? = null, endsAt: String? = null, description: String? = null, allDay: Boolean? = null, participantIds: List<Long>? = null, url: String? = null, highlighted: Boolean? = null, notify: Boolean? = null): ScheduleEntry`: Sets the given fields on a schedule entry in one PUT.
 - `updateSettings(scheduleId: Long, body: UpdateScheduleSettingsBody): Schedule`: Update schedule settings
 

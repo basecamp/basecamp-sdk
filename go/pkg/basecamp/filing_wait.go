@@ -9,10 +9,11 @@ import (
 )
 
 // FilingContainer is the kind of container Move and Copy file a recording
-// into. Every kind but FilingIntoTodolist is a tool on a project's dock, and
-// its value is the tool's dock name (DockItem.Name): the destination project's
-// container is its enabled dock item of that name. A to-do list is not on the
-// dock; list the destination project's to-do lists under its todoset.
+// into. Every kind but FilingIntoTodolist and FilingIntoQuestion is a tool on a
+// project's dock, and its value is the tool's dock name (DockItem.Name): the
+// destination project's container is its enabled dock item of that name. A
+// to-do list or a question is not on the dock; list the destination project's
+// to-do lists under its todoset, and its questions under its questionnaire.
 type FilingContainer string
 
 // The containers recordings are filed into.
