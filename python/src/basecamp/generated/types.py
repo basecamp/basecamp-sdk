@@ -293,6 +293,7 @@ class Account(TypedDict):
 
 
 class AccountLimits(TypedDict):
+    can_archive_and_trash_projects: NotRequired[bool]
     can_create_projects: NotRequired[bool]
     can_create_users: NotRequired[bool]
     can_pin_projects: NotRequired[bool]
@@ -1106,6 +1107,7 @@ class CreateUploadRequestContent(TypedDict):
     attachable_sgid: str
     base_name: NotRequired[str]
     description: NotRequired[str]
+    notify: NotRequired[str]
     subscriptions: NotRequired[list[int]]
     visible_to_clients: NotRequired[bool]
 
@@ -2453,6 +2455,20 @@ class ReplaceDocumentRequestContent(TypedDict):
     content: NotRequired[str]
     content_version: NotRequired[str]
     title: NotRequired[str]
+
+
+class ReplaceScheduleEntryOccurrenceRequestContent(TypedDict):
+    all_day: NotRequired[bool]
+    apply_edits_to_future: NotRequired[bool]
+    description: NotRequired[str]
+    ends_at: DateOrDateTimeString
+    highlighted: NotRequired[bool]
+    participant_ids: NotRequired[list[int]]
+    recurrence_schedule: NotRequired[ScheduleEntryRecurrence]
+    recurs_until: NotRequired[DateString]
+    starts_at: DateOrDateTimeString
+    summary: NotRequired[str]
+    url: NotRequired[str]
 
 
 class ReplaceScheduleEntryRequestContent(TypedDict):

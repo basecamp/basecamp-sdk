@@ -1,9 +1,12 @@
 ---
 gap: upload-create-subscriptions
-status: addressed-in-bc3-pr-14348
+status: absorbed-in-sdk
 detected: 2026-08-05
 sdk_demand: low
 bc3_pr: 14348
+smithy_refs:
+  - "CreateUploadInput.notify"
+  - "CreateUploadInput.subscriptions"
 bc3_refs:
   routes:
     - POST /:account_id/vaults/:vault_id/uploads.json
@@ -22,9 +25,11 @@ bc3_refs:
 > `UploadsController#create` includes `Subscribers` and honors `notify`
 > and `subscriptions` on an upload it publishes on create, and `uploads.md`
 > documents both. `CreateUploadInput.subscriptions` therefore works as
-> modeled. What is left for the SDK is the `notify` member, which
-> `CreateUploadInput` lacks, and the test option 2 asks for. The sections
-> below describe the state before #14348.
+> modeled, and the SDK has since added the `notify` member with tests of both
+> on the wire. Tried on a local bc3: with neither member only the creator is
+> subscribed, `default` and `everyone` subscribe the project's people, and
+> `custom` the people listed. The sections below describe the state before
+> #14348.
 
 ## What's missing
 

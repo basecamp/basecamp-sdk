@@ -244,7 +244,7 @@ class FilingWaitTest {
             Triple("Message::Board", "", null),
             Triple("Kanban::Triage", "Kanban::Board", null),
             Triple("Comment", "Message", null),
-            Triple("Question::Answer", "Question", null),
+            Triple("Question::Answer", "Question", "question"),
         )
         for ((recording, parent, want) in rows) {
             val got = FilingContainer.of(recording, parent)

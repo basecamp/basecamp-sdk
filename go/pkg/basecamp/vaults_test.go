@@ -1154,3 +1154,29 @@ func TestUploadsService_Download_DirectBody(t *testing.T) {
 		t.Errorf("expected body %q, got %q", fileContent, string(body))
 	}
 }
+
+func TestUploadsService_CreateNotify(t *testing.T) {
+	for _, notify := range []*string{nil, Ptr("default"), Ptr("everyone")} {
+		var sent map[string]any
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
+				t.Error(err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"id": 1}`))
+		}))
+		cfg := DefaultConfig()
+		cfg.BaseURL = server.URL
+		svc := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}).ForAccount("99999").Uploads()
+		_, err := svc.Create(context.Background(), 200, &CreateUploadRequest{AttachableSGID: "sgid", Notify: notify})
+		server.Close()
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		got, present := sent["notify"]
+		if present != (notify != nil) || (present && got != *notify) {
+			t.Errorf("notify = %v (present %v), want %v", got, present, notify)
+		}
+	}
+}

@@ -76,7 +76,7 @@ let serviceSplits: [String: [String: [String]]] = [
     "Schedule": [
         "Schedules": [
             "GetSchedule", "UpdateScheduleSettings", "ListScheduleEntries",
-            "CreateScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntryOccurrence",
+            "CreateScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntryOccurrence", "ReplaceScheduleEntryOccurrence",
         ],
         "Timesheets": ["GetRecordingTimesheet", "GetProjectTimesheet", "GetTimesheetReport", "GetTimesheetEntry", "CreateTimesheetEntry", "UpdateTimesheetEntry", "DestroyTimesheetEntry"],
     ],

@@ -337,3 +337,19 @@ class TestCreateVersion:
         assert err.retryable is False
         assert "storage limit" in str(err)
         assert route.call_count == 1
+
+
+@respx.mock
+def test_create_sends_notify_only_when_given():
+    post = respx.post("https://3.basecampapi.com/12345/vaults/2/uploads.json").mock(
+        return_value=httpx.Response(201, json={"id": 1})
+    )
+    uploads = Client(access_token="test-token").for_account("12345").uploads
+
+    uploads.create(vault_id=2, attachable_sgid="sgid", notify="everyone")
+    uploads.create(vault_id=2, attachable_sgid="sgid")
+
+    assert [json.loads(call.request.content) for call in post.calls] == [
+        {"attachable_sgid": "sgid", "notify": "everyone"},
+        {"attachable_sgid": "sgid"},
+    ]

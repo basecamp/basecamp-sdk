@@ -67,6 +67,7 @@ public protocol SchedulesServiceProtocol: Sendable {
     func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions?, requestOptions: RequestOptions) async throws -> ListResult<ScheduleEntry>
     func listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ScheduleEntry>
     func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry
+    func replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry
     func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest, requestOptions: RequestOptions) async throws -> Schedule
 }
 
@@ -116,6 +117,9 @@ extension SchedulesServiceProtocol {
     @_alwaysEmitIntoClient public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest) async throws -> ScheduleEntry {
         return try await replaceEntry(entryId: entryId, req: req, requestOptions: .init())
     }
+    @_alwaysEmitIntoClient public func replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest) async throws -> ScheduleEntry {
+        return try await replaceEntryOccurrence(entryId: entryId, date: date, req: req, requestOptions: .init())
+    }
     @_alwaysEmitIntoClient public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest) async throws -> Schedule {
         return try await updateSettings(scheduleId: scheduleId, req: req, requestOptions: .init())
     }
@@ -142,6 +146,9 @@ extension SchedulesServiceProtocol where Self: BasecampFake {
     }
     @_alwaysEmitIntoClient public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry {
         throw NotFakedError(service: "SchedulesService", method: "replaceEntry", requirement: "replaceEntry(entryId:req:requestOptions:)")
+    }
+    @_alwaysEmitIntoClient public func replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest, requestOptions: RequestOptions) async throws -> ScheduleEntry {
+        throw NotFakedError(service: "SchedulesService", method: "replaceEntryOccurrence", requirement: "replaceEntryOccurrence(entryId:date:req:requestOptions:)")
     }
     @_alwaysEmitIntoClient public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest, requestOptions: RequestOptions) async throws -> Schedule {
         throw NotFakedError(service: "SchedulesService", method: "updateSettings", requirement: "updateSettings(scheduleId:req:requestOptions:)")
@@ -269,6 +276,18 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
             path: "/schedule_entries/\(entryId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntry"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Change one date of a recurring schedule entry, or that date and every one after it.
+    public func replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
+        return try await request(
+            OperationInfo(service: "Schedules", operation: "ReplaceScheduleEntryOccurrence", resourceType: "schedule_entry_occurrence", isMutation: true, resourceId: entryId),
+            method: "PUT",
+            path: "/schedule_entries/\(entryId)/occurrences/\(pathSegment(date)).json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntryOccurrence"),
             requestOptions: requestOptions
         )
     }

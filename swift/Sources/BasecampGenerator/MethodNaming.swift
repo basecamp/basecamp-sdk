@@ -170,6 +170,7 @@ let methodNameOverrides: [String: String] = [
     "CreateScheduleEntry": "createEntry",
     "ListScheduleEntries": "listEntries",
     "GetScheduleEntryOccurrence": "getEntryOccurrence",
+    "ReplaceScheduleEntryOccurrence": "replaceEntryOccurrence",
     "GetHillChart": "get",
     "UpdateHillChartSettings": "updateSettings",
     "ListHillChartVersions": "listVersions",

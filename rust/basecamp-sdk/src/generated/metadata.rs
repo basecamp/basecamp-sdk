@@ -812,6 +812,9 @@ pub static REPLACE_DOCUMENT: OperationMetadata = OperationMetadata { operation: 
 /// `ReplaceScheduleEntry`.
 #[rustfmt::skip]
 pub static REPLACE_SCHEDULE_ENTRY: OperationMetadata = OperationMetadata { operation: "ReplaceScheduleEntry", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ReplaceScheduleEntryOccurrence`.
+#[rustfmt::skip]
+pub static REPLACE_SCHEDULE_ENTRY_OCCURRENCE: OperationMetadata = OperationMetadata { operation: "ReplaceScheduleEntryOccurrence", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 1, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ReplaceTodo`.
 #[rustfmt::skip]
 pub static REPLACE_TODO: OperationMetadata = OperationMetadata { operation: "ReplaceTodo", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1312,6 +1315,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &REORDER_UP_NEXT,
     &REPLACE_DOCUMENT,
     &REPLACE_SCHEDULE_ENTRY,
+    &REPLACE_SCHEDULE_ENTRY_OCCURRENCE,
     &REPLACE_TODO,
     &REPOSITION_CARD_STEP,
     &REPOSITION_SUBTASK,

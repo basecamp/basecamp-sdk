@@ -25,6 +25,7 @@ const (
 	FilingIntoInbox         FilingContainer = "inbox"
 	FilingIntoTodoset       FilingContainer = "todoset"
 	FilingIntoTodolist      FilingContainer = "todolist"
+	FilingIntoQuestion      FilingContainer = "question"
 )
 
 // Folders reports whether a destination of this kind can take ParentID, a
@@ -36,19 +37,20 @@ func (c FilingContainer) Folders() bool { return c == FilingIntoVault }
 // to-do set; FilingContainerFor tells them from a docked Docs & Files tool and
 // a to-do list group by their parent.
 var filingContainers = map[string]FilingContainer{
-	"Kanban::Card":    FilingIntoCardTable,
-	"Kanban::Column":  FilingIntoCardTable,
-	"Message":         FilingIntoMessageBoard,
-	"Document":        FilingIntoVault,
-	"Upload":          FilingIntoVault,
-	"CloudFile":       FilingIntoVault,
-	"GoogleDocument":  FilingIntoVault,
-	"Vault":           FilingIntoVault,
-	"Schedule::Entry": FilingIntoSchedule,
-	"Question":        FilingIntoQuestionnaire,
-	"Inbox::Forward":  FilingIntoInbox,
-	"Todolist":        FilingIntoTodoset,
-	"Todo":            FilingIntoTodolist,
+	"Kanban::Card":     FilingIntoCardTable,
+	"Kanban::Column":   FilingIntoCardTable,
+	"Message":          FilingIntoMessageBoard,
+	"Document":         FilingIntoVault,
+	"Upload":           FilingIntoVault,
+	"CloudFile":        FilingIntoVault,
+	"GoogleDocument":   FilingIntoVault,
+	"Vault":            FilingIntoVault,
+	"Schedule::Entry":  FilingIntoSchedule,
+	"Question":         FilingIntoQuestionnaire,
+	"Inbox::Forward":   FilingIntoInbox,
+	"Todolist":         FilingIntoTodoset,
+	"Todo":             FilingIntoTodolist,
+	"Question::Answer": FilingIntoQuestion,
 }
 
 // FilingContainerFor returns the kind of container Move and Copy file a
@@ -56,7 +58,7 @@ var filingContainers = map[string]FilingContainer{
 // recording's own read reports them (Parent.Type, "" when it has no parent).
 // It is the recording's own kind of container: a message files into a message
 // board, a card or a column you added into a card table, a to-do or a to-do
-// list group into a to-do list. A card lands in the card table's Triage, or
+// list group into a to-do list, a check-in answer into a question. A card lands in the card table's Triage, or
 // in Done if it is completed. A schedule entry's schedule may also be a
 // calendar's, which is not on any project's dock.
 //

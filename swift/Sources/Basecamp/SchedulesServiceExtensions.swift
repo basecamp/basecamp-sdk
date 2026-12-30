@@ -240,7 +240,7 @@ extension SchedulesService {
         guard entry.recurrenceSchedule == nil else {
             throw BasecampError.usage(
                 message: "Schedule entry \(entryId) recurs; \(composite) serves non-recurring entries only.",
-                hint: "Read one occurrence with getEntryOccurrence(entryId:date:).")
+                hint: "Read one occurrence with getEntryOccurrence(entryId:date:), and change it with replaceEntryOccurrence(entryId:date:req:).")
         }
         // A read answering for another id was not addressed by this call.
         guard entry.id == entryId else {

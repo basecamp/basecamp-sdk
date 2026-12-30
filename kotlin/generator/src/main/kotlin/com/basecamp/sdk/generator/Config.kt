@@ -84,7 +84,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
     "Schedule" to mapOf(
         "Schedules" to listOf(
             "GetSchedule", "UpdateScheduleSettings", "ListScheduleEntries",
-            "CreateScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntryOccurrence",
+            "CreateScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntryOccurrence", "ReplaceScheduleEntryOccurrence",
         ),
         "Timesheets" to listOf("GetRecordingTimesheet", "GetProjectTimesheet", "GetTimesheetReport", "GetTimesheetEntry", "CreateTimesheetEntry", "UpdateTimesheetEntry", "DestroyTimesheetEntry"),
     ),
@@ -318,6 +318,7 @@ val METHOD_NAME_OVERRIDES = mapOf(
     "CreateScheduleEntry" to "createEntry",
     "ListScheduleEntries" to "listEntries",
     "GetScheduleEntryOccurrence" to "getEntryOccurrence",
+    "ReplaceScheduleEntryOccurrence" to "replaceEntryOccurrence",
 )
 
 val RESOURCE_TYPE_OVERRIDES = mapOf(

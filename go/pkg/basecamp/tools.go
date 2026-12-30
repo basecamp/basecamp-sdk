@@ -213,7 +213,7 @@ func (s *ToolsService) Update(ctx context.Context, toolID int64, title string) (
 // another tool of the same type. Empty means nothing inside it at all, not even
 // in the trash; for a Card Table only cards count, not columns. A deleted tool
 // does not go to the trash: Basecamp permanently destroys it, with everything
-// inside it, about five days later. Until then, a deleted external link can be
+// inside it, about 30 days later. Until then, a deleted external link can be
 // restored in the Basecamp web app.
 //
 // Disabled: every other tool, such as the only tool of its type or a tool with

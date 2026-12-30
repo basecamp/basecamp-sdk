@@ -116,7 +116,7 @@ SERVICE_SPLITS: dict[str, dict[str, list[str]]] = {
         "Schedules": [
             "GetSchedule", "UpdateScheduleSettings", "ListScheduleEntries",
             "CreateScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry",
-            "GetScheduleEntryOccurrence",
+            "GetScheduleEntryOccurrence", "ReplaceScheduleEntryOccurrence",
         ],
         "Timesheets": [
             "GetRecordingTimesheet", "GetProjectTimesheet", "GetTimesheetReport",
@@ -274,6 +274,7 @@ METHOD_NAME_OVERRIDES = {
     "CreateScheduleEntry": "create_entry",
     "ListScheduleEntries": "list_entries",
     "GetScheduleEntryOccurrence": "get_entry_occurrence",
+    "ReplaceScheduleEntryOccurrence": "replace_entry_occurrence",
     # Hill Charts
     "GetHillChart": "get",
     "UpdateHillChartSettings": "update_settings",

@@ -10,9 +10,10 @@ mod support;
 use basecamp_sdk::models::{
     CopyRecordingRequestContent, CreateCommentRequestContent, CreateDoorPayload,
     CreateDoorRequestContent, CreateHillChartVersionRequestContent, HillChartDotPosition,
-    MoveRecordingRequestContent, RecordingType, SetClientVisibilityRequestContent,
-    UpdateCardRequestContent, UpdateCardStepRequestContent, UpdateCommentRequestContent,
-    UpdateDoorRequestContent, UpdateMessageRequestContent, UpdateSubtaskRequestContent,
+    MoveRecordingRequestContent, RecordingType, ReplaceScheduleEntryOccurrenceRequestContent,
+    SetClientVisibilityRequestContent, UpdateCardRequestContent, UpdateCardStepRequestContent,
+    UpdateCommentRequestContent, UpdateDoorRequestContent, UpdateMessageRequestContent,
+    UpdateSubtaskRequestContent,
 };
 use basecamp_sdk::services::subscriptions::GetSubscriptionParams;
 use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
@@ -755,6 +756,36 @@ async fn comments_get_reaches_the_wire() {
         .mount(&server)
         .await;
     account(&server).comments().get(100).await.unwrap();
+}
+
+// A saved change has already split the series, so it is never sent again.
+#[tokio::test]
+async fn schedules_replace_entry_occurrence_sends_the_members_given_once() {
+    for status in [404, 429, 503] {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/999/schedule_entries/100/occurrences/2024-12-22.json"))
+            .and(body_json(serde_json::json!({
+                "starts_at": "2024-12-23T09:00:00Z", "ends_at": "2024-12-23T10:00:00Z", "apply_edits_to_future": true
+            })))
+            .respond_with(ResponseTemplate::new(status))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let request = ReplaceScheduleEntryOccurrenceRequestContent {
+            apply_edits_to_future: Some(true),
+            ..ReplaceScheduleEntryOccurrenceRequestContent::new(
+                "2024-12-23T09:00:00Z",
+                "2024-12-23T10:00:00Z",
+            )
+        };
+        let error = account(&server)
+            .schedules()
+            .replace_entry_occurrence(100, "2024-12-22", &request)
+            .await
+            .unwrap_err();
+        assert_eq!(error.http_status(), Some(status));
+    }
 }
 
 #[tokio::test]

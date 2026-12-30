@@ -1130,6 +1130,10 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "creator",
     "participants.[]"
   ],
+  "ReplaceScheduleEntryOccurrence": [
+    "creator",
+    "participants.[]"
+  ],
   "ReplaceTodo": [
     "assignees.[]",
     "completion.creator",

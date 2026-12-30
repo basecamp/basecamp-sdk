@@ -366,6 +366,7 @@ not_grouped:
   - GetQuestionnaire
   - GetRecordingTimesheet
   - GetScheduleEntryOccurrence
+  - ReplaceScheduleEntryOccurrence
   - GetSearchMetadata
   - GetSubscription
   - GetSubtask

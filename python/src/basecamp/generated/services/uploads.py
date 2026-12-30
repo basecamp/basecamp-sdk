@@ -211,6 +211,7 @@ class UploadsService(BaseService):
         base_name: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        notify: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new upload in a vault.
@@ -248,8 +249,13 @@ class UploadsService(BaseService):
             attachable_sgid: The attachable sgid.
             description: The description.
             base_name: The base name.
-            subscriptions: The subscriptions.
+            subscriptions: People to notify about the new upload and subscribe to it.
             visible_to_clients: The visible to clients.
+            notify: Who to notify: "default" (the project's subscribers, without clients),
+                "everyone" (everyone on the project who can see it), or "custom" (the people in
+                subscriptions). "default" and "everyone" leave out the caller. Omit both this and
+                subscriptions to notify nobody. A subscriptions array sent without notify is read as
+                "custom".
         """
         return self._request(
             OperationInfo(service="uploads", operation="create", is_mutation=True, resource_id=vault_id),
@@ -261,6 +267,7 @@ class UploadsService(BaseService):
                 base_name=base_name,
                 subscriptions=subscriptions,
                 visible_to_clients=visible_to_clients,
+                notify=notify,
             ),
             operation="CreateUpload",
             request_options=request_options,
@@ -467,6 +474,7 @@ class AsyncUploadsService(AsyncBaseService):
         base_name: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        notify: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new upload in a vault.
@@ -504,8 +512,13 @@ class AsyncUploadsService(AsyncBaseService):
             attachable_sgid: The attachable sgid.
             description: The description.
             base_name: The base name.
-            subscriptions: The subscriptions.
+            subscriptions: People to notify about the new upload and subscribe to it.
             visible_to_clients: The visible to clients.
+            notify: Who to notify: "default" (the project's subscribers, without clients),
+                "everyone" (everyone on the project who can see it), or "custom" (the people in
+                subscriptions). "default" and "everyone" leave out the caller. Omit both this and
+                subscriptions to notify nobody. A subscriptions array sent without notify is read as
+                "custom".
         """
         return await self._request(
             OperationInfo(service="uploads", operation="create", is_mutation=True, resource_id=vault_id),
@@ -517,6 +530,7 @@ class AsyncUploadsService(AsyncBaseService):
                 base_name=base_name,
                 subscriptions=subscriptions,
                 visible_to_clients=visible_to_clients,
+                notify=notify,
             ),
             operation="CreateUpload",
             request_options=request_options,

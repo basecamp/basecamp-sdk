@@ -194,6 +194,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/schedule_entries/{entryId}.json": "GetScheduleEntry",
   "PUT:/{accountId}/schedule_entries/{entryId}.json": "ReplaceScheduleEntry",
   "GET:/{accountId}/schedule_entries/{entryId}/occurrences/{date}.json": "GetScheduleEntryOccurrence",
+  "PUT:/{accountId}/schedule_entries/{entryId}/occurrences/{date}.json": "ReplaceScheduleEntryOccurrence",
   "GET:/{accountId}/schedules/{scheduleId}.json": "GetSchedule",
   "PUT:/{accountId}/schedules/{scheduleId}.json": "UpdateScheduleSettings",
   "GET:/{accountId}/schedules/{scheduleId}/entries.json": "ListScheduleEntries",

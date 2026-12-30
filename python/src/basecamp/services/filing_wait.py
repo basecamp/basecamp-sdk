@@ -17,9 +17,10 @@ from typing import Any
 from basecamp.errors import BasecampError, ErrorCode
 
 #: The kind of container a move or copy files a recording into. Every value but
-#: ``"todolist"`` is a tool's dock name: the destination project's container is
-#: its enabled dock item of that name. A to-do list is not on the dock; list the
-#: destination project's to-do lists under its todoset.
+#: ``"todolist"`` and ``"question"`` is a tool's dock name: the destination
+#: project's container is its enabled dock item of that name. A to-do list or a
+#: question is not on the dock; list the destination project's to-do lists under
+#: its todoset, and its questions under its questionnaire.
 _FILING_CONTAINERS: dict[str, str] = {
     "Kanban::Card": "kanban_board",
     "Kanban::Column": "kanban_board",
@@ -34,6 +35,7 @@ _FILING_CONTAINERS: dict[str, str] = {
     "Inbox::Forward": "inbox",
     "Todolist": "todoset",
     "Todo": "todolist",
+    "Question::Answer": "question",
 }
 
 _DEFAULT_WAIT = 60.0

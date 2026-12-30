@@ -30,6 +30,62 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+**What no compiler will tell you:**
+
+- **Every language**: asking which container a check-in answer files into now
+  gives the question kind. It used to give none, because Basecamp refused to move
+  or copy an answer. Code that treats "no container" as "can't be filed" starts
+  offering answers. In Python, Ruby and plain JavaScript, a branch over the
+  container kinds that has no question case falls through.
+
+### Move and copy check-in answers between questions (every SDK)
+
+Basecamp now moves and copies a check-in answer to another question, in the same
+project or another (basecamp/bc3#15167). `FilingContainerFor` and its
+counterparts return the new `question` kind for `Question::Answer`.
+
+What to change: a `when` in Kotlin or a `switch` in Swift over `FilingContainer`
+that has no default needs a question case. So does a TypeScript `switch` or
+`Record` that must cover every kind. Rust's enum is already `#[non_exhaustive]`,
+so a match there builds as before and takes its `_` arm for a question.
+
+### Change one date of a repeating event (every SDK)
+
+`schedules.replaceEntryOccurrence` changes one date of a recurring schedule
+entry, or that date and every later one (basecamp/bc3#14751). Read the
+occurrence first and send everything it should keep: Basecamp clears what the
+request leaves out. The SDK never resends this request, because a saved change
+has already split the series.
+
+What to change: nothing, unless you have a Swift fake of
+`SchedulesServiceProtocol` that isn't marked `BasecampFake`: it needs the new
+method. Kotlin's `SchedulesApi` gives a fake a throwing default.
+
+### Choose who is notified about an upload (every SDK)
+
+`uploads.create` takes `notify`, as messages and documents do
+(basecamp/bc3#14348).
+
+What to change: nothing, unless you build the request by hand.
+
+- **Rust**: `CreateUploadRequestContent` has a new `notify` field, so a struct
+  literal needs it. Use `CreateUploadRequestContent::new(...)` or add
+  `notify: None`.
+- **Go**: `CreateUploadRequest` has a new `Notify` field, as does its `generated`
+  counterpart. A literal without field names stops compiling: name the fields.
+
+### See whether the plan can archive and trash projects (every SDK)
+
+The account's `limits` include `can_archive_and_trash_projects`
+(basecamp/bc3#14076). When it is false, archiving a project answers 403 and
+trashing one deletes it permanently.
+
+What to change: nothing, unless you build the limits by hand, usually in a test.
+Go's `AccountLimits` has a new `CanArchiveAndTrashProjects` field, so a literal
+without field names stops compiling.
+
 # v0.66.0
 
 ### Post a comment as a reply to another comment (every SDK)

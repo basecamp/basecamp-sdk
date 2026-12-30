@@ -1538,7 +1538,7 @@ export interface paths {
         /**
          * @description Delete an external link (returns 204 No Content)
          *     Its status becomes "deleted" and it leaves the project's External links section. It does not
-         *     go to the trash: Basecamp permanently destroys it about five days later.
+         *     go to the trash: Basecamp permanently destroys it about 30 days later.
          *     Needs permission to edit the project.
          */
         delete: operations["DeleteDoor"];
@@ -1565,7 +1565,7 @@ export interface paths {
          *     tool of the same type, enabled or disabled. Empty means nothing inside it at all,
          *     not even in the trash; for a Card Table only cards count, not columns. A deleted
          *     tool does not go to the trash: Basecamp permanently destroys it, with everything
-         *     inside it, about five days later. Until then, a deleted external link can be
+         *     inside it, about 30 days later. Until then, a deleted external link can be
          *     restored in the Basecamp web app.
          *     Disabled: every other tool, such as the only tool of its type or a tool with
          *     anything inside it, archived, draft and trashed items included, exactly as
@@ -3211,7 +3211,13 @@ export interface paths {
         /** @description Update an existing project */
         put: operations["UpdateProject"];
         post?: never;
-        /** @description Trash a project (returns 204 No Content) */
+        /**
+         * @description Trash a project (returns 204 No Content)
+         *
+         *     On a plan without archiving and trashing, this deletes the project
+         *     permanently instead: it can't be restored from the trash. Check
+         *     `limits.can_archive_and_trash_projects` with GetAccount first.
+         */
         delete: operations["TrashProject"];
         options?: never;
         head?: never;
@@ -3446,7 +3452,8 @@ export interface paths {
         /**
          * @description Archive a project, removing it from the active project list (returns 204 No Content).
          *     Accounts on the admin pro pack may restrict archiving to admins and the project's
-         *     creator, which answers 403.
+         *     creator, which answers 403. So does a plan without archiving: see
+         *     `limits.can_archive_and_trash_projects` in GetAccount.
          */
         put: operations["ArchiveProject"];
         post?: never;
@@ -3920,7 +3927,8 @@ export interface paths {
          *     `filing_destination_id`, a container of the kind the recording sits in now,
          *     chosen as for MoveRecording. A copied card lands in Triage, or in Done if it
          *     is completed, as a moved one does. A to-do or to-do list group copies into a
-         *     to-do list in its own project or another one. A dock tool is copied by
+         *     to-do list, and a check-in answer into a question, in its own project or
+         *     another one. A dock tool is copied by
          *     `destination_project_id`, or by naming the destination project's dock as
          *     `filing_destination_id`. Poll GetFiling with the returned filing's id until
          *     `status` leaves `pending` and `processing`; a completed filing's
@@ -3929,9 +3937,9 @@ export interface paths {
          *     The same recordings copy on their own as move on their own, except the
          *     Email Forwards tool, which can't be copied. Everything else copies only
          *     along with its parent and answers 403, as for MoveRecording: comments,
-         *     attachments, card steps, check-in answers, hill chart updates, external
-         *     links, the card table columns every card table has, and anything outside a
-         *     tool, such as client correspondence and approvals.
+         *     attachments, card steps, hill chart updates, external links, the card table
+         *     columns every card table has, and anything outside a tool, such as client
+         *     correspondence and approvals.
          *
          *     Not safe to retry blindly: each request makes another copy. Check the first
          *     filing's status before trying again.
@@ -4048,8 +4056,11 @@ export interface paths {
          *     moves into a `vault` (Docs & Files). A schedule entry moves into a
          *     `schedule`, a check-in question into a `questionnaire` (Automatic
          *     Check-ins), an email forward into an `inbox` (Email Forwards), and a to-do
-         *     list into a `todoset` (To-dos). A to-do, or a to-do list group, moves into a
-         *     to-do list, found with ListTodolists. The list may be in the to-do's own
+         *     list into a `todoset` (To-dos). A check-in answer moves into a question,
+         *     found with ListQuestions: in the answer's own project or another one, but not
+         *     an archived or trashed question, or the one the answer is already under. It
+         *     keeps its author and the day it is grouped under. A to-do, or a to-do list
+         *     group, moves into a to-do list, found with ListTodolists. The list may be in the to-do's own
          *     project or another one, but it can't be a group, an archived or trashed
          *     list, or the list the to-do is already in. A group moved into a list
          *     becomes a group in that list.
@@ -4060,10 +4071,9 @@ export interface paths {
          *
          *     Only the recordings above, and the dock tools, move on their own. Everything
          *     else moves only along with its parent and answers 403: comments,
-         *     attachments, card steps, check-in answers, hill chart updates, external
-         *     links, the card table columns every card table has (Triage, Not now, Done
-         *     and On hold), and anything outside a tool, such as client correspondence and
-         *     approvals. To move one, move the recording or tool it belongs to.
+         *     attachments, card steps, hill chart updates, external links, the card table
+         *     columns every card table has (Triage, Not now, Done and On hold), and
+         *     anything outside a tool, such as client correspondence and approvals. To move one, move the recording or tool it belongs to.
          *
          *     400 when neither destination is given. 403 when the recording can't be
          *     moved on its own, or the caller may not move it. 404 when the destination
@@ -4449,7 +4459,8 @@ export interface paths {
          *     Recurring entries are unreachable here. ensure_non_recurring_event redirects
          *     both show and update to the entry's occurrence, so this operation serves
          *     non-recurring entries only; read a recurring entry through
-         *     GetScheduleEntryOccurrence.
+         *     GetScheduleEntryOccurrence and change it through
+         *     ReplaceScheduleEntryOccurrence.
          *     time_zone_name, recurs_until and recurrence_schedule are not modeled. The
          *     last two are nil on a non-recurring entry, the only kind this route
          *     serves, and BC3 keeps a stored time_zone_name when the request omits it.
@@ -4471,9 +4482,46 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get a specific occurrence of a recurring schedule entry */
+        /**
+         * @description Get a specific occurrence of a recurring schedule entry
+         *
+         *     Change it with ReplaceScheduleEntryOccurrence.
+         */
         get: operations["GetScheduleEntryOccurrence"];
-        put?: never;
+        /**
+         * @description Change one date of a recurring schedule entry, or that date and every one after it.
+         *
+         *     This is how a recurring entry is changed: ReplaceScheduleEntry serves
+         *     entries that don't recur. The date is the one an occurrence falls on, and
+         *     404 answers one that has no occurrence. An entry that doesn't recur, which
+         *     is what is left of a series once a change leaves it one occurrence, answers
+         *     with a redirect the SDK doesn't follow; change it with ReplaceScheduleEntry.
+         *
+         *     **Send everything the changed occurrence should have.** starts_at and
+         *     ends_at are required, and Basecamp clears every other member the request
+         *     leaves out: the participants, the description, the join link and the
+         *     highlight included. Read them first with GetScheduleEntryOccurrence.
+         *
+         *     A change splits the series, so the occurrences before it keep their details:
+         *
+         *     - **This occurrence alone** (the default): it becomes an entry of its own
+         *       that doesn't recur. The original entry stops the day before it, and a new
+         *       recurring entry carries the series on from the next occurrence.
+         *     - **This occurrence and every one after it** (`apply_edits_to_future`): the
+         *       original entry stops the day before it, and a new entry carries the series
+         *       on with the change. Later occurrences that no longer fall on the new
+         *       schedule are trashed, or archived when they have comments.
+         *
+         *     The answer is the entry the changed occurrence now belongs to. Its id differs
+         *     from the one addressed, except for a change to the first occurrence, which
+         *     changes the original entry itself. An occurrence's comments move with it.
+         *
+         *     The SDK sends this once and never resends it, not after a 429 or a lost
+         *     answer either. A change that was saved has already split the series, so the
+         *     same request again answers 404 or a redirect, or can split it once more.
+         *     After a lost answer, read the schedule before trying again.
+         */
+        put: operations["ReplaceScheduleEntryOccurrence"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5601,6 +5649,12 @@ export interface components {
             can_pin_projects?: boolean;
             can_create_users?: boolean;
             can_upload_files?: boolean;
+            /**
+             * @description Whether the plan can archive projects and put them in the trash. When
+             *     false, ArchiveProject answers 403, and TrashProject deletes the project
+             *     permanently.
+             */
+            can_archive_and_trash_projects?: boolean;
         };
         AccountLogo: {
             url?: string;
@@ -7121,8 +7175,18 @@ export interface components {
             attachable_sgid: string;
             description?: string;
             base_name?: string;
+            /** @description People to notify about the new upload and subscribe to it. */
             subscriptions?: number[];
             visible_to_clients?: boolean;
+            /**
+             * @description Who to notify: "default" (the project's subscribers, without clients),
+             *     "everyone" (everyone on the project who can see it), or "custom" (the people
+             *     in subscriptions). "default" and "everyone" leave out the caller.
+             *
+             *     Omit both this and subscriptions to notify nobody. A subscriptions array sent
+             *     without notify is read as "custom".
+             */
+            notify?: string;
         };
         CreateUploadResponseContent: components["schemas"]["Upload"];
         CreateUploadVersionRequestContent: {
@@ -8584,9 +8648,10 @@ export interface components {
              * @description The container to move into, of the kind the recording sits in now: a card
              *     table for a card, a message board for a message, a vault for a document,
              *     upload, cloud file, Google document or folder, a schedule for a schedule
-             *     entry, a questionnaire for a check-in question, an inbox for an email
-             *     forward, a to-do set for a to-do list, and a to-do list, in this project
-             *     or another, for a to-do or to-do list group. For a dock tool, the
+             *     entry, a questionnaire for a check-in question, a question, in this project
+             *     or another, for a check-in answer, an inbox for an email forward, a to-do
+             *     set for a to-do list, and a to-do list, in this project or another, for a
+             *     to-do or to-do list group. For a dock tool, the
              *     destination project's dock. Give this or destination_project_id.
              */
             filing_destination_id?: number;
@@ -9099,8 +9164,8 @@ export interface components {
             /** @description The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`). */
             room_url: string;
             /**
-             * @description Present only when the Ping can be renamed: one with more than one other
-             *     person in it.
+             * @description Present only when the Ping can be renamed: a group Ping, also when only
+             *     one other person is left in it.
              */
             edit_title_url?: string;
             links: components["schemas"]["PingLinks"];
@@ -10005,6 +10070,51 @@ export interface components {
             content_version?: string;
         };
         ReplaceDocumentResponseContent: components["schemas"]["Document"];
+        ReplaceScheduleEntryOccurrenceRequestContent: {
+            /** @description Left out, it is cleared, and the entry reads back as "Untitled". */
+            summary?: string;
+            /**
+             * @description The occurrence's new start, as a bare date for an all-day entry or a full
+             *     timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.
+             */
+            starts_at: string;
+            /** @description The occurrence's new end. See starts_at for the date-vs-timestamp rule. */
+            ends_at: string;
+            /** @description Left out, it is cleared. */
+            description?: string;
+            /**
+             * @description The people taking part. Left out, everyone is removed. They are subscribed
+             *     to what the change applies to; with apply_edits_to_future they become its
+             *     only subscribers.
+             */
+            participant_ids?: number[];
+            /**
+             * @description Whether it occupies whole days rather than a time range. Left out, it is
+             *     false.
+             */
+            all_day?: boolean;
+            /**
+             * @description The join link, read back as `join_url`, never as `url`. Left out, it is
+             *     cleared.
+             */
+            url?: string;
+            /** @description Whether it is highlighted on the schedule. Left out, it is false. */
+            highlighted?: boolean;
+            /**
+             * @description Apply the change to every later occurrence too. Defaults to this one alone.
+             *     Send recurrence_schedule with it, or the series stops recurring here.
+             */
+            apply_edits_to_future?: boolean;
+            recurrence_schedule?: components["schemas"]["ScheduleEntryRecurrence"];
+            /**
+             * Format: date
+             * @description The date the recurrence ends, as `YYYY-MM-DD`. Used only with
+             *     recurrence_schedule. Left out, the series recurs indefinitely, also when
+             *     it had an end date before.
+             */
+            recurs_until?: string;
+        };
+        ReplaceScheduleEntryOccurrenceResponseContent: components["schemas"]["ScheduleEntry"];
         ReplaceScheduleEntryRequestContent: {
             summary?: string;
             /**
@@ -30086,6 +30196,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ReplaceScheduleEntryOccurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: number;
+                /** @description The date the occurrence falls on now, before the change. */
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceScheduleEntryOccurrenceRequestContent"];
+            };
+        };
+        responses: {
+            /** @description ReplaceScheduleEntryOccurrence 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplaceScheduleEntryOccurrenceResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description ValidationError 422 response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponseContent"];
                 };
             };
             /** @description InternalServerError 500 response */

@@ -383,6 +383,10 @@ object Metadata {
             "UpdateMyPreferences",
         )
         putAll(
+            OperationConfig(true, RetryConfig(1, 1000L, "exponential", setOf(429, 503))),
+            "ReplaceScheduleEntryOccurrence",
+        )
+        putAll(
             OperationConfig(true, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
             "UploadDirectUpload",
         )

@@ -63,7 +63,7 @@ making the absorption journey publicly auditable.
 | [schedule-recurrence-writes](schedule-recurrence-writes.md) | partial-coverage | post-train | medium |
 | [dock-tool-create-contract](dock-tool-create-contract.md) | absorbed-in-sdk | launch | medium |
 | [upload-new-version](upload-new-version.md) | absorbed-in-sdk | post-train | medium |
-| [upload-create-subscriptions](upload-create-subscriptions.md) | addressed-in-bc3-pr-14348 | n/a | low |
+| [upload-create-subscriptions](upload-create-subscriptions.md) | absorbed-in-sdk | n/a | low |
 | [todolist-reposition](todolist-reposition.md) | absorbed-in-sdk | pre-BC5 | medium |
 | [rich-text-attachments-coverage](rich-text-attachments-coverage.md) | absorbed-in-sdk | n/a | medium |
 | [visible-to-clients-on-creates](visible-to-clients-on-creates.md) | absorbed-in-sdk | post-train | medium |
@@ -101,7 +101,7 @@ making the absorption journey publicly auditable.
 | [project-join-admission](project-join-admission.md) | absorbed-in-sdk | master | medium |
 | [vault-view-preference](vault-view-preference.md) | addressed-in-bc3-pr-13372 | master | low |
 | [embeds](embeds.md) | absorbed-in-sdk | master | medium |
-| [account-limits-archive-trash](account-limits-archive-trash.md) | addressed-in-bc3-pr-14076 | master | medium |
+| [account-limits-archive-trash](account-limits-archive-trash.md) | absorbed-in-sdk | master | medium |
 | [campfire-line-replies](campfire-line-replies.md) | absorbed-in-sdk | master | medium |
 | [campfire-line-update-response](campfire-line-update-response.md) | absorbed-in-sdk | master | low |
 | [recording-menu-permissions](recording-menu-permissions.md) | absorbed-in-sdk | master | low |

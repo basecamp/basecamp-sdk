@@ -43,6 +43,10 @@ type AccountLimits struct {
 	CanCreateUsers    bool `json:"can_create_users,omitempty"`
 	CanPinProjects    bool `json:"can_pin_projects,omitempty"`
 	CanUploadFiles    bool `json:"can_upload_files,omitempty"`
+	// CanArchiveAndTrashProjects reports whether the plan can archive projects
+	// and put them in the trash. When it is false, Archive answers 403 and Trash
+	// deletes the project permanently. nil means Basecamp didn't say.
+	CanArchiveAndTrashProjects *bool `json:"can_archive_and_trash_projects,omitempty"`
 }
 
 // AccountSettings represents account settings.

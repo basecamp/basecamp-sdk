@@ -231,6 +231,14 @@ sdk_routes_absent_from_bc3_docs:
       test/api/schedules/entries/occurrences_controller_api_test.rb has a
       "show occurrence via flat route" test plus a flat/scoped parity test.
 
+  - method: PUT
+    path: /schedule_entries/:id/occurrences/:id
+    reason: >-
+      ReplaceScheduleEntryOccurrence. Not at the pinned bc3 revision: added and
+      documented by BC3 #14751, merged after the pin, and recorded in
+      spec/api-gaps/schedule-recurrence-writes.md. Remove this at the repin that
+      includes it.
+
   - method: POST
     path: /recordings/:id/bubble_up
     reason: >-

@@ -271,7 +271,7 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
   Schedule: {
     Schedules: [
       "GetSchedule", "UpdateScheduleSettings", "ListScheduleEntries",
-      "CreateScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntryOccurrence",
+      "CreateScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntryOccurrence", "ReplaceScheduleEntryOccurrence",
     ],
     Timesheets: ["GetRecordingTimesheet", "GetProjectTimesheet", "GetTimesheetReport", "GetTimesheetEntry", "CreateTimesheetEntry", "UpdateTimesheetEntry", "DestroyTimesheetEntry"],
   },
@@ -521,6 +521,7 @@ const METHOD_NAME_OVERRIDES: Record<string, string> = {
   CreateScheduleEntry: "createEntry",
   ListScheduleEntries: "listEntries",
   GetScheduleEntryOccurrence: "getEntryOccurrence",
+  ReplaceScheduleEntryOccurrence: "replaceEntryOccurrence",
   GetHillChart: "get",
   UpdateHillChartSettings: "updateSettings",
   ListHillChartVersions: "listVersions",

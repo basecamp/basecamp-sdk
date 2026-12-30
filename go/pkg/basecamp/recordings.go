@@ -595,8 +595,9 @@ type MoveRecordingRequest struct {
 	// added (not Triage, Not now, Done or On hold), a message board for a
 	// message, a vault for a document, upload, cloud file, Google document or
 	// folder, a schedule for a schedule entry, a questionnaire for a check-in
-	// question, an inbox for an email forward, a to-do set for a to-do list, and
-	// a to-do list, in this project or another, for a to-do or to-do list group.
+	// question, an inbox for an email forward, a to-do set for a to-do list, and,
+	// in this project or another, a to-do list for a to-do or to-do list group
+	// and a question for a check-in answer.
 	// For a dock tool, it may be the destination project's dock.
 	// FilingContainerFor names the kind for a recording type.
 	FilingDestinationID int64 `json:"filing_destination_id,omitempty"`
@@ -630,7 +631,7 @@ type CopyRecordingRequest struct {
 //
 // Only the recordings MoveRecordingRequest.FilingDestinationID lists, and dock
 // tools, move on their own. Anything else, such as a comment, an attachment, a
-// card step or a check-in answer, moves only with its parent, and moving it
+// card step or a hill chart update, moves only with its parent, and moving it
 // alone is forbidden.
 //
 // Repeating a move starts nothing: while the first is pending it is a

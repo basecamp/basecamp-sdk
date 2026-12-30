@@ -273,7 +273,7 @@ fn refuse_another_entrys_read(entry_id: i64, entry: &ScheduleEntry) -> Result<()
             "schedule entry {entry_id} recurs; update_entry and edit_entry serve \
              non-recurring entries only"
         ))
-        .with_hint("Read one occurrence with get_entry_occurrence."))
+        .with_hint("Read one occurrence with get_entry_occurrence, and change it with replace_entry_occurrence."))
     } else if entry.id != entry_id {
         Err(Error::usage(format!(
             "the read of schedule entry {entry_id} answered for entry {}; update_entry and \

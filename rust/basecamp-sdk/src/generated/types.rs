@@ -72,6 +72,11 @@ pub struct AccountLimits {
     /// `can_upload_files`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_upload_files: Option<bool>,
+    /// Whether the plan can archive projects and put them in the trash. When
+    /// false, ArchiveProject answers 403, and TrashProject deletes the project
+    /// permanently.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_archive_and_trash_projects: Option<bool>,
 }
 
 /// The `AccountLogo` shape of the Basecamp API.
@@ -3103,12 +3108,20 @@ pub struct CreateUploadRequestContent {
     /// `base_name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_name: Option<String>,
-    /// `subscriptions`.
+    /// People to notify about the new upload and subscribe to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscriptions: Option<Vec<i64>>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
+    /// Who to notify: "default" (the project's subscribers, without clients),
+    /// "everyone" (everyone on the project who can see it), or "custom" (the people
+    /// in subscriptions). "default" and "everyone" leave out the caller.
+    ///
+    /// Omit both this and subscriptions to notify nobody. A subscriptions array sent
+    /// without notify is read as "custom".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<String>,
 }
 
 impl CreateUploadRequestContent {
@@ -3122,6 +3135,7 @@ impl CreateUploadRequestContent {
             base_name: None,
             subscriptions: None,
             visible_to_clients: None,
+            notify: None,
         }
     }
 }
@@ -6115,9 +6129,10 @@ pub struct MoveRecordingRequestContent {
     /// The container to move into, of the kind the recording sits in now: a card
     /// table for a card, a message board for a message, a vault for a document,
     /// upload, cloud file, Google document or folder, a schedule for a schedule
-    /// entry, a questionnaire for a check-in question, an inbox for an email
-    /// forward, a to-do set for a to-do list, and a to-do list, in this project
-    /// or another, for a to-do or to-do list group. For a dock tool, the
+    /// entry, a questionnaire for a check-in question, a question, in this project
+    /// or another, for a check-in answer, an inbox for an email forward, a to-do
+    /// set for a to-do list, and a to-do list, in this project or another, for a
+    /// to-do or to-do list group. For a dock tool, the
     /// destination project's dock. Give this or destination_project_id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filing_destination_id: Option<i64>,
@@ -6930,8 +6945,8 @@ pub struct Ping {
     pub bookmark_url: String,
     /// The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`).
     pub room_url: String,
-    /// Present only when the Ping can be renamed: one with more than one other
-    /// person in it.
+    /// Present only when the Ping can be renamed: a group Ping, also when only
+    /// one other person is left in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_title_url: Option<String>,
     /// `links`.
@@ -9074,6 +9089,74 @@ pub struct ReplaceDocumentRequestContent {
 
 /// `ReplaceDocumentResponseContent`.
 pub type ReplaceDocumentResponseContent = Document;
+
+/// The `ReplaceScheduleEntryOccurrenceRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReplaceScheduleEntryOccurrenceRequestContent {
+    /// Left out, it is cleared, and the entry reads back as "Untitled".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// The occurrence's new start, as a bare date for an all-day entry or a full
+    /// timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.
+    pub starts_at: String,
+    /// The occurrence's new end. See starts_at for the date-vs-timestamp rule.
+    pub ends_at: String,
+    /// Left out, it is cleared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The people taking part. Left out, everyone is removed. They are subscribed
+    /// to what the change applies to; with apply_edits_to_future they become its
+    /// only subscribers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub participant_ids: Option<Vec<i64>>,
+    /// Whether it occupies whole days rather than a time range. Left out, it is
+    /// false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_day: Option<bool>,
+    /// The join link, read back as `join_url`, never as `url`. Left out, it is
+    /// cleared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Whether it is highlighted on the schedule. Left out, it is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlighted: Option<bool>,
+    /// Apply the change to every later occurrence too. Defaults to this one alone.
+    /// Send recurrence_schedule with it, or the series stops recurring here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply_edits_to_future: Option<bool>,
+    /// `recurrence_schedule`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence_schedule: Option<ScheduleEntryRecurrence>,
+    /// The date the recurrence ends, as `YYYY-MM-DD`. Used only with
+    /// recurrence_schedule. Left out, the series recurs indefinitely, also when
+    /// it had an end date before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurs_until: Option<Date>,
+}
+
+impl ReplaceScheduleEntryOccurrenceRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(starts_at: impl Into<String>, ends_at: impl Into<String>) -> Self {
+        Self {
+            summary: None,
+            starts_at: starts_at.into(),
+            ends_at: ends_at.into(),
+            description: None,
+            participant_ids: None,
+            all_day: None,
+            url: None,
+            highlighted: None,
+            apply_edits_to_future: None,
+            recurrence_schedule: None,
+            recurs_until: None,
+        }
+    }
+}
+
+/// `ReplaceScheduleEntryOccurrenceResponseContent`.
+pub type ReplaceScheduleEntryOccurrenceResponseContent = ScheduleEntry;
 
 /// The `ReplaceScheduleEntryRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

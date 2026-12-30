@@ -3539,6 +3539,20 @@ const metadata: MetadataOutput = {
         ]
       }
     },
+    "ReplaceScheduleEntryOccurrence": {
+      "retry": {
+        "maxAttempts": 1,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
     "GetSchedule": {
       "retry": {
         "maxAttempts": 3,

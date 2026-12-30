@@ -12,7 +12,7 @@ import httpx
 import pytest
 import respx
 
-from basecamp import AsyncClient, Client
+from basecamp import AsyncClient, BasecampError, Client
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 ENTRIES_URL = "https://3.basecampapi.com/12345/schedules/456/entries.json"
@@ -161,3 +161,53 @@ class TestScheduleEntryRecurrence:
         assert body["recurrence_schedule"] == {"frequency": "custom_week", "week_interval": 3}
         assert body["recurs_until"] == "2026-06-30"
         assert entry["recurrence_schedule"] == recurrence
+
+
+CHANGE = {"starts_at": "2024-12-23T09:00:00Z", "ends_at": "2024-12-23T10:00:00Z"}
+
+
+class TestReplaceEntryOccurrence:
+    @respx.mock
+    def test_sends_the_members_given(self):
+        put = respx.put(OCCURRENCE_URL).mock(return_value=httpx.Response(200, json={**_occurrence(), "id": 790}))
+        change = {
+            **CHANGE,
+            "apply_edits_to_future": True,
+            "recurrence_schedule": {"frequency": "every_other_week"},
+        }
+
+        entry = (
+            Client(access_token="test-token")
+            .for_account("12345")
+            .schedules.replace_entry_occurrence(entry_id=789, date="2024-12-22", **change)
+        )
+
+        assert entry["id"] == 790
+        assert json.loads(put.calls[0].request.content) == change
+
+    # A saved change has already split the series, so it is never sent again.
+    @respx.mock
+    @pytest.mark.parametrize("status", [404, 429, 503])
+    def test_is_sent_once(self, status):
+        put = respx.put(OCCURRENCE_URL).mock(return_value=httpx.Response(status))
+
+        with pytest.raises(BasecampError):
+            Client(access_token="test-token").for_account("12345").schedules.replace_entry_occurrence(
+                entry_id=789, date="2024-12-22", **CHANGE
+            )
+
+        assert put.call_count == 1
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_twin_is_sent_once(self):
+        put = respx.put(OCCURRENCE_URL).mock(return_value=httpx.Response(503))
+
+        with pytest.raises(BasecampError):
+            await (
+                AsyncClient(access_token="test-token")
+                .for_account("12345")
+                .schedules.replace_entry_occurrence(entry_id=789, date="2024-12-22", **CHANGE)
+            )
+
+        assert put.call_count == 1

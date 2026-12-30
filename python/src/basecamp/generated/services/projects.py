@@ -457,6 +457,10 @@ class ProjectsService(BaseService):
     def trash(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a project (returns 204 No Content).
 
+        On a plan without archiving and trashing, this deletes the project
+        permanently instead: it can't be restored from the trash. Check
+        `limits.can_archive_and_trash_projects` with GetAccount first.
+
         Args:
             project_id: The project id.
         """
@@ -552,7 +556,8 @@ class ProjectsService(BaseService):
     def archive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a project, removing it from the active project list (returns 204 No Content).
         Accounts on the admin pro pack may restrict archiving to admins and the project's
-        creator, which answers 403.
+        creator, which answers 403. So does a plan without archiving: see
+        `limits.can_archive_and_trash_projects` in GetAccount.
 
         Args:
             project_id: The project id.
@@ -1064,6 +1069,10 @@ class AsyncProjectsService(AsyncBaseService):
     async def trash(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a project (returns 204 No Content).
 
+        On a plan without archiving and trashing, this deletes the project
+        permanently instead: it can't be restored from the trash. Check
+        `limits.can_archive_and_trash_projects` with GetAccount first.
+
         Args:
             project_id: The project id.
         """
@@ -1159,7 +1168,8 @@ class AsyncProjectsService(AsyncBaseService):
     async def archive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a project, removing it from the active project list (returns 204 No Content).
         Accounts on the admin pro pack may restrict archiving to admins and the project's
-        creator, which answers 403.
+        creator, which answers 403. So does a plan without archiving: see
+        `limits.can_archive_and_trash_projects` in GetAccount.
 
         Args:
             project_id: The project id.

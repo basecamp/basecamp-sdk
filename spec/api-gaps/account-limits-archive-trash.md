@@ -1,9 +1,13 @@
 ---
 gap: account-limits-archive-trash
-status: addressed-in-bc3-pr-14076
+status: absorbed-in-sdk
 detected: 2026-10-27
 sdk_demand: medium
 bc3_pr: 14076
+smithy_refs:
+  - "AccountLimits.can_archive_and_trash_projects"
+  - "ArchiveProject operation (doc)"
+  - "TrashProject operation (doc)"
 bc3_refs:
   introduced_in: "Say in the account API whether the plan can archive and trash projects (BC3 #14076, 587912956e4, merged e08cee7fa87)"
   routes:
@@ -28,9 +32,9 @@ project returns `403 Forbidden`, and trashing a project "deletes it
 permanently instead: it can't be restored from the trash". `projects.md` says
 the same under "Archive a project" and "Trash a project".
 
-The SDK's `AccountLimits` structure models the other four booleans and not
-this one, so no SDK can read it. `ArchiveProject` and `TrashProject` do not
-mention the plan limit either.
+Before absorption, the SDK's `AccountLimits` structure modeled the other four
+booleans and not this one, so no SDK could read it, and `ArchiveProject` and
+`TrashProject` did not mention the plan limit either.
 
 ## Why it matters
 

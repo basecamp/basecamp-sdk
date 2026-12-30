@@ -13,10 +13,11 @@ import kotlin.time.TimeSource
 
 /**
  * The kind of container a move or copy files a recording into (SPEC.md
- * Appendix F, Filing Waits). Every kind but [TODOLIST] is a tool on a project's
- * dock, and [dockName] is its name there: the destination project's container
- * is its enabled dock item of that name. A to-do list is not on the dock; list
- * the destination project's to-do lists under its todoset.
+ * Appendix F, Filing Waits). Every kind but [TODOLIST] and [QUESTION] is a tool
+ * on a project's dock, and [dockName] is its name there: the destination
+ * project's container is its enabled dock item of that name. A to-do list or a
+ * question is not on the dock; list the destination project's to-do lists under
+ * its todoset, and its questions under its questionnaire.
  */
 enum class FilingContainer(val dockName: String) {
     CARD_TABLE("kanban_board"),
@@ -27,6 +28,7 @@ enum class FilingContainer(val dockName: String) {
     INBOX("inbox"),
     TODOSET("todoset"),
     TODOLIST("todolist"),
+    QUESTION("question"),
     ;
 
     /** Whether a destination of this kind can take `parentId`, a folder inside it. */
@@ -47,6 +49,7 @@ enum class FilingContainer(val dockName: String) {
             "Inbox::Forward" to INBOX,
             "Todolist" to TODOSET,
             "Todo" to TODOLIST,
+            "Question::Answer" to QUESTION,
         )
 
         /**

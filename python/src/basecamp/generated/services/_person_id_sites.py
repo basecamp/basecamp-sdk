@@ -1003,6 +1003,10 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("creator",),
         ("participants", "[]"),
     ),
+    "ReplaceScheduleEntryOccurrence": (
+        ("creator",),
+        ("participants", "[]"),
+    ),
     "ReplaceTodo": (
         ("assignees", "[]"),
         ("completion", "creator"),

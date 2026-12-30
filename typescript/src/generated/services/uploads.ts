@@ -87,10 +87,17 @@ export interface CreateUploadRequest {
   description?: string;
   /** Base name */
   baseName?: string;
-  /** Subscriptions */
+  /** People to notify about the new upload and subscribe to it. */
   subscriptions?: number[];
   /** Visible to clients */
   visibleToClients?: boolean;
+  /** Who to notify: "default" (the project's subscribers, without clients),
+"everyone" (everyone on the project who can see it), or "custom" (the people
+in subscriptions). "default" and "everyone" leave out the caller.
+
+Omit both this and subscriptions to notify nobody. A subscriptions array sent
+without notify is read as "custom". */
+  notify?: string;
 }
 
 
@@ -414,6 +421,7 @@ export class UploadsService extends BaseService {
             base_name: req.baseName,
             subscriptions: req.subscriptions,
             visible_to_clients: req.visibleToClients,
+            notify: req.notify,
           },
         })
       , requestOptions

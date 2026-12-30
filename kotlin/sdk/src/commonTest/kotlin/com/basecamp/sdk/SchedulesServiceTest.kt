@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.schedules
 import com.basecamp.sdk.generated.services.ReplaceScheduleEntryBody
+import com.basecamp.sdk.generated.services.ReplaceScheduleEntryOccurrenceBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -93,6 +94,57 @@ class SchedulesServiceTest {
             status = HttpStatusCode.OK,
             headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
         )
+    }
+
+    // -- one occurrence --
+
+    @Test
+    fun replaceEntryOccurrenceSendsTheMembersGiven() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture, fullEntryJson(1069479600))
+
+        val entry = client.forAccount("999").schedules.replaceEntryOccurrence(
+            1069479523,
+            "2026-06-12",
+            ReplaceScheduleEntryOccurrenceBody(
+                startsAt = "2026-06-13T06:00:00Z",
+                endsAt = "2026-06-13T08:30:00Z",
+                applyEditsToFuture = true,
+            ),
+        )
+
+        assertEquals(1069479600L, entry.id)
+        assertEquals(listOf("PUT"), capture.methods)
+        assertEquals(
+            json.parseToJsonElement(
+                """{"starts_at": "2026-06-13T06:00:00Z", "ends_at": "2026-06-13T08:30:00Z", "apply_edits_to_future": true}""",
+            ).jsonObject,
+            capture.putBody,
+        )
+        client.close()
+    }
+
+    // A saved change has already split the series, so it is never sent again.
+    @Test
+    fun replaceEntryOccurrenceIsSentOnce() = runTest {
+        for (status in listOf(HttpStatusCode.NotFound, HttpStatusCode.TooManyRequests, HttpStatusCode.ServiceUnavailable)) {
+            var requests = 0
+            val client = mockClient { _ ->
+                requests += 1
+                respond(content = "", status = status)
+            }
+
+            assertFailsWith<BasecampException> {
+                client.forAccount("999").schedules.replaceEntryOccurrence(
+                    1069479523,
+                    "2026-06-12",
+                    ReplaceScheduleEntryOccurrenceBody(startsAt = "2026-06-13", endsAt = "2026-06-13"),
+                )
+            }
+
+            assertEquals(1, requests, "$status")
+            client.close()
+        }
     }
 
     // -- update --

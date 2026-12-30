@@ -58,7 +58,8 @@ class SchedulesService(BaseService):
         Recurring entries are unreachable here. ensure_non_recurring_event redirects
         both show and update to the entry's occurrence, so this operation serves
         non-recurring entries only; read a recurring entry through
-        GetScheduleEntryOccurrence.
+        GetScheduleEntryOccurrence and change it through
+        ReplaceScheduleEntryOccurrence.
         time_zone_name, recurs_until and recurrence_schedule are not modeled. The
         last two are nil on a non-recurring entry, the only kind this route
         serves, and BC3 keeps a stored time_zone_name when the request omits it.
@@ -168,6 +169,8 @@ class SchedulesService(BaseService):
     ) -> dict[str, Any]:
         """Get a specific occurrence of a recurring schedule entry.
 
+        Change it with ReplaceScheduleEntryOccurrence.
+
         Args:
             entry_id: The entry id.
             date: The date.
@@ -179,6 +182,106 @@ class SchedulesService(BaseService):
             "GET",
             f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}.json",
             operation="GetScheduleEntryOccurrence",
+            request_options=request_options,
+        )
+
+    def replace_entry_occurrence(
+        self,
+        *,
+        entry_id: int,
+        date: str,
+        starts_at: str,
+        ends_at: str,
+        summary: str | None = None,
+        description: str | None = None,
+        participant_ids: list[int] | None = None,
+        all_day: bool | None = None,
+        url: str | None = None,
+        highlighted: bool | None = None,
+        apply_edits_to_future: bool | None = None,
+        recurrence_schedule: dict | None = None,
+        recurs_until: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Change one date of a recurring schedule entry, or that date and every one after it.
+
+        This is how a recurring entry is changed: ReplaceScheduleEntry serves
+        entries that don't recur. The date is the one an occurrence falls on, and
+        404 answers one that has no occurrence. An entry that doesn't recur, which
+        is what is left of a series once a change leaves it one occurrence, answers
+        with a redirect the SDK doesn't follow; change it with ReplaceScheduleEntry.
+
+        **Send everything the changed occurrence should have.** starts_at and
+        ends_at are required, and Basecamp clears every other member the request
+        leaves out: the participants, the description, the join link and the
+        highlight included. Read them first with GetScheduleEntryOccurrence.
+
+        A change splits the series, so the occurrences before it keep their details:
+
+        - **This occurrence alone** (the default): it becomes an entry of its own
+          that doesn't recur. The original entry stops the day before it, and a new
+          recurring entry carries the series on from the next occurrence.
+        - **This occurrence and every one after it** (`apply_edits_to_future`): the
+          original entry stops the day before it, and a new entry carries the series
+          on with the change. Later occurrences that no longer fall on the new
+          schedule are trashed, or archived when they have comments.
+
+        The answer is the entry the changed occurrence now belongs to. Its id differs
+        from the one addressed, except for a change to the first occurrence, which
+        changes the original entry itself. An occurrence's comments move with it.
+
+        The SDK sends this once and never resends it, not after a 429 or a lost
+        answer either. A change that was saved has already split the series, so the
+        same request again answers 404 or a redirect, or can split it once more.
+        After a lost answer, read the schedule before trying again.
+
+        Args:
+            entry_id: The entry id.
+            date: The date the occurrence falls on now, before the change.
+            starts_at: The occurrence's new start, as a bare date for an all-day entry or a full
+                timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.
+            ends_at: The occurrence's new end. See starts_at for the date-vs-timestamp rule.
+            summary: Left out, it is cleared, and the entry reads back as "Untitled".
+            description: Left out, it is cleared.
+            participant_ids: The people taking part. Left out, everyone is removed. They are
+                subscribed to what the change applies to; with apply_edits_to_future they become its
+                only subscribers.
+            all_day: Whether it occupies whole days rather than a time range. Left out, it is false.
+            url: The join link, read back as `join_url`, never as `url`. Left out, it is cleared.
+            highlighted: Whether it is highlighted on the schedule. Left out, it is false.
+            apply_edits_to_future: Apply the change to every later occurrence too. Defaults to this
+                one alone. Send recurrence_schedule with it, or the series stops recurring here.
+            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
+                permits exactly these five keys
+                (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
+                start date, duration and end date are derived from starts_at, ends_at and
+                recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
+                one with fewer than two occurrences before recurs_until, and still answers 201 with
+                a non-recurring entry. Check the response's recurrence_schedule.
+            recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Used only with
+                recurrence_schedule. Left out, the series recurs indefinitely, also when it had an
+                end date before.
+        """
+        return self._request(
+            OperationInfo(
+                service="schedules", operation="replace_entry_occurrence", is_mutation=True, resource_id=entry_id
+            ),
+            "PUT",
+            f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}.json",
+            json_body=self._compact(
+                summary=summary,
+                starts_at=starts_at,
+                ends_at=ends_at,
+                description=description,
+                participant_ids=participant_ids,
+                all_day=all_day,
+                url=url,
+                highlighted=highlighted,
+                apply_edits_to_future=apply_edits_to_future,
+                recurrence_schedule=recurrence_schedule,
+                recurs_until=recurs_until,
+            ),
+            operation="ReplaceScheduleEntryOccurrence",
             request_options=request_options,
         )
 
@@ -445,7 +548,8 @@ class AsyncSchedulesService(AsyncBaseService):
         Recurring entries are unreachable here. ensure_non_recurring_event redirects
         both show and update to the entry's occurrence, so this operation serves
         non-recurring entries only; read a recurring entry through
-        GetScheduleEntryOccurrence.
+        GetScheduleEntryOccurrence and change it through
+        ReplaceScheduleEntryOccurrence.
         time_zone_name, recurs_until and recurrence_schedule are not modeled. The
         last two are nil on a non-recurring entry, the only kind this route
         serves, and BC3 keeps a stored time_zone_name when the request omits it.
@@ -555,6 +659,8 @@ class AsyncSchedulesService(AsyncBaseService):
     ) -> dict[str, Any]:
         """Get a specific occurrence of a recurring schedule entry.
 
+        Change it with ReplaceScheduleEntryOccurrence.
+
         Args:
             entry_id: The entry id.
             date: The date.
@@ -566,6 +672,106 @@ class AsyncSchedulesService(AsyncBaseService):
             "GET",
             f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}.json",
             operation="GetScheduleEntryOccurrence",
+            request_options=request_options,
+        )
+
+    async def replace_entry_occurrence(
+        self,
+        *,
+        entry_id: int,
+        date: str,
+        starts_at: str,
+        ends_at: str,
+        summary: str | None = None,
+        description: str | None = None,
+        participant_ids: list[int] | None = None,
+        all_day: bool | None = None,
+        url: str | None = None,
+        highlighted: bool | None = None,
+        apply_edits_to_future: bool | None = None,
+        recurrence_schedule: dict | None = None,
+        recurs_until: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Change one date of a recurring schedule entry, or that date and every one after it.
+
+        This is how a recurring entry is changed: ReplaceScheduleEntry serves
+        entries that don't recur. The date is the one an occurrence falls on, and
+        404 answers one that has no occurrence. An entry that doesn't recur, which
+        is what is left of a series once a change leaves it one occurrence, answers
+        with a redirect the SDK doesn't follow; change it with ReplaceScheduleEntry.
+
+        **Send everything the changed occurrence should have.** starts_at and
+        ends_at are required, and Basecamp clears every other member the request
+        leaves out: the participants, the description, the join link and the
+        highlight included. Read them first with GetScheduleEntryOccurrence.
+
+        A change splits the series, so the occurrences before it keep their details:
+
+        - **This occurrence alone** (the default): it becomes an entry of its own
+          that doesn't recur. The original entry stops the day before it, and a new
+          recurring entry carries the series on from the next occurrence.
+        - **This occurrence and every one after it** (`apply_edits_to_future`): the
+          original entry stops the day before it, and a new entry carries the series
+          on with the change. Later occurrences that no longer fall on the new
+          schedule are trashed, or archived when they have comments.
+
+        The answer is the entry the changed occurrence now belongs to. Its id differs
+        from the one addressed, except for a change to the first occurrence, which
+        changes the original entry itself. An occurrence's comments move with it.
+
+        The SDK sends this once and never resends it, not after a 429 or a lost
+        answer either. A change that was saved has already split the series, so the
+        same request again answers 404 or a redirect, or can split it once more.
+        After a lost answer, read the schedule before trying again.
+
+        Args:
+            entry_id: The entry id.
+            date: The date the occurrence falls on now, before the change.
+            starts_at: The occurrence's new start, as a bare date for an all-day entry or a full
+                timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.
+            ends_at: The occurrence's new end. See starts_at for the date-vs-timestamp rule.
+            summary: Left out, it is cleared, and the entry reads back as "Untitled".
+            description: Left out, it is cleared.
+            participant_ids: The people taking part. Left out, everyone is removed. They are
+                subscribed to what the change applies to; with apply_edits_to_future they become its
+                only subscribers.
+            all_day: Whether it occupies whole days rather than a time range. Left out, it is false.
+            url: The join link, read back as `join_url`, never as `url`. Left out, it is cleared.
+            highlighted: Whether it is highlighted on the schedule. Left out, it is false.
+            apply_edits_to_future: Apply the change to every later occurrence too. Defaults to this
+                one alone. Send recurrence_schedule with it, or the series stops recurring here.
+            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
+                permits exactly these five keys
+                (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
+                start date, duration and end date are derived from starts_at, ends_at and
+                recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
+                one with fewer than two occurrences before recurs_until, and still answers 201 with
+                a non-recurring entry. Check the response's recurrence_schedule.
+            recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Used only with
+                recurrence_schedule. Left out, the series recurs indefinitely, also when it had an
+                end date before.
+        """
+        return await self._request(
+            OperationInfo(
+                service="schedules", operation="replace_entry_occurrence", is_mutation=True, resource_id=entry_id
+            ),
+            "PUT",
+            f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}.json",
+            json_body=self._compact(
+                summary=summary,
+                starts_at=starts_at,
+                ends_at=ends_at,
+                description=description,
+                participant_ids=participant_ids,
+                all_day=all_day,
+                url=url,
+                highlighted=highlighted,
+                apply_edits_to_future=apply_edits_to_future,
+                recurrence_schedule=recurrence_schedule,
+                recurs_until=recurs_until,
+            ),
+            operation="ReplaceScheduleEntryOccurrence",
             request_options=request_options,
         )
 

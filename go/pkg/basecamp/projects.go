@@ -827,6 +827,10 @@ func (s *ProjectsService) Update(ctx context.Context, id int64, req *UpdateProje
 
 // Trash moves a project to the trash.
 // Trashed projects are deleted after 30 days.
+//
+// On a plan without archiving and trashing, it deletes the project permanently
+// instead: it can't be restored from the trash. Check
+// AccountLimits.CanArchiveAndTrashProjects first.
 func (s *ProjectsService) Trash(ctx context.Context, id int64) (err error) {
 	op := OperationInfo{
 		Service: "Projects", Operation: "Trash",
@@ -851,7 +855,8 @@ func (s *ProjectsService) Trash(ctx context.Context, id int64) (err error) {
 
 // Archive removes a project from the active project list.
 // Accounts on the admin pro pack may restrict archiving to admins and the
-// project's creator, which answers 403.
+// project's creator, which answers 403. So does a plan without archiving: see
+// AccountLimits.CanArchiveAndTrashProjects.
 func (s *ProjectsService) Archive(ctx context.Context, id int64) (err error) {
 	op := OperationInfo{
 		Service: "Projects", Operation: "Archive",

@@ -2607,3 +2607,100 @@ func assertUsageNoPUT(t *testing.T, err error, reqs *[]capturedScheduleRequest) 
 		t.Fatalf("requests = %+v, want the GET alone", *reqs)
 	}
 }
+
+// Basecamp clears what a changed occurrence's request leaves out, so an unset
+// field stays off the wire rather than being sent as a clear.
+func TestSchedulesService_ReplaceEntryOccurrenceSendsTheChange(t *testing.T) {
+	recurrence := &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryOtherWeek}
+	tests := map[string]struct {
+		req  *ReplaceScheduleEntryOccurrenceRequest
+		want map[string]any
+	}{
+		"this occurrence alone": {
+			&ReplaceScheduleEntryOccurrenceRequest{StartsAt: "2022-11-09T10:00:00Z", EndsAt: "2022-11-09T11:00:00Z"},
+			map[string]any{"starts_at": "2022-11-09T10:00:00Z", "ends_at": "2022-11-09T11:00:00Z"},
+		},
+		"this one and every later one": {
+			&ReplaceScheduleEntryOccurrenceRequest{
+				StartsAt: "2022-11-08", EndsAt: "2022-11-08", Summary: "Sync", Description: "<div>Agenda</div>",
+				ParticipantIDs: []int64{1049715913}, AllDay: true, URL: "https://meet.example.com/x", Highlighted: true,
+				ApplyEditsToFuture: true, RecurrenceSchedule: recurrence, RecursUntil: "2022-12-31",
+			},
+			map[string]any{
+				"starts_at": "2022-11-08", "ends_at": "2022-11-08", "summary": "Sync", "description": "<div>Agenda</div>",
+				"participant_ids": []any{float64(1049715913)}, "all_day": true, "url": "https://meet.example.com/x", "highlighted": true,
+				"apply_edits_to_future": true, "recurrence_schedule": map[string]any{"frequency": "every_other_week"}, "recurs_until": "2022-12-31",
+			},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			var sent map[string]any
+			svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPut || !strings.HasPrefix(r.URL.Path, "/99999/schedule_entries/1069479401/occurrences/2022-11-08") {
+					t.Errorf("sent %s %s", r.Method, r.URL.Path)
+				}
+				if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
+					t.Error(err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.Write(loadSchedulesFixture(t, "entry_get.json"))
+			})
+
+			entry, err := svc.ReplaceEntryOccurrence(context.Background(), 1069479401, "2022-11-08", tt.req)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if entry.ID == 0 {
+				t.Error("the changed entry was not decoded")
+			}
+			if !reflect.DeepEqual(sent, tt.want) {
+				t.Errorf("sent %v, want %v", sent, tt.want)
+			}
+		})
+	}
+}
+
+// A saved change has already split the series, so sending it again would fail
+// or split it once more: one attempt, whatever the answer.
+func TestSchedulesService_ReplaceEntryOccurrenceIsSentOnce(t *testing.T) {
+	for _, status := range []int{http.StatusFound, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		requests := 0
+		svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) {
+			requests++
+			w.Header().Set("Location", "/99999/schedule_entries/1069479401")
+			w.WriteHeader(status)
+		})
+		_, err := svc.ReplaceEntryOccurrence(context.Background(), 1069479401, "2022-11-08",
+			&ReplaceScheduleEntryOccurrenceRequest{StartsAt: "2022-11-08T10:00:00Z", EndsAt: "2022-11-08T11:00:00Z"})
+		if err == nil {
+			t.Errorf("%d: want an error", status)
+		}
+		if requests != 1 {
+			t.Errorf("%d: sent %d requests, want 1", status, requests)
+		}
+	}
+}
+
+func TestSchedulesService_ReplaceEntryOccurrenceRefusesAnIncompleteRequest(t *testing.T) {
+	svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) { t.Error("a request was sent") })
+	bounds := ReplaceScheduleEntryOccurrenceRequest{StartsAt: "2022-11-08T10:00:00Z", EndsAt: "2022-11-08T11:00:00Z"}
+	invalid := bounds
+	invalid.ApplyEditsToFuture = true
+	invalid.RecurrenceSchedule = &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomWeek}
+	for name, call := range map[string]struct {
+		date string
+		req  *ReplaceScheduleEntryOccurrenceRequest
+	}{
+		"no date":           {"", &bounds},
+		"no request":        {"2022-11-08", nil},
+		"no end":            {"2022-11-08", &ReplaceScheduleEntryOccurrenceRequest{StartsAt: bounds.StartsAt}},
+		"invalid recurring": {"2022-11-08", &invalid},
+	} {
+		_, err := svc.ReplaceEntryOccurrence(context.Background(), 1, call.date, call.req)
+		var sdkErr *Error
+		if !errors.As(err, &sdkErr) || sdkErr.Code != CodeUsage {
+			t.Errorf("%s: err = %v, want a usage error", name, err)
+		}
+	}
+}

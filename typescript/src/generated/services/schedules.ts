@@ -77,6 +77,51 @@ field was writable but never returned, so no caller could resend it. */
 }
 
 /**
+ * Request parameters for replaceEntryOccurrence.
+ */
+export interface ReplaceEntryOccurrenceScheduleRequest {
+  /** Left out, it is cleared, and the entry reads back as "Untitled". */
+  summary?: string;
+  /** The occurrence's new start, as a bare date for an all-day entry or a full
+timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim. */
+  startsAt: string;
+  /** The occurrence's new end. See starts_at for the date-vs-timestamp rule. */
+  endsAt: string;
+  /** Left out, it is cleared. */
+  description?: string;
+  /** The people taking part. Left out, everyone is removed. They are subscribed
+to what the change applies to; with apply_edits_to_future they become its
+only subscribers. */
+  participantIds?: number[];
+  /** Whether it occupies whole days rather than a time range. Left out, it is
+false. */
+  allDay?: boolean;
+  /** The join link, read back as `join_url`, never as `url`. Left out, it is
+cleared. */
+  url?: string;
+  /** Whether it is highlighted on the schedule. Left out, it is false. */
+  highlighted?: boolean;
+  /** Apply the change to every later occurrence too. Defaults to this one alone.
+Send recurrence_schedule with it, or the series stops recurring here. */
+  applyEditsToFuture?: boolean;
+  /** The recurrence pattern a schedule entry is created with.
+
+BC3 permits exactly these five keys
+(`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+time of day, start date, duration and end date are derived from
+starts_at, ends_at and recurs_until; they appear only in the response.
+
+BC3 discards an invalid pattern, or one with fewer than two occurrences
+before recurs_until, and still answers 201 with a non-recurring entry.
+Check the response's recurrence_schedule. */
+  recurrenceSchedule?: components["schemas"]["ScheduleEntryRecurrence"];
+  /** The date the recurrence ends, as `YYYY-MM-DD`. Used only with
+recurrence_schedule. Left out, the series recurs indefinitely, also when
+it had an end date before. (YYYY-MM-DD) */
+  recursUntil?: string;
+}
+
+/**
  * Request parameters for updateSettings.
  */
 export interface UpdateSettingsScheduleRequest {
@@ -384,6 +429,63 @@ export class SchedulesService extends BaseService {
           ...init,
           params: {
             path: { entryId, date },
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Change one date of a recurring schedule entry, or that date and every one after it.
+   * @param entryId - The entry ID
+   * @param date - The date the occurrence falls on now, before the change.
+   * @param req - Schedule_entry_occurrence request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The ScheduleEntry
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * const result = await client.schedules.replaceEntryOccurrence(123, "example", { startsAt: "example", endsAt: "example" });
+   * ```
+   */
+  async replaceEntryOccurrence(entryId: number, date: string, req: ReplaceEntryOccurrenceScheduleRequest, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
+    if (!req.startsAt) {
+      throw Errors.validation("Starts at is required");
+    }
+    if (!req.endsAt) {
+      throw Errors.validation("Ends at is required");
+    }
+    if (req.recursUntil && !isCalendarDate(req.recursUntil)) {
+      throw Errors.validation("Recurs until must be in YYYY-MM-DD format");
+    }
+    const response = await this.request<ScheduleEntry>(
+      {
+        service: "Schedules",
+        operation: "ReplaceScheduleEntryOccurrence",
+        resourceType: "schedule_entry_occurrence",
+        isMutation: true,
+        resourceId: entryId,
+      },
+      (init) =>
+        this.client.PUT("/schedule_entries/{entryId}/occurrences/{date}.json", {
+          ...init,
+          params: {
+            path: { entryId, date },
+          },
+          body: {
+            summary: req.summary,
+            starts_at: req.startsAt,
+            ends_at: req.endsAt,
+            description: req.description,
+            participant_ids: req.participantIds,
+            all_day: req.allDay,
+            url: req.url,
+            highlighted: req.highlighted,
+            apply_edits_to_future: req.applyEditsToFuture,
+            recurrence_schedule: req.recurrenceSchedule,
+            recurs_until: req.recursUntil,
           },
         })
       , requestOptions

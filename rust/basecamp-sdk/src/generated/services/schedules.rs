@@ -80,6 +80,8 @@ impl<'a> SchedulesService<'a> {
 
     /// Get a specific occurrence of a recurring schedule entry
     ///
+    /// Change it with ReplaceScheduleEntryOccurrence.
+    ///
     /// `GET /schedule_entries/{entryId}/occurrences/{date}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_entry_occurrence(
         &self,
@@ -152,7 +154,8 @@ impl<'a> SchedulesService<'a> {
     /// Recurring entries are unreachable here. ensure_non_recurring_event redirects
     /// both show and update to the entry's occurrence, so this operation serves
     /// non-recurring entries only; read a recurring entry through
-    /// GetScheduleEntryOccurrence.
+    /// GetScheduleEntryOccurrence and change it through
+    /// ReplaceScheduleEntryOccurrence.
     /// time_zone_name, recurs_until and recurrence_schedule are not modeled. The
     /// last two are nil on a non-recurring entry, the only kind this route
     /// serves, and BC3 keeps a stored time_zone_name when the request omits it.
@@ -192,6 +195,53 @@ impl<'a> SchedulesService<'a> {
         let mut operation = self
             .client
             .operation(&routes::REPLACE_SCHEDULE_ENTRY, &[&entry_id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
+    /// Change one date of a recurring schedule entry, or that date and every one after it.
+    ///
+    /// This is how a recurring entry is changed: ReplaceScheduleEntry serves
+    /// entries that don't recur. The date is the one an occurrence falls on, and
+    /// 404 answers one that has no occurrence. An entry that doesn't recur, which
+    /// is what is left of a series once a change leaves it one occurrence, answers
+    /// with a redirect the SDK doesn't follow; change it with ReplaceScheduleEntry.
+    ///
+    /// **Send everything the changed occurrence should have.** starts_at and
+    /// ends_at are required, and Basecamp clears every other member the request
+    /// leaves out: the participants, the description, the join link and the
+    /// highlight included. Read them first with GetScheduleEntryOccurrence.
+    ///
+    /// A change splits the series, so the occurrences before it keep their details:
+    ///
+    /// - **This occurrence alone** (the default): it becomes an entry of its own
+    /// that doesn't recur. The original entry stops the day before it, and a new
+    /// recurring entry carries the series on from the next occurrence.
+    /// - **This occurrence and every one after it** (`apply_edits_to_future`): the
+    /// original entry stops the day before it, and a new entry carries the series
+    /// on with the change. Later occurrences that no longer fall on the new
+    /// schedule are trashed, or archived when they have comments.
+    ///
+    /// The answer is the entry the changed occurrence now belongs to. Its id differs
+    /// from the one addressed, except for a change to the first occurrence, which
+    /// changes the original entry itself. An occurrence's comments move with it.
+    ///
+    /// The SDK sends this once and never resends it, not after a 429 or a lost
+    /// answer either. A change that was saved has already split the series, so the
+    /// same request again answers 404 or a redirect, or can split it once more.
+    /// After a lost answer, read the schedule before trying again.
+    ///
+    /// `PUT /schedule_entries/{entryId}/occurrences/{date}.json` — idempotent; retries up to 1 attempt(s) on 429, 503.
+    pub async fn replace_entry_occurrence(
+        &self,
+        entry_id: i64,
+        date: &str,
+        body: &ReplaceScheduleEntryOccurrenceRequestContent,
+    ) -> Result<ReplaceScheduleEntryOccurrenceResponseContent, Error> {
+        let mut operation = self.client.operation(
+            &routes::REPLACE_SCHEDULE_ENTRY_OCCURRENCE,
+            &[&entry_id, &date],
+        );
         operation.json(body)?;
         self.client.send(operation).await
     }
