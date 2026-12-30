@@ -212,14 +212,15 @@ impl<'a> SchedulesService<'a> {
     /// leaves out: the participants, the description, the join link and the
     /// highlight included. Read them first with GetScheduleEntryOccurrence.
     ///
-    /// A change splits the series, so the occurrences before it keep their details:
+    /// A change splits the series, so the occurrences before it keep their details.
     ///
-    /// - **This occurrence alone** (the default): it becomes an entry of its own
-    /// that doesn't recur. The original entry stops the day before it, and a new
+    /// By default it changes this occurrence alone, which becomes an entry of its
+    /// own that doesn't recur. The original entry stops the day before it, and a new
     /// recurring entry carries the series on from the next occurrence.
-    /// - **This occurrence and every one after it** (`apply_edits_to_future`): the
-    /// original entry stops the day before it, and a new entry carries the series
-    /// on with the change. Later occurrences that no longer fall on the new
+    ///
+    /// With `apply_edits_to_future` it changes this occurrence and every one after
+    /// it. The original entry stops the day before it, and a new entry carries the
+    /// series on with the change. Later occurrences that no longer fall on the new
     /// schedule are trashed, or archived when they have comments.
     ///
     /// The answer is the entry the changed occurrence now belongs to. Its id differs
