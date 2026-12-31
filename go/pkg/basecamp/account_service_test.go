@@ -189,3 +189,23 @@ func TestAccountService_UpdateLogo_SanitizesInputs(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestAccountService_GetAccount_ArchiveAndTrashLimit(t *testing.T) {
+	for body, want := range map[string]*bool{
+		`{"limits": {"can_archive_and_trash_projects": true}}`:  Ptr(true),
+		`{"limits": {"can_archive_and_trash_projects": false}}`: Ptr(false),
+		`{"limits": {"can_create_projects": true}}`:             nil,
+	} {
+		svc := testAccountServer(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(body))
+		})
+		acct, err := svc.GetAccount(context.Background())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := acct.Limits.CanArchiveAndTrashProjects; (got == nil) != (want == nil) || (got != nil && *got != *want) {
+			t.Errorf("%s: got %v, want %v", body, got, want)
+		}
+	}
+}

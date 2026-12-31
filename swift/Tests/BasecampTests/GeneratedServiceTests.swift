@@ -481,6 +481,35 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(sentReq.httpMethod, "PUT")
     }
 
+    // A saved change has already split the series, so it is never sent again.
+    func testReplaceEntryOccurrenceSendsTheMembersGivenOnce() async throws {
+        for status in [404, 429, 503] {
+            let transport = MockTransport(statusCode: status, data: Data())
+            let account = makeTestAccountClient(transport: transport, enableRetry: true)
+
+            do {
+                _ = try await account.schedules.replaceEntryOccurrence(
+                    entryId: 789, date: "2024-12-22",
+                    req: ReplaceScheduleEntryOccurrenceRequest(
+                        applyEditsToFuture: true, endsAt: "2024-12-23T10:00:00Z", startsAt: "2024-12-23T09:00:00Z"))
+                XCTFail("Expected \(status) to throw")
+            } catch let error as BasecampError {
+                XCTAssertEqual(error.httpStatusCode, status)
+            }
+
+            XCTAssertEqual(transport.requests.count, 1)
+            let sent = try XCTUnwrap(transport.lastRequest?.request)
+            XCTAssertEqual(sent.httpMethod, "PUT")
+            XCTAssertEqual(sent.url?.path, "/999999999/schedule_entries/789/occurrences/2024-12-22.json")
+            XCTAssertEqual(
+                try JSONSerialization.jsonObject(with: XCTUnwrap(sent.httpBody)) as? NSDictionary,
+                [
+                    "apply_edits_to_future": true, "ends_at": "2024-12-23T10:00:00Z",
+                    "starts_at": "2024-12-23T09:00:00Z",
+                ])
+        }
+    }
+
     func testCreateReplySendsTheOriginalAndTheExcerpt() async throws {
         let transport = MockTransport(statusCode: 404, data: Data())
         let account = makeTestAccountClient(transport: transport)

@@ -654,6 +654,53 @@ describe("SchedulesService", () => {
 
   });
 
+  describe("replaceEntryOccurrence", () => {
+    const url = `${BASE_URL}/schedule_entries/4101/occurrences/2024-12-22.json`;
+    const times = { startsAt: "2024-12-23T09:00:00Z", endsAt: "2024-12-23T10:00:00Z" };
+
+    it("sends the members set and returns the changed entry", async () => {
+      let body: unknown;
+      server.use(
+        http.put(url, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json(sampleEntry(4102));
+        }),
+      );
+
+      const result = await service.replaceEntryOccurrence(4101, "2024-12-22", {
+        ...times,
+        summary: "Fortnightly",
+        applyEditsToFuture: true,
+        recurrenceSchedule: { frequency: "every_other_week" },
+      });
+
+      expect(result.id).toBe(4102);
+      expect(body).toEqual({
+        starts_at: times.startsAt,
+        ends_at: times.endsAt,
+        summary: "Fortnightly",
+        apply_edits_to_future: true,
+        recurrence_schedule: { frequency: "every_other_week" },
+      });
+    });
+
+    // A saved change has already split the series, so it is never sent again.
+    it.each([404, 429, 503])("is sent once when Basecamp answers %i", async (status) => {
+      let requests = 0;
+      server.use(
+        http.put(url, () => {
+          requests += 1;
+          return new HttpResponse(null, { status });
+        }),
+      );
+
+      await expect(service.replaceEntryOccurrence(4101, "2024-12-22", times)).rejects.toMatchObject({
+        httpStatus: status,
+      });
+      expect(requests).toBe(1);
+    });
+  });
+
   // bc3 302s a recurring entry's GET to one of its occurrences, which the
   // default transport follows on the same origin: what the composites read is
   // that occurrence, not the entry, so they refuse it before any PUT.

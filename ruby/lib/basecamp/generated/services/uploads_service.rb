@@ -115,13 +115,19 @@ module Basecamp
       # @param attachable_sgid [String] attachable sgid
       # @param description [String, nil] description
       # @param base_name [String, nil] base name
-      # @param subscriptions [Array, nil] subscriptions
+      # @param subscriptions [Array, nil] People to notify about the new upload and subscribe to it.
       # @param visible_to_clients [Boolean, nil] visible to clients
+      # @param notify [String, nil] Who to notify: "default" (the project's subscribers, without clients),
+      #   "everyone" (everyone on the project who can see it), or "custom" (the people
+      #   in subscriptions). "default" and "everyone" leave out the caller.
+      #
+      #   Omit both this and subscriptions to notify nobody. A subscriptions array sent
+      #   without notify is read as "custom".
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(vault_id:, attachable_sgid:, description: nil, base_name: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
+      def create(vault_id:, attachable_sgid:, description: nil, base_name: nil, subscriptions: nil, visible_to_clients: nil, notify: nil, request_options: nil)
         with_operation(service: "uploads", operation: "create", is_mutation: true, resource_id: vault_id) do
-          http_post("/vaults/#{vault_id}/uploads.json", body: compact_params(attachable_sgid: attachable_sgid, description: description, base_name: base_name, subscriptions: subscriptions, visible_to_clients: visible_to_clients), operation: "CreateUpload", request_options: request_options).json(operation: "CreateUpload")
+          http_post("/vaults/#{vault_id}/uploads.json", body: compact_params(attachable_sgid: attachable_sgid, description: description, base_name: base_name, subscriptions: subscriptions, visible_to_clients: visible_to_clients, notify: notify), operation: "CreateUpload", request_options: request_options).json(operation: "CreateUpload")
         end
       end
 

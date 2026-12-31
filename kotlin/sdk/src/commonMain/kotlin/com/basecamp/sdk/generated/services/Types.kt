@@ -1575,6 +1575,11 @@ data class UpdateMyPreferencesBody(
 /** Request body for UpdateMyProfile. */
 data class UpdateMyProfileBody(
     val name: String? = null,
+    /**
+     * The person's login address. A Basecamp API token (`bc_at_…`) can't change
+     * it: a different address is refused with 403 and nothing is saved. Change it
+     * in Basecamp on the web.
+     */
     val emailAddress: String? = null,
     val title: String? = null,
     val bio: String? = null,
@@ -1853,9 +1858,10 @@ data class MoveRecordingBody(
      * The container to move into, of the kind the recording sits in now: a card
      * table for a card, a message board for a message, a vault for a document,
      * upload, cloud file, Google document or folder, a schedule for a schedule
-     * entry, a questionnaire for a check-in question, an inbox for an email
-     * forward, a to-do set for a to-do list, and a to-do list, in this project
-     * or another, for a to-do or to-do list group. For a dock tool, the
+     * entry, a questionnaire for a check-in question, a question, in this project
+     * or another, for a check-in answer, an inbox for an email forward, a to-do
+     * set for a to-do list, and a to-do list, in this project or another, for a
+     * to-do or to-do list group. For a dock tool, the
      * destination project's dock. Give this or destination_project_id.
      */
     val filingDestinationId: Long? = null,
@@ -2068,6 +2074,51 @@ internal data class ReplaceScheduleEntryPartialBody(
      * field was writable but never returned, so no caller could resend it.
      */
     val highlighted: Boolean? = null
+)
+
+/** Request body for ReplaceScheduleEntryOccurrence. */
+data class ReplaceScheduleEntryOccurrenceBody(
+    /** Left out, it is cleared, and the entry reads back as "Untitled". */
+    val summary: String? = null,
+    /**
+     * The occurrence's new start, as a bare date for an all-day entry or a full
+     * timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.
+     */
+    val startsAt: String,
+    /** The occurrence's new end. See starts_at for the date-vs-timestamp rule. */
+    val endsAt: String,
+    /** Left out, it is cleared. */
+    val description: String? = null,
+    /**
+     * The people taking part. Left out, everyone is removed. They are subscribed
+     * to what the change applies to; with apply_edits_to_future they become its
+     * only subscribers.
+     */
+    val participantIds: List<Long>? = null,
+    /**
+     * Whether it occupies whole days rather than a time range. Left out, it is
+     * false.
+     */
+    val allDay: Boolean? = null,
+    /**
+     * The join link, read back as `join_url`, never as `url`. Left out, it is
+     * cleared.
+     */
+    val url: String? = null,
+    /** Whether it is highlighted on the schedule. Left out, it is false. */
+    val highlighted: Boolean? = null,
+    /**
+     * Apply the change to every later occurrence too. Defaults to this one alone.
+     * Send recurrence_schedule with it, or the series stops recurring here.
+     */
+    val applyEditsToFuture: Boolean? = null,
+    val recurrenceSchedule: JsonObject? = null,
+    /**
+     * The date the recurrence ends, as `YYYY-MM-DD`. Used only with
+     * recurrence_schedule. Left out, the series recurs indefinitely, also when
+     * it had an end date before.
+     */
+    val recursUntil: String? = null
 )
 
 /** Request body for UpdateScheduleSettings. */
@@ -2784,8 +2835,18 @@ data class CreateUploadBody(
     val attachableSgid: String,
     val description: String? = null,
     val baseName: String? = null,
+    /** People to notify about the new upload and subscribe to it. */
     val subscriptions: List<Long>? = null,
-    val visibleToClients: Boolean? = null
+    val visibleToClients: Boolean? = null,
+    /**
+     * Who to notify: "default" (the project's subscribers, without clients),
+     * "everyone" (everyone on the project who can see it), or "custom" (the people
+     * in subscriptions). "default" and "everyone" leave out the caller.
+     *
+     * Omit both this and subscriptions to notify nobody. A subscriptions array sent
+     * without notify is read as "custom".
+     */
+    val notify: String? = null
 )
 
 /** Request body for UpdateVault. */

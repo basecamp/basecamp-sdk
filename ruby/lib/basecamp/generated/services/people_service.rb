@@ -103,7 +103,9 @@ module Basecamp
 
       # Update the current authenticated user's profile (returns 204 No Content)
       # @param name [String, nil] name
-      # @param email_address [String, nil] email address
+      # @param email_address [String, nil] The person's login address. A Basecamp API token (`bc_at_…`) can't change
+      #   it: a different address is refused with 403 and nothing is saved. Change it
+      #   in Basecamp on the web.
       # @param title [String, nil] title
       # @param bio [String, nil] bio
       # @param location [String, nil] location

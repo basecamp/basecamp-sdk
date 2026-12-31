@@ -268,7 +268,7 @@ func TestFilingContainerFor(t *testing.T) {
 		{"Message::Board", "", "", false},
 		{"Kanban::Triage", "Kanban::Board", "", false},
 		{"Comment", "Message", "", false},
-		{"Question::Answer", "Question", "", false},
+		{"Question::Answer", "Question", FilingIntoQuestion, true},
 	}
 	for _, tt := range tests {
 		got, ok := FilingContainerFor(tt.recording, tt.parent)

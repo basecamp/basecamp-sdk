@@ -7,6 +7,7 @@ package enum Metadata {
         RetryConfig(maxAttempts: 2, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
         RetryConfig(maxAttempts: 3, baseDelayMs: 2000, backoff: .exponential, retryOn: [429, 503]),
         RetryConfig(maxAttempts: 3, baseDelayMs: 1000, backoff: .exponential, retryOn: [503]),
+        RetryConfig(maxAttempts: 1, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
     ]
 
     private static let operationIds: [String] = [
@@ -279,6 +280,7 @@ package enum Metadata {
         "ReorderUpNext",
         "ReplaceDocument",
         "ReplaceScheduleEntry",
+        "ReplaceScheduleEntryOccurrence",
         "ReplaceTodo",
         "RepositionCardStep",
         "RepositionSubtask",
@@ -372,11 +374,11 @@ package enum Metadata {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 0,
-        0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
-        1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0,
-        1, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 2,
+        0, 0, 0, 1, 0, 0, 0, 0, 0, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0,
+        0, 1, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 2,
     ]
 
     private static let configs: [String: RetryConfig] = Dictionary(
@@ -436,6 +438,7 @@ package enum Metadata {
         "RemoveProjectWallpaper",
         "ReplaceDocument",
         "ReplaceScheduleEntry",
+        "ReplaceScheduleEntryOccurrence",
         "ReplaceTodo",
         "RepositionSubtask",
         "RepositionTodo",

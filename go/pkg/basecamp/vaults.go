@@ -264,6 +264,14 @@ type CreateUploadRequest struct {
 	// non-nil value is sent verbatim, and an explicit false reaches the wire (the
 	// pointer distinguishes unset from false).
 	VisibleToClients *bool `json:"visible_to_clients,omitempty"`
+	// Notify selects who to notify: "default" (the project's subscribers, without
+	// clients), "everyone" (everyone on the project who can see it), or "custom"
+	// (the people in Subscriptions). "default" and "everyone" leave out the
+	// caller. nil omits the field.
+	//
+	// Leave both this and Subscriptions nil to notify nobody. A Subscriptions
+	// list sent without Notify is read as "custom".
+	Notify *string `json:"notify,omitempty"`
 }
 
 // VaultsService handles vault (folder) operations.
@@ -1050,6 +1058,7 @@ func (s *UploadsService) Create(ctx context.Context, vaultID int64, req *CreateU
 		BaseName:         omitzero(req.BaseName),
 		Subscriptions:    req.Subscriptions,
 		VisibleToClients: req.VisibleToClients,
+		Notify:           req.Notify,
 	}
 
 	resp, err := s.client.parent.gen.CreateUploadWithResponse(ctx, s.client.accountID, vaultID, body)

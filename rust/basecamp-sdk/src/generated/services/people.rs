@@ -374,6 +374,10 @@ impl<'a> PeopleService<'a> {
 
     /// Update project access (grant/revoke/create people)
     ///
+    /// Grants team members and agents only. A client, in `grant` or by address in
+    /// `create`, is skipped without an error and appears in neither `granted` nor
+    /// `revoked`. Add clients with UpdateProjectClientAccess.
+    ///
     /// `PUT /projects/{projectId}/people/users.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_project_access(
         &self,

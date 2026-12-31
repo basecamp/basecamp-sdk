@@ -17,10 +17,11 @@ use crate::error::{Error, ErrorCode};
 use crate::generated::types::{Filing, FilingStatus};
 
 /// The kind of container a move or copy files a recording into. Every kind but
-/// [`FilingContainer::Todolist`] is a tool on a project's dock, and [`FilingContainer::dock_name`]
-/// is its name there: the destination project's container is its enabled dock item of that
-/// name. A to-do list is not on the dock; list the destination project's to-do lists under its
-/// todoset.
+/// [`FilingContainer::Todolist`] and [`FilingContainer::Question`] is a tool on a project's dock,
+/// and [`FilingContainer::dock_name`] is its name there: the destination project's container is
+/// its enabled dock item of that name. A to-do list or a question is not on the dock; list the
+/// destination project's to-do lists under its todoset, and its questions under its
+/// questionnaire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum FilingContainer {
@@ -40,6 +41,8 @@ pub enum FilingContainer {
     Todoset,
     /// `todolist`
     Todolist,
+    /// `question`
+    Question,
 }
 
 impl FilingContainer {
@@ -59,6 +62,7 @@ impl FilingContainer {
                 Some(FilingContainer::Vault)
             }
             ("Schedule::Entry", _) => Some(FilingContainer::Schedule),
+            ("Question::Answer", _) => Some(FilingContainer::Question),
             ("Question", _) => Some(FilingContainer::Questionnaire),
             ("Inbox::Forward", _) => Some(FilingContainer::Inbox),
             ("Todolist", _) => Some(FilingContainer::Todoset),
@@ -66,7 +70,7 @@ impl FilingContainer {
         }
     }
 
-    /// The container's dock name, or `todolist` for a to-do list.
+    /// The container's dock name, `todolist` for a to-do list or `question` for a check-in question.
     pub fn dock_name(self) -> &'static str {
         match self {
             FilingContainer::CardTable => "kanban_board",
@@ -77,6 +81,7 @@ impl FilingContainer {
             FilingContainer::Inbox => "inbox",
             FilingContainer::Todoset => "todoset",
             FilingContainer::Todolist => "todolist",
+            FilingContainer::Question => "question",
         }
     }
 

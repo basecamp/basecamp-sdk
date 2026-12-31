@@ -235,6 +235,35 @@ class SchedulesServiceTest < Minitest::Test
     assert_equal "2024-12-22", result["occurrence_date"]
   end
 
+  OCCURRENCE_URL = "#{BASE_URL}/12345/schedule_entries/789/occurrences/2024-12-22.json"
+
+  def test_replace_entry_occurrence
+    stub_request(:put, OCCURRENCE_URL)
+      .to_return(status: 200, body: sample_entry.merge("id" => 790).to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.schedules.replace_entry_occurrence(
+      entry_id: 789, date: "2024-12-22", starts_at: "2024-12-23T09:00:00Z", ends_at: "2024-12-23T10:00:00Z",
+      apply_edits_to_future: true, recurrence_schedule: { "frequency" => "every_other_week" }
+    )
+
+    assert_equal 790, result["id"]
+    assert_requested(:put, OCCURRENCE_URL, times: 1, body: {
+      "starts_at" => "2024-12-23T09:00:00Z", "ends_at" => "2024-12-23T10:00:00Z",
+      "apply_edits_to_future" => true, "recurrence_schedule" => { "frequency" => "every_other_week" }
+    })
+  end
+
+  # A saved change has already split the series, so it is never sent again.
+  def test_replace_entry_occurrence_is_sent_once
+    stub_request(:put, OCCURRENCE_URL).to_return(status: 503)
+
+    assert_raises(Basecamp::Error) do
+      @account.schedules.replace_entry_occurrence(entry_id: 789, date: "2024-12-22", starts_at: "2024-12-23", ends_at: "2024-12-23")
+    end
+
+    assert_requested(:put, OCCURRENCE_URL, times: 1)
+  end
+
   # The occurrence path ends in `{date}` (a string), not an `Id`-suffixed param.
   # resource_id must fall back to the entry id, never the date string.
   def test_get_entry_occurrence_operation_metadata

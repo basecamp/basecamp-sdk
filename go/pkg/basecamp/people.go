@@ -77,7 +77,9 @@ type ProjectClientEnablement struct {
 type UpdateMyProfileRequest struct {
 	// Name is the person's display name.
 	Name *string `json:"name,omitempty"`
-	// EmailAddress is the person's email address.
+	// EmailAddress is the person's login address. A Basecamp API token (bc_at_…)
+	// can't change it: a different address is refused with 403 and nothing is
+	// saved. Change it in Basecamp on the web.
 	EmailAddress *string `json:"email_address,omitempty"`
 	// Title is the person's job title.
 	Title *string `json:"title,omitempty"`
@@ -751,6 +753,10 @@ func (s *PeopleService) pingableFirst(ctx context.Context) (*generated.ListPinga
 
 // UpdateProjectAccess grants or revokes project access for people.
 // Returns the list of people who were granted and revoked access.
+//
+// It grants team members and agents only. A client, in Grant or by address in
+// Create, is skipped without an error and appears in neither list. Add clients
+// with UpdateProjectClientAccess.
 func (s *PeopleService) UpdateProjectAccess(ctx context.Context, projectID int64, req *UpdateProjectAccessRequest) (result *UpdateProjectAccessResponse, err error) {
 	op := OperationInfo{
 		Service: "People", Operation: "UpdateProjectAccess",

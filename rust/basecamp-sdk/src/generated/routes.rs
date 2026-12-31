@@ -5535,6 +5535,32 @@ pub static REPLACE_SCHEDULE_ENTRY: Route = Route {
     metadata: &metadata::REPLACE_SCHEDULE_ENTRY,
 };
 
+/// `PUT /schedule_entries/{entryId}/occurrences/{date}.json`.
+pub static REPLACE_SCHEDULE_ENTRY_OCCURRENCE: Route = Route {
+    id: "ReplaceScheduleEntryOccurrence",
+    service: "Schedules",
+    method: Method::PUT,
+    path: "/schedule_entries/{entryId}/occurrences/{date}.json",
+    pattern: "/schedule_entries/{entryId}/occurrences/{date}",
+    resource_type: "schedule_entry_occurrence",
+    params: &[
+        RouteParam {
+            name: "entryId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "date",
+            kind: ParamKind::String,
+        },
+    ],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::REPLACE_SCHEDULE_ENTRY_OCCURRENCE,
+};
+
 /// `PUT /todos/{todoId}.json`.
 #[allow(deprecated)]
 pub static REPLACE_TODO: Route = Route {
@@ -7360,6 +7386,7 @@ pub static ROUTES: &[&Route] = &[
     &REORDER_UP_NEXT,
     &REPLACE_DOCUMENT,
     &REPLACE_SCHEDULE_ENTRY,
+    &REPLACE_SCHEDULE_ENTRY_OCCURRENCE,
     &REPLACE_TODO,
     &REPOSITION_CARD_STEP,
     &REPOSITION_SUBTASK,

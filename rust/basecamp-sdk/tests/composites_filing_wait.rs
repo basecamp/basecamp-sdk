@@ -251,7 +251,7 @@ fn filing_containers() {
         ("Message::Board", "", None),
         ("Kanban::Triage", "Kanban::Board", None),
         ("Comment", "Message", None),
-        ("Question::Answer", "Question", None),
+        ("Question::Answer", "Question", Some("question")),
     ];
     for (recording, parent, want) in rows {
         let got = FilingContainer::of(recording, parent);

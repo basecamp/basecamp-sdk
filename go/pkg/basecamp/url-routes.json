@@ -3052,7 +3052,8 @@
       "pattern": "/{accountId}/schedule_entries/{entryId}/occurrences/{date}",
       "resource": "Schedule",
       "operations": {
-        "GET": "GetScheduleEntryOccurrence"
+        "GET": "GetScheduleEntryOccurrence",
+        "PUT": "ReplaceScheduleEntryOccurrence"
       },
       "params": {
         "accountId": {

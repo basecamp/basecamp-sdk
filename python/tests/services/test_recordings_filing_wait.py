@@ -220,7 +220,7 @@ class TestCopyAndWait:
         ("Message::Board", "", None),
         ("Kanban::Triage", "Kanban::Board", None),
         ("Comment", "Message", None),
-        ("Question::Answer", "Question", None),
+        ("Question::Answer", "Question", "question"),
     ],
 )
 def test_filing_container_for(recording, parent, want):

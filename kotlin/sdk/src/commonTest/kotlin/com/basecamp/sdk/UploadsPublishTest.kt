@@ -26,6 +26,7 @@ class UploadsPublishTest {
         description = "<div>Logo</div>",
         baseName = "logo",
         visibleToClients = false,
+        notify = "everyone",
     )
 
     private val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
@@ -47,7 +48,8 @@ class UploadsPublishTest {
         assertEquals(HttpMethod.Post, sent.method)
         assertEquals("/12345/vaults/2/uploads.json", sent.url.encodedPath)
         val fields = Json.parseToJsonElement(sent.body.toByteArray().decodeToString()).jsonObject
-        assertEquals(setOf("attachable_sgid", "description", "base_name", "visible_to_clients"), fields.keys)
+        assertEquals(setOf("attachable_sgid", "description", "base_name", "visible_to_clients", "notify"), fields.keys)
+        assertEquals("everyone", fields.getValue("notify").jsonPrimitive.content)
         assertEquals("BAh7staged", fields.getValue("attachable_sgid").jsonPrimitive.content)
         assertEquals(false, fields.getValue("visible_to_clients").jsonPrimitive.boolean)
     }

@@ -1321,7 +1321,7 @@ func refuseAnotherEntrysRead(entryID int64, current *ScheduleEntry) error {
 	if current.RecurrenceSchedule != nil {
 		return ErrUsageHint(
 			fmt.Sprintf("schedule entry %d recurs; UpdateEntry and EditEntry serve non-recurring entries only", entryID),
-			"Read one occurrence with GetEntryOccurrence.")
+			"Read one occurrence with GetEntryOccurrence, and change it with ReplaceEntryOccurrence.")
 	}
 	if current.ID != entryID {
 		return ErrUsageHint(
@@ -1414,7 +1414,125 @@ func (s *SchedulesService) putScheduleEntry(ctx context.Context, entryID int64, 
 	return &entry, nil
 }
 
+// ReplaceScheduleEntryOccurrenceRequest is everything a changed occurrence of a
+// recurring schedule entry should have. Basecamp clears what it leaves out, so
+// read the occurrence with GetEntryOccurrence and carry over what stays.
+type ReplaceScheduleEntryOccurrenceRequest struct {
+	// StartsAt is the new start (required): a bare date ("2026-06-01") for an
+	// all-day entry and a timestamp otherwise, passed through as given.
+	StartsAt string `json:"starts_at"`
+	// EndsAt is the new end (required). Same date-or-timestamp rule.
+	EndsAt string `json:"ends_at"`
+	// Summary is the event title. Empty clears it, and the entry reads back as
+	// "Untitled".
+	Summary string `json:"summary,omitempty"`
+	// Description is the event details in HTML. Empty clears it.
+	Description string `json:"description,omitempty"`
+	// ParticipantIDs are the people taking part. Empty removes everyone. They
+	// are subscribed to what the change applies to, and with ApplyEditsToFuture
+	// they become its only subscribers.
+	ParticipantIDs []int64 `json:"participant_ids,omitempty"`
+	// AllDay reports whether it occupies whole days.
+	AllDay bool `json:"all_day,omitempty"`
+	// URL is the join link, read back as ScheduleEntry.JoinURL and never as
+	// ScheduleEntry.URL. Empty clears it.
+	URL string `json:"url,omitempty"`
+	// Highlighted reports whether it is highlighted on the schedule.
+	Highlighted bool `json:"highlighted,omitempty"`
+	// ApplyEditsToFuture applies the change to every later occurrence too.
+	// Without it the change is to this occurrence alone.
+	ApplyEditsToFuture bool `json:"apply_edits_to_future,omitempty"`
+	// RecurrenceSchedule is how the series recurs from this occurrence on. With
+	// ApplyEditsToFuture, nil stops the series recurring, so send the current
+	// pattern to keep it. Without ApplyEditsToFuture Basecamp ignores it.
+	//
+	// It is checked before sending, as CreateEntry's is, because Basecamp
+	// discards an invalid one without an error.
+	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
+	// RecursUntil is the date the recurrence ends, as YYYY-MM-DD (requires
+	// RecurrenceSchedule). Empty recurs indefinitely, also when the series had
+	// an end date before.
+	RecursUntil string `json:"recurs_until,omitempty"`
+}
+
+// ReplaceEntryOccurrence changes the occurrence of a recurring entry that falls
+// on date (YYYY-MM-DD), or that occurrence and every one after it. ReplaceEntry
+// and its siblings serve entries that don't recur.
+//
+// A change splits the series, so occurrences before it keep their details, and
+// the returned entry, the one the changed occurrence now belongs to, has a new
+// ID unless the change was to the first occurrence. After a change to one
+// occurrence alone, a new recurring entry carries the series on.
+//
+// A date with no occurrence is not found. An entry that doesn't recur answers
+// with a redirect, which surfaces as an api_error.
+//
+// It is sent once and never retried. The series is already split if the change
+// was saved, so the same request again would fail or split it once more; after
+// a lost answer, read the schedule before trying again.
+func (s *SchedulesService) ReplaceEntryOccurrence(ctx context.Context, entryID int64, date string, req *ReplaceScheduleEntryOccurrenceRequest) (result *ScheduleEntry, err error) {
+	op := OperationInfo{
+		Service: "Schedules", Operation: "ReplaceEntryOccurrence",
+		ResourceType: "schedule_entry", IsMutation: true,
+		ResourceID: entryID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if date == "" {
+		err = ErrUsage("occurrence date is required")
+		return nil, err
+	}
+	if req == nil || req.StartsAt == "" || req.EndsAt == "" {
+		err = ErrUsage("occurrence starts_at and ends_at are required")
+		return nil, err
+	}
+	if err = validateRecurrence(req.RecurrenceSchedule, req.RecursUntil); err != nil {
+		return nil, err
+	}
+
+	body := generated.ReplaceScheduleEntryOccurrenceJSONRequestBody{
+		StartsAt:           req.StartsAt,
+		EndsAt:             req.EndsAt,
+		Summary:            omitzero(req.Summary),
+		Description:        omitzero(req.Description),
+		AllDay:             omitzero(req.AllDay),
+		Url:                omitzero(req.URL),
+		Highlighted:        omitzero(req.Highlighted),
+		ApplyEditsToFuture: omitzero(req.ApplyEditsToFuture),
+		RecurrenceSchedule: recurrenceToGenerated(req.RecurrenceSchedule),
+	}
+	if len(req.ParticipantIDs) > 0 {
+		body.ParticipantIds = &req.ParticipantIDs
+	}
+	if body.RecursUntil, err = optionalRequestDate("recurs_until", req.RecursUntil); err != nil {
+		return nil, err
+	}
+
+	resp, err := s.client.parent.gen.ReplaceScheduleEntryOccurrenceWithResponse(ctx, s.client.accountID, entryID, date, body)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	entry := scheduleEntryFromGenerated(*resp.JSON200)
+	return &entry, nil
+}
+
 // GetEntryOccurrence returns a specific occurrence of a recurring schedule entry.
+// Change it with ReplaceEntryOccurrence.
 func (s *SchedulesService) GetEntryOccurrence(ctx context.Context, entryID int64, date string) (result *ScheduleEntry, err error) {
 	op := OperationInfo{
 		Service: "Schedules", Operation: "GetEntryOccurrence",

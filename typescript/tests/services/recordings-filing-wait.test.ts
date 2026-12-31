@@ -235,7 +235,7 @@ describe("filingContainerFor", () => {
     ["Message::Board", "", undefined],
     ["Kanban::Triage", "Kanban::Board", undefined],
     ["Comment", "Message", undefined],
-    ["Question::Answer", "Question", undefined],
+    ["Question::Answer", "Question", "question"],
   ])("%s under %s files into %s", (recording, parent, want) => {
     const got = filingContainerFor(recording, parent);
     expect(got).toBe(want);

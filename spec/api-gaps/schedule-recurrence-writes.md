@@ -10,6 +10,7 @@ smithy_refs:
   - "RecurrenceFrequency enum"
   - "RecurrenceSchedule structure"
   - "ScheduleEntry structure (recurrence_schedule)"
+  - "ReplaceScheduleEntryOccurrenceInput structure"
 bc3_refs:
   introduced_in: five
   routes:
@@ -215,8 +216,15 @@ them, and leaving them out lets a read-back recurrence be copied into a create. 
 sub-two-occurrences discard; callers check the returned entry's recurrence.
 
 Not absorbed: recurrence on `ReplaceScheduleEntry`. Only a non-recurring
-entry can gain one there, and an entry that already recurs 302-redirects, so
-it is left out until the occurrence update endpoint is modeled.
+entry can gain one there, and an entry that already recurs 302-redirects.
+
+An entry that already recurs is changed through BC3 #14751's
+`PUT /schedule_entries/:id/occurrences/:date`, absorbed as
+`ReplaceScheduleEntryOccurrence`. It takes `recurrence_schedule` and
+`recurs_until` with `apply_edits_to_future`, clears what the request leaves
+out, and is sent once: replaying a saved change on a local bc3 answered 404 or
+302, and for a change to the first occurrence that also moved it, split the
+series a second time.
 
 The plan as written before absorption:
 

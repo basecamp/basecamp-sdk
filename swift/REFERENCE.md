@@ -603,6 +603,7 @@ Type: `SchedulesService`
 - `listEntries(scheduleId: Int, options: ListEntriesScheduleOptions? = nil) -> ListResult<ScheduleEntry>`: List entries on a schedule
 - `listEntriesPage(scheduleId: Int, options: ListEntriesPageScheduleOptions? = nil, continuation: String? = nil) -> Page<ScheduleEntry>`: Reads one page of `listEntries` in exactly one request (SPEC section 8, Single-Page Reads).
 - `replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest) -> ScheduleEntry`: Replace a schedule entry with a new complete representation.
+- `replaceEntryOccurrence(entryId: Int, date: String, req: ReplaceScheduleEntryOccurrenceRequest) -> ScheduleEntry`: Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
 - `updateEntry(entryId: Int, req: UpdateScheduleEntryRequest) -> ScheduleEntry`: Sets the given fields on a schedule entry in one PUT.
 - `updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest) -> Schedule`: Update schedule settings
 
@@ -799,6 +800,8 @@ Type: `WormholesService`
 #### `AccountLimits`
 
 `canCreateProjects: Bool?`, `canCreateUsers: Bool?`, `canPinProjects: Bool?`, `canUploadFiles: Bool?`
+
+- `canArchiveAndTrashProjects: Bool?`: Whether the plan can archive projects and put them in the trash. When false, ArchiveProject answers 403, and TrashProject deletes the project permanently.
 
 #### `AccountLogo`
 
@@ -1394,7 +1397,10 @@ A minted stream ticket. `url` already carries the ticket in its query string; co
 
 #### `CreateUploadRequest`
 
-`attachableSgid: String`, `baseName: String?`, `description: String?`, `subscriptions: [Int]?`, `visibleToClients: Bool?`
+`attachableSgid: String`, `baseName: String?`, `description: String?`, `visibleToClients: Bool?`
+
+- `notify: String?`: Who to notify: "default" (the project's subscribers, without clients), "everyone" (everyone on the project who can see it), or "custom" (the people in subscriptions). "default" and "everyone" leave out the caller.
+- `subscriptions: [Int]?`: People to notify about the new upload and subscribe to it.
 
 #### `CreateUploadVersionRequest`
 
@@ -2576,7 +2582,7 @@ The upcoming schedule with its two entry arrays merged into one list, as `Report
 #### `MoveRecordingRequest`
 
 - `destinationProjectId: Int?`: The project to move a dock tool to. Applies to tools only, and wins over filing_destination_id when a request for a tool gives both.
-- `filingDestinationId: Int?`: The container to move into, of the kind the recording sits in now: a card table for a card, a message board for a message, a vault for a document, upload, cloud file, Google document or folder, a schedule for a schedule entry, a questionnaire for a check-in question, an inbox for an email forward, a to-do set for a to-do list, and a to-do list, in this project or another, for a to-do or to-do list group. For a dock tool, the destination project's dock. Give this or destination_project_id.
+- `filingDestinationId: Int?`: The container to move into, of the kind the recording sits in now: a card table for a card, a message board for a message, a vault for a document, upload, cloud file, Google document or folder, a schedule for a schedule entry, a questionnaire for a check-in question, a question, in this project or another, for a check-in answer, an inbox for an email forward, a to-do set for a to-do list, and a to-do list, in this project or another, for a to-do or to-do list group. For a dock tool, the destination project's dock. Give this or destination_project_id.
 - `parentId: Int?`: When moving into a vault, a folder inside it to put the recording in.
 
 #### `MoveRecordingToVaultRequest`
@@ -2784,7 +2790,7 @@ A Ping: a private conversation between people, held in its own bucket with one C
 - `people: [Person]`: The people in the Ping other than the caller; the caller alone when nobody else is in it.
 - `roomUrl: String`: The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`).
 - `title: String`: The Ping's name for the caller: its given name when `named`, else the names of the other people in it.
-- `editTitleUrl: String?`: Present only when the Ping can be renamed: one with more than one other person in it.
+- `editTitleUrl: String?`: Present only when the Ping can be renamed: a group Ping, also when only one other person is left in it.
 - `imageUrl: String?`: The Ping's own image, present only when one was uploaded.
 - `bookmarkLink: BookmarkLink`: `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
 
@@ -3238,6 +3244,21 @@ A recurring schedule entry's or repeating to-do's pattern, as BC3 renders it: `R
 
 - `contentVersion: String?`: The `content_version` of the read this update is based on. When the document's title or content has been edited since, Basecamp answers 409 (ContentVersionConflictError) and saves nothing. Send the version you read, never one fetched just to send: a fresh version always matches, and the update then erases the edit it should have stopped at. Omitted, the update goes through unchecked.
 
+#### `ReplaceScheduleEntryOccurrenceRequest`
+
+`recurrenceSchedule: ScheduleEntryRecurrence?`
+
+- `allDay: Bool?`: Whether it occupies whole days rather than a time range. Left out, it is false.
+- `applyEditsToFuture: Bool?`: Apply the change to every later occurrence too. Defaults to this one alone. Send recurrence_schedule with it, or the series stops recurring here.
+- `description: String?`: Left out, it is cleared.
+- `endsAt: String`: The occurrence's new end. See starts_at for the date-vs-timestamp rule.
+- `highlighted: Bool?`: Whether it is highlighted on the schedule. Left out, it is false.
+- `participantIds: [Int]?`: The people taking part. Left out, everyone is removed. They are subscribed to what the change applies to; with apply_edits_to_future they become its only subscribers.
+- `recursUntil: String?`: The date the recurrence ends, as `YYYY-MM-DD`. Used only with recurrence_schedule. Left out, the series recurs indefinitely, also when it had an end date before.
+- `startsAt: String`: The occurrence's new start, as a bare date for an all-day entry or a full timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.
+- `summary: String?`: Left out, it is cleared, and the entry reads back as "Untitled".
+- `url: String?`: The join link, read back as `join_url`, never as `url`. Left out, it is cleared.
+
 #### `ReplaceScheduleEntryRequest`
 
 `description: String?`, `notify: Bool?`, `summary: String?`
@@ -3346,7 +3367,7 @@ A schedule entry's writable state as read, handed to the `SchedulesService/editE
 
 #### `ScheduleEntryRecurrence`
 
-The recurrence pattern a schedule entry is created with.
+The recurrence pattern a schedule entry is created with, or that a series takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it only with apply_edits_to_future.
 
 `frequency: RecurrenceFrequency`
 
@@ -3959,7 +3980,9 @@ Request parameters for `DocumentsService/update(documentId:req:)`. Every field i
 
 #### `UpdateMyProfileRequest`
 
-`bio: String?`, `emailAddress: String?`, `firstWeekDay: FirstWeekDay?`, `location: String?`, `name: String?`, `timeFormat: String?`, `timeZoneName: String?`, `title: String?`
+`bio: String?`, `firstWeekDay: FirstWeekDay?`, `location: String?`, `name: String?`, `timeFormat: String?`, `timeZoneName: String?`, `title: String?`
+
+- `emailAddress: String?`: The person's login address. A Basecamp API token (`bc_at_…`) can't change it: a different address is refused with 403 and nothing is saved. Change it in Basecamp on the web.
 
 #### `UpdateProjectAccessRequest`
 
@@ -4435,9 +4458,9 @@ What `RequestExecutor/retrying(maxDelay:isRetryable:)` resends by default.
 
 #### `FilingContainer`
 
-The kind of container a move or copy files a recording into (SPEC.md Appendix F, Filing Waits). Every kind but `todolist` is a tool on a project's dock, and its raw value is the tool's dock name: the destination project's container is its enabled dock item of that name. A to-do list is not on the dock; list the destination project's to-do lists under its todoset.
+The kind of container a move or copy files a recording into (SPEC.md Appendix F, Filing Waits). Every kind but `todolist` and `question` is a tool on a project's dock, and its raw value is the tool's dock name: the destination project's container is its enabled dock item of that name. A to-do list or a question is not on the dock; list the destination project's to-do lists under its todoset, and its questions under its questionnaire.
 
-`cardTable`, `messageBoard`, `vault`, `schedule`, `questionnaire`, `inbox`, `todoset`, `todolist`
+`cardTable`, `messageBoard`, `vault`, `schedule`, `questionnaire`, `inbox`, `todoset`, `todolist`, `question`
 
 - `takesFolders: Bool`: Whether a destination of this kind can take `parentId`, a folder inside it.
 - `static func of(recordingType: String, parentType: String) -> FilingContainer?`: The kind of container a move or copy files a recording into, from its recordable type and its parent's type as the recording's own read reports them (`""` when it has no parent). A card lands in Triage, or in Done if it is completed. Nil for everything else: a recording that moves only with its parent, such as a comment or the columns every card table has, and a dock tool, such as a docked Vault, which is filed by `destinationProjectId`.

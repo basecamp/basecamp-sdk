@@ -216,7 +216,7 @@ export class SchedulesService extends GeneratedSchedulesService {
       throw new BasecampError(
         "usage",
         `Schedule entry ${entryId} recurs; ${method} serves non-recurring entries only`,
-        { hint: "Read one occurrence with getEntryOccurrence." },
+        { hint: "Read one occurrence with getEntryOccurrence, and change it with replaceEntryOccurrence." },
       );
     }
     // Strictly the number addressed: a string, an array or a missing id is

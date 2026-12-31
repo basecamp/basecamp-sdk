@@ -43,8 +43,8 @@ data class Ping(
     /** The Ping's own image, present only when one was uploaded. */
     @SerialName("image_url") val imageUrl: String? = null,
     /**
-     * Present only when the Ping can be renamed: one with more than one other
-     * person in it.
+     * Present only when the Ping can be renamed: a group Ping, also when only
+     * one other person is left in it.
      */
     @SerialName("edit_title_url") val editTitleUrl: String? = null
 ) {

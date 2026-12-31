@@ -64,7 +64,7 @@ def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any], method: str
     if body.get("recurrence_schedule") is not None:
         raise UsageError(
             f"Schedule entry {entry_id} recurs; {method} serves non-recurring entries only",
-            hint="Read one occurrence with get_entry_occurrence.",
+            hint="Read one occurrence with get_entry_occurrence, and change it with replace_entry_occurrence.",
         )
     if str(body.get("id")) != str(entry_id):
         raise UsageError(

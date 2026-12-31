@@ -302,7 +302,7 @@ class SchedulesService(client: AccountClient) :
         if (entry.recurrenceSchedule != null) {
             throw BasecampException.Usage(
                 "Schedule entry $entryId recurs; $composite serves non-recurring entries only",
-                hint = "Read one occurrence with getEntryOccurrence.",
+                hint = "Read one occurrence with getEntryOccurrence, and change it with replaceEntryOccurrence.",
             )
         }
         if (entry.id != entryId) {

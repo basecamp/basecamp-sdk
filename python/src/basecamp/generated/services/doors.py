@@ -112,7 +112,7 @@ class DoorsService(BaseService):
     def delete(self, *, door_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete an external link (returns 204 No Content)
         Its status becomes "deleted" and it leaves the project's External links section. It does not
-        go to the trash: Basecamp permanently destroys it about five days later.
+        go to the trash: Basecamp permanently destroys it about 30 days later.
         Needs permission to edit the project.
 
         Args:
@@ -228,7 +228,7 @@ class AsyncDoorsService(AsyncBaseService):
     async def delete(self, *, door_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete an external link (returns 204 No Content)
         Its status becomes "deleted" and it leaves the project's External links section. It does not
-        go to the trash: Basecamp permanently destroys it about five days later.
+        go to the trash: Basecamp permanently destroys it about 30 days later.
         Needs permission to edit the project.
 
         Args:

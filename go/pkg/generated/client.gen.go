@@ -570,10 +570,14 @@ type Account struct {
 
 // AccountLimits defines model for AccountLimits.
 type AccountLimits struct {
-	CanCreateProjects *bool `json:"can_create_projects,omitempty"`
-	CanCreateUsers    *bool `json:"can_create_users,omitempty"`
-	CanPinProjects    *bool `json:"can_pin_projects,omitempty"`
-	CanUploadFiles    *bool `json:"can_upload_files,omitempty"`
+	// CanArchiveAndTrashProjects Whether the plan can archive projects and put them in the trash. When
+	// false, ArchiveProject answers 403, and TrashProject deletes the project
+	// permanently.
+	CanArchiveAndTrashProjects *bool `json:"can_archive_and_trash_projects,omitempty"`
+	CanCreateProjects          *bool `json:"can_create_projects,omitempty"`
+	CanCreateUsers             *bool `json:"can_create_users,omitempty"`
+	CanPinProjects             *bool `json:"can_pin_projects,omitempty"`
+	CanUploadFiles             *bool `json:"can_upload_files,omitempty"`
 }
 
 // AccountLogo defines model for AccountLogo.
@@ -2010,7 +2014,9 @@ type CreateScheduleEntryRequestContent struct {
 	Notify         *bool    `json:"notify,omitempty"`
 	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
 
-	// RecurrenceSchedule The recurrence pattern a schedule entry is created with.
+	// RecurrenceSchedule The recurrence pattern a schedule entry is created with, or that a series
+	// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+	// only with apply_edits_to_future.
 	//
 	// BC3 permits exactly these five keys
 	// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -2018,8 +2024,8 @@ type CreateScheduleEntryRequestContent struct {
 	// starts_at, ends_at and recurs_until; they appear only in the response.
 	//
 	// BC3 discards an invalid pattern, or one with fewer than two occurrences
-	// before recurs_until, and still answers 201 with a non-recurring entry.
-	// Check the response's recurrence_schedule.
+	// before recurs_until, and still answers with success and a non-recurring
+	// entry. Check the response's recurrence_schedule.
 	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
 
 	// RecursUntil The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
@@ -2373,9 +2379,19 @@ type CreateToolResponseContent = Tool
 
 // CreateUploadRequestContent defines model for CreateUploadRequestContent.
 type CreateUploadRequestContent struct {
-	AttachableSgid   string   `json:"attachable_sgid"`
-	BaseName         *string  `json:"base_name,omitempty"`
-	Description      *string  `json:"description,omitempty"`
+	AttachableSgid string  `json:"attachable_sgid"`
+	BaseName       *string `json:"base_name,omitempty"`
+	Description    *string `json:"description,omitempty"`
+
+	// Notify Who to notify: "default" (the project's subscribers, without clients),
+	// "everyone" (everyone on the project who can see it), or "custom" (the people
+	// in subscriptions). "default" and "everyone" leave out the caller.
+	//
+	// Omit both this and subscriptions to notify nobody. A subscriptions array sent
+	// without notify is read as "custom".
+	Notify *string `json:"notify,omitempty"`
+
+	// Subscriptions People to notify about the new upload and subscribe to it.
 	Subscriptions    *[]int64 `json:"subscriptions,omitempty"`
 	VisibleToClients *bool    `json:"visible_to_clients,omitempty"`
 }
@@ -4218,9 +4234,10 @@ type MoveRecordingRequestContent struct {
 	// FilingDestinationId The container to move into, of the kind the recording sits in now: a card
 	// table for a card, a message board for a message, a vault for a document,
 	// upload, cloud file, Google document or folder, a schedule for a schedule
-	// entry, a questionnaire for a check-in question, an inbox for an email
-	// forward, a to-do set for a to-do list, and a to-do list, in this project
-	// or another, for a to-do or to-do list group. For a dock tool, the
+	// entry, a questionnaire for a check-in question, a question, in this project
+	// or another, for a check-in answer, an inbox for an email forward, a to-do
+	// set for a to-do list, and a to-do list, in this project or another, for a
+	// to-do or to-do list group. For a dock tool, the
 	// destination project's dock. Give this or destination_project_id.
 	FilingDestinationId *int64 `json:"filing_destination_id,omitempty"`
 
@@ -4661,8 +4678,8 @@ type Ping struct {
 	BookmarkUrl string    `json:"bookmark_url"`
 	CreatedAt   time.Time `json:"created_at"`
 
-	// EditTitleUrl Present only when the Ping can be renamed: one with more than one other
-	// person in it.
+	// EditTitleUrl Present only when the Ping can be renamed: a group Ping, also when only
+	// one other person is left in it.
 	EditTitleUrl *string `json:"edit_title_url,omitempty"`
 
 	// Id The Ping's id, which is also its bucket's id.
@@ -5576,6 +5593,64 @@ type ReplaceDocumentPartialRequestContent struct {
 // ReplaceDocumentResponseContent defines model for ReplaceDocumentResponseContent.
 type ReplaceDocumentResponseContent = Document
 
+// ReplaceScheduleEntryOccurrenceRequestContent defines model for ReplaceScheduleEntryOccurrenceRequestContent.
+type ReplaceScheduleEntryOccurrenceRequestContent struct {
+	// AllDay Whether it occupies whole days rather than a time range. Left out, it is
+	// false.
+	AllDay *bool `json:"all_day,omitempty"`
+
+	// ApplyEditsToFuture Apply the change to every later occurrence too. Defaults to this one alone.
+	// Send recurrence_schedule with it, or the series stops recurring here.
+	ApplyEditsToFuture *bool `json:"apply_edits_to_future,omitempty"`
+
+	// Description Left out, it is cleared.
+	Description *string `json:"description,omitempty"`
+
+	// EndsAt The occurrence's new end. See starts_at for the date-vs-timestamp rule.
+	EndsAt string `json:"ends_at"`
+
+	// Highlighted Whether it is highlighted on the schedule. Left out, it is false.
+	Highlighted *bool `json:"highlighted,omitempty"`
+
+	// ParticipantIds The people taking part. Left out, everyone is removed. They are subscribed
+	// to what the change applies to; with apply_edits_to_future they become its
+	// only subscribers.
+	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
+
+	// RecurrenceSchedule The recurrence pattern a schedule entry is created with, or that a series
+	// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+	// only with apply_edits_to_future.
+	//
+	// BC3 permits exactly these five keys
+	// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+	// time of day, start date, duration and end date are derived from
+	// starts_at, ends_at and recurs_until; they appear only in the response.
+	//
+	// BC3 discards an invalid pattern, or one with fewer than two occurrences
+	// before recurs_until, and still answers with success and a non-recurring
+	// entry. Check the response's recurrence_schedule.
+	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
+
+	// RecursUntil The date the recurrence ends, as `YYYY-MM-DD`. Used only with
+	// recurrence_schedule. Left out, the series recurs indefinitely, also when
+	// it had an end date before.
+	RecursUntil *types.Date `json:"recurs_until,omitempty"`
+
+	// StartsAt The occurrence's new start, as a bare date for an all-day entry or a full
+	// timestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.
+	StartsAt string `json:"starts_at"`
+
+	// Summary Left out, it is cleared, and the entry reads back as "Untitled".
+	Summary *string `json:"summary,omitempty"`
+
+	// Url The join link, read back as `join_url`, never as `url`. Left out, it is
+	// cleared.
+	Url *string `json:"url,omitempty"`
+}
+
+// ReplaceScheduleEntryOccurrenceResponseContent defines model for ReplaceScheduleEntryOccurrenceResponseContent.
+type ReplaceScheduleEntryOccurrenceResponseContent = ScheduleEntry
+
 // ReplaceScheduleEntryRequestContent defines model for ReplaceScheduleEntryRequestContent.
 type ReplaceScheduleEntryRequestContent struct {
 	// AllDay Whether the entry occupies whole days rather than a time range.
@@ -5908,7 +5983,9 @@ type ScheduleEntry struct {
 	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
-// ScheduleEntryRecurrence The recurrence pattern a schedule entry is created with.
+// ScheduleEntryRecurrence The recurrence pattern a schedule entry is created with, or that a series
+// takes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it
+// only with apply_edits_to_future.
 //
 // BC3 permits exactly these five keys
 // (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
@@ -5916,8 +5993,8 @@ type ScheduleEntry struct {
 // starts_at, ends_at and recurs_until; they appear only in the response.
 //
 // BC3 discards an invalid pattern, or one with fewer than two occurrences
-// before recurs_until, and still answers 201 with a non-recurring entry.
-// Check the response's recurrence_schedule.
+// before recurs_until, and still answers with success and a non-recurring
+// entry. Check the response's recurrence_schedule.
 type ScheduleEntryRecurrence struct {
 	// Days For `every_day`: up to seven days of the week, 0 (Sunday) through 6
 	// (Saturday); omit to recur every day. For `custom_month` without
@@ -7792,7 +7869,11 @@ type UpdateMyPreferencesResponseContent = Preferences
 
 // UpdateMyProfileRequestContent defines model for UpdateMyProfileRequestContent.
 type UpdateMyProfileRequestContent struct {
-	Bio          *string       `json:"bio,omitempty"`
+	Bio *string `json:"bio,omitempty"`
+
+	// EmailAddress The person's login address. A Basecamp API token (`bc_at_…`) can't change
+	// it: a different address is refused with 403 and nothing is saved. Change it
+	// in Basecamp on the web.
 	EmailAddress *string       `json:"email_address,omitempty"`
 	FirstWeekDay *FirstWeekDay `json:"first_week_day,omitempty"`
 	Location     *string       `json:"location,omitempty"`
@@ -9504,6 +9585,9 @@ type RepositionToolJSONRequestBody = RepositionToolRequestContent
 
 // ReplaceScheduleEntryJSONRequestBody defines body for ReplaceScheduleEntry for application/json ContentType.
 type ReplaceScheduleEntryJSONRequestBody = ReplaceScheduleEntryRequestContent
+
+// ReplaceScheduleEntryOccurrenceJSONRequestBody defines body for ReplaceScheduleEntryOccurrence for application/json ContentType.
+type ReplaceScheduleEntryOccurrenceJSONRequestBody = ReplaceScheduleEntryOccurrenceRequestContent
 
 // UpdateScheduleSettingsJSONRequestBody defines body for UpdateScheduleSettings for application/json ContentType.
 type UpdateScheduleSettingsJSONRequestBody = UpdateScheduleSettingsRequestContent
@@ -11302,6 +11386,11 @@ type ClientInterface interface {
 
 	// GetScheduleEntryOccurrence request
 	GetScheduleEntryOccurrence(ctx context.Context, accountId string, entryId int64, date string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceScheduleEntryOccurrenceWithBody request with any body
+	ReplaceScheduleEntryOccurrenceWithBody(ctx context.Context, accountId string, entryId int64, date string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ReplaceScheduleEntryOccurrence(ctx context.Context, accountId string, entryId int64, date string, body ReplaceScheduleEntryOccurrenceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSchedule request
 	GetSchedule(ctx context.Context, accountId string, scheduleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -14927,6 +15016,24 @@ func (c *Client) GetScheduleEntryOccurrence(ctx context.Context, accountId strin
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewGetScheduleEntryOccurrenceRequest(c.Server, accountId, entryId, date)
 	}, true, "GetScheduleEntryOccurrence", reqEditors...)
+
+}
+
+// ReplaceScheduleEntryOccurrenceWithBody is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ReplaceScheduleEntryOccurrenceWithBody(ctx context.Context, accountId string, entryId int64, date string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewReplaceScheduleEntryOccurrenceRequestWithBody(c.Server, accountId, entryId, date, contentType, body)
+	}, true, "ReplaceScheduleEntryOccurrence", reqEditors...)
+
+}
+
+func (c *Client) ReplaceScheduleEntryOccurrence(ctx context.Context, accountId string, entryId int64, date string, body ReplaceScheduleEntryOccurrenceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewReplaceScheduleEntryOccurrenceRequest(c.Server, accountId, entryId, date, body)
+	}, true, "ReplaceScheduleEntryOccurrence", reqEditors...)
 
 }
 
@@ -30174,6 +30281,67 @@ func NewGetScheduleEntryOccurrenceRequest(server string, accountId string, entry
 	return req, nil
 }
 
+// NewReplaceScheduleEntryOccurrenceRequest calls the generic ReplaceScheduleEntryOccurrence builder with application/json body
+func NewReplaceScheduleEntryOccurrenceRequest(server string, accountId string, entryId int64, date string, body ReplaceScheduleEntryOccurrenceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceScheduleEntryOccurrenceRequestWithBody(server, accountId, entryId, date, "application/json", bodyReader)
+}
+
+// NewReplaceScheduleEntryOccurrenceRequestWithBody generates requests for ReplaceScheduleEntryOccurrence with any type of body
+func NewReplaceScheduleEntryOccurrenceRequestWithBody(server string, accountId string, entryId int64, date string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "entryId", runtime.ParamLocationPath, entryId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "date", runtime.ParamLocationPath, date)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/" + pathParam0 + "/schedule_entries/" + pathParam1 + "/occurrences/" + pathParam2 + ".json"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetScheduleRequest generates requests for GetSchedule
 func NewGetScheduleRequest(server string, accountId string, scheduleId int64) (*http.Request, error) {
 	var err error
@@ -35475,6 +35643,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetScheduleEntry":                   {Idempotent: true, HasSensitiveParams: false},
 	"ReplaceScheduleEntry":               {Idempotent: true, HasSensitiveParams: false},
 	"GetScheduleEntryOccurrence":         {Idempotent: true, HasSensitiveParams: false},
+	"ReplaceScheduleEntryOccurrence":     {Idempotent: true, HasSensitiveParams: false},
 	"GetSchedule":                        {Idempotent: true, HasSensitiveParams: false},
 	"UpdateScheduleSettings":             {Idempotent: true, HasSensitiveParams: false},
 	"ListScheduleEntries":                {Idempotent: true, HasSensitiveParams: false},
@@ -35829,6 +35998,7 @@ var operationRetryMax = map[string]int{
 	"GetScheduleEntry":                   3,
 	"ReplaceScheduleEntry":               3,
 	"GetScheduleEntryOccurrence":         3,
+	"ReplaceScheduleEntryOccurrence":     1,
 	"GetSchedule":                        3,
 	"UpdateScheduleSettings":             3,
 	"ListScheduleEntries":                3,
@@ -36181,6 +36351,7 @@ var operationRetryOn = map[string][]int{
 	"GetScheduleEntry":                   {429, 503},
 	"ReplaceScheduleEntry":               {429, 503},
 	"GetScheduleEntryOccurrence":         {429, 503},
+	"ReplaceScheduleEntryOccurrence":     {429, 503},
 	"GetSchedule":                        {429, 503},
 	"UpdateScheduleSettings":             {429, 503},
 	"ListScheduleEntries":                {429, 503},
@@ -36535,6 +36706,7 @@ var operationRetryDelay = map[string]struct {
 	"GetScheduleEntry":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"ReplaceScheduleEntry":               {baseDelayMs: 1000, backoff: "exponential"},
 	"GetScheduleEntryOccurrence":         {baseDelayMs: 1000, backoff: "exponential"},
+	"ReplaceScheduleEntryOccurrence":     {baseDelayMs: 1000, backoff: "exponential"},
 	"GetSchedule":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateScheduleSettings":             {baseDelayMs: 1000, backoff: "exponential"},
 	"ListScheduleEntries":                {baseDelayMs: 1000, backoff: "exponential"},
@@ -38920,6 +39092,11 @@ type ClientWithResponsesInterface interface {
 
 	// GetScheduleEntryOccurrenceWithResponse request
 	GetScheduleEntryOccurrenceWithResponse(ctx context.Context, accountId string, entryId int64, date string, reqEditors ...RequestEditorFn) (*GetScheduleEntryOccurrenceResponse, error)
+
+	// ReplaceScheduleEntryOccurrenceWithBodyWithResponse request with any body
+	ReplaceScheduleEntryOccurrenceWithBodyWithResponse(ctx context.Context, accountId string, entryId int64, date string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceScheduleEntryOccurrenceResponse, error)
+
+	ReplaceScheduleEntryOccurrenceWithResponse(ctx context.Context, accountId string, entryId int64, date string, body ReplaceScheduleEntryOccurrenceJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceScheduleEntryOccurrenceResponse, error)
 
 	// GetScheduleWithResponse request
 	GetScheduleWithResponse(ctx context.Context, accountId string, scheduleId int64, reqEditors ...RequestEditorFn) (*GetScheduleResponse, error)
@@ -48419,6 +48596,41 @@ func (r GetScheduleEntryOccurrenceResponse) ContentType() string {
 	return ""
 }
 
+type ReplaceScheduleEntryOccurrenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ReplaceScheduleEntryOccurrenceResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON422      *ValidationErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceScheduleEntryOccurrenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceScheduleEntryOccurrenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceScheduleEntryOccurrenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetScheduleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -54154,6 +54366,23 @@ func (c *ClientWithResponses) GetScheduleEntryOccurrenceWithResponse(ctx context
 		return nil, err
 	}
 	return parseResponse(ctx, c.ClientInterface, rsp, ParseGetScheduleEntryOccurrenceResponse)
+}
+
+// ReplaceScheduleEntryOccurrenceWithBodyWithResponse request with arbitrary body returning *ReplaceScheduleEntryOccurrenceResponse
+func (c *ClientWithResponses) ReplaceScheduleEntryOccurrenceWithBodyWithResponse(ctx context.Context, accountId string, entryId int64, date string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceScheduleEntryOccurrenceResponse, error) {
+	rsp, err := c.ReplaceScheduleEntryOccurrenceWithBody(ctx, accountId, entryId, date, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceScheduleEntryOccurrenceResponse)
+}
+
+func (c *ClientWithResponses) ReplaceScheduleEntryOccurrenceWithResponse(ctx context.Context, accountId string, entryId int64, date string, body ReplaceScheduleEntryOccurrenceJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceScheduleEntryOccurrenceResponse, error) {
+	rsp, err := c.ReplaceScheduleEntryOccurrence(ctx, accountId, entryId, date, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return parseResponse(ctx, c.ClientInterface, rsp, ParseReplaceScheduleEntryOccurrenceResponse)
 }
 
 // GetScheduleWithResponse request returning *GetScheduleResponse
@@ -69448,6 +69677,62 @@ func ParseGetScheduleEntryOccurrenceResponse(rsp *http.Response) (*GetScheduleEn
 		var dest NotFoundErrorResponseContent
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseReplaceScheduleEntryOccurrenceResponse parses an HTTP response from a ReplaceScheduleEntryOccurrenceWithResponse call
+func ParseReplaceScheduleEntryOccurrenceResponse(rsp *http.Response) (*ReplaceScheduleEntryOccurrenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceScheduleEntryOccurrenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReplaceScheduleEntryOccurrenceResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationErrorResponseContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err == nil {
+			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:

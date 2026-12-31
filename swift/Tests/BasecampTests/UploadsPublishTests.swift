@@ -8,7 +8,8 @@ import XCTest
 final class UploadsPublishTests: XCTestCase {
 
     private let request = CreateUploadRequest(
-        attachableSgid: "BAh7staged", baseName: "logo", description: "<div>Logo</div>", visibleToClients: false)
+        attachableSgid: "BAh7staged", baseName: "logo", description: "<div>Logo</div>", notify: "everyone",
+        visibleToClients: false)
 
     private func uploadFixture() throws -> Data {
         let fixture = URL(fileURLWithPath: #filePath)
@@ -32,7 +33,8 @@ final class UploadsPublishTests: XCTestCase {
         XCTAssertEqual(sent.url?.path, "/999999999/vaults/2/uploads.json")
         let body = try XCTUnwrap(
             JSONSerialization.jsonObject(with: XCTUnwrap(sent.httpBody)) as? [String: Any])
-        XCTAssertEqual(Set(body.keys), ["attachable_sgid", "base_name", "description", "visible_to_clients"])
+        XCTAssertEqual(Set(body.keys), ["attachable_sgid", "base_name", "description", "notify", "visible_to_clients"])
+        XCTAssertEqual(body["notify"] as? String, "everyone")
         XCTAssertEqual(body["attachable_sgid"] as? String, "BAh7staged")
         XCTAssertEqual(body["visible_to_clients"] as? Bool, false)
     }

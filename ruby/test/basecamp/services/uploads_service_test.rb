@@ -52,11 +52,12 @@ class UploadsServiceTest < Minitest::Test
     @account.uploads.create(
       vault_id: 2,
       attachable_sgid: "BAh7CEkiCGdpZAY6BkVUSSIvZ2lk...",
-      subscriptions: [ 111, 222 ]
+      subscriptions: [ 111, 222 ],
+      notify: "custom"
     )
 
     assert_requested(:post, %r{https://3\.basecampapi\.com/12345/vaults/\d+/uploads\.json},
-      body: hash_including("subscriptions" => [ 111, 222 ]))
+      body: hash_including("subscriptions" => [ 111, 222 ], "notify" => "custom"))
   end
 
   def test_update

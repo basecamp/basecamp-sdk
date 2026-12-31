@@ -219,6 +219,21 @@ describe("UploadsService", () => {
       expect(captured.body?.base_name).toBe("custom-name");
     });
 
+    it("sends notify when given and leaves it out otherwise", async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.post(`${BASE_URL}/vaults/1001/uploads.json`, async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json({ id: 1 }, { status: 201 });
+        }),
+      );
+
+      await service.create(1001, { attachableSgid: "sgid", notify: "everyone" });
+      await service.create(1001, { attachableSgid: "sgid" });
+
+      expect(bodies).toEqual([{ attachable_sgid: "sgid", notify: "everyone" }, { attachable_sgid: "sgid" }]);
+    });
+
     // Client-side validation short-circuits before any HTTP call. No MSW handler
     // is registered here, so a leaked request fails via onUnhandledRequest: "error".
     it("rejects a missing attachableSgid", async () => {

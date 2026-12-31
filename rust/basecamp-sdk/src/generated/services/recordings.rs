@@ -63,7 +63,8 @@ impl<'a> RecordingsService<'a> {
     /// `filing_destination_id`, a container of the kind the recording sits in now,
     /// chosen as for MoveRecording. A copied card lands in Triage, or in Done if it
     /// is completed, as a moved one does. A to-do or to-do list group copies into a
-    /// to-do list in its own project or another one. A dock tool is copied by
+    /// to-do list, and a check-in answer into a question, in its own project or
+    /// another one. A dock tool is copied by
     /// `destination_project_id`, or by naming the destination project's dock as
     /// `filing_destination_id`. Poll GetFiling with the returned filing's id until
     /// `status` leaves `pending` and `processing`; a completed filing's
@@ -72,9 +73,9 @@ impl<'a> RecordingsService<'a> {
     /// The same recordings copy on their own as move on their own, except the
     /// Email Forwards tool, which can't be copied. Everything else copies only
     /// along with its parent and answers 403, as for MoveRecording: comments,
-    /// attachments, card steps, check-in answers, hill chart updates, external
-    /// links, the card table columns every card table has, and anything outside a
-    /// tool, such as client correspondence and approvals.
+    /// attachments, card steps, hill chart updates, external links, the card table
+    /// columns every card table has, and anything outside a tool, such as client
+    /// correspondence and approvals.
     ///
     /// Not safe to retry blindly: each request makes another copy. Check the first
     /// filing's status before trying again.
@@ -230,8 +231,11 @@ impl<'a> RecordingsService<'a> {
     /// moves into a `vault` (Docs & Files). A schedule entry moves into a
     /// `schedule`, a check-in question into a `questionnaire` (Automatic
     /// Check-ins), an email forward into an `inbox` (Email Forwards), and a to-do
-    /// list into a `todoset` (To-dos). A to-do, or a to-do list group, moves into a
-    /// to-do list, found with ListTodolists. The list may be in the to-do's own
+    /// list into a `todoset` (To-dos). A check-in answer moves into a question,
+    /// found with ListQuestions: in the answer's own project or another one, but not
+    /// an archived or trashed question, or the one the answer is already under. It
+    /// keeps its author and the day it is grouped under. A to-do, or a to-do list
+    /// group, moves into a to-do list, found with ListTodolists. The list may be in the to-do's own
     /// project or another one, but it can't be a group, an archived or trashed
     /// list, or the list the to-do is already in. A group moved into a list
     /// becomes a group in that list.
@@ -242,10 +246,9 @@ impl<'a> RecordingsService<'a> {
     ///
     /// Only the recordings above, and the dock tools, move on their own. Everything
     /// else moves only along with its parent and answers 403: comments,
-    /// attachments, card steps, check-in answers, hill chart updates, external
-    /// links, the card table columns every card table has (Triage, Not now, Done
-    /// and On hold), and anything outside a tool, such as client correspondence and
-    /// approvals. To move one, move the recording or tool it belongs to.
+    /// attachments, card steps, hill chart updates, external links, the card table
+    /// columns every card table has (Triage, Not now, Done and On hold), and
+    /// anything outside a tool, such as client correspondence and approvals. To move one, move the recording or tool it belongs to.
     ///
     /// 400 when neither destination is given. 403 when the recording can't be
     /// moved on its own, or the caller may not move it. 404 when the destination

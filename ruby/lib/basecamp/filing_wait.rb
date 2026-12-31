@@ -9,10 +9,10 @@ module Basecamp
   # until the filing completes or fails, or the wait ends.
   module FilingWait
     # The kind of container a move or copy files a recording into, by recordable
-    # type. Every value but "todolist" is a tool's dock name: the destination
-    # project's container is its enabled dock item of that name. A to-do list is
-    # not on the dock; list the destination project's to-do lists under its
-    # todoset.
+    # type. Every value but "todolist" and "question" is a tool's dock name: the
+    # destination project's container is its enabled dock item of that name. A
+    # to-do list or a question is not on the dock; list the destination project's
+    # to-do lists under its todoset, and its questions under its questionnaire.
     CONTAINERS = {
       "Kanban::Card" => "kanban_board",
       "Kanban::Column" => "kanban_board",
@@ -26,7 +26,8 @@ module Basecamp
       "Question" => "questionnaire",
       "Inbox::Forward" => "inbox",
       "Todolist" => "todoset",
-      "Todo" => "todolist"
+      "Todo" => "todolist",
+      "Question::Answer" => "question"
     }.freeze
 
     DEFAULT_WAIT = 60.0

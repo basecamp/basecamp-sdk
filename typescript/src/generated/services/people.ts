@@ -63,7 +63,9 @@ export interface UpdateMyPreferencesPeopleRequest {
 export interface UpdateMyProfilePeopleRequest {
   /** Display name */
   name?: string;
-  /** Email address */
+  /** The person's login address. A Basecamp API token (`bc_at_…`) can't change
+it: a different address is refused with 403 and nothing is saved. Change it
+in Basecamp on the web. */
   emailAddress?: string;
   /** Title */
   title?: string;

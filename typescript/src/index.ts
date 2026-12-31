@@ -535,6 +535,7 @@ export {
   type ScheduleEntry,
   type CreateEntryScheduleRequest,
   type ReplaceEntryScheduleRequest,
+  type ReplaceEntryOccurrenceScheduleRequest,
   type UpdateSettingsScheduleRequest,
   type ListEntriesScheduleOptions,
   type ListEntriesPageScheduleOptions,

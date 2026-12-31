@@ -138,7 +138,7 @@ class RecordingsFilingWaitTest < Minitest::Test
       [ "Message::Board", "" ] => nil,
       [ "Kanban::Triage", "Kanban::Board" ] => nil,
       [ "Comment", "Message" ] => nil,
-      [ "Question::Answer", "Question" ] => nil
+      [ "Question::Answer", "Question" ] => "question"
     }.each do |(recording, parent), want|
       got = Basecamp::FilingWait.container_for(recording, parent)
       if want.nil?

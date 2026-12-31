@@ -4,11 +4,11 @@ import BasecampSDKCore
 import BasecampSharedFilingStatus
 
 /// The kind of container a move or copy files a recording into (SPEC.md
-/// Appendix F, Filing Waits). Every kind but ``todolist`` is a tool on a
-/// project's dock, and its raw value is the tool's dock name: the destination
-/// project's container is its enabled dock item of that name. A to-do list is
-/// not on the dock; list the destination project's to-do lists under its
-/// todoset.
+/// Appendix F, Filing Waits). Every kind but ``todolist`` and ``question`` is a
+/// tool on a project's dock, and its raw value is the tool's dock name: the
+/// destination project's container is its enabled dock item of that name. A
+/// to-do list or a question is not on the dock; list the destination project's
+/// to-do lists under its todoset, and its questions under its questionnaire.
 public enum FilingContainer: String, Sendable, CaseIterable {
     case cardTable = "kanban_board"
     case messageBoard = "message_board"
@@ -18,6 +18,7 @@ public enum FilingContainer: String, Sendable, CaseIterable {
     case inbox
     case todoset
     case todolist
+    case question
 
     /// Whether a destination of this kind can take `parentId`, a folder inside it.
     public var takesFolders: Bool { self == .vault }
@@ -36,6 +37,7 @@ public enum FilingContainer: String, Sendable, CaseIterable {
         "Inbox::Forward": .inbox,
         "Todolist": .todoset,
         "Todo": .todolist,
+        "Question::Answer": .question,
     ]
 
     /// The kind of container a move or copy files a recording into, from its

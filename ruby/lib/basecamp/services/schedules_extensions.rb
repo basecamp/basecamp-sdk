@@ -206,7 +206,7 @@ module Basecamp
         if !body["recurrence_schedule"].nil?
           raise UsageError.new(
             "Schedule entry #{entry_id} recurs; #{composite} serves non-recurring entries only",
-            hint: "Read one occurrence with get_entry_occurrence."
+            hint: "Read one occurrence with get_entry_occurrence, and change it with replace_entry_occurrence."
           )
         elsif body["id"].to_s != entry_id.to_s
           raise UsageError.new(

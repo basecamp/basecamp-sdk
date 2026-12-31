@@ -67,7 +67,8 @@ impl<'a> ProjectsService<'a> {
 
     /// Archive a project, removing it from the active project list (returns 204 No Content).
     /// Accounts on the admin pro pack may restrict archiving to admins and the project's
-    /// creator, which answers 403.
+    /// creator, which answers 403. So does a plan without archiving: see
+    /// `limits.can_archive_and_trash_projects` in GetAccount.
     ///
     /// `PUT /projects/{projectId}/status/archived.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn archive(&self, project_id: i64) -> Result<(), Error> {
@@ -322,6 +323,10 @@ impl<'a> ProjectsService<'a> {
     }
 
     /// Trash a project (returns 204 No Content)
+    ///
+    /// On a plan without archiving and trashing, this deletes the project
+    /// permanently instead: it can't be restored from the trash. Check
+    /// `limits.can_archive_and_trash_projects` with GetAccount first.
     ///
     /// `DELETE /projects/{projectId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn trash(&self, project_id: i64) -> Result<(), Error> {

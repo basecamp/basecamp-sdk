@@ -207,7 +207,7 @@ final class FilingWaitTests: XCTestCase {
             ("Message::Board", "", nil),
             ("Kanban::Triage", "Kanban::Board", nil),
             ("Comment", "Message", nil),
-            ("Question::Answer", "Question", nil),
+            ("Question::Answer", "Question", "question"),
         ]
         for (recording, parent, want) in rows {
             let got = FilingContainer.of(recordingType: recording, parentType: parent)

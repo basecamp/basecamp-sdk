@@ -251,6 +251,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("RecurrenceSchedule", Basecamp.RecurrenceSchedule.self),
         ("ReorderUpNextRequest", Basecamp.ReorderUpNextRequest.self),
         ("ReplaceDocumentRequest", Basecamp.ReplaceDocumentRequest.self),
+        ("ReplaceScheduleEntryOccurrenceRequest", Basecamp.ReplaceScheduleEntryOccurrenceRequest.self),
         ("ReplaceScheduleEntryRequest", Basecamp.ReplaceScheduleEntryRequest.self),
         ("ReplaceTodoRequest", Basecamp.ReplaceTodoRequest.self),
         ("RepositionCardStepRequest", Basecamp.RepositionCardStepRequest.self),

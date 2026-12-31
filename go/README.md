@@ -593,7 +593,7 @@ for both.
 
 | Service | Methods |
 |---------|---------|
-| `Schedules()` | Get, ListEntries, GetEntry, CreateEntry, UpdateEntry, TrashEntry, GetEntryOccurrence, UpdateSettings |
+| `Schedules()` | Get, ListEntries, GetEntry, CreateEntry, UpdateEntry, TrashEntry, GetEntryOccurrence, ReplaceEntryOccurrence, UpdateSettings |
 | `Lineup()` | List, Get, Create, Update, Delete |
 | `Checkins()` | Get, List, ListQuestions, GetQuestion, ListAnswers, GetAnswer, UpdateAnswer |
 

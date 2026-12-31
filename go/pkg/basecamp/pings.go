@@ -31,8 +31,8 @@ type Ping struct {
 	BookmarkURL string `json:"bookmark_url"`
 	// RoomURL is the Ping's Campfire.
 	RoomURL string `json:"room_url"`
-	// EditTitleURL is empty unless the Ping can be renamed: one with more
-	// than one other person in it.
+	// EditTitleURL is empty unless the Ping can be renamed: a group Ping, also
+	// when only one other person is left in it.
 	EditTitleURL string    `json:"edit_title_url,omitempty"`
 	Links        PingLinks `json:"links"`
 	// People are the people in the Ping other than the caller; the caller

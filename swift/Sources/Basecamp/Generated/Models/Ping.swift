@@ -27,8 +27,8 @@ public struct Ping: Codable, Sendable {
     public let title: String
     public let updatedAt: Date
     public let url: String
-    /// Present only when the Ping can be renamed: one with more than one other
-    /// person in it.
+    /// Present only when the Ping can be renamed: a group Ping, also when only
+    /// one other person is left in it.
     public var editTitleUrl: String?
     /// The Ping's own image, present only when one was uploaded.
     public var imageUrl: String?

@@ -44,6 +44,16 @@ interface SchedulesApi {
         throw NotImplementedError("SchedulesApi.getEntryOccurrence is not faked: override it in your fake")
 
     /**
+     * Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
+     * @param entryId The entry ID
+     * @param date The date the occurrence falls on now, before the change.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun replaceEntryOccurrence(entryId: Long, date: String, body: ReplaceScheduleEntryOccurrenceBody, requestOptions: RequestOptions = RequestOptions.Default): ScheduleEntry =
+        throw NotImplementedError("SchedulesApi.replaceEntryOccurrence is not faked: override it in your fake")
+
+    /**
      * Get a schedule
      * @param scheduleId The schedule ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -207,6 +217,41 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
         )
         return request(info, requestOptions, {
             httpGet("/schedule_entries/${entryId}/occurrences/${pathSegment(date)}.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<ScheduleEntry>(body)
+        }
+    }
+
+    /**
+     * Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ
+     * @param entryId The entry ID
+     * @param date The date the occurrence falls on now, before the change.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    final override suspend fun replaceEntryOccurrence(entryId: Long, date: String, body: ReplaceScheduleEntryOccurrenceBody, requestOptions: RequestOptions): ScheduleEntry {
+        val info = OperationInfo(
+            service = "Schedules",
+            operation = "ReplaceScheduleEntryOccurrence",
+            resourceType = "schedule_entry_occurrence",
+            isMutation = true,
+            projectId = null,
+            resourceId = entryId,
+        )
+        return request(info, requestOptions, {
+            httpPut("/schedule_entries/${entryId}/occurrences/${pathSegment(date)}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                body.summary?.let { put("summary", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("starts_at", kotlinx.serialization.json.JsonPrimitive(body.startsAt))
+                put("ends_at", kotlinx.serialization.json.JsonPrimitive(body.endsAt))
+                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.participantIds?.let { put("participant_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+                body.allDay?.let { put("all_day", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.url?.let { put("url", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.highlighted?.let { put("highlighted", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.applyEditsToFuture?.let { put("apply_edits_to_future", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.recurrenceSchedule?.let { put("recurrence_schedule", it) }
+                body.recursUntil?.let { put("recurs_until", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)
         }

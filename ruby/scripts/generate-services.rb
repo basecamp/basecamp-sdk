@@ -149,7 +149,7 @@ class ServiceGenerator
       'Schedules' => %w[
         GetSchedule UpdateScheduleSettings ListScheduleEntries
         CreateScheduleEntry GetScheduleEntry ReplaceScheduleEntry
-        GetScheduleEntryOccurrence
+        GetScheduleEntryOccurrence ReplaceScheduleEntryOccurrence
       ],
       'Timesheets' => %w[GetRecordingTimesheet GetProjectTimesheet GetTimesheetReport GetTimesheetEntry CreateTimesheetEntry UpdateTimesheetEntry DestroyTimesheetEntry]
     },
@@ -301,6 +301,7 @@ class ServiceGenerator
     'CreateScheduleEntry' => 'create_entry',
     'ListScheduleEntries' => 'list_entries',
     'GetScheduleEntryOccurrence' => 'get_entry_occurrence',
+    'ReplaceScheduleEntryOccurrence' => 'replace_entry_occurrence',
     'GetHillChart' => 'get',
     'UpdateHillChartSettings' => 'update_settings',
     'ListHillChartVersions' => 'list_versions',

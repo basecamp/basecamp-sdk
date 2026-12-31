@@ -508,9 +508,10 @@ module Basecamp
     # AccountLimits
     class AccountLimits
       include TypeHelpers
-      attr_accessor :can_create_projects, :can_create_users, :can_pin_projects, :can_upload_files
+      attr_accessor :can_archive_and_trash_projects, :can_create_projects, :can_create_users, :can_pin_projects, :can_upload_files
 
       def initialize(data = {})
+        @can_archive_and_trash_projects = parse_boolean(data["can_archive_and_trash_projects"])
         @can_create_projects = parse_boolean(data["can_create_projects"])
         @can_create_users = parse_boolean(data["can_create_users"])
         @can_pin_projects = parse_boolean(data["can_pin_projects"])
@@ -519,6 +520,7 @@ module Basecamp
 
       def to_h
         {
+          "can_archive_and_trash_projects" => @can_archive_and_trash_projects,
           "can_create_projects" => @can_create_projects,
           "can_create_users" => @can_create_users,
           "can_pin_projects" => @can_pin_projects,

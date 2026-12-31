@@ -276,7 +276,7 @@ func (s *DoorsService) Update(ctx context.Context, doorID int64, req *UpdateDoor
 
 // Delete deletes an external link. Its status becomes "deleted" and it leaves
 // the project's External links section. It does not go to the trash: Basecamp
-// permanently destroys it about five days later. It needs permission to edit
+// permanently destroys it about 30 days later. It needs permission to edit
 // the project.
 func (s *DoorsService) Delete(ctx context.Context, doorID int64) (err error) {
 	op := OperationInfo{
