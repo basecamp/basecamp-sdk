@@ -3980,7 +3980,9 @@ Request parameters for `DocumentsService/update(documentId:req:)`. Every field i
 
 #### `UpdateMyProfileRequest`
 
-`bio: String?`, `emailAddress: String?`, `firstWeekDay: FirstWeekDay?`, `location: String?`, `name: String?`, `timeFormat: String?`, `timeZoneName: String?`, `title: String?`
+`bio: String?`, `firstWeekDay: FirstWeekDay?`, `location: String?`, `name: String?`, `timeFormat: String?`, `timeZoneName: String?`, `title: String?`
+
+- `emailAddress: String?`: The person's login address. A Basecamp API token (`bc_at_…`) can't change it: a different address is refused with 403 and nothing is saved. Change it in Basecamp on the web.
 
 #### `UpdateProjectAccessRequest`
 

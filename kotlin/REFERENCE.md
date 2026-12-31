@@ -4324,7 +4324,9 @@ Request body for UpdateMyPreferences.
 
 Request body for UpdateMyProfile.
 
-`name: String?`, `emailAddress: String?`, `title: String?`, `bio: String?`, `location: String?`, `timeZoneName: String?`, `firstWeekDay: FirstWeekDay?`, `timeFormat: String?`
+`name: String?`, `title: String?`, `bio: String?`, `location: String?`, `timeZoneName: String?`, `firstWeekDay: FirstWeekDay?`, `timeFormat: String?`
+
+- `emailAddress: String?`: The person's login address. A Basecamp API token (`bc_at_…`) can't change it: a different address is refused with 403 and nothing is saved. Change it in Basecamp on the web.
 
 #### `UpdateProjectAccessBody`
 

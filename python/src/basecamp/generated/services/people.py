@@ -202,7 +202,9 @@ class PeopleService(BaseService):
 
         Args:
             name: The name.
-            email_address: The email address.
+            email_address: The person's login address. A Basecamp API token (`bc_at_…`) can't change
+                it: a different address is refused with 403 and nothing is saved. Change it in
+                Basecamp on the web.
             title: The title.
             bio: The bio.
             location: The location.
@@ -513,6 +515,10 @@ class PeopleService(BaseService):
     ) -> dict[str, Any]:
         """Update project access (grant/revoke/create people).
 
+        Grants team members and agents only. A client, in `grant` or by address in
+        `create`, is skipped without an error and appears in neither `granted` nor
+        `revoked`. Add clients with UpdateProjectClientAccess.
+
         Args:
             project_id: The project id.
             grant: The grant.
@@ -731,7 +737,9 @@ class AsyncPeopleService(AsyncBaseService):
 
         Args:
             name: The name.
-            email_address: The email address.
+            email_address: The person's login address. A Basecamp API token (`bc_at_…`) can't change
+                it: a different address is refused with 403 and nothing is saved. Change it in
+                Basecamp on the web.
             title: The title.
             bio: The bio.
             location: The location.
@@ -1043,6 +1051,10 @@ class AsyncPeopleService(AsyncBaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update project access (grant/revoke/create people).
+
+        Grants team members and agents only. A client, in `grant` or by address in
+        `create`, is skipped without an error and appears in neither `granted` nor
+        `revoked`. Add clients with UpdateProjectClientAccess.
 
         Args:
             project_id: The project id.

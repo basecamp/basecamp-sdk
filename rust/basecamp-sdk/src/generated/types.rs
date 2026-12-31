@@ -12191,7 +12191,9 @@ pub struct UpdateMyProfileRequestContent {
     /// `name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// `email_address`.
+    /// The person's login address. A Basecamp API token (`bc_at_…`) can't change
+    /// it: a different address is refused with 403 and nothing is saved. Change it
+    /// in Basecamp on the web.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email_address: Option<String>,
     /// `title`.
